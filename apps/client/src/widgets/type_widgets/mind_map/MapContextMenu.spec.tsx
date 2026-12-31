@@ -1,5 +1,5 @@
 import i18next from "i18next";
-import type { MindElixirInstance, NodeObj, Topic } from "mind-elixir";
+import type { default as MindElixirInstance, NodeObj, Topic } from "mind-elixir";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +47,7 @@ function buildMind() {
 
 /** A node as the map builds it, laid onto the map so a click on it can be seen. */
 function buildTopic(id: string) {
-    const topic = document.createElement("me-tpc");
+    const topic = Object.assign(document.createElement("div"), { className: "me-tpc" });
     (topic as unknown as Topic).nodeObj = { id, topic: id, parent: ROOT };
     return topic as unknown as Topic;
 }
@@ -133,8 +133,12 @@ describe("MapContextMenu", () => {
 
         rightClick();
         choose("drawArrow");
+        const pressKey = (key: string) => act(() => {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+        });
+        pressKey("a");
         expect(hint(container)).not.toBeNull();
-        act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+        pressKey("Escape");
 
         expect(mind.createArrow).not.toHaveBeenCalled();
         expect(hint(container)).toBeNull();

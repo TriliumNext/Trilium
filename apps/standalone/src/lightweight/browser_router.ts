@@ -3,7 +3,7 @@
  * Supports path parameters (e.g., /api/notes/:noteId) and query strings.
  */
 
-import { routes } from "@triliumnext/core";
+import { HttpError, NotFoundError, routes, ValidationError } from "@triliumnext/core";
 
 export interface UploadedFile {
     originalname: string;
@@ -138,15 +138,12 @@ function textResponse(text: string, status = 200, extraHeaders: Record<string, s
 
 /**
  * Builds the response for a handler's return value, mirroring the server's `send`: a string
- * body goes out as-is (the office preview answers with an HTML fragment, which an envelope
- * would escape), anything else is JSON. An error keeps text/plain so the client reads the
- * message rather than a JSON-quoted copy of it.
+ * body goes out as plain text (the office preview answers with an HTML fragment, which JSON would
+ * escape, and which must not render as a page), and anything else is JSON.
  */
 function sendResult(response: unknown, status: number): BrowserResponse {
     if (typeof response === "string") {
-        return status >= 400
-            ? textResponse(response, status)
-            : textResponse(response, status, { "content-type": "text/html; charset=utf-8" });
+        return textResponse(response, status);
     }
     return jsonResponse(response, status);
 }
@@ -350,23 +347,23 @@ export class BrowserRouter {
     private formatError(error: unknown, context: string): BrowserResponse {
         console.error('[Router] Handler error:', context, error);
 
-        // Check for known error types
-        if (error && typeof error === 'object') {
-            const err = error as { constructor?: { name?: string }; message?: string };
-
-            if (err.constructor?.name === 'NotFoundError') {
-                return jsonResponse({ message: err.message || 'Not found' }, 404);
-            }
-
-            if (err.constructor?.name === 'ValidationError') {
-                return jsonResponse({ message: err.message || 'Validation error' }, 400);
-            }
+        if (error instanceof HttpError) {
+            const message = error.message || getDefaultMessage(error);
+            return jsonResponse({ message }, error.statusCode);
         }
 
         // Generic error
         const message = error instanceof Error ? error.message : String(error);
         return jsonResponse({ message }, 500);
     }
+}
+
+/** The message of an `HttpError` thrown without one. */
+function getDefaultMessage(error: HttpError) {
+    if (error instanceof NotFoundError) {
+        return "Not found";
+    }
+    return error instanceof ValidationError ? "Validation error" : "";
 }
 
 /**

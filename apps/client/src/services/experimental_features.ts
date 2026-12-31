@@ -1,4 +1,3 @@
-import { t } from "./i18n";
 import options from "./options";
 
 export interface ExperimentalFeature {
@@ -7,11 +6,13 @@ export interface ExperimentalFeature {
     description: string;
 }
 
+// Not translated: experimental features are temporary.
 export const experimentalFeatures = [
     {
         id: "llm",
-        name: t("experimental_features.llm_name"),
-        description: t("experimental_features.llm_description"),
+        name: "AI / LLM Chat",
+        description: "Enable the AI chat sidebar and LLM chat notes powered by large language "
+            + "models."
     }
 ] as const satisfies ExperimentalFeature[];
 

@@ -24,16 +24,21 @@ import branches from "../../../services/branches";
 import { executeBulkActions } from "../../../services/bulk_action";
 import LoadResults from "../../../services/load_results";
 import noteAttributeCache from "../../../services/note_attribute_cache";
+import note_create from "../../../services/note_create";
 import searchService from "../../../services/search";
 import { buildNote } from "../../../test/easy-froca";
+import { highlightedTexts } from "../../../test/highlights";
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
 import BoardView, { BoardViewData, loadBoardEditing } from ".";
 import { getNoteTypeOptions, type NoteTypeOption } from "../../../services/note_types";
 import { collectShortcutHints } from "../../../services/shortcut_hints";
 import BoardApi, { getPendingWrites } from "./api";
-import { RAIL_EXIT_MS } from "./card_toolbar";
+import { RAIL_EXIT_MS } from "../../react/OverlayRail";
 import { DEFAULT_COLUMN_ICON } from "./columns";
-import { TREE_CLIPBOARD_TYPE } from "../../react/hooks";
+import { TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
+
+beforeAll(() => preloadDropdownPopups());
 
 // Stands in for the server: by the time the bulk action resolves, the notes carry the new value,
 // which is what makes the old column empty rather than merely renamed.
@@ -84,7 +89,7 @@ const NOTE_TYPE_OPTIONS = [
     id, title, icon, group: "type" as const, options: { type, mime }
 })) as NoteTypeOption[];
 
-vi.mock("../../react/IconPicker", () => ({
+vi.mock("../../react/IconPickerButton", () => ({
     IconPickerButton: ({ className, icon, onSelect, onOpened, onClosed }: {
         className?: string, icon: string, onSelect: (picked: string) => void,
         onOpened?: () => void, onClosed?: () => void
@@ -163,7 +168,7 @@ const saved: BoardViewData[] = [];
  * config it was handed, so the `viewConfig` prop only changes identity if the caller passed a new
  * object. That is exactly the condition the board's refresh effect depends on.
  */
-function Harness({ note, noteIds, initialConfig }: { note: ReturnType<typeof buildNote>, noteIds: string[], initialConfig: BoardViewData }) {
+function Harness({ note, noteIds, initialConfig, isReadOnly }: { note: ReturnType<typeof buildNote>, noteIds: string[], initialConfig: BoardViewData, isReadOnly?: boolean }) {
     const [ state, setState ] = useState<{ config: BoardViewData }>({ config: initialConfig });
     const saveConfig = useCallback((config: BoardViewData) => {
         saved.push(config);
@@ -186,6 +191,7 @@ function Harness({ note, noteIds, initialConfig }: { note: ReturnType<typeof bui
             saveConfig={saveConfig}
             media="screen"
             onReady={() => {}}
+            isReadOnly={isReadOnly}
         />
     );
 }
@@ -910,7 +916,10 @@ describe("A board in a tab the reader is not looking at", () => {
         const host = new Component();
         Object.assign(host, { noteContext: contextStub({ getMainContext: () => tab }) });
         const previousTabManager = appContext.tabManager;
-        appContext.tabManager = { getActiveMainContext: () => shown } as never;
+        appContext.tabManager = {
+            getActiveMainContext: () => shown,
+            mainNoteContexts: [ tab, otherTab ]
+        } as never;
 
         const mountPoint = document.createElement("div");
         container = mountPoint;
@@ -1008,6 +1017,68 @@ describe("A board in a tab the reader is not looking at", () => {
         expect(columnOf("First")).toBe("To Do");
 
         for (const attribute of froca.getNoteFromCache("split1")?.getAttributes() ?? []) {
+            if (attribute.name === "status") attribute.value = "Done";
+        }
+        await draw();
+        expect(columnOf("First")).toBe("Done");
+
+        appContext.tabManager = previousTabManager;
+    });
+
+    /**
+     * The quick edit popup's context is outside the tab row, so it is never the active tab. Its
+     * board is on screen while the popup is, so a card made in it has to appear at once.
+     */
+    it("redraws for a change while its context is outside the tab row", async () => {
+        const note = buildNote({
+            title: "Board",
+            "#collection": "",
+            "#viewType": "board",
+            children: [
+                { id: "popup1", title: "First", "#status": "To Do" },
+                { id: "popup2", title: "Second", "#status": "Done" }
+            ]
+        });
+
+        const tab = {};
+        const popup = {};
+        const host = new Component();
+        Object.assign(host, { noteContext: contextStub({ getMainContext: () => popup }) });
+        const previousTabManager = appContext.tabManager;
+        appContext.tabManager = {
+            getActiveMainContext: () => tab,
+            mainNoteContexts: [ tab ]
+        } as never;
+
+        const mountPoint = document.createElement("div");
+        container = mountPoint;
+        document.body.appendChild(mountPoint);
+
+        const draw = async () => {
+            await act(async () => {
+                render(
+                    <ParentComponent.Provider value={host}>
+                        <Harness
+                            note={note}
+                            noteIds={[ ...note.getChildNoteIds() ]}
+                            initialConfig={{ columns: [ { value: "To Do" }, { value: "Done" } ] }}
+                        />
+                    </ParentComponent.Provider>,
+                    mountPoint
+                );
+            });
+            await act(async () => { await flush(); });
+        };
+
+        const columnOf = (title: string) => [ ...mountPoint.querySelectorAll(".board-column") ]
+            .find(column => [ ...column.querySelectorAll(".board-note") ]
+                .some(card => card.textContent?.includes(title)))
+            ?.getAttribute("data-column");
+
+        await draw();
+        expect(columnOf("First")).toBe("To Do");
+
+        for (const attribute of froca.getNoteFromCache("popup1")?.getAttributes() ?? []) {
             if (attribute.name === "status") attribute.value = "Done";
         }
         await draw();
@@ -3147,6 +3218,7 @@ describe("Board column rename", () => {
         expect(show).not.toHaveBeenCalled();
 
         press("pointerdown", 0);
+        press("pointermove", 2);
         vi.advanceTimersByTime(1000);
         expect(show).toHaveBeenCalled();
 
@@ -3173,7 +3245,8 @@ describe("Board column rename", () => {
      */
     it("offers an existing note from the new-item button while the field is empty", async () => {
         const { container } = await setup();
-        const chosen = vi.spyOn(dialog, "chooseNote").mockResolvedValue("existing");
+        const chosen = vi.spyOn(dialog, "chooseNote").mockResolvedValue("existing")
+            .mockResolvedValueOnce(null);
         const added = vi.spyOn(BoardApi.prototype, "addExistingItem").mockResolvedValue(true);
         const slot = container.querySelectorAll<HTMLElement>(".board-column")[1]
             .querySelector<HTMLElement>(".board-new-item");
@@ -3188,12 +3261,15 @@ describe("Board column rename", () => {
         if (!editor) throw new Error("expected the editor");
         expect(button()?.className).toContain("bx-folder-open");
 
-        await act(async () => {
-            slot?.querySelector<HTMLElement>(".title-editor-submit")
-                ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        const press = () => act(async () => {
+            button()?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
             await flush();
         });
-        expect(chosen).toHaveBeenCalled();
+        await press();
+        expect(chosen).toHaveBeenCalledOnce();
+        // The dialog was closed without a pick.
+        expect(added).not.toHaveBeenCalled();
+        await press();
         // No place given: the field below a column adds the note at the end of it.
         expect(added).toHaveBeenCalledWith("Doing", "existing", undefined);
 
@@ -3467,14 +3543,18 @@ describe("Board editors and menus", () => {
         Object.defineProperty(content, "scrollHeight", { value: 900, configurable: true });
         Object.defineProperty(content, "clientHeight", { value: 300, configurable: true });
 
-        let reachedBoard = false;
-        board.addEventListener("wheel", () => { reachedBoard = true; });
-        await act(async () => {
-            content.dispatchEvent(new Event("wheel", { bubbles: true }));
+        const view = board.querySelector(".board-view-container");
+        const wheel = () => act(async () => {
+            content.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
             await flush();
         });
+        await wheel();
+        expect(view?.scrollLeft).toBe(0);
 
-        expect(reachedBoard).toBe(false);
+        // A column that fits has nothing to scroll, so the wheel is the board's.
+        Object.defineProperty(content, "scrollHeight", { value: 300, configurable: true });
+        await wheel();
+        expect(view?.scrollLeft).toBe(40);
     });
 
     /** Types a name into the add-column editor and commits it by blurring. */
@@ -3640,7 +3720,20 @@ describe("Board grouped by a relation", () => {
         expect(header?.querySelector("input.note-autocomplete")).toBeTruthy();
     });
 
-    async function renderRelationBoard() {
+    it("keeps the link in the strip of a collapsed column", async () => {
+        const { board } = await renderRelationBoard({ collapsed: true });
+        expect(board.querySelector(".board-column")?.classList.contains("collapsed")).toBe(true);
+        expect(board.querySelector(".board-column h3 .title a")?.textContent).toBe("In progress");
+    });
+
+    it("picks a note for a new column as well", async () => {
+        const { board } = await renderRelationBoard();
+        const slot = board.querySelector<HTMLElement>(".board-add-column");
+        await act(async () => { slot?.click(); await flush(); });
+        expect(slot?.querySelector("input.note-autocomplete")).toBeTruthy();
+    });
+
+    async function renderRelationBoard({ collapsed = false } = {}) {
         const target = buildNote({ title: "In progress" });
         const note = buildNote({
             title: "Board",
@@ -3662,7 +3755,7 @@ describe("Board grouped by a relation", () => {
                         notePath={`root/${note.noteId}`}
                         noteIds={[ ...note.getChildNoteIds() ]}
                         highlightedTokens={null}
-                        viewConfig={{ columns: [ { value: target.noteId } ] }}
+                        viewConfig={{ columns: [ { value: target.noteId, collapsed } ] }}
                         saveConfig={() => {}}
                         media="screen"
                         onReady={() => {}}
@@ -3980,8 +4073,8 @@ describe("Board filtering", () => {
             tokens: [ { token: "First", type: "plain" } ]
         });
 
-        const marks = [ ...container.querySelectorAll(".board-note .title .ck-find-result") ];
-        expect(marks.map(el => el.textContent)).toEqual([ "First" ]);
+        const titles = [ ...container.querySelectorAll(".board-note .title") ];
+        expect(titles.flatMap((title) => highlightedTexts("search-match", title))).toEqual([ "First" ]);
     });
 
     /**
@@ -4034,6 +4127,60 @@ describe("Board filtering", () => {
             { value: "To Do", collapsed: true, keepCollapsed: true },
             { value: "Done" }
         ]);
+    });
+
+    it("closes and opens every column while filtering, without writing", async () => {
+        await setup({ matched: [ "filtered1" ] });
+        const collapsed = () => [ ...container.querySelectorAll(".board-column") ]
+            .map(column => column.classList.contains("collapsed"));
+        const press = (label: string) => act(async () => {
+            container.querySelector<HTMLElement>(
+                `.board-overlay-controls button[aria-label="board_view.${label}"]`)?.click();
+            await flush();
+        });
+        expect(collapsed()).toEqual([ false, true ]);
+
+        await press("collapse-all-columns");
+        expect(collapsed()).toEqual([ true, true ]);
+        await press("expand-all-columns");
+        expect(collapsed()).toEqual([ false, false ]);
+        expect(saved).toEqual([]);
+    });
+
+    it("keeps a card made while filtering on the board, marked as outside the filter", async () => {
+        const note = await setup({ matched: [ "filtered1" ] });
+        const created = buildNote({ id: "filtered5", title: "Fifth", "#status": "To Do" });
+        const create = vi.spyOn(note_create, "createNote").mockImplementation(async () => {
+            fileCard(note, created);
+            return { note: created, branch: froca.branches[`${note.noteId}_filtered5`] };
+        });
+        const slot = container.querySelector<HTMLElement>(".board-new-item");
+        await act(async () => { slot?.click(); await flush(); });
+        const editor = slot?.querySelector<HTMLTextAreaElement>("textarea");
+        if (!editor) throw new Error("expected the editor");
+        await type(editor, "Fifth");
+        await act(async () => {
+            editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            await flush();
+        });
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={host}>
+                    <Harness
+                        note={note} noteIds={[ ...note.getChildNoteIds() ]}
+                        initialConfig={{ columns: [ { value: "To Do" }, { value: "Done" } ],
+                            filterQuery: "#urgent" }}
+                    />
+                </ParentComponent.Provider>, container);
+            await flush();
+        });
+        await act(async () => { await flush(); });
+        create.mockRestore();
+
+        expect(cardTitles(0)).toEqual([ "First", "Fifth" ]);
+        expect([ ...container.querySelectorAll(".board-column:first-child .board-note") ]
+            .map(card => !!card.querySelector(".board-note-outside-filter")))
+            .toEqual([ false, true ]);
     });
 
     /**
@@ -5082,7 +5229,9 @@ describe("Card toolbar on mobile", () => {
     });
 
     /** A board of two columns, three cards, nothing sorted, and an inbox only when asked for. */
-    async function setup({ withInbox = false } = {}) {
+    async function setup(
+        { withInbox = false, orderBy }: { withInbox?: boolean, orderBy?: string } = {}
+    ) {
         disposeShownModals();
 
         const note = buildNote({
@@ -5105,7 +5254,9 @@ describe("Card toolbar on mobile", () => {
                     <Harness
                         note={note}
                         noteIds={[ ...note.getChildNoteIds() ]}
-                        initialConfig={{ columns: [ { value: "To Do" }, { value: "Done" } ] }}
+                        initialConfig={{
+                            columns: [ { value: "To Do", orderBy }, { value: "Done" } ]
+                        }}
                     />
                 </ParentComponent.Provider>,
                 container
@@ -5310,6 +5461,19 @@ describe("Card toolbar on mobile", () => {
         show.mockRestore();
     });
 
+    it("offers one insertion in a column that sorts its cards, at its foot", async () => {
+        await setup({ orderBy: "title" });
+        await focus("tool1");
+        expect(buttons()).toEqual([
+            "bx-rename", "bx-plus", "bx-task-x", "bx-dots-vertical-rounded"
+        ]);
+
+        await act(async () => { button("bx-plus").click(); await flush(); });
+        const column = container.querySelector(".board-column");
+        expect(column?.querySelector(".board-new-item.inserting")).toBeNull();
+        expect(column?.querySelector(".board-new-item.editing")).not.toBeNull();
+    });
+
     /**
      * A board with an inbox keeps a card whose grouping value is cleared, in the inbox, so what
      * takes a card off such a board is deleting the note, as on the card's menu.
@@ -5473,6 +5637,14 @@ describe("Selection mode on mobile", () => {
         await act(async () => { headerButton("bx-x").click(); });
         expect(bar()).toBeNull();
         expect(board()?.classList.contains("selecting")).toBe(false);
+
+        // The button that starts it ends it too, as it can still be reached with the keyboard.
+        await startSelecting();
+        await tap("pick1");
+        expect(selected()).toEqual([ "pick1" ]);
+        await startSelecting();
+        expect(bar()).toBeNull();
+        expect(selected()).toEqual([]);
     });
 
     it("offers no way to delete what is picked out of a read-only board", async () => {
@@ -5710,6 +5882,20 @@ describe("Column toolbar on mobile", () => {
         expect(toolbar()).toBeNull();
     });
 
+    it("stays while the focus is on the rail itself", async () => {
+        await setup();
+        await act(async () => { heading(0).focus(); });
+        const leaveFor = (next: Element | null) => act(async () => {
+            heading(0).dispatchEvent(
+                new FocusEvent("focusout", { bubbles: true, relatedTarget: next }));
+        });
+
+        await leaveFor(button("bx-edit-alt"));
+        expect(toolbar()?.classList.contains("leaving")).toBe(false);
+        await leaveFor(heading(1));
+        expect(toolbar()?.classList.contains("leaving")).toBe(true);
+    });
+
     /** Neither gesture the hint names is there on a touch screen, where the rail collapses. */
     it("leaves the collapse hint off the heading", async () => {
         await setup();
@@ -5780,12 +5966,13 @@ describe("BoardView, read-only", () => {
         }
     });
 
-    async function setup(host = new Component()) {
+    /** `forced` makes the board read-only through `isReadOnly`, as a slide does, instead of `#readOnly`. */
+    async function setup(host = new Component(), { forced = false } = {}) {
         const note = buildNote({
             title: "Board",
             "#collection": "",
             "#viewType": "board",
-            "#readOnly": "",
+            ...(forced ? {} : { "#readOnly": "" }),
             children: [
                 { id: "roCard1", title: "First", "#status": "To Do" },
                 { id: "roCard2", title: "Second", "#status": "Done" }
@@ -5797,7 +5984,7 @@ describe("BoardView, read-only", () => {
         await act(async () => {
             render(
                 <ParentComponent.Provider value={host}>
-                    <Harness note={note} noteIds={[ ...note.getChildNoteIds() ]} initialConfig={{}} />
+                    <Harness note={note} noteIds={[ ...note.getChildNoteIds() ]} initialConfig={{}} isReadOnly={forced || undefined} />
                 </ParentComponent.Provider>,
                 mountPoint
             );
@@ -5810,6 +5997,14 @@ describe("BoardView, read-only", () => {
     const menuTitles = (show: { mock: { calls: unknown[][] } }) =>
         ((show.mock.calls.at(-1)?.[0] as { items: { title?: string }[] } | undefined)?.items ?? [])
             .map((item) => item.title);
+
+    it("is read-only through `isReadOnly` even when its note can be edited", async () => {
+        const board = await setup(new Component(), { forced: true });
+        expect(board.querySelector(".board-note")).not.toBeNull();
+        expect(board.querySelector(".board-new-item")).toBeNull();
+        expect(board.querySelector(".board-add-column")).toBeNull();
+        expect(board.querySelector(".board-note .edit-icon")).toBeNull();
+    });
 
     it("offers no way to add a card or a column, nor to rename either", async () => {
         vi.mocked(getNoteTypeOptions).mockClear();

@@ -1,14 +1,13 @@
 import { ButtonView, Plugin } from "ckeditor5";
 import copyIcon from "../icons/copy.svg?raw";
-import { escapeHtml } from "../utils";
 import { getReferenceTitleSync } from "./referencelink";
 
 /**
  * Adds a "Copy anchor link" button to the bookmark/anchor widget toolbar.
  * When clicked, copies a reference link href (e.g. `#root/noteId?bookmark=anchorName`)
- * to the clipboard via the host-provided `clipboard.copyHtml` callback (cross-browser
- * fallback + toast) — `navigator.clipboard` is undefined outside secure contexts, so
- * writing to it directly crashed the editor when Trilium is served over plain HTTP.
+ * to the clipboard via the host-provided `clipboard.copyReference` callback, which gives the
+ * link an address other applications can open and writes it where `navigator.clipboard` is
+ * undefined (outside secure contexts).
  */
 export default class CopyAnchorLinkButton extends Plugin {
 
@@ -36,8 +35,7 @@ export default class CopyAnchorLinkButton extends Plugin {
                     if (noteId && bookmarkId) {
                         const href = `#root/${noteId}?bookmark=${encodeURIComponent(bookmarkId)}`;
                         const title = getReferenceTitleSync(editor, href);
-                        const html = `<a class="reference-link" href="${escapeHtml(href)}">${escapeHtml(title)}</a>`;
-                        editor.config.get("clipboard")?.copyHtml?.(html, href);
+                        editor.config.get("clipboard")?.copyReference?.(href, title);
                     }
                 }
             });

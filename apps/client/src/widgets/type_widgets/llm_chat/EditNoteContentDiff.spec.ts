@@ -64,6 +64,7 @@ describe("parseNoteContentEdits", () => {
         expect(parseNoteContentEdits([])).toBeNull();
         expect(parseNoteContentEdits(undefined)).toBeNull();
         expect(parseNoteContentEdits("nope")).toBeNull();
+        expect(parseNoteContentEdits([{ oldText: "a", newText: "b" }, null])).toBeNull();
         expect(parseNoteContentEdits([{ oldText: "a" }])).toBeNull();
         expect(parseNoteContentEdits([{ oldText: 1, newText: 2 }])).toBeNull();
     });

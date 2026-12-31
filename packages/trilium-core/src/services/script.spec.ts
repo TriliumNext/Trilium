@@ -1,11 +1,21 @@
 import { trimIndentation } from "@triliumnext/commons";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
+import type BNote from "../becca/entities/bnote.js";
 import { buildNote } from "../test/becca_easy_mocking.js";
+import { expectCode } from "../test/keyring_contract.js";
+import { MemoryKeyring } from "../test/memory_keyring.js";
 import config from "./config.js";
 import { getContext } from "./context.js";
-import scriptService, { buildJsx, describeScriptFailure, executeBundle, getScriptBundle } from "./script.js";
+import { createUnavailableKeyring, initKeyring } from "./keyring/keyring.js";
+import { approvalStateName, scriptOwnerOf, serializeSecret } from "./keyring/script_secrets.js";
+import { getNotificationService } from "./notifications/index.js";
+import optionService from "./options.js";
+import scriptService, {
+    buildJsx, collectScriptRecord, describeScriptFailure, digestOfRecord, executeBundle,
+    getScriptBundle, toBundle
+} from "./script.js";
 import ws from "./ws.js";
 
 vi.mock("./sql.js", () => {
@@ -473,4 +483,316 @@ describe("describeScriptFailure", () => {
 
         expect(describeScriptFailure(looped)).toEqual({ message: "outer", noteId: "n1" });
     });
+});
+
+describe("script bundles with child modules", () => {
+    const originalScriptingEnabled = config.Security.backendScriptingEnabled;
+
+    beforeAll(() => {
+        config.Security.backendScriptingEnabled = true;
+    });
+
+    afterAll(() => {
+        config.Security.backendScriptingEnabled = originalScriptingEnabled;
+    });
+
+    beforeEach(() => {
+        becca.reset();
+        vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {}).mockClear();
+    });
+
+    it("injects matching child notes as modules, skipping excluded children", () => {
+        const parent = buildNote({
+            type: "code",
+            mime: "application/javascript;env=backend",
+            content: "return helper.value + 1;",
+            children: [
+                {
+                    title: "help-er",
+                    type: "code",
+                    mime: "application/javascript;env=backend",
+                    content: "module.exports = { value: 41 };"
+                },
+                {
+                    "title": "excluded",
+                    "type": "code",
+                    "mime": "application/javascript;env=backend",
+                    "content": "throw new Error('should not be included');",
+                    "#disableInclusion": ""
+                }
+            ]
+        });
+
+        const bundle = getScriptBundle(parent, true, "backend");
+        expect(bundle?.script).toContain("function(exports, module, require, api, helper)");
+        expect(bundle?.script).not.toContain("should not be included");
+        expect(bundle?.allNotes?.map((n) => n.title)).toEqual([ "New note", "help-er" ]);
+
+        getContext().init(() => {
+            expect(scriptService.executeNote(parent, {})).toBe(42);
+        });
+    });
+
+    it("collects the HTML of child notes", () => {
+        const parent = buildNote({
+            type: "code",
+            mime: "application/javascript;env=frontend",
+            content: "",
+            children: [ { title: "markup", type: "file", mime: "text/html", content: "<b>child html</b>" } ]
+        });
+
+        const bundle = getScriptBundle(parent, true, "frontend");
+        expect(bundle?.html).toBe("<b>child html</b>");
+        expect(bundle?.allNotes?.map((n) => n.title)).toEqual([ "New note", "markup" ]);
+    });
+
+    it("runs a script whose children include HTML, passing only script children as modules", () => {
+        const parent = buildNote({
+            type: "code",
+            mime: "application/javascript;env=backend",
+            content: "return typeof markup + ':' + helper.value;",
+            children: [
+                { title: "markup", type: "file", mime: "text/html", content: "<b>child html</b>" },
+                { title: "helper", type: "code", mime: "application/javascript;env=backend", content: "module.exports = { value: 7 };" }
+            ]
+        });
+
+        const bundle = getScriptBundle(parent, true, "backend");
+        expect(bundle?.html).toBe("<b>child html</b>");
+        expect(bundle?.script).toContain("function(exports, module, require, api, helper)");
+        getContext().init(() => {
+            expect(scriptService.executeNote(parent, {})).toBe("undefined:7");
+        });
+    });
+
+    it("returns a stub bundle for a note that is already part of the bundle", () => {
+        const note = buildNote({ type: "code", mime: "application/javascript;env=backend", content: "return 1;" });
+
+        const bundle = getScriptBundle(note, true, "backend", [ note.noteId ]);
+        expect(bundle).toEqual({ note, script: "", html: "", allNotes: [ note ] });
+    });
+
+    it("builds the bundle of a record with the notes that its map of notes has", () => {
+        const parent = buildNote({
+            type: "code",
+            mime: "application/javascript;env=backend",
+            content: "return helper.value;",
+            children: [ {
+                title: "helper",
+                type: "code",
+                mime: "application/javascript;env=backend",
+                content: "module.exports = { value: 7 };"
+            } ]
+        });
+        const [ helper ] = parent.getChildNotes();
+        const record = collectScriptRecord(parent, "backend");
+        if (!record) throw new Error("expected a record");
+
+        const notes = new Map<string, BNote | null>([
+            [ parent.noteId, null ], [ helper.noteId, helper ]
+        ]);
+        expect(toBundle(record, notes, "backend")).toEqual({
+            note: undefined,
+            script: getScriptBundle(parent, true, "backend")?.script,
+            html: "",
+            allNotes: [ helper ],
+            digest: digestOfRecord(record)
+        });
+        expect(toBundle(record, new Map(), "backend"))
+            .toMatchObject({ note: undefined, allNotes: [] });
+    });
+
+    it("compiles a JSX note", () => {
+        const note = buildNote({ type: "code", mime: "text/jsx", content: "return <p>hi</p>;" });
+
+        const bundle = getScriptBundle(note, true, "frontend");
+        expect(bundle?.script).toContain("api.preact.h('p'");
+        expect(bundle?.script).toContain("return await ((async function(exports, module, require, api)");
+    });
+
+    it("does nothing for notes that are not a backend script, warning only for frontend scripts", () => {
+        const textNote = buildNote({ type: "text", content: "hi" });
+        const envlessScript = buildNote({ type: "code", mime: "application/javascript", content: "" });
+
+        expect(scriptService.executeNote(textNote, {})).toBeUndefined();
+        expect(scriptService.executeNote(envlessScript, {})).toBeUndefined();
+        expect(ws.sendMessageToAllClients).not.toHaveBeenCalled();
+    });
+
+    it("gives no bundle for a note that is not a script", () => {
+        const textNote = buildNote({ type: "text", content: "hi" });
+
+        expect(scriptService.getScriptBundleForFrontend(textNote)).toBeUndefined();
+        getContext().init(() => {
+            expect(() => scriptService.executeScript("() => 1", [], textNote.noteId, textNote.noteId, "notes", textNote.noteId, becca))
+                .toThrow(/Unable to determine script bundle/);
+        });
+    });
+
+    it("passes function parameters through as source", () => {
+        const note = buildNote({ type: "code", mime: "application/javascript;env=backend", content: "" });
+
+        getContext().init(() => {
+            const result = scriptService.executeScript("(fn) => fn(2)", [ "!@#Function: (x) => x * 10" ], note.noteId, note.noteId, "notes", note.noteId, becca);
+            expect(result).toBe(20);
+        });
+    });
+});
+
+describe("script bundles of titles and IDs with quotes, backslashes and line breaks", () => {
+    const BACKEND = "application/javascript;env=backend";
+    /** A title that sets a global if the generated code runs it. */
+    const INJECTING_TITLE = `a" + (globalThis.injectedByTitle = 1) + "`;
+    const injected = () => (globalThis as { injectedByTitle?: number }).injectedByTitle;
+    const originalScriptingEnabled = config.Security.backendScriptingEnabled;
+
+    beforeAll(() => {
+        config.Security.backendScriptingEnabled = true;
+    });
+
+    afterAll(() => {
+        config.Security.backendScriptingEnabled = originalScriptingEnabled;
+    });
+
+    beforeEach(() => {
+        becca.reset();
+        delete (globalThis as { injectedByTitle?: number }).injectedByTitle;
+    });
+
+    it("runs the script with each note as a module, and nothing of a title", () => {
+        const children = [
+            { id: "quote'\"id", title: INJECTING_TITLE },
+            { id: "back\\slash\\", title: "ends with \\" },
+            { id: "line\nbreak", title: "line\nbreak" }
+        ];
+        const requires = children.map(({ title }) => `require(${JSON.stringify(title)}).value`);
+        const parent = buildNote({
+            id: "parent\"'\\\n",
+            type: "code",
+            mime: BACKEND,
+            content: `return ${requires.join(" + ")};`,
+            children: children.map(({ id, title }, index) => ({
+                id,
+                title,
+                type: "code",
+                mime: BACKEND,
+                content: `module.exports = { value: ${index + 1} };`
+            }))
+        });
+
+        getContext().init(() => {
+            expect(scriptService.executeNote(parent, {})).toBe(6);
+        });
+        expect(injected()).toBeUndefined();
+    });
+
+    it.each([
+        [ INJECTING_TITLE, "failing" ],
+        [ "ends with \\", "back\\slash" ],
+        [ "line\nbreak", "quote'\"id\n" ]
+    ])("names a failing note %j verbatim in the error", (title, id) => {
+        const parent = buildNote({
+            type: "code",
+            mime: BACKEND,
+            content: `return require(${JSON.stringify(title)});`,
+            children: [
+                { id, title, type: "code", mime: BACKEND, content: "throw new Error('boom');" }
+            ]
+        });
+
+        let failure: unknown;
+        getContext().init(() => {
+            try {
+                scriptService.executeNote(parent, {});
+            } catch (e) {
+                failure = e;
+            }
+        });
+
+        expect(describeScriptFailure(failure)).toEqual({ message: "boom", noteId: id });
+        expect((failure as Error).message)
+            .toBe(`Load of script note "${title}" (${id}) failed with: boom`);
+        expect(injected()).toBeUndefined();
+    });
+});
+
+describe("api.secrets of a backend script", () => {
+    const BACKEND = "application/javascript;env=backend";
+    const originalScriptingEnabled = config.Security.backendScriptingEnabled;
+    let keyring: MemoryKeyring;
+
+    beforeAll(() => {
+        config.Security.backendScriptingEnabled = true;
+    });
+
+    afterAll(() => {
+        config.Security.backendScriptingEnabled = originalScriptingEnabled;
+    });
+
+    beforeEach(async () => {
+        becca.reset();
+        keyring = new MemoryKeyring();
+        await keyring.setDocument(optionService.getOption("documentId"));
+        initKeyring(keyring);
+        vi.spyOn(getNotificationService(), "create")
+            .mockImplementation(() => ({ outcome: "categoryOff", notification: null }));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        initKeyring(createUnavailableKeyring());
+    });
+
+    it("comes with the digest of the record of a backend root loaded from the database", () => {
+        const note = buildNote({
+            type: "code", mime: BACKEND, content: "api.log(1);",
+            children: [ { type: "code", mime: BACKEND, content: "module.exports = 1;" } ]
+        });
+        const digest = getScriptBundle(note, true, "backend")?.digest;
+        expect(digest).toMatch(/^[A-Za-z0-9_-]{86}$/);
+        expect(getScriptBundle(note, true, "backend")?.digest).toBe(digest);
+        expect(getScriptBundle(note, true, "backend", [], "return 1;")?.digest).toBeUndefined();
+        expect(getScriptBundle(note, false, "backend")?.digest).toBeUndefined();
+        expect(getScriptBundle(note, true, "frontend")?.digest).toBeUndefined();
+        expect(getScriptBundle(note, true, "backend", [ note.noteId ])?.digest).toBeUndefined();
+
+        const [ child ] = note.getChildNotes();
+        child.getContent = () => "module.exports = 2;";
+        expect(getScriptBundle(note, true, "backend")?.digest).not.toBe(digest);
+    });
+
+    it("works for the bundle that the user approved, with its child modules", async () => {
+        const note = buildNote({
+            type: "code", mime: BACKEND,
+            content: "return Promise.all([ api.secrets.get(\"token\"), reader() ]);",
+            children: [ {
+                title: "reader", type: "code", mime: BACKEND,
+                content: "module.exports = () => api.secrets.get(\"token\");"
+            } ]
+        });
+        await keyring.set(scriptOwnerOf(note.noteId), "token", serializeSecret("t0ken"));
+        const run = () => getContext().init(() => scriptService.executeNote(note, {}));
+
+        await expectCode(run(), "not-approved");
+        await approve(note);
+        expect(await run()).toEqual([ "t0ken", "t0ken" ]);
+
+        note.getContent = () => "return api.secrets.get(\"token\");";
+        await expectCode(run(), "not-approved");
+    });
+
+    it("refuses code that a page sends, even for an approved note", async () => {
+        const note = buildNote({ type: "code", mime: BACKEND, content: "" });
+        await approve(note);
+        const call = getContext().init(() => scriptService.executeScript(
+            "() => api.secrets.get(\"token\")", [], note.noteId, note.noteId, "notes", note.noteId,
+            becca));
+        await expectCode(call, "not-allowed");
+    });
+
+    async function approve(note: BNote) {
+        const digest = getScriptBundle(note, true, "backend")?.digest ?? "";
+        const name = approvalStateName(optionService.getOption("documentId"), note.noteId);
+        await keyring.setDeviceState(name, digest);
+    }
 });

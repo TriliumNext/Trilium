@@ -1,10 +1,10 @@
 import { BlobRow, getNoteIcon, NoteType } from "@triliumnext/commons";
+import { getPluginNoteTypeIcon } from "../../../services/plugins.js";
 import { decodeUtf8 } from "../../../services/utils/binary.js";
-import escape from "escape-html";
 
 import becca from "../../../becca/becca.js";
 
-import { isStringNote } from "../../../services/utils/index.js";
+import { escapeHtml, isStringNote } from "../../../services/utils/index.js";
 import sql from "../../sql.js";
 import AbstractShacaEntity from "./abstract_shaca_entity.js";
 import type { SNoteRow } from "./rows.js";
@@ -31,6 +31,9 @@ class SNote extends AbstractShacaEntity {
     children: SNote[];
     ownedAttributes: SAttribute[];
     private __attributeCache: SAttribute[] | null;
+    /** The note's own `#shareCredentials` labels, kept out of every attribute list and cache. */
+    #credentialLabels: SAttribute[] = [];
+    #credentialCache: SAttribute[] | null = null;
     targetRelations: SAttribute[];
     attachments: SAttachment[];
 
@@ -71,7 +74,7 @@ class SNote extends AbstractShacaEntity {
     }
 
     getVisibleChildBranches() {
-        return this.getChildBranches().filter((branch) => !branch.isHidden && !branch.getNote().isLabelTruthy("shareHiddenFromTree"));
+        return this.getChildBranches().filter((branch) => !branch.isHidden && !branch.getNote().isHiddenFromShareTree());
     }
 
     getParentNotes() {
@@ -94,7 +97,16 @@ class SNote extends AbstractShacaEntity {
         return this.getVisibleChildNotes().length > 0;
     }
 
+    /** The note's content, empty when `shaca.canReadContent()` refuses the note. */
     getContent(silentNotFoundError = false) {
+        if (!this.shaca.canReadContent(this)) {
+            return this.hasStringContent() ? "" : new Uint8Array();
+        }
+
+        return this.readBlob(silentNotFoundError);
+    }
+
+    protected readBlob(silentNotFoundError: boolean) {
         const row = sql.getRow<Pick<BlobRow, "content">>(/*sql*/`SELECT content FROM blobs WHERE blobId = ?`, [this.blobId]);
 
         if (!row) {
@@ -129,17 +141,45 @@ class SNote extends AbstractShacaEntity {
         }
 
         if (type && name) {
-            return attributeCache.filter((attr) => attr.type === type && attr.name === name && !isCredentials(attr));
+            return attributeCache.filter((attr) => attr.type === type && attr.name === name);
         } else if (type) {
-            return attributeCache.filter((attr) => attr.type === type && !isCredentials(attr));
+            return attributeCache.filter((attr) => attr.type === type);
         } else if (name) {
-            return attributeCache.filter((attr) => attr.name === name && !isCredentials(attr));
+            return attributeCache.filter((attr) => attr.name === name);
         }
-        return attributeCache.filter((attr) => !isCredentials(attr));
+        return attributeCache.slice();
     }
 
-    getCredentials() {
-        return this.__getAttributes([]).filter(isCredentials);
+    /**
+     * Files `attribute` under the note: a `#shareCredentials` label among the credentials only
+     * `getCredentials()` reads, any other attribute in `ownedAttributes` and `shaca.attributes`.
+     */
+    addOwnedAttribute(attribute: SAttribute) {
+        if (isCredentials(attribute)) {
+            this.#credentialLabels.push(attribute);
+            return;
+        }
+
+        this.ownedAttributes.push(attribute);
+        this.shaca.attributes[attribute.attributeId] = attribute;
+    }
+
+    /**
+     * Returns the `#shareCredentials` labels of the note in shaca and in becca. Shaca holds only
+     * shared notes, so `__getAttributes()` misses a label inherited from a template, an `~inherit`
+     * target or a parent outside the share, which becca resolves as the app does.
+     */
+    getCredentials(): { value: string }[] {
+        return [
+            ...this.#getCredentialLabels([]),
+            ...becca.getNote(this.noteId)?.getLabels(CREDENTIALS) ?? []
+        ];
+    }
+
+    /** Whether `#shareHiddenFromTree` applies in shaca or in becca, as with `getCredentials()`. */
+    isHiddenFromShareTree() {
+        return this.isLabelTruthy("shareHiddenFromTree")
+            || !!becca.getNote(this.noteId)?.isLabelTruthy("shareHiddenFromTree");
     }
 
     __getAttributes(path: string[]) {
@@ -184,6 +224,37 @@ class SNote extends AbstractShacaEntity {
         }
 
         return this.__attributeCache;
+    }
+
+    /** Resolves the `#shareCredentials` labels as `__getAttributes()` resolves the others. */
+    #getCredentialLabels(path: string[]): SAttribute[] {
+        if (path.includes(this.noteId)) {
+            return [];
+        }
+
+        if (!this.#credentialCache) {
+            const newPath = [ ...path, this.noteId ];
+            const labels = this.#credentialLabels.slice();
+
+            if (this.noteId !== "root") {
+                for (const parentNote of this.parents) {
+                    const parentLabels = parentNote.#getCredentialLabels(newPath);
+                    labels.push(...parentLabels.filter((label) => label.isInheritable));
+                }
+            }
+
+            for (const relation of this.getAttributes(RELATION)) {
+                const templateNote = [ "template", "inherit" ].includes(relation.name)
+                    && this.shaca.notes[relation.value];
+                if (templateNote) {
+                    labels.push(...templateNote.#getCredentialLabels(newPath));
+                }
+            }
+
+            this.#credentialCache = [ ...new Set(labels) ];
+        }
+
+        return this.#credentialCache;
     }
 
     __getInheritableAttributes(path: string[]) {
@@ -491,7 +562,7 @@ class SNote extends AbstractShacaEntity {
     }
 
     get escapedTitle() {
-        return escape(this.title);
+        return escapeHtml(this.title);
     }
 
     get encodedTitle() {
@@ -529,7 +600,8 @@ class SNote extends AbstractShacaEntity {
             workspaceIconClass: undefined,
             iconClass,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
 
         return `tn-icon ${icon}`;

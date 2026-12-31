@@ -4,10 +4,10 @@ import fs from "fs";
 import http from "http";
 import https from "https";
 import { networkInterfaces } from "os";
-import tmp from "tmp";
 
 import buildApp from "./app.js";
 import { TRILIUM_LOGO } from "./log_provider.js";
+import anonymizationService from "./services/anonymization.js";
 import config from "./services/config.js";
 import dataDir from "./services/data_dir.js";
 import { startCpuProfiler, writeCpuProfile } from "./services/cpu_profiler.js";
@@ -15,9 +15,12 @@ import { registerOcrHandlers } from "./services/handlers.js";
 import host from "./services/host.js";
 import { registerServerLlmExtensions } from "./services/llm/index.js";
 import { listListeningUrls } from "./services/network_addresses.js";
+import { registerEmailChannelType } from "./services/notifications/email/index.js";
+import { registerWebhookChannelType } from "./services/notifications/notification_secrets.js";
 import port from "./services/port.js";
 import { installProcessErrorHandlers, markAppReady } from "./services/process_errors.js";
 import { isScriptingEnabled } from "./services/scripting_guard.js";
+import { registerPdfTocGenerator } from "./services/toc/pdf.js";
 import { isElectron } from "./services/utils.js";
 import { publishHealthcheckTarget } from "./services/healthcheck.js";
 import { getDbSize } from "./services/sql_init.js";
@@ -68,20 +71,23 @@ export default async function startTriliumServer(): Promise<Express> {
         process.exit(1);
     }
 
-    tmp.setGracefulCleanup();
-
+    // Before the app starts the notification channels, which load the registered types once.
+    registerWebhookChannelType();
+    registerEmailChannelType();
     const app = await buildApp();
+    anonymizationService.removeLeftoverStagingFiles();
     const httpServer = startHttpServer(app);
 
-    // Only providers that serve clients over the TCP listener need the HTTP server
-    // and session parser (the server's WebSocket provider, or the desktop composite
-    // when LAN access is on). A pure Electron-IPC provider isn't HTTP-attachable, so
+    // Only providers that serve clients over the TCP listener need the HTTP server, the
+    // session parser and the CSRF token check (the server's WebSocket provider, or the desktop
+    // composite when LAN access is on). A pure Electron-IPC provider isn't HTTP-attachable, so
     // it's skipped here and no WS endpoint is bound. Gating on the capability rather
     // than a concrete type keeps www.ts platform-agnostic.
     const messaging = getMessagingProvider();
     if (isHttpAttachableMessagingProvider(messaging)) {
         const sessionParser = (await import("./routes/session_parser.js")).default;
-        messaging.attachToHttpServer(httpServer, sessionParser);
+        const { isValidCsrfToken } = await import("./routes/csrf_protection.js");
+        messaging.attachToHttpServer(httpServer, sessionParser, isValidCsrfToken);
     }
 
     const { ws } = await import("@triliumnext/core");
@@ -89,6 +95,7 @@ export default async function startTriliumServer(): Promise<Express> {
 
     registerOcrHandlers();
     registerServerLlmExtensions();
+    registerPdfTocGenerator();
 
     // Everything the application needs in order to be usable is now up, so from here on an escaped error
     // is a contained failure rather than a broken startup, and stops being fatal.
@@ -114,7 +121,7 @@ async function displayStartupMessage() {
     getLog().info(`💾 DB size:     ${utils.formatSize(getDbSize() * 1024)}`);
 
     if (isScriptingEnabled()) {
-        getLog().info("WARNING: Backend script execution is ENABLED. Backend scripts have full server access including " +
+        getLog().warn("Backend script execution is ENABLED. Backend scripts have full server access including " +
                  "filesystem, network, and OS commands. Only enable in trusted environments.");
     } else {
         getLog().info("Backend script execution is DISABLED. Set [Security] backendScriptingEnabled=true in config.ini to enable.");

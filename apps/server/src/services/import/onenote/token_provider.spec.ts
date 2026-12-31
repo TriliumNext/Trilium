@@ -109,4 +109,30 @@ describe("createGraphTokenProvider", () => {
         await expect(getAccessToken()).resolves.toBe("new-access");
         expect(refresh).toHaveBeenCalledTimes(2);
     });
+
+    it("folds a non-Error refresh failure into the same sign-in-again message", async () => {
+        const { getAccessToken, refresh } = setup({ accessToken: "stale", refreshToken: "r", expiresAt: Date.now() - 1000 });
+        refresh.mockRejectedValueOnce("network unreachable");
+
+        await expect(getAccessToken()).rejects.toThrow("The OneNote connection could not be refreshed (network unreachable). Please sign in again.");
+    });
+
+    it("passes a failure to store the refreshed token on as it is", async () => {
+        const { getAccessToken, refresh, write } = setup(
+            { accessToken: "stale", refreshToken: "r", expiresAt: Date.now() - 1000 });
+        refresh.mockResolvedValue(refreshResult);
+        const failure = new Error("The session could not be saved.");
+        write.mockRejectedValueOnce(failure);
+
+        await expect(getAccessToken()).rejects.toBe(failure);
+        await expect(getAccessToken()).resolves.toBe("new-access");
+    });
+
+    it("counts a snapshot without an access token as a lost connection", async () => {
+        const { getAccessToken, refresh } = setup({ refreshToken: "r" });
+
+        await expect(getAccessToken()).rejects.toThrow(
+            "The OneNote connection was lost. Please sign in again and restart the import.");
+        expect(refresh).not.toHaveBeenCalled();
+    });
 });

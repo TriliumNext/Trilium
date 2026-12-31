@@ -45,12 +45,12 @@
         # Don't refresh these by hand — `pnpm chore:update-flake-electron` rewrites both
         # bindings from the release's SHASUMS256.txt, and the update-nix-flake workflow
         # opens a PR whenever apps/desktop/package.json moves ahead of the pin.
-        pinnedElectronVersion = "45.0.0";
+        pinnedElectronVersion = "45.8.2";
         pinnedElectronHashes = {
-          x86_64-linux = "22f6a10bd3f7fef987ddbb379d3375ce664ad0c98a9a50f80c89f1718a0c3e3a";
-          aarch64-linux = "a80d92b1ad6c111545a12632b8a75cedce614a41866e500810d4050d947f90e9";
-          aarch64-darwin = "896c3a50b148e89a158dca08a6996a022ddf39b23aac871e107f5b4087f8caa9";
-          headers = "1xwf0ph68l3479v11n2rfzgyg8rfwi81whb10ngbalsc1v2jy68s";
+          x86_64-linux = "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3";
+          aarch64-linux = "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc";
+          aarch64-darwin = "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e";
+          headers = "1yvwnbizi1qp7chmqcy9kgbz8b31mxm64wikdq0lwjf01s2d0smq";
         };
         mkElectronBin = pkgs.callPackage (
           pkgs.path + "/pkgs/development/tools/electron/binary/generic.nix"
@@ -176,6 +176,66 @@
           filter = workspaceSourceFilter;
           src = ./.;
         };
+        # pnpm2nix drops the packages whose `os`/`cpu` exclude the build platform, but
+        # removes a snapshot's reference to one only when it reads `name@version`. A
+        # reference with a suffix, such as electron-installer-dmg's optional
+        # `appdmg: 0.6.6(patch_hash=…)`, survives and points at a package without a
+        # `resolution`, which crashes pnpm's hoisted install ("Cannot use 'in' operator
+        # to search for 'directory' in undefined"). Remove those references first,
+        # using the platform names pnpm2nix derives from `stdenv.hostPlatform`.
+        targetOs =
+          if stdenv.hostPlatform.isLinux then "linux"
+          else if stdenv.hostPlatform.isDarwin then "darwin"
+          else null;
+        targetCpu =
+          if stdenv.hostPlatform.isx86_64 then "x64"
+          else if stdenv.hostPlatform.isAarch64 then "arm64"
+          else null;
+        # pnpm 12 skips an optional dependency through an override with the `:optional`
+        # selector and the `-` value, which pnpm 11 rejects (ERR_PNPM_INVALID_SELECTOR).
+        # The workspace file and the lockfile turn those overrides back into the
+        # `ignoredOptionalDependencies` list that pnpm 11 reads.
+        ignoredOptionalToPnpm11 = ''
+          def skipsOptional: (.key | endswith(":optional")) and .value == "-";
+          ([.overrides // {} | to_entries[] | select(skipsOptional) | .key | rtrimstr(":optional")])
+            as $ignored
+          | if ($ignored | length) == 0 then . else
+              .overrides |= with_entries(select(skipsOptional | not))
+              | .ignoredOptionalDependencies = ((.ignoredOptionalDependencies // []) + $ignored)
+            end
+        '';
+        pnpmWorkspaceYaml =
+          pkgs.runCommand "pnpm-workspace.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-workspace.yaml} workspace.json
+              jq '${ignoredOptionalToPnpm11}' workspace.json > converted.json
+              json2yaml converted.json $out
+            '';
+        pnpmLockYaml =
+          pkgs.runCommand "pnpm-lock.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-lock.yaml} lock.json
+              jq --argjson os '${builtins.toJSON targetOs}' --argjson cpu '${builtins.toJSON targetCpu}' '
+                def compatible:
+                  ($os == null or .os == null or (.os | index($os)) != null)
+                  and ($cpu == null or .cpu == null or (.cpu | index($cpu)) != null);
+                ([.packages | to_entries[] | select(.value | compatible | not) | {(.key): true}]
+                  | add // {}) as $incompatible
+                | def prune:
+                    with_entries(select(
+                      $incompatible[.key + "@" + (.value | sub("\\(.*$"; ""))] | not));
+                  .snapshots |= map_values(
+                    (if .dependencies then .dependencies |= prune else . end)
+                    | (if .optionalDependencies then .optionalDependencies |= prune else . end))
+                | ${ignoredOptionalToPnpm11}
+              ' lock.json > $out
+            '';
         packageJson = builtins.fromJSON (builtins.readFile ./package.json);
         packageJsonDesktop = builtins.fromJSON (builtins.readFile ./apps/desktop/package.json);
 
@@ -193,10 +253,10 @@
 
             src = fullCleanSource ./.;
             packageJSON = ./package.json;
-            pnpmLockYaml = ./pnpm-lock.yaml;
+            inherit pnpmLockYaml;
 
             workspace = workspaceSource;
-            pnpmWorkspaceYaml = ./pnpm-workspace.yaml;
+            inherit pnpmWorkspaceYaml;
 
             inherit nodejs pnpm;
 
@@ -210,8 +270,11 @@
             # avoid ERR_PNPM_RESOLUTION_SHAPE_MISMATCH errors
             env.PNPM_CONFIG_TRUST_LOCKFILE = "true";
 
-            # remove pnpm version override
+            # pnpm2nix copies pnpmWorkspaceYaml in postUnpack, before the build enters the
+            # source root, so the source keeps its own copy unless it is replaced here.
+            # Then remove the pnpm version override.
             preConfigure = ''
+              cp -f ${pnpmWorkspaceYaml} pnpm-workspace.yaml
               node -e "const p = require('./package.json'); delete p.packageManager; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
             '';
 
@@ -314,6 +377,12 @@
           installCommands = ''
             mkdir -p $out/{bin,share/icons/hicolor/512x512/apps,opt/trilium}
             cp --archive apps/desktop/dist/* $out/opt/trilium
+            ${lib.optionalString stdenv.hostPlatform.isLinux ''
+              # Electron links libc++ statically, so nothing in its process provides the
+              # libstdc++ that prebuilt addons (better-sqlite3, sherpa-onnx) link against.
+              find $out/opt/trilium/node_modules -type f \( -name '*.node' -o -name '*.so' \) \
+                -exec patchelf --add-rpath ${lib.getLib stdenv.cc.cc}/lib {} \;
+            ''}
             cp apps/client/src/assets/icon.png $out/share/icons/hicolor/512x512/apps/trilium.png
             makeShellWrapper ${lib.getExe electron} $out/bin/trilium \
               "''${gappsWrapperArgs[@]}" \

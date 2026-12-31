@@ -1,4 +1,4 @@
-import { createContext, render } from "preact";
+import { type ComponentChild, createContext, render } from "preact";
 import { useContext, useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => {
 
     return {
         raising,
+        /** What `useMediaQuery()` answers, which here is whether the viewport is a phone's. */
+        isPhone: false,
         openDialog: vi.fn(async (dialog: JQuery<HTMLElement>) => {
             raising.push("openDialog");
             return dialog;
@@ -28,7 +30,10 @@ vi.mock("../../services/dialog", () => ({
 // Only what is reached while a dialog is raised: its own instance, and the tooltip class the
 // shared hooks patch as they load (see hooks.tsx).
 vi.mock("bootstrap", () => ({
-    Modal: { getOrCreateInstance: () => ({ hide: mocks.hide }) },
+    Modal: {
+        getOrCreateInstance: () => ({ hide: mocks.hide }),
+        getInstance: () => ({ hide: mocks.hide })
+    },
     Tooltip: class {
         static getInstance() { return null; }
         dispose() {}
@@ -43,13 +48,22 @@ vi.mock("../../components/app_context", () => ({
 }));
 
 vi.mock("./modal_focustrap", () => ({
-    suspendModalFocusTraps: mocks.suspendModalFocusTraps
+    suspendModalFocusTraps: mocks.suspendModalFocusTraps,
+    setBootstrapModal: () => {}
 }));
 
+vi.mock("./hooks/dom", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./hooks/dom")>()),
+    useMediaQuery: () => mocks.isPhone
+}));
+
+import appContext from "../../components/app_context";
 import { handleSystemBack } from "../../services/system_back";
 import Modal, { ScriptModal } from "./Modal";
+import { registerOpenPopup } from "./open_popups";
 
 let container: HTMLDivElement;
+const initialDevice = window.glob.device;
 
 beforeEach(() => {
     container = document.createElement("div");
@@ -63,6 +77,8 @@ beforeEach(() => {
 afterEach(() => {
     act(() => render(null, container));
     container.remove();
+    mocks.isPhone = false;
+    window.glob.device = initialDevice;
 });
 
 /**
@@ -191,6 +207,24 @@ describe("Modal", () => {
         expect(mocks.hide).toHaveBeenCalled();
     });
 
+    it("takes itself off the page when Bootstrap shows it after it left the tree while opening", async () => {
+        await act(async () => {
+            render(<DialogWithTypedInto show onHidden={() => {}} />, container);
+        });
+        const dialog = container.querySelector<HTMLElement>(".test-dialog");
+        expect(dialog).not.toBeNull();
+
+        await act(async () => { render(null, container); });
+        mocks.hide.mockClear();
+        // Bootstrap's `_showElement()` appends a detached modal to the body, then reports it shown.
+        if (dialog) {
+            document.body.append(dialog);
+            dialog.dispatchEvent(new Event("shown.bs.modal"));
+        }
+        expect(dialog?.isConnected).toBe(false);
+        expect(mocks.hide).toHaveBeenCalled();
+    });
+
     /**
      * Bootstrap marks a raised dialog with `show`, and Preact writes `className` in full whenever
      * the prop changes — so a host that says something about its note in the class took its own
@@ -222,6 +256,24 @@ describe("Modal", () => {
         expect(dialog?.classList.contains("with-hue")).toBe(false);
         expect(dialog?.classList.contains("test-dialog")).toBe(true);
         expect(dialog?.classList.contains("show")).toBe(true);
+    });
+
+    it("limits the width of the dialog, not of its backdrop", async () => {
+        await act(async () => {
+            render(
+                <Modal size="md" show onHidden={() => {}} minWidth="400px" maxWidth={600}>
+                    body
+                </Modal>,
+                container
+            );
+        });
+        const styleOf = (selector: string) => {
+            const element = container.querySelector<HTMLElement>(selector);
+            const { minWidth, maxWidth } = element?.style ?? {};
+            return [ minWidth, maxWidth ];
+        };
+        expect(styleOf(".modal-dialog")).toEqual([ "400px", "600px" ]);
+        expect(styleOf(".modal")).toEqual([ "", "" ]);
     });
 
     it("renders without a class of the host's own", async () => {
@@ -316,6 +368,94 @@ describe("Modal", () => {
     });
 });
 
+describe("Modal mobile header", () => {
+    it("heads the dialog on a phone with a back button, the title and the footer's buttons",
+        async () => {
+            await renderOnPhone(<PageDialog />);
+
+            const dialog = container.querySelector<HTMLElement>(".modal-dialog");
+            expect(dialog?.classList).toContain("modal-dialog-full-page-on-mobile");
+            expect(dialog?.classList).toContain("modal-dialog-with-mobile-header");
+            const header = dialog?.querySelector(".modal-header");
+            expect(header?.classList).toContain("modal-mobile-header");
+            expect(header?.children).toHaveLength(3);
+            const [ back, title, actions ] = [ ...(header?.children ?? []) ];
+            expect(back?.classList).toContain("modal-back-button");
+            expect(back?.classList).toContain("bx-chevron-left");
+            expect(title?.textContent).toBe("Page");
+            expect(actions?.querySelector(".footer-button")).toBeTruthy();
+            for (const selector of [
+                ".help-button", ".custom-title-bar-button", ".btn-close", ".header-item",
+                ".modal-footer"
+            ]) {
+                expect(dialog?.querySelector(selector)).toBeNull();
+            }
+        });
+
+    it("closes on the back button and the system back, unless the dialog goes back itself",
+        async () => {
+            await renderOnPhone(<PageDialog />);
+            await act(async () => backButton()?.click());
+            expect(mocks.hide).toHaveBeenCalledOnce();
+
+            const onBack = vi.fn();
+            await act(async () => render(<PageDialog onBack={onBack} />, container));
+            mocks.hide.mockClear();
+            await act(async () => backButton()?.click());
+            expect(handleSystemBack()).toBe(true);
+            expect(onBack).toHaveBeenCalledTimes(2);
+            expect(mocks.hide).not.toHaveBeenCalled();
+        });
+
+    it("keeps the footer's submit button in the form", async () => {
+        const onSubmit = vi.fn();
+        await renderOnPhone(<PageDialog onSubmit={onSubmit} />);
+
+        const form = container.querySelector("form");
+        const header = form?.firstElementChild;
+        expect(header?.classList).toContain("modal-mobile-header");
+        const submit = header?.querySelector<HTMLButtonElement>(".footer-button");
+        expect(submit).toBeTruthy();
+        await act(async () => submit?.click());
+        expect(onSubmit).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the usual header and footer on a tablet, on the desktop and without the prop",
+        async () => {
+            const plainDialog = (
+                <Modal
+                    size="md"
+                    title="Page"
+                    footer={<button type="button" className="footer-button">OK</button>}
+                    show
+                    onHidden={() => {}}
+                >body</Modal>
+            );
+            const cases: [ typeof initialDevice, boolean, ComponentChild ][] = [
+                [ "mobile", false, <PageDialog /> ],
+                [ "desktop", true, <PageDialog /> ],
+                [ "mobile", true, plainDialog ]
+            ];
+            for (const [ device, isPhone, dialog ] of cases) {
+                window.glob.device = device;
+                mocks.isPhone = isPhone;
+                await act(async () => render(dialog, container));
+                expect(backButton()).toBeNull();
+                expect(container.querySelector(".modal-header > .btn-close")).not.toBeNull();
+                expect(container.querySelector(".modal-footer > .footer-button")).not.toBeNull();
+                await act(async () => render(null, container));
+            }
+        });
+
+    it("opens its help page in a popup from the usual header", async () => {
+        await act(async () => render(<PageDialog />, container));
+        await act(async () => container.querySelector<HTMLButtonElement>(".help-button")?.click());
+        expect(appContext.triggerCommand).toHaveBeenCalledWith("openInPopup", {
+            noteIdOrPath: "_help_page_help"
+        });
+    });
+});
+
 /**
  * Bootstrap's modal events are native events, so they bubble, and a modal opened from inside another
  * one is a DOM descendant of it. The listeners must therefore answer only for their own element.
@@ -333,6 +473,18 @@ describe("Modal stacking", () => {
         expect(onOuterHidden).toHaveBeenCalledOnce();
     });
 
+    it("does not report a nested modal's start of closing as its own", () => {
+        const { outer, inner, onOuterHide, onInnerHide } = renderNested();
+
+        fire(inner, "hide.bs.modal");
+
+        expect(onInnerHide).toHaveBeenCalledOnce();
+        expect(onOuterHide).not.toHaveBeenCalled();
+
+        fire(outer, "hide.bs.modal");
+        expect(onOuterHide).toHaveBeenCalledOnce();
+    });
+
     it("does not report a nested modal's opening as its own", () => {
         const { inner, onOuterShown, onInnerShown } = renderNested();
 
@@ -341,9 +493,140 @@ describe("Modal stacking", () => {
         expect(onInnerShown).toHaveBeenCalledOnce();
         expect(onOuterShown).not.toHaveBeenCalled();
     });
+
+    it("marks only the modal that finished opening, until it is hidden", () => {
+        const { outer, inner } = renderNested();
+
+        fire(inner, "shown.bs.modal");
+        expect(inner.classList.contains("modal-shown")).toBe(true);
+        expect(outer.classList.contains("modal-shown")).toBe(false);
+
+        fire(outer, "shown.bs.modal");
+        fire(inner, "hidden.bs.modal");
+        expect(inner.classList.contains("modal-shown")).toBe(false);
+        expect(outer.classList.contains("modal-shown")).toBe(true);
+    });
+});
+
+describe("Modal status bar tint", () => {
+    const userAgent = navigator.userAgent;
+    const setUserAgent = (value: string) => Object.defineProperty(navigator, "userAgent", {
+        value, configurable: true
+    });
+
+    afterEach(() => {
+        setUserAgent(userAgent);
+        window.glob.device = initialDevice;
+    });
+
+    /** Renders a dialog, removes it and returns whether it had the strip. */
+    function hasTint(props: { isFullPageOnMobile?: boolean; hasMobileHeader?: boolean } = {}) {
+        act(() => render(
+            <Modal size="lg" title="Task" show onHidden={() => {}} {...props}>x</Modal>, container
+        ));
+        expect(container.querySelector(".modal-dialog")).not.toBeNull();
+        const found = !!container.querySelector(".modal > .modal-status-bar-tint");
+        act(() => render(null, container));
+        return found;
+    }
+
+    it("is only in the sheets of the mobile layout on iOS", () => {
+        setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)");
+        window.glob.device = "mobile";
+        expect(hasTint()).toBe(true);
+        expect(hasTint({ isFullPageOnMobile: true })).toBe(false);
+        expect(hasTint({ hasMobileHeader: true })).toBe(false);
+
+        window.glob.device = "desktop";
+        expect(hasTint()).toBe(false);
+
+        window.glob.device = "mobile";
+        setUserAgent("Mozilla/5.0 (Linux; Android 16) Mobile");
+        expect(hasTint()).toBe(false);
+    });
+});
+
+describe("Modal focus", () => {
+    it("gives focus back on closing, unless another dialog has taken it meanwhile", () => {
+        const before = document.createElement("button");
+        document.body.appendChild(before);
+        before.focus();
+
+        // The chooser is up when its gear opens Options, which takes focus before the chooser's
+        // closing transition ends (#12976).
+        act(() => render(
+            <>
+                <Modal className="closing-modal" size="md" title="Closing" show onHidden={() => {}}>
+                    closing body
+                </Modal>
+                <Modal className="next-modal" size="md" title="Next" show={false} keepInDom onHidden={() => {}}>
+                    <input className="next-input" />
+                </Modal>
+            </>,
+            container
+        ));
+        const closing = container.querySelector<HTMLElement>(".closing-modal");
+        const nextInput = container.querySelector<HTMLInputElement>(".next-input");
+        if (!closing || !nextInput) {
+            throw new Error("both modals should be in the DOM");
+        }
+
+        nextInput.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(nextInput);
+
+        // Closing with focus still its own hands it back to where it came from.
+        closing.tabIndex = -1;
+        closing.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(before);
+
+        before.remove();
+    });
+
+    it("leaves the focus in a popup opened from elsewhere, but not in one of its own", () => {
+        const before = document.createElement("button");
+        const popup = document.createElement("div");
+        popup.className = "tn-popup";
+        popup.tabIndex = -1;
+        document.body.append(before, popup);
+        before.focus();
+        act(() => render(
+            <Modal className="closing-modal" size="md" title="Closing" show onHidden={() => {}}>
+                <button className="toggle" />
+            </Modal>,
+            container
+        ));
+        const closing = container.querySelector<HTMLElement>(".closing-modal");
+        const ownToggle = container.querySelector<HTMLElement>(".toggle");
+        if (!closing || !ownToggle) {
+            throw new Error("The modal was not rendered");
+        }
+        const openPopupFrom = (anchor: Element) => registerOpenPopup(() => {}, {
+            contains: (target) => popup.contains(target),
+            getAnchor: () => anchor
+        });
+
+        const closeForeign = openPopupFrom(document.body);
+        popup.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(popup);
+        closeForeign();
+
+        const closeOwn = openPopupFrom(ownToggle);
+        popup.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(before);
+        closeOwn();
+
+        before.remove();
+        popup.remove();
+    });
 });
 
 function renderNested() {
+    const onOuterHide = vi.fn();
+    const onInnerHide = vi.fn();
     const onOuterHidden = vi.fn();
     const onInnerHidden = vi.fn();
     const onOuterShown = vi.fn();
@@ -357,6 +640,7 @@ function renderNested() {
             title="Outer"
             show={false}
             keepInDom
+            onHide={onOuterHide}
             onHidden={onOuterHidden}
             onShown={onOuterShown}
         >
@@ -367,6 +651,7 @@ function renderNested() {
                 show={false}
                 keepInDom
                 stackable
+                onHide={onInnerHide}
                 onHidden={onInnerHidden}
                 onShown={onInnerShown}
             >
@@ -383,11 +668,48 @@ function renderNested() {
     }
     expect(outer.contains(inner)).toBe(true);
 
-    return { outer, inner, onOuterHidden, onInnerHidden, onOuterShown, onInnerShown };
+    return {
+        outer, inner, onOuterHide, onInnerHide, onOuterHidden, onInnerHidden, onOuterShown,
+        onInnerShown
+    };
 }
 
 function fire(element: HTMLElement, type: string) {
     act(() => {
         element.dispatchEvent(new CustomEvent(type, { bubbles: true }));
     });
+}
+
+/** A dialog with each part that the mobile header moves or leaves out. */
+function PageDialog({ onBack, onSubmit }: { onBack?: () => void; onSubmit?: () => void }) {
+    return (
+        <Modal
+            className="page-dialog"
+            size="md"
+            title="Page"
+            hasMobileHeader
+            helpPageId="page_help"
+            customTitleBarButtons={[
+                { title: "Extra", iconClassName: "bx-star", onClick: () => {} }
+            ]}
+            header={<span className="header-item" />}
+            footer={<button type="submit" className="footer-button">OK</button>}
+            show
+            onHidden={() => {}}
+            onBack={onBack}
+            onSubmit={onSubmit}
+        >body</Modal>
+    );
+}
+
+async function renderOnPhone(dialog: ComponentChild) {
+    mocks.isPhone = true;
+    window.glob.device = "mobile";
+    await act(async () => {
+        render(dialog, container);
+    });
+}
+
+function backButton() {
+    return container.querySelector<HTMLButtonElement>(".modal-back-button");
 }

@@ -175,10 +175,9 @@ function encryptTextRepresentation(textRepresentation: string, isProtected: bool
  * it than a caller that has no key, and one unreadable blob should not fail the request around it.
  *
  * One inherited edge: a stored value whose length rules out ciphertext altogether takes
- * dataEncryptionService's recovery path for zadam/trilium#510, which hands back what it was given —
- * and only under Node, since that path is selected by a Node crypto error message. Nothing writes a
- * value of that shape here ({@link encryptTextRepresentation} is the only writer and always emits real
- * ciphertext), so this is noted rather than defended against.
+ * dataEncryptionService's recovery path for zadam/trilium#510, which hands back what it was given.
+ * Nothing writes a value of that shape here ({@link encryptTextRepresentation} is the only writer
+ * and always emits real ciphertext), so this is noted rather than defended against.
  */
 function decryptTextRepresentation(textRepresentation: string | null | undefined, isProtected: boolean): string {
     if (!textRepresentation) {
@@ -203,8 +202,12 @@ function decryptTextRepresentation(textRepresentation: string | null | undefined
 
 function calculateContentHash({ blobId, content, textRepresentation }: Pick<BlobRow, "blobId" | "content" | "textRepresentation">) {
     const textRepresentationSegment = textRepresentation ? `|${textRepresentation}` : "";
-    return hash(`${blobId}|${content.toString()}${textRepresentationSegment}`);
+    const text = typeof content === "string" ? content : hashContentDecoder.decode(content);
+    return hash(`${blobId}|${text}${textRepresentationSegment}`);
 }
+
+/** Decodes byte content as Node's `Buffer.toString()` does, so hashes computed before still match. */
+const hashContentDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * Whether a stored blob is a sync stub: empty content under a `blobId` that is not the hash of empty

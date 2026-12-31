@@ -61,8 +61,11 @@ interface TriliumGlob {
     isStandalone: boolean;
     /** Whether this is a development build. */
     isDev: boolean;
-    /** Active UI locale code (e.g. "en", "de"). */
-    currentLocale: string;
+    /**
+     * The language that Trilium is displayed in. Its \`id\` is Trilium's own, such as \`cn\` for
+     * Chinese. For the code that \`Intl\` accepts, use \`api.getCurrentLanguage()\`.
+     */
+    currentLocale: { id: string; name: string; rtl?: boolean };
     /** Whether the active locale is right-to-left. */
     isRtl: boolean;
     /** Base URL prefix for the internal REST API. */

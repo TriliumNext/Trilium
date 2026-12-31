@@ -5,15 +5,15 @@
     /* One line of caption plus the card's padding. Exact, so the collapse animates. */
     --item-picker-item-height: calc(1.4em + 2 * var(--card-padding-block));
     --item-picker-fold-duration: 0.15s;
+    --item-picker-popup-width: 250px;
+    --item-picker-popup-detailed-width: 320px;
+    --item-picker-popup-searchable-height: 400px;
 }
 
-.modal.item-picker-dialog {
-    .modal-body {
-        /* A column, so the empty state can take the space the list leaves. */
-        display: flex;
-        flex-direction: column;
-        padding-inline: var(--item-picker-inline-padding);
-    }
+.item-picker {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
 
     /* Holds the list. The empty state is positioned over it. */
     .item-picker-results {
@@ -21,9 +21,19 @@
         flex: 1 0 auto;
     }
 
-    .modal-dialog {
-        /* Half again as wide as a small dialog, to fit the inline padding. */
-        max-width: 405px;
+    .item-picker-description,
+    .item-picker-notice {
+        margin: 0 0 12px;
+        overflow-wrap: anywhere;
+    }
+
+    .item-picker-description {
+        color: var(--muted-text-color);
+    }
+
+    .item-picker-notice {
+        font-size: .9em;
+        white-space: pre-line;
     }
 
     .settings-search {
@@ -70,6 +80,10 @@
             opacity calc(var(--item-picker-fold-duration) * 0.7) ease;
     }
 
+    .tn-card-body {
+        gap: 0;
+    }
+
     .item-picker-item {
         display: flex;
         align-items: center;
@@ -92,12 +106,42 @@
         margin-block-end: 0;
     }
 
+    .item-picker-wrapping {
+        height: auto;
+        min-height: var(--item-picker-item-height);
+
+        .item-picker-caption {
+            overflow-wrap: anywhere;
+            white-space: normal;
+        }
+    }
+
     .item-picker-folded {
         height: 0;
+        min-height: 0;
         margin-block: 0;
         padding-block: 0;
         border-width: 0;
         opacity: 0;
+    }
+
+    .item-picker-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .item-picker-detail {
+        color: var(--muted-text-color);
+        font-size: .85em;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+    }
+
+    .tn-icon.use-note-color {
+        color: var(--custom-color, inherit);
     }
 
     /* Marked by colour alone, as the quick search marks its results. */
@@ -133,6 +177,25 @@
         visibility: visible;
         transition: opacity var(--item-picker-fold-duration) ease;
     }
+}
+
+.tn-card-body > .item-picker-item {
+    /* The card lays its own segments out with a gap; these carry their own so they can fold. */
+    margin-block-start: 0;
+}
+
+.modal.item-picker-dialog {
+    .modal-body {
+        /* A column, so the empty state can take the space the list leaves. */
+        display: flex;
+        flex-direction: column;
+        padding-inline: var(--item-picker-inline-padding);
+    }
+
+    .modal-dialog {
+        /* Half again as wide as a small dialog, to fit the inline padding. */
+        max-width: 405px;
+    }
 
     /* One animation for the whole list, however many items it holds. */
     .item-picker-groups {
@@ -141,16 +204,7 @@
     }
 }
 
-.tn-card-body > .item-picker-item {
-    /* The card lays its own segments out with a gap; these carry their own so they can fold. */
-    margin-block-start: 0;
-}
-
-.modal.item-picker-dialog .tn-card-body {
-    gap: 0;
-}
-
-/* One height whatever it holds, the list scrolling inside it.
+/* A searchable picker keeps one height whatever the filter leaves, the list scrolling inside it.
 
    The height goes on `.modal-content`: a scrollable modal only caps that box, which is otherwise
    sized by its contents and shrinks as the filter narrows the list. `.modal-dialog` then fills
@@ -163,19 +217,40 @@ body:not(.mobile) .modal.item-picker-dialog {
         margin-block: 0;
     }
 
-    .modal-content {
+    &.item-picker-searchable .modal-content {
         height: 60vh;
         max-height: 100%;
     }
+}
 
-    .item-picker-item {
-        --card-padding-block: 6px;
-    }
+body:not(.mobile) .item-picker .item-picker-item {
+    --card-padding-block: 6px;
 }
 
 /* A phone fills the screen instead, together with `isFullPageOnMobile`. */
 body.mobile .modal.item-picker-dialog .modal-content {
     height: 100%;
+}
+
+.item-picker-popup {
+    width: var(--item-picker-popup-width);
+
+    &.item-picker-detailed {
+        width: var(--item-picker-popup-detailed-width);
+    }
+
+    &.item-picker-searchable {
+        height: var(--item-picker-popup-searchable-height);
+    }
+
+    .item-picker {
+        min-height: 100%;
+    }
+
+    .item-picker-notice {
+        margin-block-end: 8px;
+        padding-inline: 4px;
+    }
 }
 
 @keyframes item-picker-rise {
@@ -184,13 +259,11 @@ body.mobile .modal.item-picker-dialog .modal-content {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .modal.item-picker-dialog {
-        .item-picker-groups {
-            animation: none;
-        }
+    .modal.item-picker-dialog .item-picker-groups {
+        animation: none;
+    }
 
-        .item-picker-item {
-            transition: none;
-        }
+    .item-picker .item-picker-item {
+        transition: none;
     }
 }

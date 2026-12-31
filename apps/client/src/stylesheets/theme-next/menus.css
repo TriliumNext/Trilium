@@ -187,29 +187,6 @@ html body .dropdown-item[disabled] {
     border-top: 1px solid var(--menu-item-delimiter-color);
 }
 
-/* Menu item arrow */
-body.mobile .dropdown-submenu .dropdown-toggle::after,
-body.desktop .dropdown-submenu .dropdown-toggle::after {
-    content: "\ed3b" !important;
-    position: absolute;
-    display: flex !important;
-    align-items: center;
-    justify-content: center;
-    top: 0;
-    inset-inline-end: 0;
-    margin: unset !important;
-    border: unset !important;
-    padding: 0 4px;
-    font-family: boxicons;
-    font-size: 1.2em;
-    color: var(--menu-item-arrow-color) !important;
-}
-
-/* Right to left, the end side is the left, so the arrow points the other way. */
-body[dir=rtl] .dropdown-submenu .dropdown-toggle::after {
-    content: "\ea4d" !important;
-}
-
 /* Menu item group heading */
 
 /* The heading body */
@@ -223,6 +200,10 @@ body[dir=rtl] .dropdown-submenu .dropdown-toggle::after {
     font-size: 0.8em;
     letter-spacing: 1pt;
     color: var(--menu-item-group-header-color) !important;
+}
+
+.dropdown-menu li:first-child > h6 {
+    padding-top: 4px;
 }
 
 /* The delimiter line */
@@ -242,7 +223,7 @@ body[dir=rtl] .dropdown-submenu .dropdown-toggle::after {
 }
 
 /* Static menus (used as a list, such as on the note revisions dialog) */
-body.desktop .dropdown-menu.static {
+:is(body.desktop, body.mobile.tablet) .dropdown-menu.static {
     box-shadow: unset;
     border-radius: 4px;
     border: unset;
@@ -251,7 +232,7 @@ body.desktop .dropdown-menu.static {
     user-select: none;
 }
 
-body.desktop .dropdown-menu.static .dropdown-item.active {
+:is(body.desktop, body.mobile.tablet) .dropdown-menu.static .dropdown-item.active {
     --active-item-text-color: var(--menu-text-color);
 }
 
@@ -318,7 +299,7 @@ body.mobile .dropdown-menu.note-autocomplete-menu {
     }
 }
 
-body.mobile .dropdown-menu:where(:not(.note-autocomplete-menu)) {
+body.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
     --mobile-menu-group-radius: 6px;
     --dropdown-menu-padding-vertical: 0.7em;
     --dropdown-menu-padding-horizontal: 1em;
@@ -341,18 +322,22 @@ body.mobile .dropdown-menu:where(:not(.note-autocomplete-menu)) {
         border-radius: 0;
     }
 
+    .dropdown-item:has(.description) {
+        --dropdown-menu-padding-vertical: 0.45em;
+    }
+
     .dropdown-item:first-of-type,
-    .dropdown-divider + .dropdown-item,
+    :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-item,
     .dropdown-custom-item:first-of-type,
-    .dropdown-divider + .dropdown-custom-item {
+    :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-custom-item {
         border-top-left-radius: var(--mobile-menu-group-radius);
         border-top-right-radius: var(--mobile-menu-group-radius);
     }
 
     .dropdown-item:last-of-type,
-    .dropdown-item:has(+ .dropdown-divider),
+    .dropdown-item:has(+ .dropdown-divider, + li > .dropdown-header),
     .dropdown-custom-item:last-of-type,
-    .dropdown-custom-item:has(+ .dropdown-divider) {
+    .dropdown-custom-item:has(+ .dropdown-divider, + li > .dropdown-header) {
         border-bottom-left-radius: var(--mobile-menu-group-radius);
         border-bottom-right-radius: var(--mobile-menu-group-radius);
         border-bottom: 0 !important;

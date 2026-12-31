@@ -1,0 +1,25 @@
+:where(:root) {
+    --duration-picker-column-gap: 0.5em;
+}
+
+.duration-picker {
+    display: flex;
+    justify-content: center;
+    gap: var(--duration-picker-column-gap);
+
+    .duration-picker-units {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .duration-picker-sizer {
+        display: flex;
+        flex-direction: column;
+        padding-inline: 0.75em;
+        height: 0;
+        font-weight: var(--picker-column-selected-font-weight);
+        white-space: nowrap;
+        overflow: hidden;
+        visibility: hidden;
+    }
+}

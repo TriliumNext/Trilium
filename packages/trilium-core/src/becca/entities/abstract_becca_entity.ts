@@ -1,3 +1,5 @@
+import { PROTECTED_BLOB_PREFIX } from "@triliumnext/commons/src/lib/utils.js";
+
 import { ValidationError } from "../../errors.js";
 import eventService from "../../services/events";
 
@@ -212,6 +214,15 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
                     this.deleteBlobIfNotUsed(oldBlobId);
                 }
             }
+
+            // Emitted when the entity holds other content, also when that content was already
+            // stored as the blob of another entity.
+            if (newBlobId !== oldBlobId) {
+                eventService.emit(eventService.ENTITY_CHANGED, {
+                    entityName: "blobs",
+                    entity: this
+                });
+            }
         });
     }
 
@@ -238,11 +249,10 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
     private getUnencryptedContentForHashCalculation(unencryptedContent: Uint8Array | string) {
         if (this.isProtected) {
             // a "random" prefix makes sure that the calculated hash/blobId is different for a decrypted/encrypted content
-            const encryptedPrefixSuffix = "t$[nvQg7q)&_ENCRYPTED_?M:Bf&j3jr_";
             if (typeof unencryptedContent === "string") {
-                return `${encryptedPrefixSuffix}${unencryptedContent}`;
+                return `${PROTECTED_BLOB_PREFIX}${unencryptedContent}`;
             } else {
-                return concat2(encodeUtf8(encryptedPrefixSuffix), unencryptedContent)
+                return concat2(encodeUtf8(PROTECTED_BLOB_PREFIX), unencryptedContent)
             }
         }
         return unencryptedContent;
@@ -287,11 +297,6 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
             // overriding componentId will cause the frontend to think the change is coming from a different component
             // and thus reload
             componentId: opts.forceFrontendReload ? randomString(10) : null
-        });
-
-        eventService.emit(eventService.ENTITY_CHANGED, {
-            entityName: "blobs",
-            entity: this
         });
 
         return newBlobId;

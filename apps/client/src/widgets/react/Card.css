@@ -52,6 +52,51 @@
     margin-bottom: 4px;
 }
 
+.tn-card-heading-count {
+    min-width: 1.75em;
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--badge-background-color, var(--hover-item-background-color));
+    color: var(--badge-text-color, var(--muted-text-color));
+    font-size: .9em;
+    letter-spacing: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.tn-card.collapsed .tn-card-heading {
+    margin-bottom: 0;
+}
+
+.tn-card-heading-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover-item-background-color);
+    }
+
+    .tn-card-heading-toggle-icon {
+        font-size: 1.5em;
+    }
+}
+
+body[dir=rtl] .tn-card-heading-toggle-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-description {
     margin-bottom: 10px;
     color: var(--muted-text-color);
@@ -108,6 +153,57 @@
     }
 }
 
+.tn-card-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+
+    .tn-card-choice-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .tn-card-choice-check {
+        flex-shrink: 0;
+        margin-inline-start: auto;
+    }
+
+    .tn-card-choice-expander {
+        flex-shrink: 0;
+        font-size: 1.25em;
+    }
+
+    .tn-card-choice-expander-empty {
+        visibility: hidden;
+    }
+}
+
+body[dir=rtl] .tn-card-choice-expander {
+    transform: scaleX(-1);
+}
+
+.tn-card-expandable {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+
+    .tn-card-expandable-icon {
+        flex-shrink: 0;
+        font-size: 1.25em;
+    }
+
+    .tn-card-expandable-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+body[dir=rtl] .tn-card-expandable-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-section-link {
     display: flex;
     align-items: center;
@@ -162,7 +258,8 @@ body[dir=rtl] .tn-card-option::after {
         width: 7em;
     }
 
-    > .tn-number-unit-pair {
+    > .tn-number-unit-pair,
+    > .duration-input {
         width: auto;
     }
 }
@@ -183,7 +280,8 @@ body[dir=rtl] .tn-card-option::after {
 @container (max-width: 500px) {
     /* On a narrow card the name reads as a field label, set apart by weight rather than by size.
        Every row gets it, or a card would mix two kinds of label between its rows. */
-    .tn-card-option-title {
+    .tn-card-option-title,
+    .tn-card-expandable-label {
         font-weight: 500;
     }
 
@@ -217,7 +315,7 @@ body[dir=rtl] .tn-card-option::after {
        on it beside the pair. */
     .tn-card-option:has(> :is(
         .switch-widget, .tn-card-section-chevron, input[type="number"]
-    )):has(.tn-card-option-description) {
+    ), > .tn-card-option-actions > .switch-widget):has(.tn-card-option-description) {
         display: grid;
         grid-template-columns: 1fr auto;
         grid-template-areas:
@@ -258,12 +356,18 @@ body[dir=rtl] .tn-card-option::after {
         max-width: none;
         /* Room at the end for the mark standing over it, so the value stops short of it. */
         padding-inline: 0 calc(var(--card-option-mark-size) + 8px);
+        border: 0;
         background: none;
         color: var(--muted-text-color);
         overflow: hidden;
         text-align: end;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    /* The row's chevron stands in for the toggle's own caret. */
+    .tn-card .tn-card-option > .dropdown > .btn::after {
+        content: none;
     }
 
     /* Each state the theme gives a combo box would put the frame and the arrow back, so all of them

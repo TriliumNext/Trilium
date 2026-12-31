@@ -1,9 +1,10 @@
 import {
-    getContentRendererGroup, getNoteContentType, getShareThemeGroupFiles, type ShareThemeManifest
+    getContentRendererGroup, getNoteContentType, getShareThemeGroupFiles, isMarkdownMime,
+    type ShareThemeManifest
 } from "@triliumnext/commons";
 import ejs from "ejs";
-import { convert as convertToText } from "html-to-text";
 import { t } from "i18next";
+import { parse } from "node-html-parser";
 
 import becca from "../../../becca/becca.js";
 import type BBranch from "../../../becca/entities/bbranch.js";
@@ -74,9 +75,7 @@ export default class ShareThemeExportProvider extends ZipExportProvider {
 
         if (note) {
             // Prepare search index.
-            searchContent = typeof content === "string" ? convertToText(content, {
-                whitespaceCharacters: "\t\r\n\f​  "
-            }) : "";
+            searchContent = typeof content === "string" ? htmlToSearchText(content) : "";
 
             // TODO: This will probably never match, but should it be exclude from running on code/jsFrontend notes?
             const getLink = (noteId: string) => (noteId === this.rootMeta?.noteId
@@ -86,22 +85,24 @@ export default class ShareThemeExportProvider extends ZipExportProvider {
             content = renderNoteForExport(note, branch, basePath, ancestors, this.iconPacks,
                 getLink);
             if (typeof content === "string") {
-                // Rewrite attachment download links
-                content = content.replace(/href="api\/attachments\/([a-zA-Z0-9_]+)\/download"/g, (match, attachmentId) => {
+                // Rewrite attachment download links and the sources of media players
+                content = content.replace(/(href|src)="api\/attachments\/([a-zA-Z0-9_]+)\/download"/g, (match, attrName, attachmentId) => {
                     const attachmentMeta = (noteMeta.attachments || []).find((attMeta) => attMeta.attachmentId === attachmentId);
                     if (attachmentMeta?.dataFileName) {
-                        return `href="${attachmentMeta.dataFileName}"`;
+                        return `${attrName}="${attachmentMeta.dataFileName}"`;
                     }
                     return match;
                 });
 
-                // Rewrite note links
-                content = content.replace(/href="[^"]*\.\/([a-zA-Z0-9_\/]{12})[^"]*"/g, (match, id) => {
+                // Rewrite note links, keeping the blocks and the bookmark that
+                // `renderNoteForExport()` wrote after each.
+                const noteLink = /href="[^"]*\.\/([a-zA-Z0-9_\/]{12})([^"]*)"/g;
+                content = content.replace(noteLink, (match, id, suffix) => {
                     if (match.includes("/assets/")) return match;
                     if (id === this.rootMeta?.noteId) {
-                        return `href="${basePath}"`;
+                        return `href="${basePath}${suffix}"`;
                     }
-                    return `href="#root/${id}"`;
+                    return `href="#root/${id}${suffix}"`;
                 });
                 content = this.rewriteFn(content, noteMeta);
             }
@@ -143,7 +144,7 @@ export default class ShareThemeExportProvider extends ZipExportProvider {
 
         // An attachment keeps its file; an image or file note becomes a page, with its file
         // written beside it.
-        if (type === null && (mime.startsWith("image/") || existingExtension === ".zip")) {
+        if (type === null && (/^(image|video|audio)\//.test(mime) || existingExtension === ".zip")) {
             return null;
         }
 
@@ -321,9 +322,21 @@ export function hasMermaidDiagrams(note: BNote) {
             return String(subtreeNote.getContent()).includes("language-mermaid");
         }
 
-        return subtreeNote.type === "code" && subtreeNote.mime === "text/x-markdown"
+        return subtreeNote.type === "code" && isMarkdownMime(subtreeNote.mime)
             && MARKDOWN_MERMAID_FENCE.test(String(subtreeNote.getContent()));
     });
 }
 
 const MARKDOWN_MERMAID_FENCE = /^ {0,3}(`{3,}|~{3,})\s*mermaid\b/m;
+
+/**
+ * The text of `html` for the static search index: block boundaries become spaces, every run of
+ * whitespace (zero-width spaces included) collapses to one, and scripts and styles are dropped.
+ */
+export function htmlToSearchText(html: string) {
+    const root = parse(html);
+    for (const element of root.querySelectorAll("script, style")) {
+        element.remove();
+    }
+    return root.structuredText.replace(/[\s​]+/g, " ").trim();
+}

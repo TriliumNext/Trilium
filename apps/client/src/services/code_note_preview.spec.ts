@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca.js";
+import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants.js";
 
 type PreviewModule = typeof import("./code_note_preview.js");
 type CodeMirrorPreviewModule = typeof import("@triliumnext/codemirror/src/code_preview.js");
@@ -48,6 +49,43 @@ describe("renderCodeNotePreview", () => {
             .toMatch(/^\.code-preview\[data-code-theme-t="monokai"\]/);
     });
 
+    it("gives the colors of the code theme for a light or a dark background, unscoped, for a slide", async () => {
+        const matching = await freshModule({ codeNoteThemeMatchesApp: "true" });
+        expect(await matching.getCodePreviewThemeCss(false))
+            .toMatch(/^\.code-preview\[data-code-theme-l="vs-code-light"\]/);
+        expect(await matching.getCodePreviewThemeCss(true))
+            .toMatch(/^\.code-preview\[data-code-theme-d="vs-code-dark"\]/);
+
+        const single = await freshModule({ codeNoteThemeMatchesApp: "false" });
+        expect(await single.getCodePreviewThemeCss(true)).toMatch(/^\.code-preview\[data-code-theme-t="monokai"\]/);
+    });
+
+    it("follows the options of code blocks for one, and colors both kinds on a slide", async () => {
+        const { getCodePreviewThemeCss, renderCodeNotePreview } = await freshModule({
+            codeBlockThemeMatchesApp: "true",
+            codeBlockThemeLight: "default:github-light",
+            codeBlockThemeDark: "default:vs-code-dark",
+            codeBlockWordWrap: "true",
+            codeBlockLineNumbers: "false"
+        });
+        const block = await renderCodeNotePreview(
+            CODE, "text/javascript", null, {}, CODE_BLOCK_OPTIONS);
+        expect({ ...block.dataset })
+            .toEqual({ codeThemeL: "github-light", codeThemeD: "vs-code-dark" });
+        expect(block.className)
+            .toBe("code-preview code-preview-wrap code-preview-no-line-numbers");
+
+        const themesOf = (css: string) => new Set(
+            [ ...css.matchAll(/data-code-theme-\w="([^"]+)"/g) ].map(([ , id ]) => id));
+        expect(themesOf(await getCodePreviewThemeCss(false)))
+            .toEqual(new Set([ "vs-code-light", "github-light" ]));
+        // The CSS of a theme that both use is there once.
+        const dark = await getCodePreviewThemeCss(true);
+        expect(themesOf(dark)).toEqual(new Set([ "vs-code-dark" ]));
+        expect(dark.split("\n").filter((rule) => rule.includes("--code-preview-background")))
+            .toHaveLength(1);
+    });
+
     it("falls back to the default style for a theme that is not a built-in one", async () => {
         const { renderCodeNotePreview } = await freshModule({
             codeNoteThemeMatchesApp: "false", codeNoteTheme: "custom"
@@ -88,13 +126,16 @@ describe("renderCodeNotePreview", () => {
         expect(await isNumbered(true)).toBe(true);
     });
 
-    it("shows code too long to highlight plain, still numbered", async () => {
+    it("highlights the first 500 lines of longer code and shows the rest plain, numbered", async () => {
         const { renderCodeNotePreview } = await freshModule({});
         const long = Array.from({ length: 600 }, () => "let a = 1;").join("\n");
         const pre = await renderCodeNotePreview(long, "text/javascript");
 
-        expect(pre.querySelectorAll(".code-preview-line").length).toBe(600);
-        expect(pre.querySelectorAll(".code-preview-line span").length).toBe(0);
+        const lines = [ ...pre.querySelectorAll(".code-preview-line") ];
+        expect(lines.length).toBe(600);
+        expect(lines.map((line) => line.textContent)).toEqual(Array(600).fill("let a = 1;"));
+        expect(lines.findIndex((line) => !line.querySelector("span"))).toBe(500);
+        expect(lines.slice(500).every((line) => !line.querySelector("span"))).toBe(true);
         expect(pre.getAttribute("style")).toBe("--code-preview-digits: 3");
     });
 

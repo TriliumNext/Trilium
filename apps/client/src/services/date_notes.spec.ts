@@ -30,6 +30,28 @@ describe("date_notes", () => {
         expect(result).toBe(note);
     });
 
+    it("getInboxNotePath resolves the inbox to its note path, and getInboxTarget asks without creating it", async () => {
+        const inbox = buildNote({ title: "Inbox" });
+        vi.spyOn(inbox, "getBestNotePathString").mockReturnValue(`root/${inbox.noteId}`);
+        server.get = vi.fn(async () => ({ noteId: inbox.noteId })) as typeof server.get;
+        expect(await dateNotes.getInboxNotePath()).toBe(`root/${inbox.noteId}`);
+
+        const target = { noteId: inbox.noteId };
+        server.get = vi.fn(async () => target) as typeof server.get;
+        expect(await dateNotes.getInboxTarget()).toBe(target);
+        expect(server.get).toHaveBeenCalledWith("special-notes/inbox-target");
+    });
+
+    it("getLinkSearchNote sets the one search note of links and waits for its changes", async () => {
+        const note = buildNote({ title: "Search: q", type: "search" });
+        server.post = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.post;
+
+        expect(await dateNotes.getLinkSearchNote("#q")).toBe(note);
+        expect(server.post)
+            .toHaveBeenCalledExactlyOnceWith("special-notes/link-search-note", { searchString: "#q" });
+        expect(ws.waitForMaxKnownEntityChangeId).toHaveBeenCalledOnce();
+    });
+
     it("getTodayNote resolves today's day note", async () => {
         const note = buildNote({ title: "Today" });
         server.get = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.get;
@@ -42,6 +64,29 @@ describe("date_notes", () => {
         );
         expect(ws.waitForMaxKnownEntityChangeId).toHaveBeenCalled();
         expect(result).toBe(note);
+    });
+
+    it("asks for the inbox and the day note of the local date", async () => {
+        const note = buildNote({ title: "Today" });
+        server.get = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.get;
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        try {
+            // At either end of the day, so that a date taken in UTC differs in any other time zone.
+            for (const time of [ new Date(2024, 2, 9, 0, 1), new Date(2024, 2, 9, 23, 59) ]) {
+                vi.setSystemTime(time);
+                await dateNotes.getInboxNote();
+                await dateNotes.getTodayNote();
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(vi.mocked(server.get).mock.calls.map(([ url ]) => url)).toEqual([
+            "special-notes/inbox/2024-03-09",
+            "special-notes/days/2024-03-09",
+            "special-notes/inbox/2024-03-09",
+            "special-notes/days/2024-03-09"
+        ]);
     });
 
     it("getDayNote omits calendarRootId when not provided", async () => {

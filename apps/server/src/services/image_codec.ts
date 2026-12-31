@@ -206,9 +206,6 @@ export function decodeCostOf({ width, height }: InspectedImage): number | null {
  * The allowance is a parameter rather than a constant because a caller running several decodes at
  * once has already decided how much of the total each of them may have. Passing that same figure
  * down makes the reservation and its enforcement one number instead of two that can disagree.
- *
- * Not `Jimp.read`: it takes decode options in its signature and then calls `fromBuffer` without
- * them, so passing a memory budget there reads as correct and does nothing at all.
  */
 export function decodeImage(buffer: Uint8Array, budgetMb: number = DECODE_MEMORY_MB) {
     return Jimp.fromBuffer(asBuffer(buffer), { "image/jpeg": { maxMemoryUsageInMB: budgetMb } });

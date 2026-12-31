@@ -3,9 +3,16 @@
 
 Trilium comes with a couple pre-installed color themes, with the default being a light theme. To switch to a dark theme or any other available theme, navigate to the <span class="tn-icon bx bx-cog"></span> Options menu (accessible via the app icon in the top-left corner), select the Appearance tab, and choose your preferred theme. The _Theme_ submenu of the <a class="reference-link" href="UI%20Elements/Global%20menu.md">Global menu</a> switches the theme and the color scheme as well.
 
-![Dark Theme](Themes_dark-theme.png)
+<figure class="image"><img style="aspect-ratio:1616/720;" src="Themes_demo-dark.webp" width="1616" height="720"></figure>
+
+> [!IMPORTANT]
+> The _Legacy_ theme is deprecated and no longer maintained. Use the _Modern_ theme instead, or a custom theme that is based on the _Modern_ theme.
 
 While a dark theme is active, Trilium asks the Dark Reader browser extension not to darken the page a second time. Dark Reader still darkens the light themes. After switching from a dark theme to a light one, reload the page (<kbd>Ctrl</kbd>+<kbd>R</kbd>) for Dark Reader to take effect again.
+
+## E-ink screens
+
+On an e-paper screen, the _E-ink mode_ replaces the chosen theme with a plain light one. See <a class="reference-link" href="E-ink%20screens.md">E-ink screens</a>.
 
 ## Creating Custom CSS Themes
 
@@ -14,6 +21,8 @@ Trilium supports custom user themes, allowing you to personalize the application
 1.  **Create a CSS Code Note**: Start by creating a new [code note](../Note%20Types/Code.md) with the `CSS` type.
 2.  **Annotate with** `#appTheme`: Add the [attribute](../Advanced%20Usage/Attributes.md) `#appTheme=my-theme-name` to your note, where `my-theme-name` is the name of your custom theme.
 3.  **Define Your Styles**: Write your custom CSS within the note.
+
+By default, a custom theme is based on the deprecated _Legacy_ theme. To base it on the _Modern_ theme instead, see <a class="reference-link" href="../Theme%20development/Customize%20the%20Next%20theme.md">Customize the Next theme</a>.
 
 <details open="">
     <summary>Example of a custom theme</summary>
@@ -58,7 +67,7 @@ Trilium supports custom user themes, allowing you to personalize the application
     --link-color: lightskyblue;
     --modal-background-color: #404552;
     --modal-backdrop-color: black;
-    --scrollbar-border-color: rgba(175, 184, 198, 0.5);
+    --scrollbar-thumb-color: rgba(175, 184, 198, 0.5);
 }&#10;
 body .note-detail-text {
     font-size: 120%;

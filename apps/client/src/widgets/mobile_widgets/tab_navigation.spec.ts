@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { buildNotes } from "../../test/easy-froca";
-import { forgetTabs, getSpotlightedNoteId, getTabNavigation, getTreeStack, setTabScreen, setTabTree } from "./tab_navigation";
+import {
+    enterHoistedNote, forgetTabs, getParentStack, getSpotlightedNoteId, getTabNavigation, getTreeStack,
+    isSameStack, leaveHoistedNote, opensColumnNoteOnBack, setTabScreen, setTabTree
+} from "./tab_navigation";
 
 describe("tab navigation", () => {
     buildNotes([
@@ -22,6 +25,52 @@ describe("tab navigation", () => {
         // A tab whose tree never moved: the column of its note, or a folder's own column.
         expect(getTreeStack("other", "root/folder/page", "root")).toEqual([ "root", "root/folder" ]);
         expect(getTreeStack("other", "root/folder/inner", "root")).toEqual(drilled);
+        // A note outside the hoisted one: its columns from the root.
+        expect(getTreeStack("other", "root/folder/page", "inner"))
+            .toEqual([ "root", "root/folder" ]);
+    });
+
+    it("rebuilds the column a tablet enters or goes back to when it opens the folder there, hoisted or not", () => {
+        const entered = [ "root", "root/folder", "root/folder/inner" ];
+        expect(isSameStack(getTreeStack("fresh", "root/folder/inner", "root"), entered)).toBe(true);
+        expect(isSameStack(getTreeStack("fresh", "root/folder", "root"), [ "root", "root/folder" ])).toBe(true);
+        expect(isSameStack(getTreeStack("fresh", "root", "root"), [ "root" ])).toBe(true);
+        // A hoisted tree's columns start at the hoisted note, while the note's path starts at the root.
+        expect(isSameStack(getTreeStack("fresh", "root/folder/inner", "folder"), [ "folder", "folder/inner" ])).toBe(true);
+        expect(isSameStack(getTreeStack("fresh", "root/folder", "folder"), [ "folder" ])).toBe(true);
+        expect(isSameStack(entered, [ "root", "root/folder" ])).toBe(false);
+        expect(isSameStack(entered, [ "root", "root/folder", "root/folder/page" ])).toBe(false);
+    });
+
+    it("on a tablet, goes back from a child listed in the column to the column's note before going up", () => {
+        function opensColumnNote(stack: string[], notePath: string, isStacked = false) {
+            const activeNoteId = notePath.split("/").at(-1);
+            const spotlightedNoteId = getSpotlightedNoteId(stack[stack.length - 1], notePath);
+            return opensColumnNoteOnBack({ isStacked, stack, activeNoteId, spotlightedNoteId });
+        }
+
+        const column = [ "root", "root/folder", "root/folder/inner" ];
+        expect(opensColumnNote(column, "root/folder/inner/leaf")).toBe(true);
+        // The column's own note is open: back goes up a column.
+        expect(opensColumnNote(column, "root/folder/inner")).toBe(false);
+        // A note further down, or elsewhere, is not a child of the column's note.
+        expect(opensColumnNote([ "root", "root/folder" ], "root/folder/inner/leaf")).toBe(false);
+        expect(opensColumnNote(column, "root/folder/page")).toBe(false);
+        // A stacked tree hides the note under it; the root column has no back.
+        expect(opensColumnNote(column, "root/folder/inner/leaf", true)).toBe(false);
+        expect(opensColumnNote([ "root" ], "root/folder")).toBe(false);
+        // A hoisted tree's columns start at the hoisted note, while the note's path starts at the root.
+        expect(opensColumnNote([ "folder", "folder/inner" ], "root/folder/inner/leaf")).toBe(true);
+    });
+
+    it("goes back from a note to the column listing it, even when the note has children", () => {
+        expect(getParentStack("root/folder/page", "root")).toEqual([ "root", "root/folder" ]);
+        expect(getParentStack("root/folder/inner", "root")).toEqual([ "root", "root/folder" ]);
+        expect(getParentStack("root/folder", "root")).toEqual([ "root" ]);
+        // A hoisted tree goes no higher than the hoisted note.
+        expect(getParentStack("root/folder/inner/leaf", "folder")).toEqual([ "folder", "folder/inner" ]);
+        expect(getParentStack("root/folder", "folder")).toEqual([ "folder" ]);
+        expect(getParentStack(null, "root")).toEqual([ "root" ]);
     });
 
     it("keeps a tab's screen beside its tree and forgets both once the tab closes", () => {
@@ -46,5 +95,21 @@ describe("tab navigation", () => {
         expect(getSpotlightedNoteId("folder", "root/folder/inner/leaf")).toBe("inner");
         expect(getSpotlightedNoteId("folder/inner", "root/folder/inner/leaf")).toBe("leaf");
         expect(getSpotlightedNoteId("folder/inner", "root/folder/page")).toBeUndefined();
+    });
+
+    it("leaves a hoisted note for the column holding it, whatever note the tab shows", () => {
+        const notePath = "root/folder/inner/leaf";
+        leaveHoistedNote("leaving", notePath, "inner");
+        expect(getTreeStack("leaving", notePath, "root")).toEqual([ "root", "root/folder" ]);
+
+        // A hoisted note right under the root leaves for the root.
+        leaveHoistedNote("leaving", notePath, "folder");
+        expect(getTreeStack("leaving", notePath, "root")).toEqual([ "root" ]);
+    });
+
+    it("enters a hoisted note on its own column, even with a note deep inside it open", () => {
+        const notePath = "root/folder/inner/leaf";
+        enterHoistedNote("entering", notePath, "folder");
+        expect(getTreeStack("entering", notePath, "folder")).toEqual([ "folder" ]);
     });
 });

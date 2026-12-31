@@ -16,15 +16,22 @@ vi.mock("../../../../services/i18n", async () => {
         lng: "en",
         resources: { en: { translation: { llm: { models_load_failed: "Could not load models: {{error}}" } } } }
     });
-    return { t: (key: string, options?: Record<string, unknown>) => i18next.t(key, options) };
+    return { t: (key: string, options?: Record<string, unknown>) => i18next.t(key, options ?? {}) };
 });
 
 // A lightweight checkbox that records its onChange so we can toggle it directly.
 const checkboxHandlers = new Map<string, (checked: boolean) => void>();
 vi.mock("../../../react/FormCheckbox", () => ({
-    default: ({ name, currentValue, onChange }: { name?: string; currentValue: boolean; onChange: (c: boolean) => void }) => {
+    default: ({ name, label, currentValue, onChange }: {
+        name?: string; label: preact.ComponentChildren; currentValue: boolean;
+        onChange: (c: boolean) => void;
+    }) => {
         checkboxHandlers.set(name ?? "", onChange);
-        return <div className="checkbox-stub" data-name={name} data-checked={String(currentValue)} />;
+        return (
+            <div className="checkbox-stub" data-name={name} data-checked={String(currentValue)}>
+                {label}
+            </div>
+        );
     }
 }));
 
@@ -152,6 +159,56 @@ describe("ModelSelection", () => {
         const selectAll = buttonByLabel(el, "llm.models_select_all");
         act(() => selectAll?.click());
         expect(onChange).toHaveBeenLastCalledWith(MODELS);
+
+        act(() => render(<ModelSelection
+            query={{ provider: "openai" }} selected={MODELS} onChange={onChange}
+        />, el));
+        expect(buttonByLabel(el, "llm.models_select_all")).toBeUndefined();
+        act(() => buttonByLabel(el, "llm.models_select_none")?.click());
+        expect(onChange).toHaveBeenLastCalledWith([]);
+    });
+
+    it("shows the price of the models that have one next to their names", async () => {
+        const el = await renderSelection({
+            query: { provider: "openai" }, selected: MODELS, onChange: vi.fn()
+        });
+        const costs = [ ...el.querySelectorAll(".checkbox-stub") ].map((box) => [
+            box.querySelector(".model-selection-name")?.textContent,
+            !!box.querySelector(".model-selection-cost")
+        ]);
+        expect(costs).toEqual([ [ "GPT-4.1", true ], [ "GPT-4o", true ], [ "Custom", false ] ]);
+    });
+
+    it("ignores the answer for credentials that have changed since", async () => {
+        const answers: {
+            resolve: (models: LlmModelInfo[]) => void; reject: (error: unknown) => void
+        }[] = [];
+        fetchProviderModelsMock.mockImplementation(() => new Promise<LlmModelInfo[]>(
+            (resolve, reject) => answers.push({ resolve, reject })));
+        const onChange = vi.fn();
+        const show = (apiKey: string) => act(async () => render(<ModelSelection
+            query={{ provider: "openai", apiKey }} selected={[]} onChange={onChange}
+            autoSelectDefaults
+        />, el));
+        const el = await renderSelection({
+            query: { provider: "openai", apiKey: "1" }, selected: [], onChange,
+            autoSelectDefaults: true
+        });
+        await show("2");
+        await show("3");
+        expect(answers).toHaveLength(3);
+
+        const settle = async (answer: () => void) => {
+            await act(async () => answer());
+            await act(async () => {});
+        };
+        await settle(() => answers[0].resolve([ MODELS[1] ]));
+        await settle(() => answers[1].reject(new Error("refused")));
+        expect(el.textContent).toContain("llm.models_loading");
+        expect(onChange).not.toHaveBeenCalled();
+
+        await settle(() => answers[2].reject("no route"));
+        expect(el.textContent).toContain("Could not load models: no route");
     });
 
     it("reset-to-defaults re-applies the recommended selection, dropping the rest", async () => {
@@ -189,5 +246,22 @@ describe("ModelSelection", () => {
         fetchProviderModelsMock.mockResolvedValue([]);
         const empty = await renderSelection({ query: { provider: "ollama" }, selected: [], onChange: vi.fn(), troubleshooting });
         expect(empty.textContent).toContain("check the server");
+    });
+
+    it("lists the models again on Retry, after a failure as after an empty listing", async () => {
+        fetchProviderModelsMock.mockRejectedValueOnce(new Error("ECONNREFUSED")).mockResolvedValueOnce([]).mockResolvedValueOnce(MODELS);
+        const el = await renderSelection({ query: { provider: "ollama" }, selected: [], onChange: vi.fn() });
+        expect(el.textContent).toContain("ECONNREFUSED");
+
+        const retry = buttonByLabel(el, "llm.retry");
+        expect(retry).toBeDefined();
+        await act(async () => retry?.click());
+        await act(async () => {});
+        expect(el.textContent).toContain("llm.models_none_available");
+
+        await act(async () => buttonByLabel(el, "llm.retry")?.click());
+        await act(async () => {});
+        expect(fetchProviderModelsMock).toHaveBeenCalledTimes(3);
+        expect(el.querySelectorAll(".checkbox-stub")).toHaveLength(MODELS.length);
     });
 });

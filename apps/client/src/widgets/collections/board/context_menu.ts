@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import type { CommandNames } from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
 import contextMenu, { ContextMenuEvent, MenuHandler, MenuItem } from "../../../menus/context_menu";
-import { getArchiveMenuItems, menuName } from "../../../menus/context_menu_utils";
+import { getArchiveMenuItems } from "../../../menus/context_menu_utils";
 import NoteColorPicker from "../../../menus/custom-items/NoteColorPicker";
 import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
@@ -12,7 +12,7 @@ import { copyReferenceWithToast } from "../../../services/clipboard_ext";
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import { shared } from "../../../services/note_set";
-import { escapeHtml } from "../../../services/utils";
+import { escapeHtml, menuName } from "../../../services/utils";
 import ColorPicker from "../../react/ColorPicker";
 import { buildAttributeMenuItems } from "../attribute_menu";
 import { buildSortMenuItems, type SortMenuOptions } from "../sort_menu";
@@ -69,7 +69,8 @@ export function openColumnContextMenu(api: Api, event: ContextMenuEvent, column:
     const copyReference: MenuItem<string> = {
         title: t("board_view.copy-reference"),
         uiIcon: "bx bx-copy",
-        handler: async () => copyReferenceWithToast(await api.getColumnReference(column.value))
+        handler: async () => copyReferenceWithToast(
+            await api.getColumnReference(column.value), { isPortable: true })
     };
 
     // Everything else the menu offers changes the board.
@@ -573,7 +574,7 @@ export function openNoteContextMenu(api: Api, event: ContextMenuEvent, target: N
         {
             title: t("board_view.copy-reference"),
             uiIcon: "bx bx-copy",
-            handler: () => copyReferenceWithToast(api.getCardReference(note.noteId))
+            handler: () => copyReferenceWithToast(api.getCardReference(note.noteId), { isPortable: true })
         }
     ];
     const selectMenuItemHandler: MenuHandler<CommandNames> = ({ command }) =>

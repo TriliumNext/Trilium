@@ -1,5 +1,7 @@
 import type { PlatformProvider } from "@triliumnext/core";
 
+import { dbLock } from "./db_lock.js";
+
 // Build-time constant injected by Vite (see `define` in vite.config.mts).
 declare const __TRILIUM_INTEGRATION_TEST__: string;
 
@@ -19,7 +21,9 @@ export default class StandalonePlatformProvider implements PlatformProvider {
 
     private envMap: Record<string, string> = {};
 
-    constructor(queryString: string) {
+    /** `env` holds variables the page sets for the worker, such as `TRILIUM_EINK_DEVICE`. */
+    constructor(queryString: string, env: Record<string, string> = {}) {
+        this.envMap = { ...env };
         const params = new URLSearchParams(queryString);
         for (const [queryKey, envKey] of Object.entries(QUERY_TO_ENV)) {
             if (params.has(queryKey)) {
@@ -47,6 +51,11 @@ export default class StandalonePlatformProvider implements PlatformProvider {
     /** The browser owns the storage the database lives in, and gives out no path to it. */
     getDatabasePath(): null {
         return null;
+    }
+
+    /** Waits for an import or another `createAsyncRoute()` holder of `dbLock` to finish. */
+    whenDatabaseFree<T>(fn: () => T): T | Promise<T> {
+        return dbLock.runShared(fn);
     }
 }
 

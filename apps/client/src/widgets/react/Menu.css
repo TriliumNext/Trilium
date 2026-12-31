@@ -53,7 +53,6 @@ body.desktop .dropdown-submenu > .dropdown-menu.tn-menu.tn-menu-immediate {
 
 .tn-menu-page,
 .tn-menu-filterable {
-    --tn-popup-padding: var(--padding, var(--menu-padding-size));
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
@@ -137,7 +136,7 @@ body[dir="rtl"] .dropdown-menu.tn-menu {
 }
 
 body.desktop .dropdown-item.dropdown-submenu.tn-menu-split {
-    /* The box of the arrow `.dropdown-toggle::after` draws in theme-next/base.css. */
+    /* The box of the arrow `.dropdown-toggle::after` draws in FormList.css. */
     --tn-menu-split-toggle-width: calc(1.2em + 8px);
     --menu-item-end-padding: calc(var(--tn-menu-split-toggle-width) + 10px);
 
@@ -180,6 +179,8 @@ body.desktop .dropdown-item.dropdown-submenu.submenu-open,
 .dropdown-item.tn-menu-active:not(.disabled) {
     color: var(--hover-item-text-color);
     background-color: var(--hover-item-background-color);
+    /* `!important` outranks the transparent border menus.css gives every `.dropdown-item`. */
+    border-color: var(--hover-item-border-color) !important;
 }
 
 /*
@@ -209,18 +210,20 @@ body.desktop .dropdown-item.dropdown-submenu.submenu-open,
     .tn-menu-scroll + & {
         padding: 4px var(--tn-popup-padding) var(--tn-popup-padding);
     }
+}
 
-    .tn-menu-filter-box {
-        display: flex;
-        align-items: center;
-        gap: 0.5em;
-        margin: 0;
-        padding-inline: var(--menu-item-start-padding, 8px);
-        border-radius: 6px;
-        color: var(--muted-text-color);
-        cursor: text;
-    }
+.tn-menu-filter-box.tn-input-field {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin: 0;
+    padding-inline: var(--menu-item-start-padding, 8px);
+    border-radius: 6px;
+    color: var(--muted-text-color);
+    cursor: text;
+}
 
+.tn-menu-filter-box {
     .tn-menu-filter-clear {
         margin: calc((1em - var(--icon-button-size)) / 2);
     }
@@ -314,6 +317,29 @@ body.desktop .dropdown-item.dropdown-submenu.submenu-open,
 
     &:not(:disabled) .destructive-action-icon {
         color: var(--dropdown-item-icon-destructive-color);
+    }
+}
+
+.tn-menu-actions.tn-menu-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+
+    & > .tn-menu-action > .tn-menu-action-title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+        text-align: center;
+        text-wrap: balance;
+    }
+
+    & > .tn-menu-action[aria-checked="true"] {
+        color: var(--left-pane-item-selected-color, var(--active-item-text-color));
+        background-image: linear-gradient(
+            var(--left-pane-item-selected-background, var(--active-item-background-color)),
+            var(--left-pane-item-selected-background, var(--active-item-background-color))
+        );
     }
 }
 

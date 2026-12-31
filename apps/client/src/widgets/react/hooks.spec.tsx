@@ -6,56 +6,24 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../../components/app_context";
+import Component from "../../components/component";
 import type NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
+import keyboard_actions from "../../services/keyboard_actions";
 import { buildNote } from "../../test/easy-froca";
-import { setupHoldContextMenu } from "../widget_utils";
+import { highlightedTexts } from "../../test/highlights";
+import { setupHoldContextMenu } from "../hold_context_menu";
 import {
-    type DelayedVisibilityPhase,
-    useDelayedVisibility,
-    useDetachedNoteContext,
-    useFocusWithin,
-    useHoldContextMenu,
-    useImperativeSearchHighlighlighting,
-    useMediaQuery,
-    useNoteLabelBoolean,
-    useStaticTooltip,
-    useTooltip,
-    useWhenShown
-} from "./hooks";
-
-/**
- * mark.js delegating to the real implementation, so marking still works, while recording the calls
- * `unmark()` receives — its DOM effect cannot be observed under happy-dom, where it removes nothing.
- */
-const markSpies = vi.hoisted(() => ({ unmark: vi.fn() }));
-
-vi.mock("mark.js", async (importOriginal) => {
-    const actual = await importOriginal<{ default: new (ctx: unknown) => Record<string, (...args: unknown[]) => unknown> }>();
-
-    return {
-        default: class {
-            private inner: Record<string, (...args: unknown[]) => unknown>;
-
-            constructor(ctx: unknown) {
-                this.inner = new actual.default(ctx);
-            }
-
-            mark(...args: unknown[]) {
-                return this.inner.mark(...args);
-            }
-
-            markRegExp(...args: unknown[]) {
-                return this.inner.markRegExp(...args);
-            }
-
-            unmark(...args: unknown[]) {
-                markSpies.unmark(...args);
-                return this.inner.unmark(...args);
-            }
-        }
-    };
-});
+    type DelayedVisibilityPhase, useBodyClass, useDelayedVisibility, useDocumentFocus,
+    useFocusWithin, useHoldContextMenu, useKeyboardFocus, useLongPressContextMenu, useMediaQuery,
+    useParentClass, useUniqueName, useWhenShown
+} from "./hooks/dom";
+import { useNoteLabelBoolean } from "./hooks/note";
+import { useDetachedNoteContext, useNoteContext } from "./hooks/note_context";
+import { useStaticTooltip, useTooltip } from "./hooks/tooltip";
+import { useFindShortcut } from "./hooks/shortcuts";
+import { useImperativeSearchHighlighlighting } from "./hooks/highlight";
+import { ParentComponent } from "./react_utils";
 
 let currentPhase: DelayedVisibilityPhase | undefined;
 
@@ -165,6 +133,124 @@ describe("useDetachedNoteContext", () => {
     });
 });
 
+describe("useNoteContext", () => {
+    it("has the note of the context it switches to from its first render on it", async () => {
+        const host = new Component();
+        const note = buildNote({ id: "switchedTo", title: "Switched to" });
+        const noteContext = {
+            ntxId: "ntx", notePath: "root/switchedTo", note, hoistedNoteId: "root", viewScope: { viewMode: "default" }
+        } as unknown as NoteContext;
+        const rendered: string[] = [];
+        function Host() {
+            const { note, notePath } = useNoteContext();
+            rendered.push(`${notePath} ${note?.noteId}`);
+            return null;
+        }
+        const container = document.createElement("div");
+        act(() => render(<ParentComponent.Provider value={host}><Host /></ParentComponent.Provider>, container));
+
+        await act(async () => {
+            await host.handleEvent("noteSwitched", { noteContext, notePath: "root/switchedTo" });
+        });
+        // Every render that sees the new path sees its note, so nothing paints a frame in between.
+        expect(rendered.filter((entry) => entry.startsWith("root/switchedTo"))).toEqual([ "root/switchedTo switchedTo" ]);
+        act(() => render(null, container));
+    });
+});
+
+describe("useKeyboardFocus", () => {
+    let container: HTMLElement;
+    let hasKeyboardFocus: boolean | undefined;
+
+    function KeyboardFocusProbe() {
+        const ref = useRef<HTMLDivElement>(null);
+        hasKeyboardFocus = useKeyboardFocus(ref, ".code");
+        return (
+            <div ref={ref}>
+                <div className="code" tabIndex={0} />
+                <button />
+            </div>
+        );
+    }
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        act(() => render(<KeyboardFocusProbe />, container));
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+        vi.useRealTimers();
+    });
+
+    function getElement(selector: string) {
+        const element = container.querySelector<HTMLElement>(selector);
+        if (!element) throw new Error(`Expected ${selector}.`);
+        return element;
+    }
+
+    /** Presses the mouse on `element`, which takes the focus before any timer runs. */
+    function press(element: HTMLElement) {
+        act(() => {
+            element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            element.focus();
+            vi.runAllTimers();
+        });
+    }
+
+    it("tells the focus that the keyboard gives from the focus of a press", () => {
+        const code = getElement(".code");
+        expect(hasKeyboardFocus).toBe(false);
+
+        act(() => code.focus());
+        expect(hasKeyboardFocus).toBe(true);
+        act(() => code.blur());
+        expect(hasKeyboardFocus).toBe(false);
+
+        press(code);
+        expect(document.activeElement).toBe(code);
+        expect(hasKeyboardFocus).toBe(false);
+        act(() => code.blur());
+
+        // A press on the focused element ends it.
+        act(() => code.focus());
+        expect(hasKeyboardFocus).toBe(true);
+        press(code);
+        expect(hasKeyboardFocus).toBe(false);
+    });
+
+    it("leaves out the elements that do not match", () => {
+        act(() => getElement("button").focus());
+        expect(hasKeyboardFocus).toBe(false);
+        act(() => getElement(".code").focus());
+        expect(hasKeyboardFocus).toBe(true);
+        act(() => getElement("button").focus());
+        expect(hasKeyboardFocus).toBe(false);
+    });
+
+    it("keeps its value while another window has the focus", () => {
+        const code = getElement(".code");
+        // The document keeps its active element, which gets the events all the same.
+        const switchWindow = () => act(() => {
+            for (const type of [ "focusout", "focusin" ]) {
+                code.dispatchEvent(new FocusEvent(type, { bubbles: true }));
+            }
+        });
+
+        press(code);
+        switchWindow();
+        expect(hasKeyboardFocus).toBe(false);
+
+        act(() => code.blur());
+        act(() => code.focus());
+        switchWindow();
+        expect(hasKeyboardFocus).toBe(true);
+    });
+});
+
 describe("useFocusWithin", () => {
     let container: HTMLElement;
     let isFocusWithin: boolean | undefined;
@@ -235,6 +321,138 @@ describe("useFocusWithin", () => {
         expect(isFocusWithin).toBe(false);
 
         activeElement.mockRestore();
+    });
+
+    it("follows a frame inside that the editor reports focused or blurred", async () => {
+        const frame = container.querySelector("iframe");
+        const otherFrame = document.createElement("iframe");
+        document.body.appendChild(otherFrame);
+        const activeElement = vi.spyOn(document, "activeElement", "get");
+        /** Fires `type` at the frame, as `fireFrameFocusEvents()` does, with no window event. */
+        async function fireOnFrame(type: "blur" | "focus", active: Element | null) {
+            activeElement.mockReturnValue(active);
+            await act(async () => {
+                frame?.dispatchEvent(new FocusEvent(type));
+                await vi.runAllTimersAsync();
+            });
+        }
+
+        expect(frame).not.toBeNull();
+        await fireOnFrame("focus", frame);
+        expect(isFocusWithin).toBe(true);
+
+        // The focus moves on to a frame outside.
+        await fireOnFrame("blur", otherFrame);
+        expect(isFocusWithin).toBe(false);
+
+        activeElement.mockRestore();
+        otherFrame.remove();
+    });
+});
+
+describe("useParentClass", () => {
+    function Child({ enabled }: { enabled: boolean }) {
+        const ref = useRef<HTMLDivElement>(null);
+        useParentClass(ref, "child-is-tall", enabled);
+        return <div ref={ref} />;
+    }
+
+    it("marks the parent while enabled, and unmarks it when disabled or unmounted", () => {
+        const parent = document.createElement("div");
+        document.body.appendChild(parent);
+
+        act(() => render(<Child enabled={true} />, parent));
+        expect(parent.classList.contains("child-is-tall")).toBe(true);
+
+        act(() => render(<Child enabled={false} />, parent));
+        expect(parent.classList.contains("child-is-tall")).toBe(false);
+
+        act(() => render(<Child enabled={true} />, parent));
+        expect(parent.classList.contains("child-is-tall")).toBe(true);
+        act(() => render(null, parent));
+        expect(parent.classList.contains("child-is-tall")).toBe(false);
+        parent.remove();
+    });
+});
+
+describe("useBodyClass", () => {
+    function Marker({ enabled }: { enabled: boolean }) {
+        useBodyClass("probe-open", enabled);
+        return null;
+    }
+
+    it("keeps the class while any component enables it", () => {
+        const first = document.createElement("div");
+        const second = document.createElement("div");
+        act(() => render(<Marker enabled={true} />, first));
+        act(() => render(<Marker enabled={true} />, second));
+        expect(document.body.classList.contains("probe-open")).toBe(true);
+
+        act(() => render(<Marker enabled={false} />, first));
+        expect(document.body.classList.contains("probe-open")).toBe(true);
+
+        act(() => render(null, second));
+        expect(document.body.classList.contains("probe-open")).toBe(false);
+        act(() => render(null, first));
+    });
+});
+
+describe("useDocumentFocus", () => {
+    let host: HTMLElement;
+    let root: HTMLElement;
+    let isFocused: boolean | undefined;
+
+    function Probe({ selector }: { selector?: string }) {
+        isFocused = useDocumentFocus(selector);
+        return null;
+    }
+
+    beforeEach(() => {
+        host = document.createElement("div");
+        host.innerHTML = `
+            <div class="note-split type-text"><input class="in-text"></div>
+            <div class="note-split type-code"><input class="in-code"></div>`;
+        root = document.createElement("div");
+        document.body.append(host, root);
+    });
+
+    afterEach(() => {
+        act(() => render(null, root));
+        host.remove();
+        root.remove();
+    });
+
+    function inputs() {
+        const inText = host.querySelector<HTMLInputElement>(".in-text");
+        const inCode = host.querySelector<HTMLInputElement>(".in-code");
+        expect(inText && inCode).toBeTruthy();
+        return { inText, inCode };
+    }
+
+    it("follows the focus into an element that matches the selector and out of it", () => {
+        const { inText, inCode } = inputs();
+        act(() => render(<Probe selector=".note-split.type-text" />, root));
+        expect(isFocused).toBe(false);
+
+        act(() => inText?.focus());
+        expect(isFocused).toBe(true);
+
+        act(() => inCode?.focus());
+        expect(isFocused).toBe(false);
+
+        act(() => inText?.focus());
+        act(() => inText?.blur());
+        expect(isFocused).toBe(false);
+    });
+
+    it("follows any focus without a selector, including one held before it mounts", () => {
+        const { inCode } = inputs();
+        act(() => inCode?.focus());
+        act(() => render(<Probe />, root));
+        expect(isFocused).toBe(true);
+
+        act(() => inCode?.blur());
+        expect(isFocused).toBe(false);
     });
 });
 
@@ -426,6 +644,32 @@ describe("useStaticTooltip", () => {
         removeListener.mockRestore();
     });
 
+    it("tracks a second delegated tooltip after the first one is hidden", async () => {
+        function TwoDelegates({ children }: { children: string[] }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useStaticTooltip(ref, DELEGATED_CONFIG);
+            return <div ref={ref}>{children.map((id) => <span key={id} title={id} />)}</div>;
+        }
+        await act(async () => { render(<TwoDelegates>{[ "one", "two" ]}</TwoDelegates>, container); });
+        const popups = () => [ ...document.querySelectorAll(".tooltip-inner") ]
+            .map((popup) => popup.textContent);
+        const tooltips = [ ...container.querySelectorAll("span") ].map((span) =>
+            Tooltip.getOrCreateInstance(span, { animation: false, title: span.title }));
+        act(() => {
+            for (const tooltip of tooltips) tooltip.show();
+        });
+        expect(popups()).toEqual([ "one", "two" ]);
+
+        act(() => tooltips[0].hide());
+        expect(popups()).toEqual([ "two" ]);
+        // A scroll of the page is not a scroll of an element around the child.
+        act(() => { document.dispatchEvent(new Event("scroll")); });
+        expect(popups()).toEqual([ "two" ]);
+
+        await act(async () => { render(<TwoDelegates>{[ "one" ]}</TwoDelegates>, container); });
+        await vi.waitFor(() => expect(popups()).toEqual([]));
+    });
+
     it("leaves a shown delegated tooltip standing when the mutation removed something else", async () => {
         await act(async () => render(<DelegatedTooltipHarness generation={1} />, container));
 
@@ -560,7 +804,7 @@ describe("useImperativeSearchHighlighlighting", () => {
         return null;
     }
 
-    /** Mounts a fresh hook instance (so each call gets its own `Mark` instance) and applies it to `target`. */
+    /** Mounts a fresh hook instance and applies it to `target`. */
     function highlight(tokens: (string | HighlightedTokenInfo)[] | null | undefined, html: string) {
         target.innerHTML = html;
         render(null, container);
@@ -573,13 +817,13 @@ describe("useImperativeSearchHighlighlighting", () => {
     }
 
     function markedTexts(el: HTMLElement) {
-        return Array.from(el.querySelectorAll("span.ck-find-result")).map((mark) => mark.textContent);
+        return highlightedTexts("search-match", el);
     }
 
     /**
      * Re-renders the *same* hook instance with new tokens, unlike {@link highlight}, which remounts.
-     * Keeping the instance alive is the point: its `Mark` has to survive into the next call for the
-     * clear-on-empty behaviour to be observable at all.
+     * Keeping the instance alive is the point: its highlights have to survive into the next call
+     * for the clear-on-empty behaviour to be observable at all.
      */
     async function remount(tokens: (string | HighlightedTokenInfo)[] | null | undefined) {
         await act(async () => {
@@ -600,6 +844,36 @@ describe("useImperativeSearchHighlighlighting", () => {
         expect(markedTexts(el)).toEqual(["ktorý"]);
     });
 
+    it("wraps an unaccented match when searching an accented token", () => {
+        const el = highlight(["ktorý"], "<p>Aky ktory</p>");
+        expect(markedTexts(el)).toEqual(["ktory"]);
+    });
+
+    it("keeps a decomposed accent inside the match it belongs to", () => {
+        const el = highlight(["ktory"], "<p>ktorý a</p>");
+        expect(markedTexts(el)).toEqual(["ktorý"]);
+    });
+
+    it("matches a multi-word token as one phrase across any whitespace, ignoring case", () => {
+        const el = highlight(["Foo bar"], "<p>foo   bar foo baz</p>");
+        expect(markedTexts(el)).toEqual(["foo   bar"]);
+    });
+
+    it("leaves the content of script and style elements alone", () => {
+        const el = highlight(["needle"], "<p>needle</p><style>.needle {}</style>");
+        expect(markedTexts(el)).toEqual(["needle"]);
+    });
+
+    it("caps the matches of a regex token", () => {
+        const el = highlight([{ token: "a", type: "regex" }], `<p>${"a".repeat(600)}</p>`);
+        expect(markedTexts(el)).toHaveLength(500);
+    });
+
+    it("matches a final sigma whatever the case of the text", () => {
+        const el = highlight(["ος"], "<p>ΛΟΓΟΣ λογος</p>");
+        expect(markedTexts(el)).toEqual(["ΟΣ", "ος"]);
+    });
+
     it("wraps a CJK substring match inside a larger word", () => {
         const el = highlight(["笔记"], "<p>我的笔记本</p>");
         expect(markedTexts(el)).toEqual(["笔记"]);
@@ -608,31 +882,37 @@ describe("useImperativeSearchHighlighlighting", () => {
     it("clears previous highlights once the tokens are cleared", async () => {
         // Callers that keep the same element and merely drop the tokens — emptying a filter box —
         // rely on this, or the old highlights stay in the DOM for good.
-        //
-        // The removal itself is asserted through mark.js rather than the DOM: its `unmark()` is a
-        // no-op under happy-dom (it removes nothing even from a fresh instance), so only the call
-        // can be observed here.
         await remount([ "needle" ]);
         const el = content("<p>a needle here</p>");
         liveHighlight?.(el);
-        expect(el.querySelectorAll(".ck-find-result").length).toBeGreaterThan(0);
-        markSpies.unmark.mockClear();
+        expect(markedTexts(el)).toEqual([ "needle" ]);
 
         await remount(null);
         liveHighlight?.(el);
 
-        expect(markSpies.unmark).toHaveBeenCalled();
+        expect(markedTexts(el)).toEqual([]);
         el.remove();
     });
 
-    it("does not touch an element that was never highlighted", async () => {
-        await remount(null);
+    it("stops drawing its highlights once unmounted", async () => {
+        await remount([ "needle" ]);
         const el = content("<p>a needle here</p>");
-        markSpies.unmark.mockClear();
+        liveHighlight?.(el);
+        expect(markedTexts(el)).toEqual([ "needle" ]);
+
+        act(() => render(null, container));
+
+        expect(markedTexts(el)).toEqual([]);
+        el.remove();
+    });
+
+    it("leaves the DOM of the highlighted element untouched", async () => {
+        await remount([ "needle" ]);
+        const el = content("<p>a needle here</p>");
 
         liveHighlight?.(el);
 
-        expect(markSpies.unmark).not.toHaveBeenCalled();
+        expect(markedTexts(el)).toEqual([ "needle" ]);
         expect(el.innerHTML).toBe("<p>a needle here</p>");
         el.remove();
     });
@@ -645,6 +925,11 @@ describe("useImperativeSearchHighlighlighting", () => {
     it("skips an invalid regex token without throwing", () => {
         expect(() => highlight([{ token: "(unterminated", type: "regex" }], "<p>foo bar</p>")).not.toThrow();
         expect(markedTexts(target)).toEqual([]);
+    });
+
+    it("wraps only the non-empty matches of a regex that can match nothing", () => {
+        const el = highlight([{ token: "o*", type: "regex" }], "<p>foo bar</p>");
+        expect(markedTexts(el)).toEqual(["oo"]);
     });
 
     it("still highlights when given legacy string[] input", () => {
@@ -901,5 +1186,190 @@ describe.each<{ name: string, mount: HoldMount }>([
         expect(handler).toHaveBeenCalledWith(event);
         vi.runAllTimers();
         expect(handler).toHaveBeenCalledOnce();
+    });
+});
+
+describe("useFindShortcut", () => {
+    it("searches the note context around the container on Ctrl+F, else the one given", async () => {
+        vi.spyOn(keyboard_actions, "getAction")
+            .mockResolvedValue({ effectiveShortcuts: [ "Ctrl+F" ] } as never);
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        function Consumer({ ntxId }: { ntxId?: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref, ntxId);
+            return <div ref={ref}><span className="inside" /></div>;
+        }
+        const split = document.body.appendChild(document.createElement("div"));
+        split.setAttribute("data-ntx-id", "split");
+        const press = () => split.querySelector(".inside")?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+
+        try {
+            await act(async () => { render(<Consumer />, split); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand).toHaveBeenLastCalledWith("findInText", { ntxId: "split" });
+            });
+
+            await act(async () => { render(<Consumer ntxId="popup" />, split); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand).toHaveBeenLastCalledWith("findInText", { ntxId: "popup" });
+            });
+        } finally {
+            render(null, split);
+            split.remove();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("searches the active tab outside any split, and nothing without a shortcut", async () => {
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        let answer: (action: object | undefined) => void = () => {};
+        vi.spyOn(keyboard_actions, "getAction").mockImplementation(() =>
+            new Promise((resolve) => { answer = resolve as typeof answer; }));
+        function Consumer({ element }: { element: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref);
+            return <div key={element} ref={ref} />;
+        }
+        const root = document.body.appendChild(document.createElement("div"));
+        const press = (target: Element | null) => target?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true }));
+        const action = { effectiveShortcuts: [ "Ctrl+F" ] };
+
+        try {
+            await act(async () => { render(<Consumer element="kept" />, root); });
+            await act(async () => { answer(action); });
+            press(root.firstElementChild);
+            expect(triggerCommand)
+                .toHaveBeenCalledExactlyOnceWith("findInText", { ntxId: undefined });
+            triggerCommand.mockClear();
+
+            // The action resolves after the container is gone.
+            act(() => { render(null, root); });
+            await act(async () => { render(<Consumer element="removed" />, root); });
+            const removed = root.firstElementChild;
+            act(() => { render(null, root); });
+            await act(async () => { answer(action); });
+            press(removed);
+
+            await act(async () => { render(<Consumer element="unbound" />, root); });
+            await act(async () => { answer(undefined); });
+            press(root.firstElementChild);
+            expect(triggerCommand).not.toHaveBeenCalled();
+        } finally {
+            act(() => { render(null, root); });
+            root.remove();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("searches the context of an enclosing binding outside any note split", async () => {
+        vi.spyOn(keyboard_actions, "getAction")
+            .mockResolvedValue({ effectiveShortcuts: [ "Ctrl+F" ] } as never);
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        function Embed() {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref);
+            return <div ref={ref}><span className="inside" /></div>;
+        }
+        function Popup({ ntxId }: { ntxId: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref, ntxId);
+            return <div ref={ref} className="popup"><Embed /></div>;
+        }
+        const root = document.body.appendChild(document.createElement("div"));
+        const press = () => root.querySelector(".inside")?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+
+        try {
+            await act(async () => { render(<Popup ntxId="popup" />, root); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand).toHaveBeenLastCalledWith("findInText", { ntxId: "popup" });
+            });
+            expect(triggerCommand).toHaveBeenCalledTimes(1);
+
+            await act(async () => { render(<Popup ntxId="nested-popup" />, root); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand)
+                    .toHaveBeenLastCalledWith("findInText", { ntxId: "nested-popup" });
+            });
+        } finally {
+            render(null, root);
+            root.remove();
+            vi.restoreAllMocks();
+        }
+    });
+});
+
+describe("useUniqueName", () => {
+    it("gives each caller its own prefixed name and keeps it across renders", () => {
+        const names: string[] = [];
+        function Named({ prefix }: { prefix?: string }) {
+            names.push(useUniqueName(prefix));
+            return null;
+        }
+        const root = document.createElement("div");
+        act(() => render(<><Named prefix="field" /><Named prefix="field" /><Named /></>, root));
+        act(() => render(<><Named prefix="field" /><Named prefix="field" /><Named /></>, root));
+
+        const [ first, second, unprefixed ] = names;
+        expect(first).toMatch(/^field-/);
+        expect(second).toMatch(/^field-/);
+        expect(first).not.toBe(second);
+        expect(unprefixed).not.toMatch(/^-/);
+        expect(names.slice(3)).toEqual(names.slice(0, 3));
+        act(() => render(null, root));
+    });
+});
+
+
+describe("useLongPressContextMenu", () => {
+    it("opens on a finger held in place, whose click it cancels, and leaves a tap alone", () => {
+        vi.useFakeTimers();
+        const handler = vi.fn();
+        const host = document.createElement("div");
+        function Probe() {
+            return <button type="button" {...useLongPressContextMenu(handler, 400)} />;
+        }
+        act(() => render(<Probe />, host));
+        const button = host.querySelector("button");
+        const send = (type: string) => {
+            const touches = type === "touchend" || !button ? [] : [ new Touch({
+                identifier: 1, target: button, clientX: 5, clientY: 6, pageX: 5, pageY: 6
+            }) ];
+            const event = new TouchEvent(type, { touches, bubbles: true, cancelable: true });
+            act(() => { button?.dispatchEvent(event); });
+            return event.defaultPrevented;
+        };
+
+        send("touchstart");
+        vi.advanceTimersByTime(300);
+        expect(send("touchend")).toBe(false);
+        vi.advanceTimersByTime(500);
+        expect(handler).not.toHaveBeenCalled();
+
+        // A finger that moves scrolls.
+        send("touchstart");
+        send("touchmove");
+        vi.advanceTimersByTime(500);
+        expect(handler).not.toHaveBeenCalled();
+        expect(send("touchend")).toBe(false);
+
+        send("touchstart");
+        vi.advanceTimersByTime(400);
+        expect(handler).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ pageX: 5, pageY: 6, target: button }));
+        expect(send("touchend")).toBe(true);
+        expect(send("touchend")).toBe(false);
+
+        act(() => render(null, host));
+        vi.useRealTimers();
     });
 });

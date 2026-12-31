@@ -2,7 +2,10 @@ import { BEtapiToken } from "@triliumnext/core";
 import crypto from "crypto";
 
 import { becca } from "@triliumnext/core";
+import { ETAPI_PERMISSIONS, type EtapiPermission } from "../etapi/etapi-interface.js";
 import { fromBase64, randomSecureToken, constantTimeCompare } from "./utils.js";
+
+const ALL_PERMISSIONS: ReadonlySet<EtapiPermission> = new Set(ETAPI_PERMISSIONS);
 
 function getTokens() {
     return becca.getEtapiTokens();
@@ -68,11 +71,12 @@ function parseAuthToken(auth: string | undefined) {
     }
 }
 
-function isValidAuthHeader(auth: string | undefined) {
+/** The token that an `Authorization` header names, in any of its forms, or `null`. */
+function getTokenByAuthHeader(auth: string | undefined): BEtapiToken | null {
     const parsed = parseAuthToken(auth);
 
     if (!parsed) {
-        return false;
+        return null;
     }
 
     const authTokenHash = getTokenHash(parsed.token);
@@ -81,20 +85,32 @@ function isValidAuthHeader(auth: string | undefined) {
         const etapiToken = becca.getEtapiToken(parsed.etapiTokenId);
 
         if (!etapiToken) {
-            return false;
+            return null;
         }
 
-        return constantTimeCompare(etapiToken.tokenHash, authTokenHash);
+        return constantTimeCompare(etapiToken.tokenHash, authTokenHash) ? etapiToken : null;
     } else {
         // Check ALL tokens to prevent timing attacks - do not short-circuit
-        let isValid = false;
+        let found: BEtapiToken | null = null;
         for (const etapiToken of becca.getEtapiTokens()) {
             if (constantTimeCompare(etapiToken.tokenHash, authTokenHash)) {
-                isValid = true;
+                found ??= etapiToken;
             }
         }
-        return isValid;
+        return found;
     }
+}
+
+function isValidAuthHeader(auth: string | undefined) {
+    return getTokenByAuthHeader(auth) !== null;
+}
+
+/**
+ * The flags of a token, or of a request without one. Every token has both flags until tokens
+ * store their own.
+ */
+function getPermissions(_token: BEtapiToken | null): ReadonlySet<EtapiPermission> {
+    return ALL_PERMISSIONS;
 }
 
 function renameToken(etapiTokenId: string, newName: string) {
@@ -124,5 +140,7 @@ export default {
     renameToken,
     deleteToken,
     parseAuthToken,
-    isValidAuthHeader
+    getTokenByAuthHeader,
+    isValidAuthHeader,
+    getPermissions
 };

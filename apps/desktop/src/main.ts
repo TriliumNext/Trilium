@@ -1,4 +1,4 @@
-import { becca_loader, cls, entity_changes, getLog, initializeCore, options, sql_init, ws } from "@triliumnext/core";
+import { becca_loader, getLog, initializeCore, options, sql_init, ws } from "@triliumnext/core";
 import ServerBackupService from "@triliumnext/server/src/backup_provider.js";
 import AsyncLocalStorageExecutionContext from "@triliumnext/server/src/cls_provider.js";
 import { loadCoreSchema } from "@triliumnext/server/src/core_assets.js";
@@ -8,12 +8,16 @@ import ServerLogService from "@triliumnext/server/src/log_provider.js";
 import config from "@triliumnext/server/src/services/config.js";
 import { recoverInterruptedRestore } from "@triliumnext/server/src/services/database_restore.js";
 import dataDirs from "@triliumnext/server/src/services/data_dir.js";
+import { registerNativeAuthority } from "@triliumnext/server/src/services/keyring/confirmations.js";
+import { createServerKeyring } from "@triliumnext/server/src/services/keyring/index.js";
+import { registerLoopbackFlow } from "@triliumnext/server/src/services/oauth/loopback.js";
 import port from "@triliumnext/server/src/services/port.js";
 import { consumeSetupMarker, setupPlatform } from "@triliumnext/server/src/services/setup_marker.js";
 import { RESOURCE_DIR } from "@triliumnext/server/src/services/resource_dir.js";
 import WebSocketMessagingProvider from "@triliumnext/server/src/services/ws_messaging_provider.js";
 import BetterSqlite3Provider from "@triliumnext/server/src/sql_provider.js";
 import NodejsZipProvider from "@triliumnext/server/src/zip_provider.js";
+import { spawn } from "child_process";
 import { app, BrowserWindow,globalShortcut } from "electron";
 import electronDebug from "electron-debug";
 import electronDl from "electron-dl";
@@ -28,7 +32,9 @@ import CompositeMessagingProvider from "./composite_messaging_provider";
 import IpcMessagingProvider from "./ipc_messaging_provider";
 import DesktopPlatformProvider from "./platform_provider";
 import { registerTriliumAppScheme, setupTriliumAppProtocol } from "./protocol";
+import { registerAppLinkScheme, setupAppLinks, unregisterAppLinkScheme } from "./services/app_links";
 import { applyLaunchOnStartup, setupAutoLaunch, wasLaunchedHidden } from "./services/auto_launch";
+import { setupBackupLocationHandlers } from "./services/backup_location";
 import { setupCustomDictionary } from "./services/custom_dictionary";
 import { setupReferer } from "./services/referer";
 import { setupDialogHandlers } from "./services/dialog";
@@ -37,15 +43,21 @@ import { setupImportHandlers } from "./services/import";
 import {
     adoptBackupPassphrase,
     getBackupPassphrase,
+    isPassphraseSet,
     registerBackupPassphraseIpcHandlers
 } from "./services/backup_passphrase";
+import { authorizeViaLoopback } from "./services/loopback_oauth";
+import { setupNoteShortcuts } from "./services/note_shortcuts/shortcuts";
 import { setupOneNoteHandlers } from "./services/onenote";
+import { createNativeAuthority } from "./services/keyring_authority";
+import { osKeyProtector } from "./services/os_keyring";
 import { setupPrintingHandlers } from "./services/printing";
 import ElectronRequestProvider, { setupResourceDownloads } from "./services/request";
 import { setupRestoreHandlers } from "./services/restore";
 import { getSecuritySettings, registerSecurityIpcHandlers } from "./services/security_settings";
 import { setupShellHandlers } from "./services/shell";
 import { markStartupMetric, setupStartupMetricsIpc } from "./services/startup_metrics";
+import { setupSystemNotifications } from "./services/system_notifications/channel";
 import { setupTranscriptionHandlers } from "./services/transcription";
 import { setupSystemTray } from "./services/tray";
 import windowService, { setupWindowing } from "./services/window";
@@ -81,8 +93,7 @@ export async function main() {
     setupTriliumAppProtocol(expressAppPromise);
 
     // Prevent Trilium starting twice on first install and on uninstall for the Windows installer.
-    /* v8 ignore next 3 -- squirrel uses a CJS require() that vi.mock cannot intercept, so the truthy/exit path is un-coverable in unit tests */
-    if ((require("electron-squirrel-startup")).default) {
+    if (handleSquirrelEvent()) {
         process.exit(0);
     }
 
@@ -111,7 +122,20 @@ export async function main() {
 
         // Enable global shortcuts in Flatpak
         // the app runs in a Wayland session.
-        app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortal");
+        const features = [ "GlobalShortcutsPortal" ];
+        // The Flatpak sandbox has no access to the Secret Service, so `safeStorage` encrypts
+        // with the per-app key of the Secret portal. Data encrypted this way needs the flag
+        // kept on.
+        if (process.env.FLATPAK_ID) {
+            features.push("SecretPortalKeyProviderUseForEncryption");
+
+            // On GNOME, Chromium passes the tray icon as a file under TMPDIR, read at each write.
+            // The sandbox's /tmp is private; this directory has the same path on the host.
+            if (process.env.XDG_RUNTIME_DIR) {
+                process.env.TMPDIR = join(process.env.XDG_RUNTIME_DIR, "app", process.env.FLATPAK_ID);
+            }
+        }
+        app.commandLine.appendSwitch("enable-features", features.join(","));
     }
 
     // Quit when all windows are closed, except on macOS. There, it's common
@@ -133,9 +157,11 @@ export async function main() {
     setupWindowing();
     setupSystemTray();
     setupAutoLaunch();
+    setupAppLinks();
     setupCustomDictionary();
     setupShellHandlers();
     setupOneNoteHandlers();
+    registerLoopbackFlow(authorizeViaLoopback);
     setupPrintingHandlers();
     setupExportHandlers();
     setupImportHandlers();
@@ -143,9 +169,12 @@ export async function main() {
     setupDialogHandlers();
     registerSecurityIpcHandlers();
     registerBackupPassphraseIpcHandlers();
+    setupBackupLocationHandlers();
     setupStartupMetricsIpc();
     setupResourceDownloads();
     setupTranscriptionHandlers();
+    setupSystemNotifications();
+    setupNoteShortcuts();
 
     app.on("will-quit", () => {
         globalShortcut.unregisterAll();
@@ -241,6 +270,8 @@ export async function main() {
         ? new CompositeMessagingProvider(ipcMessaging, new WebSocketMessagingProvider())
         : ipcMessaging;
 
+    // The window of the main process confirms the approvals and the resets of the keyring.
+    registerNativeAuthority(createNativeAuthority());
     await initializeCore({
         dbConfig: {
             provider: dbProvider,
@@ -249,16 +280,7 @@ export async function main() {
                 ws.sendTransactionEntityChangesToAllClients();
             },
             async onTransactionRollback() {
-                const entityChangeIds = cls.getAndClearEntityChangeIds();
-
-                if (entityChangeIds.length > 0) {
-                    getLog().info("Transaction rollback dirtied the becca, forcing reload.");
-
-                    becca_loader.load();
-                }
-
-                // the maxEntityChangeId has been incremented during failed transaction, need to recalculate
-                entity_changes.recalculateMaxEntityChangeId();
+                becca_loader.recoverFromRollback();
             }
         },
         crypto: new NodejsCryptoProvider(),
@@ -269,7 +291,7 @@ export async function main() {
         messaging,
         schema: loadCoreSchema(),
         platform: new DesktopPlatformProvider(),
-        translations: (await import("@triliumnext/server/src/services/i18n.js")).initializeTranslations,
+        translations: (await import("@triliumnext/server/src/services/i18n.js")).initializeTranslationsWithParams,
         // demo.zip is a server-owned asset; src/assets is copied to dist/assets
         // by the build script, so the same RESOURCE_DIR-relative path works in
         // both source and bundled-production modes.
@@ -282,11 +304,13 @@ export async function main() {
             {
                 allowCustomDirectory: true,
                 getPassphrase: getBackupPassphrase,
+                isPassphraseStored: isPassphraseSet,
                 setPassphrase: adoptBackupPassphrase
             }
         ),
         image: (await import("@triliumnext/server/src/services/image_provider.js")).serverImageProvider,
         config,
+        keyring: createServerKeyring("desktop", osKeyProtector),
         // Read before core exists, because what it says is whether to open the database at all: a
         // relaunch asked for by the app itself comes back here and goes to the setup window instead.
         setupMarker: consumeSetupMarker(),
@@ -335,6 +359,40 @@ function readDbOption(provider: BetterSqlite3Provider, name: string): string | n
 }
 
 /**
+ * Handles the `--squirrel-*` argument the Squirrel.Windows installer launches the app with: on
+ * install, update or uninstall, `Update.exe` (one directory above the versioned app directory)
+ * creates or removes the shortcuts. Returns `true` when the app was launched for such an event and
+ * must exit instead of starting.
+ */
+function handleSquirrelEvent() {
+    if (process.platform !== "win32") {
+        return false;
+    }
+
+    const target = path.basename(process.execPath);
+    const actions: Record<string, string | null> = {
+        "--squirrel-install": `--createShortcut=${target}`,
+        "--squirrel-updated": `--createShortcut=${target}`,
+        "--squirrel-uninstall": `--removeShortcut=${target}`,
+        "--squirrel-obsolete": null
+    };
+    const action = actions[process.argv[1] ?? ""];
+    if (action === undefined) {
+        return false;
+    }
+
+    if (process.argv[1] === "--squirrel-uninstall") {
+        unregisterAppLinkScheme();
+    }
+
+    if (action) {
+        const updateExe = path.resolve(path.dirname(process.execPath), "..", "Update.exe");
+        spawn(updateExe, [ action ], { detached: true });
+    }
+    return true;
+}
+
+/**
  * Returns a unique user data directory for Electron so that single instance locks between legitimately different instances such as different port or data directory can still act independently, but we are focusing the main window otherwise.
  *
  * When running in portable mode, set TRILIUM_ELECTRON_DATA_DIR (e.g. via the trilium-portable script)
@@ -356,6 +414,7 @@ async function onReady() {
     // the same value the working browser client sends. Registered on the shared
     // default session before any window is created.
     setupReferer(`http://localhost:${port}/`);
+    registerAppLinkScheme();
 
     // if db is not initialized -> setup process
     // if db is initialized, then we need to wait until the migration process is finished

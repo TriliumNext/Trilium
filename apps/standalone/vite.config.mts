@@ -6,9 +6,14 @@ import prefresh from "@prefresh/vite";
 import { defaultClientConditions, defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
-import { shareTheme, stripUniverEmojiData, stripUniverHyphenation } from "../client/vite-plugins.mjs";
+import { startupChunkGroup } from "../client/startup-chunks.mjs";
+import { translationCatalogues } from "../client/translation-catalogues.mjs";
+import {
+    bundleStylesheet, narrowThirdPartySelectors, pluginFrame, SHARE_THEME_APP_LOADERS, shareTheme,
+    stripUniverEmojiData, stripUniverHyphenation
+} from "../client/vite-plugins.mjs";
 
-const clientAssets = ["assets", "stylesheets", "fonts", "translations"];
+const clientAssets = ["assets", "stylesheets", "fonts"];
 
 const isDev = process.env.NODE_ENV === "development";
 const FULL_COVERAGE = { lines: 100, functions: 100, branches: 100, statements: 100 };
@@ -194,13 +199,16 @@ function copyHelpAssetsPlugin(): Plugin {
 let plugins: any = [
     stripUniverHyphenation(),
     stripUniverEmojiData(),
+    narrowThirdPartySelectors(),
     sqliteWasmDedupePlugin(),
     sqliteWasmPlugin,
+    translationCatalogues(join(__dirname, "../client/src/translations")),
     viteStaticCopy({
         targets: clientAssets.map((asset) => ({
             src: `../../client/src/${asset}/**/*`,
             dest: asset,
-            rename: { stripBase: 3 }
+            rename: { stripBase: 3 },
+            ...(asset === "stylesheets" && { transform: bundleStylesheet })
         })),
         // Enable watching in development
         ...(isDev && {
@@ -261,6 +269,7 @@ let plugins: any = [
         clientWatchPlugin(),
         pdfjsServePlugin()
     ] : []),
+    pluginFrame(),
     ...shareTheme({ stubDir: "share/assets" })
 ];
 
@@ -328,8 +337,10 @@ export default defineConfig(() => ({
         }
     },
     css: {
-        transformer: 'lightningcss',
-        devSourcemap: isDev
+        transformer: 'lightningcss'
+    },
+    dev: {
+        sourcemap: { css: isDev }
     },
     publicDir: join(__dirname, 'public'),
     resolve: {
@@ -345,6 +356,14 @@ export default defineConfig(() => ({
             {
                 find: "@client",
                 replacement: join(__dirname, "../client/src")
+            },
+            // The parser from the build that `import "sucrase"` takes, or the bundle has it twice.
+            { find: /^sucrase\/dist\/parser\//, replacement: "sucrase/dist/esm/parser/" },
+            // The readable browser bundle rather than the `browser` entry, `exceljs.min.js`:
+            // `patches/exceljs@4.4.0.patch` edits this file and leaves the minified one alone.
+            {
+                find: /^exceljs$/,
+                replacement: join(__dirname, "../../node_modules/exceljs/dist/exceljs.js")
             },
             // Bypass officeparser's `browser` entry — a prebuilt ~2.7 MB monolith that
             // inlines pdfjs-dist for its PDF-parsing feature. The wrapper bundles the
@@ -468,7 +487,17 @@ export default defineConfig(() => ({
                     return "src/[name]-[hash].js";
                 },
                 chunkFileNames: "src/[name]-[hash].js",
-                assetFileNames: "src/[name]-[hash].[ext]"
+                assetFileNames: "src/[name]-[hash].[ext]",
+                // The chunks of the server's client build. The mobile shells answer each request
+                // natively, one by one, so a start depends on how many files it loads.
+                codeSplitting: {
+                    includeDependenciesRecursively: false,
+                    groups: [ startupChunkGroup(join(__dirname, "../client"), {
+                        entry: join(__dirname, "src/index.html"),
+                        entryImports: [ join(__dirname, "../client/src/index.ts") ],
+                        appLoaders: SHARE_THEME_APP_LOADERS
+                    }) ]
+                }
             }
         }
     },
@@ -501,6 +530,9 @@ export default defineConfig(() => ({
                 test: {
                     name: "core",
                     include: ["../../packages/trilium-core/src/**/*.{test,spec}.{ts,tsx}"],
+                    // The same timeouts as the server runner, which runs these specs too.
+                    hookTimeout: 20_000,
+                    testTimeout: 40_000,
                     environment: join(__dirname, "src/test_environment_worker.ts"),
                     alias: {
                         // The specs make their test images with Jimp, whose `browser` entry is an empty stub.
@@ -528,6 +560,7 @@ export default defineConfig(() => ({
                 "**/playwright.config.ts",
                 // Test harness, not product code.
                 "**/test_setup.ts",
+                "**/test_environment_worker.ts",
                 // Thin re-export entry (forwards the client desktop entry).
                 "**/desktop.ts",
                 // The web-worker entry boots @triliumnext/core (and a second SQLite
@@ -541,10 +574,11 @@ export default defineConfig(() => ({
             // which are ambiguous in this monorepo and get attributed to whichever project wins
             // the match. Anchor to the repo root so every path is unambiguous.
             reporter: ["text", "html", ["lcov", { projectRoot: join(__dirname, "../..") }]],
-            // Threshold globs match paths relative to the root, `src`.
+            // Threshold globs match paths relative to the root, `src`; `**` does not cross `..`, so
+            // the second glob covers this app's own files and not core's.
             thresholds: {
                 "../../../packages/trilium-core/src/share/**": FULL_COVERAGE,
-                "lightweight/share_provider.ts": FULL_COVERAGE
+                "**/*.{ts,tsx}": FULL_COVERAGE
             }
         },
         server: {

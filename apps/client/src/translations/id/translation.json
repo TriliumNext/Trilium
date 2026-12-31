@@ -60,8 +60,6 @@
     "search_note": "cari catatan berdasarkan namanya",
     "link_title": "Judul tautan",
     "button_add_link": "Tambahkan tautan",
-    "anchor": "Anchor (opsional)",
-    "anchor_none": "Tidak ada (tautan ke catatan)",
     "edit_link": "Edit tautan",
     "button_edit_link": "Simpan tautan"
   },
@@ -140,7 +138,6 @@
     "snippet_unavailable": "Pratinjau tidak tersedia."
   },
   "export": {
-    "export_note_title": "Ekspor catatan",
     "close": "Tutup",
     "export_type_subtree": "Catatan ini & semua turunannya",
     "export_type_single": "Hanya catatan ini",
@@ -148,23 +145,10 @@
     "choose_export_type": "Silakan pilih jenis ekspor terlebih dahulu",
     "export_finished_successfully": "Ekspor selesai dengan sukses.",
     "format_pdf": "PDF - untuk keperluan cetak atau berbagi.",
-    "what_to_export": "Yang akan diekspor",
-    "format": "Format",
     "format_html_name": "HTML",
-    "format_html_description": "Mempertahankan semua pemformatan",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Mempertahankan sebagian besar pemformatan",
     "format_opml_name": "OPML",
-    "format_opml_description": "Format kerangka dengan konten HTML",
     "format_share_name": "HTML untuk web",
-    "format_share_description": "Situs statis siap dipublikasikan yang menggunakan tema shared-notes",
-    "recommended": "Direkomendasikan",
-    "result_subtree_html": "Arsip ZIP yang menyimpan catatan teks sebagai HTML. Kode, gambar, dan file lainnya tetap menggunakan format aslinya.",
-    "result_subtree_markdown": "Arsip ZIP yang menyimpan catatan teks sebagai Markdown. Kode, gambar, dan file lainnya tetap menggunakan format aslinya.",
-    "result_share": "Arsip ZIP yang berisi situs web statis siap dipublikasikan yang menggunakan tema shared-notes.",
-    "result_opml": "Satu file kerangka OPML. Judul dan teks catatan disertakan; gambar, file kode, dan lampiran tidak disertakan.",
-    "result_single_html": "Satu file HTML. Gambar dan lampiran disematkan di dalamnya.",
-    "result_single_markdown": "Satu file Markdown (.md).",
     "preparing_export": "Menyiapkan ekspor…",
     "export_in_progress_with_total": "Mengekspor {{progressCount}} dari {{totalCount}} catatan"
   },
@@ -921,8 +905,6 @@
     "logout": "Keluar",
     "show-cheatsheet": "Tampilkan Lembar Contekan",
     "toggle-zen-mode": "Mode Zen",
-    "new-version-available": "Pembaruan Baru Tersedia",
-    "download-update": "Dapatkan Versi {{latestVersion}}",
     "search_notes": "Cari catatan",
     "show_deleted_notes": "Tampilkan Catatan yang Dihapus",
     "show_space_usage": "Tampilkan Penggunaan Ruang"
@@ -962,7 +944,6 @@
     "open_note_custom": "Buka catatan secara kustom",
     "open_note_on_server": "Buka catatan di server",
     "import_files": "Impor file",
-    "export_note": "Ekspor catatan",
     "delete_note": "Hapus catatan",
     "print_or_export_to_pdf": "Cetak/ekspor ke PDF...",
     "view_revisions": "Revisi catatan...",
@@ -973,9 +954,6 @@
     "convert_into_attachment_successful": "Catatan '{{title}}' telah diubah menjadi lampiran.",
     "convert_into_attachment_prompt": "Apakah Anda yakin ingin mengubah catatan '{{title}}' menjadi lampiran dari catatan induk?",
     "print_pdf": "Ekspor sebagai PDF...",
-    "export_as_image": "Ekspor sebagai gambar",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vektor)",
     "note_map": "Peta catatan",
     "note_attributes": "Atribut catatan",
     "convert_to_markdown": "Konversi ke Catatan Markdown",
@@ -991,9 +969,6 @@
   "protected_session_status": {
     "active": "Sesi terlindungi aktif. Klik untuk keluar dari sesi terlindungi.",
     "inactive": "Klik untuk masuk ke sesi terlindungi"
-  },
-  "update_available": {
-    "update_available": "Pembaruan tersedia"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Launcher ini belum memiliki catatan target yang dikonfigurasi, sehingga tidak ada yang dapat dibuka. Atur relasi \"target\" agar menunjuk ke sebuah catatan."
@@ -1458,9 +1433,7 @@
   },
   "experimental_features": {
     "title": "Opsi Eksperimental",
-    "disclaimer": "Opsi ini bersifat eksperimental dan dapat menyebabkan ketidakstabilan. Gunakan dengan hati-hati.",
-    "llm_name": "Chat AI / LLM",
-    "llm_description": "Aktifkan panel samping chat AI dan catatan chat LLM yang didukung oleh large language model."
+    "disclaimer": "Opsi ini bersifat eksperimental dan dapat menyebabkan ketidakstabilan. Gunakan dengan hati-hati."
   },
   "fonts": {
     "theme_defined": "Tema ditentukan",
@@ -1493,7 +1466,6 @@
     "monospace_font_short": "Monospace",
     "custom_fonts_description": "Menggantikan font tema. Font yang diunggah ke Trilium dapat ditambahkan dari catatannya sendiri.",
     "user-fonts": "Font khusus",
-    "proportional-system-fonts": "Font proporsional",
     "search_placeholder": "Cari font",
     "no_fonts_found": "Tidak ada font yang sesuai dengan pencarian Anda.",
     "document_preview_heading": "Stek tanaman hati ungu",
@@ -1617,11 +1589,6 @@
     "unused_attachments_erased": "Lampiran yang tidak digunakan telah dihapus.",
     "erase_now_button": "Hapus sekarang"
   },
-  "network_connections": {
-    "network_connections_title": "Jaringan",
-    "check_for_updates": "Periksa pembaruan secara otomatis",
-    "check_for_updates_description": "Memeriksa versi baru di GitHub dan menampilkan notifikasi di menu global saat tersedia."
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Catatan Terhapus",
     "description": "Catatan yang dihapus awalnya hanya ditandai sebagai terhapus dan dapat dipulihkan dari Catatan Terbaru. Setelah jangka waktu tertentu, catatan tersebut akan dihapus secara permanen.",
@@ -1664,7 +1631,6 @@
   "search_engine": {
     "title": "Mesin Pencari",
     "custom_search_engine_info": "Digunakan saat mencari di web untuk teks yang dipilih. Jika tidak dikonfigurasi, DuckDuckGo akan digunakan.",
-    "predefined_templates_label": "Preset",
     "bing": "Bing",
     "baidu": "Baidu",
     "duckduckgo": "DuckDuckGo",
@@ -1779,8 +1745,6 @@
     "save_password": "Simpan kata sandi",
     "password_stored": "Kata sandi cadangan telah disimpan.",
     "password_not_stored": "Kata sandi cadangan tidak dapat disimpan.",
-    "encryption_not_disabled": "Kata sandi cadangan telah dihapus, tetapi enkripsi tidak dapat dinonaktifkan. Cadangan tidak akan dienkripsi sampai Anda mengaktifkan enkripsi kembali.",
-    "encryption_not_enabled": "Kata sandi cadangan telah disimpan, tetapi enkripsi tidak dapat diaktifkan. Cadangan tidak akan dienkripsi sampai Anda mengaktifkannya.",
     "compressed": "Dikompresi",
     "encrypted": "Terenkripsi",
     "restore_backup": "Pulihkan cadangan",
@@ -2019,7 +1983,6 @@
     "close": "Tutup"
   },
   "attachment_detail_2": {
-    "link_copied": "Referensi lampiran disalin ke clipboard.",
     "unrecognized_role": "Peran lampiran '{{role}}' tidak dikenali.",
     "deletion_badge": "Dihapus dalam {{time}}",
     "deletion_badge_soon": "Segera dihapus",
@@ -2036,10 +1999,6 @@
     "note_is_editable": "Catatan dapat diedit jika tidak terlalu panjang.",
     "note_is_read_only": "Catatan bersifat hanya-baca, tetapi dapat diedit dengan klik tombol.",
     "note_is_always_editable": "Catatan selalu dapat diedit, tanpa memandang panjangnya."
-  },
-  "note-map": {
-    "button-link-map": "Peta Tautan",
-    "button-tree-map": "Peta pohon"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "Buka di tab baru",
@@ -2071,7 +2030,6 @@
     "paste-into": "Tempel ke dalam",
     "paste-after": "Tempel setelah",
     "duplicate": "Duplikasi",
-    "export": "Ekspor",
     "import-into-note": "Impor ke dalam catatan",
     "apply-bulk-actions": "Terapkan aksi massal",
     "converted-to-attachments_other": "{{count}} catatan telah diubah menjadi lampiran.",
@@ -2278,7 +2236,6 @@
     "refresh-saved-search-results": "Segarkan hasil pencarian tersimpan",
     "create-child-note": "Buat catatan anak",
     "unhoist": "Batalkan hoist",
-    "toggle-sidebar": "Alihkan sidebar",
     "dropping-not-allowed": "Menjatuhkan catatan ke lokasi ini tidak diperbolehkan.",
     "clone-indicator-tooltip": "Catatan ini memiliki {{- count}} induk: {{- parents}}",
     "clone-indicator-tooltip-single": "Catatan ini adalah clone (1 induk tambahan: {{- parent}})",
@@ -2356,9 +2313,7 @@
     "no_headings": "Tidak ada heading."
   },
   "watched_file_update_status": {
-    "file_last_modified": "File <code class=\"file-path\"></code> terakhir diubah pada <span class=\"file-last-modified\"></span>.",
-    "upload_modified_file": "Unggah file yang telah diubah",
-    "ignore_this_change": "Abaikan perubahan ini"
+    "upload_modified_file": "Unggah file yang telah diubah"
   },
   "app_context": {
     "please_wait_for_save": "Harap tunggu beberapa detik sampai penyimpanan selesai, lalu Anda dapat mencoba lagi."
@@ -2431,8 +2386,7 @@
   "launcher_button_context_menu": {
     "remove_from_launch_bar": "Hapus dari launch bar",
     "configure_launch_bar": "Konfigurasikan bilah launcher",
-    "launch_bar_orientation": "Orientasi bilah launcher",
-    "will_reload_frontend": "(aplikasi akan dimuat ulang)"
+    "launch_bar_orientation": "Orientasi bilah launcher"
   },
   "highlighting": {
     "title": "Blok Kode",
@@ -2887,8 +2841,6 @@
   },
   "command_palette": {
     "tree-action-name": "Pohon: {{name}}",
-    "export_note_title": "Ekspor Catatan",
-    "export_note_description": "Ekspor catatan saat ini",
     "show_attachments_title": "Tampilkan Lampiran",
     "show_attachments_description": "Lihat lampiran catatan",
     "search_notes_title": "Cari Catatan",
@@ -3343,8 +3295,6 @@
   },
   "spreadsheet": {
     "read-only": "Catatan ini hanya-baca.",
-    "export-xlsx": "Ekspor ke Excel (.xlsx)",
-    "export-csv": "Ekspor ke CSV (.csv)",
     "export-failed": "Gagal mengekspor spreadsheet ke Excel.",
     "export-csv-failed": "Gagal mengekspor spreadsheet ke CSV."
   },
@@ -3365,7 +3315,6 @@
       "click-on-the-arrow-or-press-0-to-collapse-expand": "Klik panah atau tekan %0 untuk melipat/membuka.",
       "collapsible-block": "Blok yang dapat dilipat",
       "copy-image-to-clipboard": "Salin gambar ke clipboard",
-      "copy-url": "Salin URL",
       "create-a-bulleted-list": "Buat daftar berpoin",
       "create-a-new-footnote-and-reference-it-here": "Buat footnote baru dan rujuk di sini",
       "create-a-numbered-list": "Buat daftar bernomor",
@@ -3375,7 +3324,6 @@
       "drag-to-reposition-the-collapsible-block": "Seret untuk mengubah posisi blok yang dapat dilipat",
       "edit-task-states": "Edit status tugas",
       "insert-a-0-mermaid-diagram-template": "Sisipkan template diagram Mermaid \"%0\"",
-      "insert-a-link-to-another-trilium-note": "Sisipkan tautan ke catatan Trilium lain",
       "insert-a-math-equation": "Sisipkan persamaan matematika",
       "insert-a-new-admonition": "Sisipkan admonition baru",
       "insert-a-page-break-for-printing": "Sisipkan pemisah halaman (untuk pencetakan)",
@@ -3410,7 +3358,6 @@
       "display": "Tampilan",
       "display-mode": "Mode tampilan",
       "edit-anchor": "Edit anchor",
-      "edit-title": "Edit judul",
       "embed": "Sematkan",
       "enter-the-anchor-name-without-spaces": "Masukkan nama anchor tanpa spasi.",
       "equation-preview": "Pratinjau persamaan",
@@ -3425,7 +3372,6 @@
       "include-note-widget": "widget sertakan catatan",
       "increase-the-indentation-of-the-current-block": "Tambahkan indentasi pada blok saat ini.",
       "indent": "Indentasi",
-      "inline": "Sebaris",
       "insert-a-block-of-preformatted-code": "Sisipkan blok kode yang telah diformat sebelumnya.",
       "insert-a-horizontal-rule": "Sisipkan garis horizontal.",
       "insert-a-table": "Sisipkan tabel.",
@@ -3439,12 +3385,10 @@
       "latex": "LaTeX",
       "link-embed-widget": "widget sematan tautan",
       "link-mention-widget": "widget penyebutan tautan",
-      "link-preview": "Pratinjau tautan",
       "markdown-import": "Impor Markdown",
       "markdown-import-from-clipboard": "Impor Markdown dari papan klip",
       "math-editor-unavailable": "Editor matematika tidak tersedia",
       "math-equation": "Persamaan matematika",
-      "medium": "Sedang",
       "mermaid-diagram": "Diagram Mermaid",
       "mermaid-diagram-0": "Diagram Mermaid: %0",
       "missing-definition": "(definisi tidak ditemukan)",
@@ -3455,7 +3399,6 @@
       "note": "Catatan",
       "numbered-list": "Daftar bernomor",
       "outdent": "Kurangi indentasi",
-      "plain-link": "Tautan biasa",
       "preview": "Pratinjau",
       "quote-a-passage-from-another-source": "Kutip bagian dari sumber lain.",
       "remove-anchor": "Hapus anchor",
@@ -3467,11 +3410,9 @@
       "text-snippet": "Cuplikan teks",
       "text-snippets-found-0": "Cuplikan teks ditemukan: %0",
       "tip": "Tips",
-      "title": "Judul",
       "to-do-list": "Daftar tugas",
       "turn-the-current-block-into-a-heading": "Ubah blok saat ini menjadi judul.",
       "turn-the-current-block-into-a-paragraph": "Ubah blok saat ini menjadi paragraf.",
-      "url": "URL",
       "warning": "Peringatan",
       "ai-0": "AI: %0",
       "ai-assistant": "Asisten AI",

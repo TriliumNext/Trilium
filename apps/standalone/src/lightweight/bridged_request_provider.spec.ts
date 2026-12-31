@@ -21,6 +21,11 @@ function lastPosted(): PostedMessage {
     return postSpy.mock.calls.at(-1)?.[0] as PostedMessage;
 }
 
+/** Decodes `trilium-cred` as `checkCredentials()` does: base64, then UTF-8. */
+function decodeCredHeader(header: string) {
+    return new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0)));
+}
+
 /** Deliver a worker HTTP_RESPONSE for the most recently posted request id. */
 function respond(fields: Record<string, unknown>) {
     const id = lastPosted().id;
@@ -50,6 +55,55 @@ describe("BridgedRequestProvider.exec", () => {
         await expect(promise).resolves.toEqual({ ok: true });
     });
 
+    it("reports the request as sent once it is posted, before the response arrives", async () => {
+        const provider = new BridgedRequestProvider();
+        const onSent = vi.fn<() => void>();
+        const promise = provider.exec<{ ok: boolean }>({ method: "GET", url: "http://x/api", proxy: null, timeout: 0, onSent });
+
+        expect(onSent).toHaveBeenCalledTimes(1);
+        expect(onSent.mock.invocationCallOrder[0]).toBeGreaterThan(postSpy.mock.invocationCallOrder[0]);
+        respond({ status: 200, body: JSON.stringify({ ok: true }), headers: {} });
+        await expect(promise).resolves.toEqual({ ok: true });
+    });
+
+    it("refuses a byte body without posting a request", async () => {
+        const provider = new BridgedRequestProvider();
+        await expect(provider.exec({ method: "PUT", url: "http://x/api", proxy: null, timeout: 0, body: new Uint8Array([ 1 ]) }))
+            .rejects.toThrow(/Binary request bodies are not supported/);
+        expect(postSpy).not.toHaveBeenCalled();
+    });
+
+    it("asks for a bytes response as binary and decodes it, with null for a 404 and the status of any other error", async () => {
+        const provider = new BridgedRequestProvider();
+        const opts = { method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes", proxy: null, timeout: 0 } as ExecOpts;
+
+        const bytes = provider.exec<Uint8Array>(opts);
+        expect(lastPosted().request.responseType).toBe("arraybuffer");
+        respond({ status: 200, body: btoa(String.fromCharCode(0, 255, 7)) });
+        expect([ ...await bytes ]).toEqual([ 0, 255, 7 ]);
+
+        const missing = provider.exec(opts);
+        respond({ status: 404, body: "" });
+        await expect(missing).resolves.toBeNull();
+
+        const failing = provider.exec(opts);
+        respond({ status: 502 });
+        await expect(failing).rejects.toMatchObject({ name: "RequestStatusError", status: 502 });
+
+        const empty = provider.exec<Uint8Array>(opts);
+        respond({ status: 200 });
+        expect([ ...await empty ]).toEqual([]);
+    });
+
+    it("bounds a request with only an idle timeout by that timeout, as it reports no progress", async () => {
+        vi.useFakeTimers();
+        const provider = new BridgedRequestProvider();
+        const promise = provider.exec({ method: "GET", url: "http://x", timeout: 0, idleTimeout: 100 } as ExecOpts);
+        const rejection = expect(promise).rejects.toThrow("timeout after 100ms");
+        vi.advanceTimersByTime(100);
+        await rejection;
+    });
+
     it("returns null for an empty 204 body", async () => {
         const provider = new BridgedRequestProvider();
         const promise = provider.exec({ method: "GET", url: "http://x" } as ExecOpts);
@@ -72,12 +126,14 @@ describe("BridgedRequestProvider.exec", () => {
     it("adds auth, multi-page and serialized-body fields", async () => {
         const provider = new BridgedRequestProvider();
         const promise = provider.exec({
+            proxy: null,
+            timeout: 0,
             method: "POST",
             url: "http://x",
             auth: { password: "pw", totpToken: "123456" },
             body: { a: 1 },
             paging: { pageCount: 2, pageIndex: 0, requestId: "r" }
-        } as ExecOpts);
+        });
 
         const posted = lastPosted();
         expect(posted.request.headers["trilium-cred"]).toBe(btoa("dummy:pw"));
@@ -87,6 +143,18 @@ describe("BridgedRequestProvider.exec", () => {
 
         respond({ status: 200, body: "{}" });
         await promise;
+    });
+
+    it("encodes a non-ASCII password in trilium-cred as UTF-8, as the server decodes it", async () => {
+        const provider = new BridgedRequestProvider();
+        for (const password of [ "heslo-é", "heslo-ěšč" ]) {
+            const promise = provider.exec({
+                proxy: null, timeout: 0, method: "POST", url: "http://x", auth: { password }
+            });
+            expect(decodeCredHeader(lastPosted().request.headers["trilium-cred"])).toBe(`dummy:${password}`);
+            respond({ status: 200, body: "{}" });
+            await promise;
+        }
     });
 
     it("throws with the error message from a non-2xx JSON body", async () => {
@@ -222,7 +290,7 @@ describe("BridgedRequestProvider.fetchResource", () => {
         expect(lastPosted().request).toMatchObject({
             method: "GET",
             url: "https://example.com/p",
-            headers: { "user-agent": "TriliumNotes" },
+            headers: { Range: "bytes=0-1000", "user-agent": "TriliumNotes" },
             responseType: "arraybuffer"
         });
 
@@ -234,6 +302,35 @@ describe("BridgedRequestProvider.fetchResource", () => {
             contentType: "text/html",
             bytes: new TextEncoder().encode("<html/>")
         });
+    });
+
+    it("asks the host for at most one byte past the ceiling, even for a media file", async () => {
+        const provider = new BridgedRequestProvider();
+        const promise = provider.fetchResource("https://example.com/clip.mp4", {
+            maxBytes: 10,
+            headers: { Accept: "*/*" },
+            prefixLength: () => 5
+        });
+
+        expect(lastPosted().request.headers).toEqual({ Range: "bytes=0-10", Accept: "*/*" });
+
+        respond({
+            status: 206, headers: { "content-type": "video/mp4" }, body: btoa("0123456789A")
+        });
+        await expect(promise).resolves.toMatchObject({
+            status: 206, ok: true, bytes: new TextEncoder().encode("01234")
+        });
+    });
+
+    it("asks with the method it is given", async () => {
+        const provider = new BridgedRequestProvider();
+        const promise = provider.fetchResource("https://example.com/clip.mp4", {
+            method: "HEAD", maxBytes: 0
+        });
+
+        expect(lastPosted().request.method).toBe("HEAD");
+        respond({ status: 200, headers: {}, body: "" });
+        await promise;
     });
 
     it("answers a non-2xx rather than throwing, the page having said something", async () => {
@@ -251,6 +348,24 @@ describe("BridgedRequestProvider.fetchResource", () => {
 
         await expect(provider.fetchResource("file:///etc/passwd", { maxBytes: 10 })).rejects.toThrow(/http and https/);
         expect(postSpy.mock.calls.length).toBe(posted);
+    });
+
+    it("cuts a body of a type read by its prefix, decoding only the start of it", async () => {
+        const decode = vi.spyOn(globalThis, "atob");
+        const provider = new BridgedRequestProvider();
+        const promise = provider.fetchResource("https://example.com/clip.mp4", {
+            maxBytes: 10,
+            prefixLength: (contentType) => contentType === "video/mp4" ? 5 : undefined
+        });
+
+        respond({
+            status: 200, headers: { "content-type": "video/mp4" }, body: btoa("0123456789".repeat(100))
+        });
+
+        await expect(promise).resolves.toMatchObject({
+            contentType: "video/mp4", bytes: new TextEncoder().encode("01234")
+        });
+        expect(decode).toHaveBeenCalledExactlyOnceWith(btoa("012345"));
     });
 
     /**
@@ -295,5 +410,36 @@ describe("BridgedRequestProvider.fetchResource", () => {
                 bytes: new Uint8Array(length).fill("x".charCodeAt(0))
             });
         }
+    });
+});
+
+describe("BridgedRequestProvider.fetchResource without a body", () => {
+    it("answers empty bytes whether or not the type is read by its prefix", async () => {
+        for (const prefixLength of [ undefined, () => 5 ]) {
+            const provider = new BridgedRequestProvider();
+            const promise = provider.fetchResource("https://example.com/empty", { maxBytes: 10, prefixLength });
+
+            respond({ status: 204, headers: {} });
+
+            await expect(promise).resolves.toEqual({ status: 204, ok: true, contentType: "", bytes: new Uint8Array(0) });
+        }
+    });
+});
+
+describe("BridgedRequestProvider.fetchApi", () => {
+    it("goes around the bridge to the WebView's fetch, after validating the URL", async () => {
+        const response = new Response("{}");
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+        const provider = new BridgedRequestProvider();
+        const init = { method: "POST", body: "{}" };
+
+        await expect(provider.fetchApi("https://api.example.com/v1/chat", init, { allowPrivateNetwork: true }))
+            .resolves.toBe(response);
+        expect(fetchSpy).toHaveBeenCalledWith("https://api.example.com/v1/chat", init);
+        expect(postSpy).not.toHaveBeenCalled();
+
+        await expect(provider.fetchApi("file:///etc/passwd", {}, { allowPrivateNetwork: true }))
+            .rejects.toThrow(/http and https/);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 });

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
-import { join, posix } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Node loads these without a bundler, so neither imports another source file.
@@ -13,9 +13,7 @@ import {
     resolveShareThemeGroups, SHARE_CODE_PREVIEW_THEMES, SHARE_HOSTED_NOTE_TYPES,
     SHARE_HOSTED_VIEW_TYPES
 } from "@triliumnext/commons/src/lib/share_hosting.js";
-import {
-    buildVsCodeThemeCss, VS_CODE_DARK, VS_CODE_LIGHT
-} from "@triliumnext/highlightjs/src/vs_code_theme.js";
+import { bundleAsync, Features, transform } from "lightningcss";
 import {
     build, type Connect, type InlineConfig, normalizePath, parse, type Plugin,
     type ResolvedConfig, type Rollup, type ViteDevServer
@@ -26,9 +24,11 @@ import {
  * `shaping()` hyphenates only a paragraph whose section sets `autoHyphenation`, which
  * the spreadsheet note type never turns on, so none of it can run:
  *
- * - The 77 TeX pattern tables, 4.4 MB of lazy chunks (Hungarian alone 747 kB). The
- *   entry makes exactly 77 relative imports and every one is a table, so resolving
- *   them all to one empty module collapses them into a single stub chunk.
+ * - The 77 TeX pattern tables, 4.4 MB of lazy chunks (Hungarian alone 747 kB). They
+ *   are loaded by `doc-skeleton-<hash>.js`, the chunk both the package's entry and its
+ *   `./worker` export import. That chunk makes exactly 77 relative imports and every
+ *   one is a table, so resolving them all to one empty module collapses them into a
+ *   single stub chunk.
  * - `franc-min`, whose 102 kB trigram model backs the `LanguageDetector` call that
  *   `shaping()` makes ahead of the hyphenation check, on every paragraph it lays out.
  *
@@ -46,11 +46,11 @@ export function stripUniverHyphenation(): Plugin {
 }
 
 /**
- * Returns the stub for a hyphenation import made by `@univerjs/engine-render`'s entry,
- * and `null` for everything else so other resolvers keep their turn.
+ * Returns the stub for a hyphenation import made by `@univerjs/engine-render`'s shared
+ * `doc-skeleton` chunk, and `null` for everything else so other resolvers keep their turn.
  */
 export function resolveUniverHyphenationStub(source: string, importer: string | undefined): string | null {
-    if (!importer?.replace(/\\/g, "/").endsWith(ENGINE_RENDER_ENTRY)) {
+    if (!importer || !ENGINE_RENDER_CHUNK.test(importer.replace(/\\/g, "/"))) {
         return null;
     }
 
@@ -62,6 +62,7 @@ export function resolveUniverHyphenationStub(source: string, importer: string | 
 }
 
 export const ENGINE_RENDER_ENTRY = "@univerjs/engine-render/lib/es/index.js";
+export const ENGINE_RENDER_CHUNK = /@univerjs\/engine-render\/lib\/es\/doc-skeleton-[^/]+\.js$/;
 export const LANGUAGE_DETECTOR_PACKAGE = "franc-min";
 
 function stubPath(name: string): string {
@@ -106,14 +107,234 @@ export function stripUniverEmojiSource(code: string, id: string): string | null 
 
 export const UI_ENTRY = "@univerjs/ui/lib/es/index.js";
 export const UI_LOCALE = /@univerjs\/ui\/lib\/es\/locale\/[^/]+\.js$/;
-export const EMOJI_TABLE = /(\/\/#region src\/views\/emoji-picker\/emojis\.generated\.ts\n)const emojis = (\{[\s\S]*?\n\});\n/;
-export const EMOJI_LOCALE = /(\/\/#region src\/locale\/emoji-locale\/[^\n]+\.generated\.ts\n)const emojiLocale = \{[\s\S]*?\n\};\n/;
+export const EMOJI_TABLE = /(\/\/ src\/views\/emoji-picker\/emojis\.generated\.ts\n)const emojis = (\{[\s\S]*?\n\});\n/;
+export const EMOJI_LOCALE = /(\/\/ src\/locale\/emoji-locale\/[^\n]+\.generated\.ts\n)const emojiLocale = \{[\s\S]*?\n\};\n/;
 
 function replaceOnce(code: string, pattern: RegExp, replacer: (match: string, ...groups: string[]) => string): string {
     if (!pattern.test(code)) {
         throw new Error(`strip-univer-emoji-data: ${pattern} no longer matches; update vite-plugins.mts.`);
     }
     return code.replace(pattern, replacer);
+}
+
+/**
+ * Rewrites the third-party selectors that make Chromium restyle a whole container each time an
+ * element is inserted into it, which in a large note is the whole note on every Enter: a `*`
+ * after `+`, `~` or a position pseudo-class, and a sibling or `:nth-*` compound without a class.
+ * Also a `*` or bare pseudo-element after `.ck-focused` or `.ck-blurred`, which restyles the
+ * whole note each time the editor gains or loses focus.
+ * `vite-plugins.spec.ts` checks every rewrite still matches the installed stylesheet.
+ */
+export function narrowThirdPartySelectors(): Plugin {
+    return {
+        name: "narrow-third-party-selectors",
+        enforce: "pre",
+        transform: (code, id) => narrowSelectorsSource(code, id)
+    };
+}
+
+/**
+ * Flattens CSS nesting in a stylesheet copied by `viteStaticCopy`, for the browsers without
+ * nesting support. Only stylesheets that a module imports go through Vite's lightningcss
+ * transformer; `style.css` and the theme stylesheets are linked at runtime and copied as-is.
+ * Returns files other than `.css` unchanged.
+ */
+export function flattenCssNesting(content: string, filename: string): string {
+    if (!filename.endsWith(".css")) {
+        return content;
+    }
+
+    const { code } = transform({
+        filename,
+        code: Buffer.from(content),
+        include: Features.Nesting,
+        errorRecovery: true
+    });
+    return code.toString();
+}
+
+/**
+ * Inlines the `@import`s of a stylesheet copied by `viteStaticCopy` and flattens its nesting, so a
+ * theme the client links at runtime arrives as one file rather than a chain of requests. Each
+ * imported file's relative URLs are pointed from the stylesheet's own folder, which lightningcss
+ * leaves to the caller. The imported files are still copied, for custom themes that import them.
+ * Returns files other than `.css` unchanged.
+ */
+export async function bundleStylesheet(content: string, filename: string): Promise<string> {
+    if (!filename.endsWith(".css")) {
+        return content;
+    }
+    if (!content.includes("@import")) {
+        return flattenCssNesting(content, filename);
+    }
+
+    const entryDir = dirname(filename);
+    const { code } = await bundleAsync({
+        filename,
+        include: Features.Nesting,
+        errorRecovery: true,
+        resolver: {
+            read: async (filePath) => {
+                const source = await readFile(filePath, "utf8");
+                return filePath === filename ? source : rebaseUrls(source, dirname(filePath), entryDir);
+            }
+        }
+    });
+    return code.toString();
+}
+
+/**
+ * Rewrites the relative `url()`s of `css`, found in `fromDir`, to be relative to `toDir`. Leaves
+ * `@import` lines alone, as lightningcss resolves those against the file that holds them.
+ */
+function rebaseUrls(css: string, fromDir: string, toDir: string) {
+    return css.split("\n").map((line) => {
+        if (line.trimStart().startsWith("@import")) {
+            return line;
+        }
+        return line.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, quote: string, url: string) => {
+            if (/^(?:[a-z][\w+.-]*:|\/|#)/i.test(url)) {
+                return match;
+            }
+            const rebased = relative(toDir, resolve(fromDir, url)).split("\\").join("/");
+            return `url(${quote}${rebased}${quote})`;
+        });
+    }).join("\n");
+}
+
+/**
+ * Returns `code` with the rewrites of the stylesheet `id` applied, and `null` for other
+ * modules.
+ */
+export function narrowSelectorsSource(code: string, id: string): string | null {
+    const path = id.replace(/\\/g, "/").replace(/\?.*$/, "");
+    const stylesheet = THIRD_PARTY_STYLESHEETS.find(({ file }) =>
+        path.endsWith(`/node_modules/${file}`));
+    if (!stylesheet) {
+        return null;
+    }
+
+    let narrowed = code;
+    for (const { from, to, count } of stylesheet.rewrites) {
+        const found = narrowed.split(from).length - 1;
+        if (found !== count) {
+            throw new Error(`narrow-third-party-selectors: expected ${count} × "${from}" in `
+                + `${stylesheet.file}, found ${found}; update vite-plugins.mts.`);
+        }
+        narrowed = narrowed.replaceAll(from, to);
+    }
+    return narrowed;
+}
+
+interface SelectorRewrite {
+    from: string;
+    to: string;
+    /** How often `from` occurs in the installed stylesheet. */
+    count: number;
+}
+
+/**
+ * Bootstrap's minified selectors, the same in its LTR and RTL builds. Trilium uses no
+ * `.table-striped-columns` or `.has-validation`; floating labels need `.form-control` or
+ * `.form-select` on the field.
+ */
+const BOOTSTRAP_REWRITES: SelectorRewrite[] = [
+    // The cells only read the stripe's custom properties, so the row can set them.
+    {
+        from: ".table-striped>tbody>tr:nth-of-type(odd)>*",
+        to: ".table-striped>tbody>tr:nth-of-type(odd)",
+        count: 1
+    },
+    {
+        from: ".table-striped-columns>:not(caption)>tr>:nth-child(2n)",
+        to: ".table-striped-columns>:not(caption)>tr>td:nth-child(2n),"
+            + ".table-striped-columns>:not(caption)>tr>th:nth-child(2n)",
+        count: 1
+    },
+    {
+        from: ".form-floating>textarea:focus~",
+        to: ".form-floating>textarea.form-control:focus~",
+        count: 1
+    },
+    {
+        from: ".form-floating>textarea:not(:placeholder-shown)~",
+        to: ".form-floating>textarea.form-control:not(:placeholder-shown)~",
+        count: 1
+    },
+    {
+        from: ".form-floating>textarea:disabled~",
+        to: ".form-floating>textarea.form-control:disabled~",
+        count: 1
+    },
+    {
+        from: ".form-floating>:disabled~label",
+        to: ".form-floating>.form-select:disabled~label",
+        count: 1
+    },
+    {
+        from: ",.input-group.has-validation>:nth-last-child(n+3)"
+            + ":not(.dropdown-toggle):not(.dropdown-menu):not(.form-floating)",
+        to: "",
+        count: 1
+    }
+];
+
+/** CKEditor's nested selectors. Its UI views all carry the `ck` class. */
+const CKEDITOR_REWRITES: SelectorRewrite[] = [
+    { from: "&:not(.ck-hidden) ~ * {", to: "&:not(.ck-hidden) ~ .ck {", count: 1 },
+    { from: "& > * + * {", to: "& > .ck + .ck {", count: 2 },
+    { from: "& + * {", to: "&.ck + .ck {", count: 3 },
+    // The keys of a keystroke, with only text between them.
+    { from: "& + kbd {", to: "&:not(:first-child) {", count: 1 },
+    // A blurred editor shows its selection in the same color as a focused one.
+    {
+        from: "&.ck-blurred ::selection {\n"
+            + "    background: var(--ck-color-editable-blur-selection, "
+            + "var(--ck-editor-editable-blurred-selection-background));\n  }",
+        to: "",
+        count: 1
+    },
+    // The icon's `svg *` rule reads its stroke from this variable.
+    {
+        from: "& svg * {\n    stroke: var(--ck-widget-type-around-button-blurred-icon-color);\n  }",
+        to: "--ck-color-widget-type-around-button-icon: "
+            + "var(--ck-widget-type-around-button-blurred-icon-color);",
+        count: 1
+    }
+];
+
+/**
+ * The stylesheets rewritten: `specifier` resolves to the file, `file` is its path in
+ * `node_modules`.
+ */
+export const THIRD_PARTY_STYLESHEETS = [
+    {
+        specifier: "bootstrap/dist/css/bootstrap.min.css",
+        file: "bootstrap/dist/css/bootstrap.min.css",
+        rewrites: [ clearAfterLegend("left"), ...BOOTSTRAP_REWRITES ]
+    },
+    {
+        specifier: "bootstrap/dist/css/bootstrap.rtl.min.css",
+        file: "bootstrap/dist/css/bootstrap.rtl.min.css",
+        rewrites: [ clearAfterLegend("right"), ...BOOTSTRAP_REWRITES ]
+    },
+    {
+        specifier: "ckeditor5/ckeditor5.css",
+        file: "ckeditor5/dist/ckeditor5.css",
+        rewrites: CKEDITOR_REWRITES
+    }
+];
+
+/**
+ * Bootstrap floats a `<legend>` to `side` and clears the element after it. Excalidraw's panels
+ * put each legend first in its `<fieldset>`, so the rewrite clears the other children instead.
+ */
+function clearAfterLegend(side: "left" | "right"): SelectorRewrite {
+    return {
+        from: `legend+*{clear:${side}}`,
+        to: `fieldset>:not(legend){clear:${side}}`,
+        count: 1
+    };
 }
 
 /** The share theme's sources, which the app build bundles into the files shared pages load. */
@@ -151,6 +372,9 @@ const LAZY_IMPORTERS: Record<string, string[]> = {
     scripting: [ join(CLIENT_SRC, "services/script_context.ts") ],
     app: [ join(SHARE_THEME_SRC, "content/app_view.ts"), join(SHARE_THEME_SRC, "index.ts") ]
 };
+
+/** The modules of the share theme whose `import()` expressions load the app's views. */
+export const SHARE_THEME_APP_LOADERS = LAZY_IMPORTERS.app;
 
 /**
  * The tables of loaders by which the app picks the view of a collection or the widget of a note
@@ -205,6 +429,60 @@ interface ShareThemeOptions {
      * static host serves `/share/assets/` from there, as it cannot map that path to `src/`.
      */
     stubDir?: string;
+}
+
+/** The source of the script of each kind of plugin frame, by the module that provides it as text. */
+const PLUGIN_FRAME_ENTRIES: Record<string, string> = {
+    "virtual:plugin-frame": join(import.meta.dirname, "src/plugins/frame/plugin_frame.tsx"),
+    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugins/frame/plugin_highlight_frame.ts"),
+    "virtual:plugin-print-frame": join(import.meta.dirname, "src/plugins/frame/plugin_print_frame.ts")
+};
+
+/**
+ * Provides the script that runs in each kind of sandboxed frame of a plugin, as text:
+ * `virtual:plugin-frame` for the frame that displays a note, `virtual:plugin-highlight-frame`
+ * for the one that runs a `highlight` script and `virtual:plugin-print-frame` for a `print` script. A frame has no origin to load modules from, so each
+ * script is built into one file with all that it imports, and the app writes it into the document
+ * of the frame. They are built apart, so a frame holds only what its kind uses.
+ */
+export function pluginFrame(): Plugin {
+    let config: ResolvedConfig | undefined;
+
+    return {
+        name: "plugin-frame",
+        configResolved(resolvedConfig) {
+            config = resolvedConfig;
+        },
+        resolveId(id) {
+            return Object.hasOwn(PLUGIN_FRAME_ENTRIES, id) ? `\0${id}` : undefined;
+        },
+        async load(id) {
+            const module = id.startsWith("\0") ? id.slice(1) : "";
+            const entry = Object.hasOwn(PLUGIN_FRAME_ENTRIES, module) ? PLUGIN_FRAME_ENTRIES[module] : undefined;
+            if (!entry) return undefined;
+
+            this.addWatchFile(entry);
+            const result = await build({
+                configFile: false,
+                root: import.meta.dirname,
+                logLevel: "warn",
+                oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
+                build: {
+                    write: false,
+                    copyPublicDir: false,
+                    minify: config?.command === "build" ? config.build.minify : false,
+                    rollupOptions: { input: entry, output: { format: "iife" } }
+                }
+            });
+            const chunks = (Array.isArray(result) ? result : [ result ])
+                .flatMap((output) => ("output" in output ? output.output : []))
+                .filter((output) => output.type === "chunk");
+            if (chunks.length !== 1) {
+                throw new Error(`'${entry}' built to ${chunks.length} scripts instead of one.`);
+            }
+            return `export default ${JSON.stringify(chunks[0].code)};`;
+        }
+    };
 }
 
 /**
@@ -410,10 +688,8 @@ async function emitShareTheme(
 }
 
 /**
- * Serves `virtual:code-themes.css`: the VS Code highlighting themes code notes also use, one per
- * share theme mode, for the highlight.js code blocks of text notes and for the code notes that
- * `renderCodePreview()` renders. `:where()` keeps the block rules as weak as a stock highlight.js
- * theme's, so the share theme's own `.ck-content code` colors still win inside text notes.
+ * Serves `virtual:code-themes.css`: the colors of the code notes and the code blocks that
+ * `renderCodePreview()` renders, in a CodeMirror theme per share theme mode.
  */
 function codeThemesPlugin(): Plugin {
     return {
@@ -431,11 +707,7 @@ function codeThemesPlugin(): Plugin {
                     return buildCodePreviewCss({ theme, key }, scope);
                 }
             ));
-            return [
-                buildVsCodeThemeCss(VS_CODE_LIGHT, ":where(html.theme-light)"),
-                buildVsCodeThemeCss(VS_CODE_DARK, ":where(html.theme-dark)"),
-                ...codePreviewCss
-            ].join("\n");
+            return codePreviewCss.join("\n");
         }
     };
 }

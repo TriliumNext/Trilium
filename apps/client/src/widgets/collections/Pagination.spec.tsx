@@ -13,7 +13,7 @@ import type FNote from "../../entities/fnote";
 import froca from "../../services/froca";
 import { buildNote, buildNotes } from "../../test/easy-froca";
 import { ParentComponent } from "../react/react_utils";
-import { usePagination } from "./Pagination";
+import { Pager, usePagination } from "./Pagination";
 
 let observed: { pageSize: number; pageCount: number; page: number; pageNotes?: FNote[]; setPage?: (page: number) => void } | undefined;
 /** Every committed render, so a test can assert on the frames between a change and its settled state. */
@@ -193,5 +193,28 @@ describe("usePagination", () => {
             consoleSpy.mockRestore();
             getNotesSpy.mockRestore();
         }
+    });
+});
+
+describe("Pager", () => {
+    it("shows the first, the last and the pages around the current one, with a mark for each gap",
+        () => {
+        const container = document.createElement("div");
+        const entries = (page: number, pageCount: number) => {
+            act(() => render(
+                <Pager page={page} pageCount={pageCount} pageSize={10} setPage={() => {}}
+                    totalNotes={pageCount * 10} />, container));
+            const selector = ".note-list-pager-page-button, .note-list-pager-ellipsis";
+            return [ ...container.querySelectorAll(selector) ]
+                .map((entry) => entry.textContent?.trim()).join(" ");
+        };
+
+        expect(entries(10, 20)).toBe("1 2 ... 8 9 10 11 12 ... 19 20");
+        expect(entries(1, 20)).toBe("1 2 3 4 5 6 7 ... 19 20");
+        expect(entries(20, 20)).toBe("1 2 ... 14 15 16 17 18 19 20");
+        expect(entries(5, 9)).toBe("1 2 3 4 5 6 7 8 9");
+        expect(entries(2, 3)).toBe("1 2 3");
+        expect(entries(1, 1)).toBe("");
+        act(() => render(null, container));
     });
 });

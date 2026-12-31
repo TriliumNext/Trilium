@@ -27,9 +27,15 @@
     & .form-select {
         min-width: 0;
         height: auto;
-        padding: 0 6px;
+        padding-block: 0;
+        padding-inline-start: 6px;
         font-size: inherit;
         line-height: 1.5;
+    }
+
+    /* A select keeps the theme's trailing padding, which holds its chevron. */
+    & .form-control:not(.label-color-picker, .form-select) {
+        padding-inline-end: 6px;
     }
 
     /* A checkbox is its own size; the field class would stretch it across the row. */
@@ -50,10 +56,21 @@
         cursor: pointer;
     }
 
-    /* The group the note search wraps its box in takes the room the box is owed. */
-    & .input-group {
+    & .input-group,
+    & .picker-input {
         flex: 1;
         min-width: 0;
+    }
+
+    & .picker-input {
+        container-type: inline-size;
+    }
+}
+
+@container (width < 3em) {
+    .attribute-list-panel .attribute-editor-overlay .picker-input-frame > input.form-control {
+        padding-inline: 0;
+        border-inline-width: 0;
     }
 }
 

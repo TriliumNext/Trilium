@@ -2,6 +2,7 @@
 
 import type { HighlightedTokenInfo } from "@triliumnext/commons";
 
+import type BNote from "../../becca/entities/bnote.js";
 import hoistedNoteService from "../hoisted_note.js";
 import optionService from "../options.js";
 import { betterQuality, type ContentMatchQuality } from "./match_quality.js";
@@ -28,6 +29,10 @@ class SearchContext {
     rankInTwoPasses: boolean;
     /** Whether the query can use the `%=` regex operator. */
     allowRegex: boolean;
+    /** See {@link SearchParams.noteFilter}. */
+    noteFilter?: (note: BNote) => boolean;
+    /** See {@link SearchParams.excludeProtected}. */
+    excludeProtected: boolean;
     highlightedTokens: string[];
     /**
      * Subset of {@link highlightedTokens} that came from the `%=` (regex) operator
@@ -38,6 +43,10 @@ class SearchContext {
     fulltextQuery: string;
     dbLoadNeeded: boolean;
     error: string | null;
+    /** The errors reported so far; `error` keeps the first of them. */
+    errorCount: number;
+    /** The search function calls read so far. After one, an error makes the query find nothing. */
+    strictClauseCount: number;
     /**
      * Per-note content match quality recorded during expression evaluation and
      * consumed by scoring. Bounded memory: one small record per matched note.
@@ -67,6 +76,8 @@ class SearchContext {
         this.autocomplete = !!params.autocomplete;
         this.rankInTwoPasses = !!params.rankInTwoPasses;
         this.allowRegex = params.allowRegex ?? true;
+        this.noteFilter = params.noteFilter;
+        this.excludeProtected = !!params.excludeProtected;
         let fuzzyMatchingEnabled: boolean;
         try {
             fuzzyMatchingEnabled = optionService.getOptionBool("searchEnableFuzzyMatching");
@@ -84,6 +95,8 @@ class SearchContext {
         // and some extra data needs to be loaded before executing
         this.dbLoadNeeded = false;
         this.error = null;
+        this.errorCount = 0;
+        this.strictClauseCount = 0;
         this.contentMatches = new Map();
     }
 
@@ -107,7 +120,26 @@ class SearchContext {
         }));
     }
 
+    /** Whether {@link noteFilter} or {@link excludeProtected} limits the notes the query reads. */
+    get limitsReads() {
+        return !!this.noteFilter || this.excludeProtected;
+    }
+
+    /** Whether the query can read `note`, as {@link limitsReads} describes. */
+    canRead(note: BNote) {
+        if (this.excludeProtected && note.isProtected) {
+            return false;
+        }
+        return !this.noteFilter || this.noteFilter(note);
+    }
+
+    /** The notes of `notes` the query can read. */
+    readable(notes: BNote[]) {
+        return this.limitsReads ? notes.filter((note) => this.canRead(note)) : notes;
+    }
+
     addError(error: string) {
+        this.errorCount++;
         // we record only the first error, subsequent ones are usually a consequence of the first
         if (!this.error) {
             this.error = error;

@@ -4,9 +4,15 @@ import { formatShortcut, joinShortcut } from "./keyboard_shortcut_display.js";
 import shortcutService, { ShortcutBinding } from "./shortcuts.js";
 import { isPreAuthScreen, isShare } from "./utils.js";
 import type Component from "../components/component.js";
+import { closeOpenPopups } from "../widgets/react/open_popups";
 import type { ActionKeyboardShortcut } from "@triliumnext/commons";
 
 const keyboardActionRepo: Record<string, ActionKeyboardShortcut> = {};
+
+/** The actions that toggle a popup. Their handlers close the other popups. */
+const POPUP_TOGGLE_ACTIONS = new Set<ActionKeyboardShortcut["actionName"]>([
+    "toggleNotificationPanel"
+]);
 
 // Skip on the login / set-password pre-auth screens, where an unauthenticated
 // GET /api/keyboard-actions would 401 (#10589), and on shared pages, which have no API; neither
@@ -57,7 +63,7 @@ async function setupActionsForElement(scope: string, $el: JQuery<HTMLElement>, c
 
 /**
  * Binds every window-scoped action (jump to note, reload, tab switching, …) as a global shortcut
- * routed through `appContext.triggerCommand`. `AppContext.initComponents()` calls this once
+ * routed through `appContext.triggerCommand`. `startAppAroundLayout()` calls this once
  * `appContext.tabManager` exists; binding at module load instead left a window during startup in
  * which a matching keypress (F5 held across a reload, for instance) threw on the missing tab manager.
  */
@@ -65,7 +71,6 @@ async function setupWindowShortcuts() {
     const actions = await getActionsForScope("window");
 
     for (const action of actions) {
-        /* v8 ignore next -- effectiveShortcuts is always normalized to an array by the loader (line 13) before this resolves, so the ?? [] fallback is unreachable */
         for (const shortcut of action.effectiveShortcuts ?? []) {
             shortcutService.bindGlobalShortcut(shortcut, () => runWindowAction(action.actionName));
         }
@@ -94,6 +99,10 @@ async function setupWindowShortcutsForElement($el: JQuery<HTMLElement>) {
 }
 
 function runWindowAction(actionName: ActionKeyboardShortcut["actionName"]) {
+    // Otherwise an open menu stays over a dialog that the action opens.
+    if (!POPUP_TOGGLE_ACTIONS.has(actionName)) {
+        closeOpenPopups();
+    }
     return appContext.triggerCommand(actionName, { ntxId: appContext.tabManager.activeNtxId });
 }
 

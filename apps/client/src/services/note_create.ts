@@ -9,7 +9,7 @@ import type { ChooseNoteTypeResponse } from "../widgets/dialogs/note_type_choose
 import branchService from "./branches.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
-import { notePresetOptions } from "./note_presets.js";
+import { getTemplateAttributes, notePresetOptions } from "./note_presets.js";
 import protectedSessionHolder from "./protected_session_holder.js";
 import server from "./server.js";
 import toastService from "./toast.js";
@@ -17,6 +17,8 @@ import treeService from "./tree.js";
 import ws from "./ws.js";
 
 export interface CreateNoteOpts {
+    /** The ID for the new note, which no other note has. Without it, the server makes one up. */
+    noteId?: string;
     isProtected?: boolean;
     saveSelection?: boolean;
     title?: string | null;
@@ -87,13 +89,14 @@ async function createNote(parentNotePath: string | undefined, options: CreateNot
     const parentNoteId = treeService.getNoteIdFromUrl(parentNotePath);
 
     const { note, branch } = await server.post<Response>(`notes/${parentNoteId}/children?target=${options.target}&targetBranchId=${options.targetBranchId || ""}`, {
+        noteId: options.noteId,
         title: options.title,
         content: options.content || "",
         isProtected: options.isProtected,
         type: options.type,
         mime: options.mime,
         templateNoteId: options.templateNoteId,
-        attributes: options.attributes
+        attributes: [ ...getTemplateAttributes(options.templateNoteId), ...options.attributes ?? [] ]
     }, componentId);
 
     if (options.saveSelection) {

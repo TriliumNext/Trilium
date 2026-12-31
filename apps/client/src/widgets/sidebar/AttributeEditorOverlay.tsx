@@ -2,10 +2,11 @@ import "./AttributeEditorOverlay.css";
 
 import clsx from "clsx";
 import type { ComponentChildren, RefObject } from "preact";
-import { useEffect } from "preact/hooks";
+import { useLayoutEffect } from "preact/hooks";
 
 import { AUTOCOMPLETE_DROPDOWN_SELECTOR } from "../react/FormAutocomplete";
 import { useGrowsUpwards } from "../react/grows_upwards";
+import { isInsideOrOwned } from "../react/open_popups";
 
 interface AttributeEditorOverlayProps {
     /** The host's own ref to the overlay element, through which it reaches the fields within. */
@@ -37,21 +38,14 @@ interface AttributeEditorOverlayProps {
 export default function AttributeEditorOverlay({ overlayRef, className, children, onCommit, onRevert, onKeyDown }: AttributeEditorOverlayProps) {
     const growsUpwards = useGrowsUpwards(overlayRef);
 
-    useEffect(() => {
+    // A layout effect, so that the listeners are removed before the field: removing the field that
+    // has the focus fires a `focusout`, which would end the edit a second time.
+    useLayoutEffect(() => {
         const editor = overlayRef.current;
         if (!editor) return;
 
         const onFocusOut = (e: FocusEvent) => {
-            // Focus moving within the editor — the field to a button beside it — is not leaving it.
-            if (e.relatedTarget instanceof Node && editor.contains(e.relatedTarget)) return;
-
-            // Nor is it leaving for floating UI that belongs to the field: the note search's dropdown
-            // is appended to the body, and creating a note from it opens the note type chooser — the
-            // same company the detail popup keeps itself open over.
-            if (e.relatedTarget instanceof Element
-                && e.relatedTarget.closest(`${AUTOCOMPLETE_DROPDOWN_SELECTOR}, .note-autocomplete-menu, .modal, .modal-backdrop`)) {
-                return;
-            }
+            if (!isOutside(editor, e.relatedTarget)) return;
 
             // Nothing in the page took the focus over, and either the editor still holds it or the
             // window itself has lost it — which is what opening a native picker's dialog does. The
@@ -63,8 +57,19 @@ export default function AttributeEditorOverlay({ overlayRef, className, children
             onCommit();
         };
 
+        // With the focus outside the overlay, as after a press on a part of a field's popup that
+        // takes no focus, no `focusout` ends the edit. Captured on the document, so that it runs
+        // after the popup's listener on the window, which closes the popup and commits the field.
+        const onPointerDown = (e: PointerEvent) => {
+            if (!editor.contains(document.activeElement) && isOutside(editor, e.target)) onCommit();
+        };
+
         editor.addEventListener("focusout", onFocusOut);
-        return () => editor.removeEventListener("focusout", onFocusOut);
+        document.addEventListener("pointerdown", onPointerDown, true);
+        return () => {
+            editor.removeEventListener("focusout", onFocusOut);
+            document.removeEventListener("pointerdown", onPointerDown, true);
+        };
     }, [ overlayRef, onCommit ]);
 
     return (
@@ -93,4 +98,17 @@ export default function AttributeEditorOverlay({ overlayRef, className, children
             {children}
         </span>
     );
+}
+
+/**
+ * The floating UI of the fields that `isInsideOrOwned()` does not know: the dropdowns of the note
+ * search, and the note type chooser that creating a note from it opens.
+ */
+const FIELD_LAYER_SELECTOR =
+    `${AUTOCOMPLETE_DROPDOWN_SELECTOR}, .note-autocomplete-menu, .modal, .modal-backdrop`;
+
+/** Whether `target` is outside the overlay, the popups its fields opened and their floating UI. */
+function isOutside(editor: Element, target: EventTarget | null) {
+    return !isInsideOrOwned(editor, target)
+        && !(target instanceof Element && target.closest(FIELD_LAYER_SELECTOR));
 }

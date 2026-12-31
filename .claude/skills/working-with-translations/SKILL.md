@@ -1,11 +1,11 @@
 ---
 name: working-with-translations
-description: Use when adding, finding, changing, reading or auditing a UI string in Trilium — "is there already a key for X?", "add a translation key", "what does <key> say?", "what does this button say in German?", "has this string been translated yet?", "which catalogue does this go in?", "any unused or misspelled keys?". Covers the three English catalogues (client / entry / server) and the routing rule that decides which one a key belongs to, and includes i18n.mjs to look a key up across all 39 locales, so neither the 226 KB catalogue nor a locale file ever has to be read or hand-edited. Writes English only. For deliberately filling in a lagging locale (Romanian is behind, bring a locale to 100%), use the translating-locales skill instead.
+description: Use when adding, finding, changing, reading or auditing a UI string in Trilium — "is there already a key for X?", "add a translation key", "what does <key> say?", "what does this button say in German?", "has this string been translated yet?", "which catalogue does this go in?", "any unused or misspelled keys?", and fixing a broken translation (a lost placeholder, broken HTML, a translated attribute name) or triaging the review findings on a Weblate PR. Covers the three English catalogues (client / entry / server) and the routing rule that decides which one a key belongs to, and includes i18n.mjs to look a key up across all 39 locales, so neither the 226 KB catalogue nor a locale file ever has to be read or hand-edited. Writes English only. For deliberately filling in a lagging locale (Romanian is behind, bring a locale to 100%), use the translating-locales skill instead.
 ---
 
 # Working with Trilium's English UI strings
 
-Trilium's UI is localized with **i18next**. English is the source of truth and the only catalogue you edit by hand — the other ~38 locales belong to Weblate. This skill is the everyday case: you are building or changing a feature and need to add a string, find one that already exists, or check that nothing dangles.
+Trilium's UI is localized with **i18next**. English is the source of truth and the only catalogue feature work edits — the other ~38 locales are translated in Weblate. A broken translation is the exception: fix it in the repo (see [Fixing a broken translation](#fixing-a-broken-translation)). This skill is the everyday case: you are building or changing a feature and need to add a string, find one that already exists, or check that nothing dangles.
 
 Every mechanical step is [i18n.mjs](i18n.mjs).
 
@@ -47,12 +47,31 @@ Use it to answer "what does this button say in German?", "has this been translat
 
 **This tool never writes a non-English file.** `add` takes a *catalogue* (`client` / `entry` / `server`),
 not a locale, so `add ro …` is rejected outright — there is no path by which it can touch a
-Weblate-owned file. Editing a locale is the translating-locales skill's `merge`, and even then only
-for a deliberate maintainer pass.
+locale file. Editing a locale is the translating-locales skill's `merge` (filling a lagging locale)
+or a direct fix of a broken string (below).
 
 Changing an **English** string does not update the ~38 existing translations, which then read as
 translations of text that no longer exists — `show --locales` makes that visible. Weblate flags them
 for review on its next pull; you don't hand-edit them.
+
+## Fixing a broken translation
+
+A translation that breaks something — a lost `{{var}}` or `%0` placeholder, malformed HTML, an
+attribute name, CSS class or other code token inside `<code>` translated, or plainly wrong
+advice — is fixed **in the repo**, by editing the locale file and committing it. Weblate uses the
+GitHub pull-request push method, so the repo is authoritative: Weblate imports the fix on its next
+pull and does not overwrite it. Never tell the user to fix it "in Weblate instead". The mechanism
+is in the translating-locales skill, "How Weblate sync works here".
+
+A string that arrives broken in an open `Translations update from Hosted Weblate` PR is fixed on
+that PR's branch: it lives on Weblate's fork, but maintainers can push to it
+(`gh pr view N --json maintainerCanModify`), so `gh pr checkout N`, commit the fix, push. Fixing
+the same key on `main` instead conflicts with the pending change. This is how Greptile's findings
+on a Weblate PR get handled: triage them, fix the real ones on the branch, merge.
+
+A locale that is not in `LOCALES` (`packages/commons/src/lib/i18n.ts`) is not selectable and is
+skipped by `apps/client/src/services/i18n.spec.ts`, so a broken string there passes CI and reaches
+no user yet — still worth fixing, but not a merge blocker.
 
 ## Which catalogue does a key go in?
 
@@ -66,6 +85,7 @@ Getting this wrong is the most common mistake, and `add` warns when a key's sect
 
 - **`entry` exists for weight.** The three pre-login pages call `initLocale(locale, "entry")` and read ~12 KB instead of the app's 226 KB — which matters because the wizard reloads the catalogue every time the user picks a language. Put a `login.*` / `set_password.*` / `setup.*` key in `client` and the pre-login pages simply will not find it.
 - **The app loads both** `client` and `entry` with `fallbackNS: "entry"`, so a call site writes `t("login.password")` without caring which file holds it. Only the *new* key has to go in the right place.
+- **The browser never loads English as a fallback.** `translation-catalogues.mts` (a Vite plugin in `apps/client`, also registered by standalone) serves each `client` and `entry` catalogue completed with the English strings its language lacks, and plural keys get every form the language uses. A build writes the merged files to `dist/translations/`; the dev server merges a catalogue when it is requested. The source files stay exactly Weblate's, so a served catalogue is larger than the file in `src/translations/`, and `initLocale()` sets `fallbackLng: false` with `load: "currentOnly"`.
 - **`server.json` is misnamed** — it is the catalogue for every runtime outside the browser UI. A `t()` call added to `trilium-core` resolves in server, desktop **and** standalone with no extra work (`apps/standalone/vite.config.mts` copies `apps/server/src/assets/**` and the worker loads it with `ns: "server"`). Don't assume a core string needs a fallback to work in the browser build.
 
 Client code imports `t` from `../services/i18n`; server, desktop and core import it from `i18next` directly.
@@ -135,6 +155,14 @@ There is no base key — `find --key space_usage.my_notes` shows only the suffix
 escaped by the caller: `Menu` titles and `highlightedNotePathTitle` take HTML, so their values go through
 `escapeHtml()`; the confirm/info dialogs sanitize a string message with DOMPurify. When a string embeds **components** whose order varies by language (links, note references), use `<Trans>` from `react-i18next` rather than `t()`, so translators can reorder them.
 
+**Never name a `<Trans>` tag after an HTML void element** (`link`, `img`, `br`, `input`, `meta`,
+`area`, `base`, `col`, `embed`, `hr`, `source`, `track`, `wbr`…). `<Trans>` parses the message with
+`html-parse-stringify`, which reads those names as self-closing, so `From <link>the site</link>` renders
+an empty link followed by the words as plain text. The lookup is case-sensitive: use `<Link>`, as the
+catalogue already does. Most specs stub `<Trans>`, so they do not catch this. A spec can render the
+real one, which runs on `preact/compat` under Vitest too: see
+`apps/client/src/services/script_translations.spec.ts`.
+
 ### Multi-paragraph text
 
 Text that runs to several paragraphs is **one message with a blank line (`\n\n`) between paragraphs**,
@@ -194,3 +222,4 @@ That is the repo's only translation test: valid JSON, no duplicate keys, plus th
 ## Related
 
 - **translating-locales** — filling in a lagging non-English locale: measuring coverage, exporting work lists, placeholder validation, plural categories per locale, and how Weblate sync works. Use that skill, not this one, when the task is "bring `<locale>` to 100%".
+- **adding-a-display-language** — making a new language selectable: registering it in `LOCALES`, the per-library mappings, and the Electron locale check.

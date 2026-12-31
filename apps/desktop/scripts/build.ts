@@ -15,8 +15,9 @@ async function main() {
     await build.buildBackend([ "src/preload.ts" ], { importMetaUrlShim: false });
     // ESM so dynamic-import boundaries split into chunks/ that only load on
     // first use; the preload above must stay CJS (sandboxed renderer) and the
-    // image worker below is spawned by its .cjs path.
-    await build.buildBackend([ "src/main.ts" ], { format: "esm" });
+    // image worker below is spawned by its .cjs path. Built together so that the entry's import()
+    // of main.ts points at main.mjs rather than at a second copy of it.
+    await build.buildBackend([ "src/entry.ts", "src/main.ts" ], { format: "esm" });
     // The image compression worker, which lives in the server it embeds. Built here too so the
     // desktop app can compress off-thread rather than falling back to doing it in the main process.
     await build.buildBackend([ "../server/src/services/image_worker.ts" ]);
@@ -38,6 +39,7 @@ async function main() {
     build.copy("/node_modules/ckeditor5/dist/ckeditor5-content.css", "ckeditor5-content.css");
     build.copy("/packages/ckeditor5/src/theme/content_colors.css", "ckeditor5-content-colors.css");
     build.copy("/packages/ckeditor5/src/theme/multicolumn.css", "ckeditor5-multicolumn.css");
+    build.copy("/packages/ckeditor5/src/theme/aside.css", "ckeditor5-aside.css");
 
     build.buildFrontend();
 
@@ -48,9 +50,7 @@ async function main() {
  * Copies `sherpa-onnx-node`, which the meeting transcription worker loads, together with the
  * package holding its native addon for the target platform. That package is only an optional
  * dependency, so pnpm installs it just for the host's platform; CI installs the others it
- * packages for with `--cpu`. Upstream publishes none for Windows on arm64, so CI builds
- * `sherpa-onnx-win-arm64` itself (`.github/workflows/sherpa-onnx-win-arm64.yml`) and places it in
- * `node_modules`. A target with no such package ships neither.
+ * packages for with `--cpu`. A target with no such package ships neither.
  */
 function copySherpaOnnx() {
     const sherpaDir = join(build.rootDir, "node_modules", "sherpa-onnx-node");
@@ -58,12 +58,11 @@ function copySherpaOnnx() {
     const { optionalDependencies } = JSON.parse(sherpaPackageJson);
     const platform = process.platform === "win32" ? "win" : process.platform;
     const platformPackage = `sherpa-onnx-${platform}-${targetArch()}`;
-    const isInstalled = existsSync(join(build.rootDir, "node_modules", platformPackage));
-    if (!(platformPackage in optionalDependencies) && !isInstalled) {
+    if (!(platformPackage in optionalDependencies)) {
         console.warn(`sherpa-onnx has no ${platformPackage}; transcription is unavailable there.`);
         return;
     }
-    if (!isInstalled) {
+    if (!existsSync(join(build.rootDir, "node_modules", platformPackage))) {
         throw new Error(`${platformPackage} is not installed. Install the target architecture's `
             + `optional dependencies too: pnpm install --cpu=${process.arch},${targetArch()}`);
     }
@@ -74,7 +73,7 @@ function generatePackageJson() {
     const { version, author, license, description, dependencies, devDependencies } = originalPackageJson;
     const packageJson = {
         name: "trilium",
-        main: "main.mjs",
+        main: "entry.mjs",
         version, author, license, description,
         dependencies: {
             "better-sqlite3": dependencies["better-sqlite3"],

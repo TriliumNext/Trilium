@@ -20,7 +20,7 @@
  *     with every built-in Claude Code tool (file access, bash, …) disabled.
  */
 
-import type { CanUseTool, Options as AgentOptions, query as queryFn, SDKAssistantMessage, SDKMessage, SDKResultMessage, SDKUserMessage, SpawnedProcess } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, HookCallback, Options as AgentOptions, query as queryFn, SDKAssistantMessage, SDKMessage, SDKResultMessage, SDKUserMessage, SpawnedProcess } from "@anthropic-ai/claude-agent-sdk";
 import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
 import type { LlmMessage, LlmMessagePart, LlmStreamChunk } from "@triliumnext/commons";
 import { getLog } from "@triliumnext/core";
@@ -39,6 +39,7 @@ import path from "path";
 
 import dataDirs from "../../data_dir.js";
 import { createMcpServer } from "../../mcp/mcp_server.js";
+import { getAgentEnvironment } from "./binary_lookup.js";
 import { resolveClaudeBinaryPath } from "./claude_binary.js";
 import {
     type ClaudeSession,
@@ -48,6 +49,7 @@ import {
     rememberSession as rememberWarmSession,
     takeWarmSession
 } from "./claude_session_pool.js";
+import { isPublicHttpUrl } from "./public_url.js";
 import { buildHistoryReplay, buildTitlePrompt, cleanTitle, flattenContent, hashTranscript } from "./transcript.js";
 
 // Re-exported for existing importers (specs, siblings); the implementations
@@ -173,13 +175,9 @@ export class ClaudeAgentProvider implements LlmProvider {
      * left out of the pre-selected set entirely.
      */
     recommendedModelIds(models: ModelInfo[]): Set<string> {
-        const idsByBase = new Map<string, string[]>();
-        for (const model of models) {
-            const base = baseModelId(model.id);
-            idsByBase.set(base, [...(idsByBase.get(base) ?? []), model.id]);
-        }
-        const bases = anthropicRecommendedIds([...idsByBase.keys()].map(id => ({ id, name: id })));
-        return new Set([...bases].flatMap(base => idsByBase.get(base) ?? []));
+        const ids = models.map(model => model.id);
+        const bases = anthropicRecommendedIds([...new Set(ids.map(baseModelId))].map(id => ({ id, name: id })));
+        return new Set(ids.filter(id => bases.has(baseModelId(id))));
     }
 
     /**
@@ -362,14 +360,16 @@ export class ClaudeAgentProvider implements LlmProvider {
 
             // Only reuse a warm session when the transcript still matches what
             // it last saw (`resume`), so an edited history reseeds as before.
-            const warm = config.chatNoteId && resume
-                ? takeWarmSession(config.chatNoteId, fingerprint)
-                : undefined;
-            let session = warm?.sessionId === resume ? warm : undefined;
-            if (warm && !session) {
-                // Right chat, wrong conversation — retire it rather than reply
-                // into the wrong session.
-                closeSession(config.chatNoteId ?? "", warm);
+            let session: ClaudeSession | undefined;
+            if (config.chatNoteId && resume) {
+                const warm = takeWarmSession(config.chatNoteId, fingerprint);
+                if (warm?.sessionId === resume) {
+                    session = warm;
+                } else if (warm) {
+                    // Right chat, wrong conversation — retire it rather than reply
+                    // into the wrong session.
+                    closeSession(config.chatNoteId, warm);
+                }
             }
 
             if (session) {
@@ -689,6 +689,10 @@ export class ClaudeAgentProvider implements LlmProvider {
         // search is the one opt-in exception.
         const builtinTools = config.enableWebSearch ? ["WebSearch", "WebFetch"] : [];
         const allowedTools = [...builtinTools];
+        // An allowed tool skips the permission flow, but not the hooks.
+        const hooks: AgentOptions["hooks"] = config.enableWebSearch
+            ? { PreToolUse: [ { matcher: "WebFetch", hooks: [ denyLocalFetch ] } ] }
+            : undefined;
 
         const binaryPath = await resolveClaudeBinaryPath();
         const options: AgentOptions = {
@@ -696,7 +700,10 @@ export class ClaudeAgentProvider implements LlmProvider {
             // at install time; drive the user's own installed Claude Code CLI.
             pathToClaudeCodeExecutable: binaryPath,
             cwd: getAgentCwd(),
+            // Without it the SDK passes the server's whole environment to the agent.
+            env: getAgentEnvironment(),
             tools: builtinTools,
+            hooks,
             settingSources: [],
             strictMcpConfig: true,
             permissionMode: "dontAsk",
@@ -738,16 +745,36 @@ export class ClaudeAgentProvider implements LlmProvider {
             if (approvalsOf) {
                 options.permissionMode = "default";
                 options.canUseTool = askBeforeNoteTool(approvalsOf);
+            /* v8 ignore start -- chatChunks() is the only caller that enables note tools, and it always passes approvalsOf */
             } else {
                 // Bare server prefix auto-allows every tool from that server.
                 allowedTools.push("mcp__trilium");
             }
+            /* v8 ignore stop */
         }
 
         options.allowedTools = allowedTools;
         return options;
     }
 }
+
+/**
+ * The hook that denies a page fetch whose URL does not lead to the public internet (see
+ * {@link isPublicHttpUrl}), as Claude Code runs on the device that hosts Trilium.
+ */
+const denyLocalFetch: HookCallback = async (input) => {
+    const toolInput = input.hook_event_name === "PreToolUse" ? input.tool_input as { url?: unknown } | null : null;
+    if (typeof toolInput?.url === "string" && await isPublicHttpUrl(toolInput.url)) {
+        return {};
+    }
+    return {
+        hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Trilium only allows pages on the public internet."
+        }
+    };
+};
 
 /**
  * Whether the chat requested note tools. With in-process MCP the tools have no

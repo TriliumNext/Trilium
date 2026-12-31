@@ -21,33 +21,76 @@
  */
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import Component from "../../../components/component";
 import NoteContext from "../../../components/note_context";
 import LoadResults from "../../../services/load_results";
+import options from "../../../services/options";
+import { waitForPendingRenders } from "../../../services/pending_renders";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import ReadOnlyText, { ReadOnlyTextContent } from "./ReadOnlyText";
 
-// Imported by ReadOnlyText only for its content styles; irrelevant (and heavy) in happy-dom.
-vi.mock("@triliumnext/ckeditor5", () => ({}));
+// KaTeX, which the math service loads; `loaded` says whether anything has imported it.
+const math = vi.hoisted(() => ({
+    loaded: false, isTrustedCommand: vi.fn(), renderMathInElement: vi.fn()
+}));
+vi.mock("../../../services/math", () => {
+    math.loaded = true;
+    return {
+        default: {},
+        isTrustedCommand: math.isTrustedCommand,
+        renderMathInElement: math.renderMathInElement
+    };
+});
+vi.mock("../../../services/i18n", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    t: (key: string) => key
+}));
 
-const { watchContentEmbeds, stopWatchingEmbeds, loadEmbeddedNote, loadInlineEmbed } = vi.hoisted(() => {
+const {
+    watchContentEmbeds, stopWatchingEmbeds, loadEmbeddedNote, loadInlineEmbed, loadUnknownEmbed,
+    loadMediaEmbed, refreshEmbeddedNote
+} = vi.hoisted(() => {
     const stop = vi.fn();
     return {
         watchContentEmbeds: vi.fn(() => stop),
         stopWatchingEmbeds: stop,
         loadEmbeddedNote: vi.fn(async () => {}),
-        loadInlineEmbed: vi.fn(async () => {})
+        loadInlineEmbed: vi.fn(async () => {}),
+        loadUnknownEmbed: vi.fn(async () => {}),
+        loadMediaEmbed: vi.fn(async () => {}),
+        refreshEmbeddedNote: vi.fn()
     };
 });
 vi.mock("./utils", async (importOriginal) => ({
     ...await importOriginal<typeof import("./utils")>(),
     watchContentEmbeds,
     loadEmbeddedNote,
-    loadInlineEmbed
+    loadInlineEmbed,
+    loadUnknownEmbed,
+    loadMediaEmbed,
+    refreshEmbeddedNote
 }));
+
+const detectLanguage = vi.hoisted(() => vi.fn((_code: string) => null as string | null));
+vi.mock("@triliumnext/highlightjs", () => ({
+    loadGrammars: async () => {},
+    detectLanguage: (code: string) => detectLanguage(code)
+}));
+// A preview without CodeMirror, whose modules would load behind those that other tests started.
+vi.mock("../../../services/code_note_preview", () => ({
+    renderCodeNotePreview: async (code: string) => {
+        const preview = document.createElement("pre");
+        preview.innerHTML = `<code><span class="code-preview-line">${code}</span></code>`;
+        return preview;
+    }
+}));
+// DOMPurify does not run on happy-dom, so the sanitizer passes content through here and
+// `sanitize_content.spec.ts` covers what it strips, under jsdom.
+const sanitizeNoteContentHtml = vi.hoisted(() => vi.fn((html: string) => html));
+vi.mock("../../../services/sanitize_content", () => ({ sanitizeNoteContentHtml }));
 
 const disposeStickyTableHeaders = vi.hoisted(() => vi.fn());
 const applyStickyTableHeaders = vi.hoisted(() => vi.fn(() => disposeStickyTableHeaders));
@@ -58,11 +101,15 @@ vi.mock("@triliumnext/ckeditor5/src/plugins/table_sticky_header_read_only.js", (
 vi.stubGlobal("logError", vi.fn());
 vi.stubGlobal("logInfo", vi.fn());
 
-function setupHarness({ isVisible: initialIsVisible, language }: { isVisible: boolean; language?: string }) {
+function setupHarness({ isVisible: initialIsVisible, language, content = "<p>hello</p>" }: {
+    isVisible: boolean;
+    language?: string;
+    content?: string;
+}) {
     const note = buildNote({
         title: "Big note",
         type: "text",
-        content: "<p>hello</p>",
+        content,
         ...(language ? { "#language": language } : {})
     });
 
@@ -144,6 +191,24 @@ describe("ReadOnlyText reacting to content changes (#10575)", () => {
         expect(harness.contentLoadStates).toEqual([ "loading", "loaded" ]);
     });
 
+    it("publishes its highlights for the scroll rail while shown", async () => {
+        const getJson = vi.spyOn(options, "getJson").mockReturnValue([ "bgColor" ]);
+        onTestFinished(() => getJson.mockRestore());
+        const harness = setupHarness({
+            isVisible: true,
+            content: "<p>hello <span style=\"background-color:yellow\">hi</span></p>"
+        });
+        cleanupContainer = harness.container;
+
+        await harness.mount();
+        const highlights = harness.noteContext.getContextData("scrollRailHighlights");
+        expect(highlights?.source.readTargets())
+            .toEqual([ harness.container.querySelector("span[style]") ]);
+        expect(highlights?.source.readTargets()).toHaveLength(1);
+        await harness.mount(false);
+        expect(harness.noteContext.getContextData("scrollRailHighlights")).toBeUndefined();
+    });
+
     it("ignores the echo of a save made by its own component (no refetch, no overlay)", async () => {
         const harness = setupHarness({ isVisible: false });
         cleanupContainer = harness.container;
@@ -209,6 +274,36 @@ describe("ReadOnlyText reacting to content changes (#10575)", () => {
         } finally {
             globalThis.ResizeObserver = ResizeObserver;
         }
+    });
+
+    it("renders the note's content as the sanitizer returns it", async () => {
+        const dirty = "<p>dirty<img src=\"x\" onerror=\"window.__xss = 1\"></p>";
+        sanitizeNoteContentHtml.mockImplementation((html) => (html === dirty ? "<p>clean</p>" : html));
+        onTestFinished(() => {
+            sanitizeNoteContentHtml.mockImplementation((html) => html);
+        });
+        const harness = setupHarness({ isVisible: true, content: dirty });
+        cleanupContainer = harness.container;
+
+        await harness.mount();
+        const content = harness.container.querySelector(".ck-content");
+        expect(content?.textContent).toBe("clean");
+        expect(content?.querySelector("img")).toBeNull();
+    });
+
+    it("names the blob it renders on the content element", async () => {
+        const harness = setupHarness({ isVisible: true });
+        cleanupContainer = harness.container;
+        harness.getBlobSpy.mockResolvedValue({ blobId: "first", content: "<p>hello</p>" } as never);
+        await harness.mount();
+        const content = () => harness.container.querySelector<HTMLElement>(".ck-content");
+        expect(content()?.dataset.blobId).toBe("first");
+
+        harness.getBlobSpy
+            .mockResolvedValue({ blobId: "second", content: "<p>changed</p>" } as never);
+        await harness.fireContentChange("ReactWrappedWidget-remote");
+        expect(content()?.textContent).toBe("changed");
+        expect(content()?.dataset.blobId).toBe("second");
     });
 
     it("catches up on skipped own-component changes when displayed again, but only then", async () => {
@@ -461,7 +556,7 @@ describe("ReadOnlyText embedded notes", () => {
         expect(stopWatchingEmbeds).toHaveBeenCalledOnce();
     });
 
-    it("loads an embed with the blocks it shows", async () => {
+    it("loads an embed with the blocks it shows, and the note around it", async () => {
         loadEmbeddedNote.mockClear();
         const harness = setupHarness({ isVisible: true });
         harness.note.getBlob = async () => ({
@@ -471,21 +566,65 @@ describe("ReadOnlyText embedded notes", () => {
 
         await harness.mount();
 
-        expect(loadEmbeddedNote)
-            .toHaveBeenCalledWith("src1", expect.anything(), undefined, { block: "b1:b2" });
+        expect(loadEmbeddedNote).toHaveBeenCalledWith("src1", expect.anything(), undefined, {
+            block: "b1:b2", seenNoteIds: new Set([ harness.note.noteId ]), isNested: false
+        });
         await act(async () => render(null, harness.container));
         harness.container.remove();
+    });
+});
+
+describe("ReadOnlyText embedded note refresh", () => {
+    it("renders the changed note again, never the note around it", async () => {
+        const harness = setupHarness({ isVisible: true });
+        harness.note.getBlob = async () => ({
+            content: "<figure class=\"include-note\" data-note-id=\"src1\"></figure>"
+        }) as never;
+        await harness.mount();
+        await vi.waitFor(() => expect(harness.container.querySelector("figure")).not.toBeNull());
+
+        harness.parent.handleEvent("refreshEmbeddedNote", { noteId: "src1" });
+        const content = harness.container.querySelector(".note-detail-readonly-text-content");
+        expect(refreshEmbeddedNote.mock.calls).toEqual([
+            [ content, "src1", { seenNoteIds: new Set([ harness.note.noteId ]) } ]
+        ]);
+        await act(async () => render(null, harness.container));
+        harness.container.remove();
+    });
+});
+
+describe("ReadOnlyText embeds of an unknown kind", () => {
+    it("shows an error box instead of the content, which no other pass renders", async () => {
+        for (const mock of [ loadUnknownEmbed, loadEmbeddedNote, loadInlineEmbed ]) {
+            mock.mockClear();
+        }
+        const container = document.createElement("div");
+        document.body.append(container);
+        const html = `<section data-trilium-embed="note-card" data-note-id="n1"`
+            + ` data-box-size="small"><pre><code class="language-mermaid">graph TD;</code></pre>`
+            + `</section>`;
+
+        await act(async () => render(<ReadOnlyTextContent html={html} />, container));
+
+        const box = container.querySelector("section.include-note.unknown-content-embed");
+        expect(box).toBeInstanceOf(HTMLElement);
+        expect(box?.childElementCount).toBe(0);
+        expect(loadUnknownEmbed.mock.calls).toEqual([ [ box, "resizable" ] ]);
+        expect(loadEmbeddedNote).not.toHaveBeenCalled();
+        expect(loadInlineEmbed).not.toHaveBeenCalled();
+        await act(async () => render(null, container));
+        container.remove();
     });
 });
 
 describe("ReadOnlyText Mermaid diagrams", () => {
     const html = `<pre data-box-size="small" data-display-mode="source" data-hide-title="true"`
         + ` data-trilium-block-id="b1" data-code-wrap-lines="true" data-code-line-numbers="false"`
+        + ` data-position="wrap-right"`
         + ` style="--include-note-height:12em;">`
         + `<code class="language-mermaid">graph TD;</code></pre>`
         + `<pre><code class="language-mermaid" data-trilium-display-mode="split"`
-        + ` data-trilium-block-id="b2">graph LR;</code></pre>`
-        + `<pre><code class="language-javascript">let a;</code></pre>`;
+        + ` data-trilium-block-id="b2">graph LR;</code></pre>`;
 
     afterEach(() => {
         vi.stubGlobal("glob", { ...glob, device: "desktop" });
@@ -528,22 +667,26 @@ describe("ReadOnlyText Mermaid diagrams", () => {
         });
         expect(embeds).toEqual([
             {
-                language: "mermaid", source: "graph TD;", isReadOnly: true, boxSize: "small",
-                options: { isFocused: false }, isInPage: true,
+                language: "mermaid", source: "graph TD;", isReadOnly: true, boxSize: "resizable",
+                options: { isFocused: false, isNested: false }, isInPage: true,
                 data: {
-                    boxSize: "small", displayMode: "source", hideTitle: "true",
-                    triliumBlockId: "b1", codeWrapLines: "true", codeLineNumbers: "false"
+                    boxSize: "resizable", displayMode: "source", hideTitle: "true",
+                    language: "mermaid",
+                    triliumBlockId: "b1", codeWrapLines: "true", codeLineNumbers: "false",
+                    position: "wrap-right"
                 },
                 height: "12em"
             },
             {
-                language: "mermaid", source: "graph LR;", isReadOnly: true, boxSize: "medium",
-                options: { isFocused: false }, isInPage: true,
-                data: { boxSize: "medium", hideTitle: "true", triliumBlockId: "b2" },
+                language: "mermaid", source: "graph LR;", isReadOnly: true, boxSize: "resizable",
+                options: { isFocused: false, isNested: false }, isInPage: true,
+                data: {
+                    boxSize: "resizable", hideTitle: "true", language: "mermaid",
+                    triliumBlockId: "b2"
+                },
                 height: ""
             }
         ]);
-        expect(container.querySelector("code.language-javascript")).not.toBeNull();
         expect(container.querySelector(".rendered-mermaid-diagram")).toBeNull();
         await unmount();
     });
@@ -562,6 +705,191 @@ describe("ReadOnlyText Mermaid diagrams", () => {
     });
 });
 
+describe("ReadOnlyText videos", () => {
+    const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const html = `<section class="link-embed" style="--include-note-width:30em;"`
+        + ` data-url="${url}" data-embed-type="youtube" data-title="A video"`
+        + ` data-aspect-ratio="9/16" data-box-size="medium" data-position="wrap-left"`
+        + ` data-trilium-block-id="b1">`
+        + `&nbsp;</section>`
+        + `<figure class="captioned-content-embed">`
+        + `<section class="link-embed" data-url="${url}" data-embed-type="youtube"></section>`
+        + `<figcaption>A caption</figcaption></figure>`
+        + `<section class="link-embed" data-url="https://example.com/"`
+        + ` data-embed-type="opengraph" data-title="A card"></section>`;
+
+    afterEach(() => {
+        vi.stubGlobal("glob", { ...glob, device: "desktop" });
+    });
+
+    async function mountContent(content = html) {
+        const container = document.createElement("div");
+        document.body.append(container);
+        await act(async () => render(<ReadOnlyTextContent html={content} />, container));
+        return {
+            container,
+            async unmount() {
+                await act(async () => render(null, container));
+                container.remove();
+            }
+        };
+    }
+
+    it("shows each video in the box of the editor, with no menu, and a card in place", async () => {
+        loadMediaEmbed.mockClear();
+        const { container, unmount } = await mountContent();
+
+        const videos = loadMediaEmbed.mock.calls.map((call: unknown[]) => {
+            const [ preview, figure ] = call as [ { url: string; title: string }, HTMLElement ];
+            return {
+                url: preview.url,
+                title: preview.title,
+                isMenuless: call.length === 2,
+                isInPage: figure.isConnected,
+                className: figure.className,
+                data: { ...figure.dataset },
+                width: figure.style.getPropertyValue("--include-note-width"),
+                shape: figure.style.getPropertyValue("--video-aspect-ratio"),
+                caption: figure.querySelector(":scope > figcaption")?.textContent ?? null
+            };
+        });
+        const box = {
+            url, isMenuless: true, isInPage: true, className: "include-note media-embed video-embed"
+        };
+        expect(videos).toEqual([
+            {
+                ...box, title: "A video", width: "30em", shape: "0.5625", caption: null,
+                data: { boxSize: "resizable", position: "wrap-left", triliumBlockId: "b1" }
+            },
+            {
+                ...box, title: null, width: "", shape: "", caption: "A caption",
+                data: { boxSize: "full", hideTitle: "true" }
+            }
+        ]);
+        expect(container.querySelector(".captioned-content-embed")).toBeNull();
+        expect(container.querySelector("section.link-embed > a.link-embed-card")).not.toBeNull();
+        await unmount();
+    });
+
+    it("boxes an audio file saved Small at Compact, and a video file in its shape", async () => {
+        loadMediaEmbed.mockClear();
+        const { unmount } = await mountContent(`<section class="link-embed"`
+            + ` data-url="https://example.com/a.mp3" data-embed-type="audio" data-box-size="small">`
+            + `</section><section class="link-embed" data-url="https://example.com/a.mp4"`
+            + ` data-embed-type="video" data-aspect-ratio="4/3" data-box-size="medium"></section>`);
+
+        expect(loadMediaEmbed.mock.calls.map((call: unknown[]) => {
+            const figure = call[1] as HTMLElement;
+            return [ figure.className, figure.dataset.boxSize,
+                figure.style.getPropertyValue("--video-aspect-ratio") ];
+        })).toEqual([
+            [ "include-note media-embed audio-embed", "compact", "" ],
+            [ "include-note media-embed video-embed", "resizable", String(4 / 3) ]
+        ]);
+        await unmount();
+    });
+
+    it("draws the videos in place when printing", async () => {
+        loadMediaEmbed.mockClear();
+        vi.stubGlobal("glob", { ...glob, device: "print" });
+        const { container, unmount } = await mountContent();
+
+        expect(loadMediaEmbed).not.toHaveBeenCalled();
+        expect(container.querySelectorAll("section.link-embed > .link-embed-video"))
+            .toHaveLength(2);
+        await unmount();
+    });
+});
+
+describe("ReadOnlyText code blocks", () => {
+    /** What each box of `html` was loaded with, and the container, which the caller removes. */
+    async function loadBoxes(html: string, hasStaticCode?: boolean) {
+        loadInlineEmbed.mockClear();
+        const container = document.createElement("div");
+        document.body.append(container);
+        await act(async () => render(
+            <ReadOnlyTextContent html={html} hasStaticCode={hasStaticCode} />, container
+        ));
+        await waitForPendingRenders(container);
+
+        const embeds = loadInlineEmbed.mock.calls.map((call: unknown[]) => {
+            const [ source, $el, boxSize ] = call as [
+                { language: string; getSource(): string }, JQuery<HTMLElement>, string
+            ];
+            const figure = $el[0];
+            return {
+                language: source.language,
+                source: source.getSource(),
+                boxSize,
+                className: figure.className,
+                data: { ...figure.dataset }
+            };
+        });
+        return { embeds, container };
+    }
+
+    it("shows each code block in the embed box of the editor", async () => {
+        detectLanguage.mockClear();
+        detectLanguage.mockReturnValueOnce("text-x-python").mockReturnValueOnce(null)
+            .mockReturnValueOnce("text-css");
+        const { embeds, container } = await loadBoxes(
+            `<pre><code class="language-text-css" data-trilium-block-id="b1">a {}</code></pre>`
+            // As saved by version 0.107, with settings of its own.
+            + `<pre class="extended-code-block" data-box-size="medium"`
+            + ` data-hide-title="true" data-code-tab-width="2" data-code-indent-with-tabs="false">`
+            + `<code class="language-text-x-python">b</code></pre>`
+            + `<pre><code class="language-text-x-trilium-auto">print(1)</code></pre>`
+            + `<pre><code>lorem</code></pre>`
+            + `<pre><code class="language-css">x {}</code></pre>`
+            + `<pre><code class="language-text-x-later">y</code></pre>`
+            + `<pre><code class="language-mermaid">graph TD;</code></pre>`);
+
+        const getBox = (language: string, source: string, data = {}) => ({
+            language, source, boxSize: "full", className: "include-note extended-code-block",
+            data: { boxSize: "full", hideTitle: "true", language, ...data }
+        });
+        // A box whose language is detected loads after the others.
+        expect(embeds.toSorted((a, b) => a.source.localeCompare(b.source))).toEqual([
+            getBox("text-css", "a {}", { triliumBlockId: "b1" }),
+            {
+                language: "text-x-python", source: "b", boxSize: "resizable",
+                className: "include-note extended-code-block",
+                data: {
+                    boxSize: "resizable", hideTitle: "true", language: "text-x-python",
+                    codeTabWidth: "2", codeIndentWithTabs: "false"
+                }
+            },
+            {
+                language: "mermaid", source: "graph TD;", boxSize: "resizable",
+                className: "include-note",
+                data: { boxSize: "resizable", hideTitle: "true", language: "mermaid" }
+            },
+            getBox("text-plain", "lorem"),
+            getBox("text-x-python", "print(1)"),
+            getBox("text-css", "x {}"),
+            getBox("text-x-later", "y")
+        ]);
+        expect(detectLanguage.mock.calls).toEqual([ [ "print(1)" ], [ "lorem" ], [ "x {}" ] ]);
+        expect(container.querySelector("pre")).toBeNull();
+        await act(async () => render(null, container));
+        container.remove();
+    });
+
+    it("keeps static code out of the boxes, and only the code", async () => {
+        const { embeds, container } = await loadBoxes(
+            `<pre><code class="language-text-css">a {}</code></pre>`
+            + `<pre><code class="language-mermaid">graph TD;</code></pre>`, true);
+
+        expect(embeds.map(({ language }) => language)).toEqual([ "mermaid" ]);
+        const line = container.querySelector(
+            "pre.code-block-preview > code.language-text-css > .code-preview-line");
+        expect(line?.textContent).toBe("a {}");
+        expect(container.querySelector("pre > button.copy-button")).not.toBeNull();
+        await act(async () => render(null, container));
+        container.remove();
+    });
+});
+
 describe("ReadOnlyText lists", () => {
     it("marks the list items whose first paragraph is aligned", async () => {
         const harness = setupHarness({ isVisible: true });
@@ -575,6 +903,72 @@ describe("ReadOnlyText lists", () => {
             .toEqual([ "trilium-list-item-aligned-right", "" ]);
         await act(async () => render(null, harness.container));
         harness.container.remove();
+    });
+});
+
+describe("ReadOnlyText math", () => {
+    it("loads KaTeX only for content with formulas, and renders them before printing", async () => {
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+
+        await act(async () => render(<ReadOnlyTextContent html="<p>No formulas here.</p>" />, container));
+        expect(math.loaded).toBe(false);
+
+        const html = "<p>Area: <span class=\"math-tex\">\\(\\pi r^2\\)</span></p>";
+        await act(async () => render(<ReadOnlyTextContent html={html} />, container));
+        await waitForPendingRenders(container);
+
+        expect(math.renderMathInElement).toHaveBeenCalledWith(
+            container.querySelector("span.math-tex"), { trust: math.isTrustedCommand, throwOnError: false });
+        await act(async () => render(null, container));
+        container.remove();
+    });
+});
+
+describe("ReadOnlyText headings", () => {
+    const html = "<h2 data-trilium-collapsed=\"true\">A</h2><p>a1</p><h2>B</h2><p>b1</p>";
+    const isHidden = (container: Element, text: string) => [ ...container.querySelectorAll("p") ]
+        .find((paragraph) => paragraph.textContent === text)
+        ?.classList.contains("trilium-heading-section-hidden");
+
+    it("hides the sections of the headings that the note saves as collapsed", async () => {
+        const harness = setupHarness({ isVisible: true });
+        harness.note.getBlob = async () => ({ content: html }) as never;
+
+        await harness.mount();
+
+        expect([ isHidden(harness.container, "a1"), isHidden(harness.container, "b1") ])
+            .toEqual([ true, false ]);
+        await act(async () => render(null, harness.container));
+        harness.container.remove();
+    });
+
+    it("leaves the headings of other content, such as a Markdown preview, expanded", async () => {
+        const container = document.createElement("div");
+        document.body.append(container);
+
+        await act(async () => render(<ReadOnlyTextContent html={html} />, container));
+
+        expect(isHidden(container, "a1")).toBe(false);
+        await act(async () => render(null, container));
+        container.remove();
+    });
+});
+
+describe("ReadOnlyText search", () => {
+    it("hands its content to the search of its own split", async () => {
+        const { container, mount, noteContext, parent } = setupHarness({ isVisible: true });
+        await mount();
+        const resolve = vi.fn();
+
+        void parent.handleEvent("executeWithContentElement", { resolve, ntxId: "other" });
+        expect(resolve).not.toHaveBeenCalled();
+        void parent.handleEvent("executeWithContentElement", { resolve, ntxId: noteContext.ntxId });
+        expect(resolve).toHaveBeenCalledOnce();
+        expect(resolve.mock.calls[0][0][0].innerHTML).toBe("<p>hello</p>");
+
+        await act(async () => render(null, container));
+        container.remove();
     });
 });
 

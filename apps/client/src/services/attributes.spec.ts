@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type FNote from "../entities/fnote";
 import { buildNote } from "../test/easy-froca";
 import { allViewTypes } from "../widgets/collections/interface";
 import { getPresentationThemes } from "../widgets/collections/presentation/themes";
 import { MEDIA_PLAY_MODES } from "../widgets/type_widgets/file/media_play_mode";
-import attributeService, { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute, removeOwnedAttributesByNameOrType, setAttribute, setBooleanWithInheritance, setLabel, setRelation } from "./attributes";
+import attributeService, { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute, removeOwnedAttributesByNameOrType, setAttribute, setAttributes, setBooleanWithInheritance, setLabel, setLabelValueWithInheritance, setRelation } from "./attributes";
 import froca from "./froca";
+import type { AttributeRow } from "./load_results";
 import server from "./server.js";
 
 // Spy on server methods to track calls
 server.put = vi.fn(async () => ({})) as typeof server.put;
+server.patch = vi.fn(async () => ({})) as typeof server.patch;
 server.remove = vi.fn(async () => ({})) as typeof server.remove;
+server.post = vi.fn(async () => ({})) as typeof server.post;
 
 describe("Set boolean with inheritance", () => {
     beforeEach(() => {
@@ -221,6 +225,99 @@ describe("Set boolean with inheritance", () => {
     });
 });
 
+describe("Set label value with inheritance", () => {
+    const set = (note: FNote, value: string, isInheritable = false) =>
+        setLabelValueWithInheritance(note, "mode", value, "a", isInheritable);
+    const putCall = (noteId: string, value: string, isInheritable = false) => [
+        `notes/${noteId}/set-attribute`,
+        { type: "label", name: "mode", value, isInheritable },
+        undefined
+    ];
+    const removeCall = (note: FNote, index: number) => [
+        `notes/${note.noteId}/attributes/${note.getOwnedLabels("mode")[index]?.attributeId}`
+    ];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        buildNote({
+            title: "Parent note",
+            "#mode(inheritable)": "b",
+            children: [
+                { id: "inherits", title: "Inherits" },
+                { id: "overrides", title: "Overrides", "#mode": [ "c", "c" ] }
+            ]
+        });
+    });
+
+    it("leaves a note alone that reads the value already, the default included", async () => {
+        await set(froca.notes["inherits"], "b");
+        await set(froca.notes["overrides"], "c");
+        await set(buildNote({ title: "Bare" }), "a");
+        await set(buildNote({ title: "Blank", "#mode": "" }), "a");
+
+        expect(server.put).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+    });
+
+    it("overrides the inherited or default value with an owned label", async () => {
+        await set(froca.notes["inherits"], "a");
+        expect(vi.mocked(server.put).mock.lastCall).toEqual(putCall("inherits", "a"));
+
+        const bare = buildNote({ title: "Bare" });
+        await set(bare, "b");
+        expect(vi.mocked(server.put).mock.lastCall).toEqual(putCall(bare.noteId, "b"));
+        expect(server.remove).not.toHaveBeenCalled();
+    });
+
+    it("removes the owned labels when they keep the value from being inherited", async () => {
+        const note = froca.notes["overrides"];
+        const expectedRemovals = [ removeCall(note, 0), removeCall(note, 1) ];
+        await set(note, "b");
+        expect(vi.mocked(server.remove).mock.calls).toEqual(expectedRemovals);
+        expect(server.put).not.toHaveBeenCalled();
+
+        vi.clearAllMocks();
+        const owned = buildNote({ title: "Owned", "#mode": "b" });
+        const expectedRemoval = removeCall(owned, 0);
+        await set(owned, "a");
+        expect(vi.mocked(server.remove).mock.calls).toEqual([ expectedRemoval ]);
+        expect(server.put).not.toHaveBeenCalled();
+    });
+
+    it("removes the owned duplicates before changing the value", async () => {
+        const note = froca.notes["overrides"];
+        const expectedRemoval = removeCall(note, 1);
+        await set(note, "d");
+
+        expect(vi.mocked(server.remove).mock.calls).toEqual([ expectedRemoval ]);
+        expect(vi.mocked(server.put).mock.calls).toEqual([ putCall("overrides", "d") ]);
+        expect(vi.mocked(server.remove).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(server.put).mock.invocationCallOrder[0]);
+    });
+
+    it("keeps an owned label inheritable when asked to, so the children read the value", async () => {
+        // An inheritable label in place already, or inherited from a parent, needs no write.
+        await set(buildNote({ title: "Inheritable", "#mode(inheritable)": "b" }), "b", true);
+        await set(froca.notes["inherits"], "b", true);
+        expect(server.put).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+
+        const bare = buildNote({ title: "Bare" });
+        await set(bare, "b", true);
+        expect(vi.mocked(server.put).mock.calls).toEqual([ putCall(bare.noteId, "b", true) ]);
+
+        // `set-attribute` leaves an owned label's inheritability as it is, so the label is replaced.
+        vi.clearAllMocks();
+        const plain = buildNote({ title: "Plain", "#mode": "b" });
+        const expectedRemoval = removeCall(plain, 0);
+        await set(plain, "b", true);
+        expect(vi.mocked(server.remove).mock.calls).toEqual([ expectedRemoval ]);
+        expect(vi.mocked(server.put).mock.calls).toEqual([ putCall(plain.noteId, "b", true) ]);
+        expect(vi.mocked(server.remove).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(server.put).mock.invocationCallOrder[0]);
+    });
+});
+
 describe("addLabel / setLabel / setRelation", () => {
     beforeEach(() => vi.clearAllMocks());
 
@@ -324,6 +421,41 @@ describe("setLabelValues", () => {
         await attributeService.setLabelValues(note, "tags", []);
         expect(server.remove).toHaveBeenCalledTimes(3);
     });
+
+    it("removes only the label of a value taken out of the middle (#12382)", async () => {
+        const note = noteHolding("a", "b", "c", "d");
+
+        await attributeService.setLabelValues(note, "tags", [ "a", "c", "d" ]);
+
+        expect(server.put).not.toHaveBeenCalled();
+        expect(vi.mocked(server.remove).mock.calls).toEqual([
+            [ `notes/${note.noteId}/attributes/attr-1`, undefined ]
+        ]);
+
+        // Removing one value and appending another leaves the kept labels alone.
+        vi.clearAllMocks();
+        await attributeService.setLabelValues(note, "tags", [ "a", "c", "d", "e" ]);
+        expect(vi.mocked(server.remove).mock.calls).toEqual([
+            [ `notes/${note.noteId}/attributes/attr-1`, undefined ]
+        ]);
+        expect(vi.mocked(server.put).mock.calls).toEqual([ [
+            `notes/${note.noteId}/attribute`,
+            { attributeId: undefined, type: "label", name: "tags", value: "e" },
+            undefined
+        ] ]);
+    });
+
+    it("rewrites the labels after a value inserted mid-set, as a new one goes last", async () => {
+        const note = noteHolding("a", "c");
+
+        await attributeService.setLabelValues(note, "tags", [ "a", "b", "c" ]);
+
+        expect(server.remove).not.toHaveBeenCalled();
+        expect(vi.mocked(server.put).mock.calls.map(([ , body ]) => body)).toEqual([
+            { attributeId: "attr-1", type: "label", name: "tags", value: "b" },
+            { attributeId: undefined, type: "label", name: "tags", value: "c" }
+        ]);
+    });
 });
 
 describe("setRelationValues", () => {
@@ -352,6 +484,24 @@ describe("setRelationValues", () => {
         vi.clearAllMocks();
         await attributeService.setRelationValues(note, "crew", [ "aaa" ], "comp-1");
         expect(server.remove).toHaveBeenCalledWith(`notes/${note.noteId}/attributes/rel-1`, "comp-1");
+    });
+
+    it("removes only the relation of a target taken out of the middle (#12382)", async () => {
+        const note = buildNote({ title: "N" });
+        for (const [ index, value ] of [ "aaa", "bbb", "ccc" ].entries()) {
+            note.attributes.push(`rel-${index}`);
+            froca.attributes[`rel-${index}`] = {
+                attributeId: `rel-${index}`, noteId: note.noteId, type: "relation",
+                name: "crew", value, position: index, isInheritable: false
+            } as never;
+        }
+
+        await attributeService.setRelationValues(note, "crew", [ "aaa", "ccc" ], "comp-1");
+
+        expect(server.put).not.toHaveBeenCalled();
+        expect(vi.mocked(server.remove).mock.calls).toEqual([
+            [ `notes/${note.noteId}/attributes/rel-1`, "comp-1" ]
+        ]);
     });
 });
 
@@ -489,6 +639,20 @@ describe("setAttribute", () => {
     });
 });
 
+describe("setAttributes", () => {
+    it("sends every change in one request, in order", async () => {
+        vi.clearAllMocks();
+        const changes = [
+            { type: "label" as const, name: "color", value: "red" },
+            { type: "relation" as const, name: "about", value: null }
+        ];
+        await setAttributes("someNote", changes, "comp-4");
+        expect(server.patch).toHaveBeenCalledExactlyOnceWith("notes/someNote/attributes", changes, "comp-4");
+        expect(server.put).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+    });
+});
+
 describe("isAffecting", () => {
     it("returns false when there is no affected note or no attribute row", () => {
         const note = buildNote({ title: "N" });
@@ -537,51 +701,111 @@ describe("isAffecting", () => {
     });
 });
 
+describe("isAffectingLabelValue", () => {
+    it("follows a label, and its translations in the note that owns it", () => {
+        const [ parent, elsewhere ] = [ "Parent", "Elsewhere" ].map((title) => buildNote({
+            title, "#greeting(inheritable)": "Hello", "#locale:ro:greeting": "Salut",
+            children: [ { title: "Child" } ]
+        }));
+        const child = froca.notes[parent.children[0]];
+        const isAffecting = (owner: FNote, row: Partial<AttributeRow>) =>
+            attributeService.isAffectingLabelValue({
+                attributeId: "x", noteId: owner.noteId, type: "label", ...row
+            } as AttributeRow, child, "greeting");
+
+        expect(isAffecting(parent, { name: "greeting", isInheritable: true })).toBe(true);
+        expect(isAffecting(parent, { name: "locale:ro:greeting" })).toBe(true);
+
+        // Labels of the child's own: a new default counts, a translation of the inherited one not.
+        expect(isAffecting(child, { name: "greeting" })).toBe(true);
+        expect(isAffecting(child, { name: "locale:ro:greeting" })).toBe(false);
+
+        expect(isAffecting(elsewhere, { name: "greeting", isInheritable: true })).toBe(false);
+        expect(isAffecting(elsewhere, { name: "locale:ro:greeting" })).toBe(false);
+        expect(isAffecting(parent, { name: "locale:ro:farewell" })).toBe(false);
+        expect(isAffecting(parent, { name: "greeting", type: "relation", isInheritable: true }))
+            .toBe(false);
+        expect(isAffecting(parent, {})).toBe(false);
+        expect(attributeService.isAffectingLabelValue({
+            attributeId: "x", componentId: "", type: "label", name: "locale:ro:greeting"
+        }, null, "greeting")).toBe(false);
+    });
+});
+
 describe("toggleDangerousAttribute", () => {
     beforeEach(() => vi.clearAllMocks());
 
-    it("disables a label by prefixing it and removing the original", async () => {
+    it("disables a label by adding a prefixed copy before removing the original", async () => {
         const note = buildNote({ title: "N", "#run": "frontendStartup" });
-        const attrId = note.getOwnedLabel("run")!.attributeId;
+        const attr = note.getOwnedLabel("run");
+        if (!attr) throw new Error("missing #run");
         await attributeService.toggleDangerousAttribute(note, "label", "run", false);
-        expect(server.put).toHaveBeenCalledWith(`notes/${note.noteId}/set-attribute`, {
+        expect(server.post).toHaveBeenCalledWith(`notes/${note.noteId}/attributes`, {
             type: "label",
             name: "disabled:run",
             value: "frontendStartup",
-            isInheritable: false
-        }, undefined);
-        expect(server.remove).toHaveBeenCalledWith(`notes/${note.noteId}/attributes/${attrId}`);
-        // The renamed attribute must be PUT before the original is removed, to avoid a flicker
-        // where there would momentarily be no active content attribute.
-        const putMock = server.put as unknown as ReturnType<typeof vi.fn>;
-        const removeMock = server.remove as unknown as ReturnType<typeof vi.fn>;
-        expect(putMock.mock.invocationCallOrder[0]).toBeLessThan(removeMock.mock.invocationCallOrder[0]);
+            isInheritable: false,
+            position: attr.position
+        });
+        expect(server.remove).toHaveBeenCalledWith(`notes/${note.noteId}/attributes/${attr.attributeId}`);
+        expect(server.put).not.toHaveBeenCalled();
+        expectAddedBeforeRemoved();
     });
 
-    it("enables a disabled relation by stripping the prefix", async () => {
-        const note = buildNote({ title: "N", "~disabled:runOnInstance": "tgt" });
-        const attrId = note.getOwnedRelation("disabled:runOnInstance")!.attributeId;
-        await attributeService.toggleDangerousAttribute(note, "relation", "runOnInstance", true);
-        expect(server.put).toHaveBeenCalledWith(`notes/${note.noteId}/set-attribute`, {
+    it("keeps an inheritable relation inheritable and in place through disable and enable", async () => {
+        const note = buildNote({ title: "N", "#first": "", "~shareTemplate(inheritable)": "tpl" });
+        const attr = note.getOwnedRelation("shareTemplate");
+        if (!attr) throw new Error("missing ~shareTemplate");
+        expect(attr.position).toBe(1);
+        await attributeService.toggleDangerousAttribute(note, "relation", "shareTemplate", false);
+        expect(server.post).toHaveBeenCalledWith(`notes/${note.noteId}/attributes`, {
             type: "relation",
-            name: "runOnInstance",
-            value: "tgt",
-            isInheritable: false
+            name: "disabled:shareTemplate",
+            value: "tpl",
+            isInheritable: true,
+            position: 1
         });
-        expect(server.remove).toHaveBeenCalledWith(`notes/${note.noteId}/attributes/${attrId}`);
-        // The renamed attribute must be PUT before the original is removed, to avoid a flicker
-        // where there would momentarily be no active content attribute.
-        const putMock = server.put as unknown as ReturnType<typeof vi.fn>;
-        const removeMock = server.remove as unknown as ReturnType<typeof vi.fn>;
-        expect(putMock.mock.invocationCallOrder[0]).toBeLessThan(removeMock.mock.invocationCallOrder[0]);
+
+        const disabledNote = buildNote({ title: "N", "~disabled:shareTemplate(inheritable)": "tpl" });
+        const disabledAttr = disabledNote.getOwnedRelation("disabled:shareTemplate");
+        if (!disabledAttr) throw new Error("missing ~disabled:shareTemplate");
+        await attributeService.toggleDangerousAttribute(disabledNote, "relation", "shareTemplate", true);
+        expect(server.post).toHaveBeenCalledWith(`notes/${disabledNote.noteId}/attributes`, {
+            type: "relation",
+            name: "shareTemplate",
+            value: "tpl",
+            isInheritable: true,
+            position: 0
+        });
+        expect(server.remove).toHaveBeenCalledWith(`notes/${disabledNote.noteId}/attributes/${disabledAttr.attributeId}`);
+    });
+
+    it("keeps each value of a repeated attribute as an attribute of its own", async () => {
+        const note = buildNote({ title: "N", "#run": [ "frontendStartup", "backendStartup" ] });
+        await attributeService.toggleDangerousAttribute(note, "label", "run", false);
+        const postMock = server.post as unknown as ReturnType<typeof vi.fn>;
+        expect(postMock.mock.calls.map(([ url, body ]) => [ url, body.name, body.value ])).toEqual([
+            [ `notes/${note.noteId}/attributes`, "disabled:run", "frontendStartup" ],
+            [ `notes/${note.noteId}/attributes`, "disabled:run", "backendStartup" ]
+        ]);
+        expect(server.remove).toHaveBeenCalledTimes(2);
     });
 
     it("skips attributes whose name already matches the desired state", async () => {
         const note = buildNote({ title: "N", "#widget": "x" });
         await attributeService.toggleDangerousAttribute(note, "label", "widget", true);
+        expect(server.post).not.toHaveBeenCalled();
         expect(server.put).not.toHaveBeenCalled();
         expect(server.remove).not.toHaveBeenCalled();
     });
+
+    // The copy goes in before the original is removed, so the note never goes without the active
+    // content attribute in between.
+    function expectAddedBeforeRemoved() {
+        const postMock = server.post as unknown as ReturnType<typeof vi.fn>;
+        const removeMock = server.remove as unknown as ReturnType<typeof vi.fn>;
+        expect(postMock.mock.invocationCallOrder[0]).toBeLessThan(removeMock.mock.invocationCallOrder[0]);
+    }
 });
 
 describe("getNameWithoutDangerousPrefix", () => {

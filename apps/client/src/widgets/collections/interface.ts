@@ -3,8 +3,22 @@ import type { HighlightedTokenInfo } from "@triliumnext/commons";
 import FNote from "../../entities/fnote";
 import type { PrintReport } from "../../print";
 
-export const allViewTypes = ["list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard"] as const;
+export const allViewTypes = ["list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard", "tasks"] as const;
 export type ViewTypeOptions = typeof allViewTypes[number];
+
+/** The icon of each view type, as the collection properties bar and the tab switcher show it. */
+export const ICON_MAPPINGS: Record<ViewTypeOptions, string> = {
+    grid: "bx bxs-grid",
+    list: "bx bx-list-ul",
+    searchPreview: "bx bx-news",
+    calendar: "bx bx-calendar",
+    table: "bx bx-table",
+    geoMap: "bx bx-map-alt",
+    board: "bx bx-columns",
+    presentation: "bx bx-rectangle",
+    dashboard: "bx bxs-dashboard",
+    tasks: "bx bx-task"
+};
 
 export type ViewModeMedia = "screen" | "print";
 
@@ -54,4 +68,6 @@ export interface ViewModeProps<T extends object> {
     showTextRepresentation?: boolean;
     /** Opens a note the view selects, in place of the view's own way, such as the map's detail pane. */
     onOpenNote?: (noteId: string) => void;
+    /** Shows the collection read-only even when its note can be edited, such as on a slide that is not edited. */
+    isReadOnly?: boolean;
 }

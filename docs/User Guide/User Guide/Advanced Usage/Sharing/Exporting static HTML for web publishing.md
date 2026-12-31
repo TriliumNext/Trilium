@@ -18,6 +18,7 @@ Apart from normal <a class="reference-link" href="../Sharing.md">Sharing</a>, e
 *   The `favicon.ico` is not handled automatically, it needs to be manually added on the server after the export is generated.
 *   The “Last updated” for notes is not available.
 *   The search functionality works slightly different since the normal one requires an active API to work. In the static export, search still works but uses a different mechanism so results might be different.
+*   The exported pages do not ask for the username and password of `#shareCredentials`. If a page embeds a note that has credentials and is outside the export, a message replaces the content of that note, unless the exported note has the same credentials.
 
 ## Differences from normal .zip export
 
@@ -46,4 +47,10 @@ Once installed simply:
 
 ## Automation
 
-<a class="reference-link" href="../ETAPI%20(REST%20API).md">ETAPI (REST API)</a> could potentially be used to automate an export on a scheduled task.
+To automate an export (for example on a scheduled task), use <a class="reference-link" href="../ETAPI%20(REST%20API).md">ETAPI (REST API)</a>: the export endpoint produces the static layout with `format=share`.
+
+```sh
+curl -H "Authorization: $ETAPI_TOKEN" -o export.zip "http://localhost:8080/etapi/notes/<noteId>/export?format=share"
+```
+
+The archive has the same structure as an export from the UI, so it can be extracted and deployed the same way. ETAPI refuses this export if the subtree contains a protected note.

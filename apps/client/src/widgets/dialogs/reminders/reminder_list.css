@@ -1,0 +1,63 @@
+:where(:root) {
+    --reminder-list-secondary-text-color: var(--muted-text-color);
+}
+
+.tn-card.reminder-list {
+    .reminder-list-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+
+        &.is-off .reminder-list-text {
+            color: var(--reminder-list-secondary-text-color);
+        }
+    }
+
+    .reminder-list-text {
+        display: grid;
+        flex: 1;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 2px 10px;
+        min-width: 0;
+    }
+
+    .reminder-list-icon {
+        grid-area: 1 / 1;
+        color: var(--reminder-list-secondary-text-color);
+        font-size: 1.3em;
+    }
+
+    .reminder-list-dates,
+    .reminder-list-repeats,
+    .reminder-list-description,
+    .reminder-list-badges {
+        grid-column: 2;
+    }
+
+    .reminder-list-badges {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 4px;
+    }
+
+    .reminder-list-repeats,
+    .reminder-list-description {
+        color: var(--reminder-list-secondary-text-color);
+        font-size: 0.9em;
+    }
+
+    .reminder-list-description {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .reminder-list-actions {
+        display: flex;
+        flex: none;
+        gap: 2px;
+    }
+}

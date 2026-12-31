@@ -74,6 +74,10 @@ describe("validating a candidate database", () => {
         expect(validateDatabase(candidate({ tables: [ "options", "notes" ] }))).toMatchObject({
             valid: false, rejection: "not-a-trilium-database", message: expect.stringContaining("branches, blobs")
         });
+
+        expect(validateDatabase(candidate({ tables: [ "options", "notes", "branches" ] }))).toMatchObject({
+            valid: false, rejection: "not-a-trilium-database", message: expect.stringContaining("the blobs table.")
+        });
     });
 
     it("refuses one left behind by a setup that never finished", () => {
@@ -82,6 +86,18 @@ describe("validating a candidate database", () => {
         expect(validateDatabase(unfinished)).toMatchObject({
             valid: false, rejection: "database-not-initialized"
         });
+    });
+
+    it("takes one that has opened, whatever a peer pushed into its flag", () => {
+        const opened = candidate({
+            options: {
+                initialized: "false",
+                zoomFactor: "1.0",
+                dbVersion: String(appInfo.dbVersion)
+            }
+        });
+
+        expect(validateDatabase(opened)).toMatchObject({ valid: true });
     });
 
     it("refuses one from a version this cannot migrate, in either direction", () => {

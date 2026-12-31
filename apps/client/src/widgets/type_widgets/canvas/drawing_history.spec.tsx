@@ -75,6 +75,31 @@ describe("DrawingHistory", () => {
         expect(drawing.appState.viewBackgroundColor).toBe("#ffc9c9");
     });
 
+    it("compares the elements only to record a change, not to attach or show a saved scene", () => {
+        const { host, steps } = createHost();
+        const drawing = createDrawing([ RECTANGLE, ELLIPSE ]);
+        const mount = new DrawingHistory(host).mount();
+        // `getChangedKeys()` compares each property as JSON.
+        const stringify = vi.spyOn(JSON, "stringify");
+        try {
+            mount.attach(drawing.api, drawing.root, createStore([]));
+            mount.show({
+                elements: [ { ...RECTANGLE, x: 30, version: 5 }, ELLIPSE ], appState: {}, files: {}
+            });
+            expect(stringify).not.toHaveBeenCalled();
+
+            drawing.input("pointerdown");
+            drawing.setElements([ { ...RECTANGLE, x: 40, version: 6 }, ELLIPSE ]);
+            mount.record();
+            expect(stringify).toHaveBeenCalled();
+        } finally {
+            stringify.mockRestore();
+        }
+        expect(steps).toHaveLength(1);
+        expect(steps[0].undo()).toBe(true);
+        expect(drawing.getElements()[0]).toMatchObject({ x: 30 });
+    });
+
     it("joins a change that the user did not make to the last step, while it is the last", () => {
         const { host, steps, setLatest } = createHost();
         const drawing = createDrawing([]);
@@ -182,6 +207,59 @@ describe("DrawingHistory", () => {
         const later = createDrawing(next.getElements());
         laterMount.attach(later.api, later.root, store);
         await vi.waitFor(() => expect(later.getElements()).toMatchObject([ { x: 10 } ]));
+    });
+
+    it("shows the drawing of another Excalidraw in one that loaded before its last step", () => {
+        const { host, steps } = createHost();
+        const history = new DrawingHistory(host);
+        const store = createStore([ RECTANGLE ]);
+        const first = createDrawing([ RECTANGLE ]);
+        const firstMount = history.mount();
+        firstMount.attach(first.api, first.root, store);
+        first.input("pointerdown");
+        first.setElements([ { ...RECTANGLE, x: 10, version: 2 } ]);
+        firstMount.record();
+
+        const secondMount = history.mount();
+        steps[0].undo();
+        const second = createDrawing([ { ...RECTANGLE, x: 10, version: 2 } ]);
+        secondMount.attach(second.api, second.root, store);
+        expect(second.getElements()).toMatchObject([ { x: 0 } ]);
+        expect(store.read).not.toHaveBeenCalled();
+    });
+
+    it("undoes a background in the drawing as saved, with one that joined the step", async () => {
+        const { host, steps } = createHost();
+        const store = createStore([ RECTANGLE ]);
+        const drawing = createDrawing([ RECTANGLE ]);
+        const mount = new DrawingHistory(host).mount();
+        mount.attach(drawing.api, drawing.root, store);
+
+        drawing.input("pointerdown");
+        drawing.setElements([ { ...RECTANGLE, x: 10, version: 2 } ]);
+        mount.record();
+        // Changes that the user did not make: a background, twice, and another shape.
+        drawing.appState.viewBackgroundColor = "#ffc9c9";
+        mount.record();
+        drawing.appState.viewBackgroundColor = "#a5d8ff";
+        drawing.setElements([ ...drawing.getElements(), ELLIPSE ]);
+        mount.record();
+        expect(steps).toHaveLength(1);
+        mount.detach();
+        store.setElements(drawing.getElements());
+
+        steps[0].undo();
+        await vi.waitFor(() => expect(store.write).toHaveBeenCalledTimes(1));
+        expect(store.write.mock.lastCall?.[0]).toMatchObject({
+            elements: [ { id: "r1", x: 0 }, { id: "e1", isDeleted: true } ],
+            appState: { viewBackgroundColor: "transparent" }
+        });
+        steps[0].redo();
+        await vi.waitFor(() => expect(store.write).toHaveBeenCalledTimes(2));
+        expect(store.write.mock.lastCall?.[0]).toMatchObject({
+            elements: [ { id: "r1", x: 10 }, { id: "e1", isDeleted: false } ],
+            appState: { viewBackgroundColor: "#a5d8ff" }
+        });
     });
 
     it("shows the steps saved since an Excalidraw loaded, also while another one saves", async () => {
@@ -293,6 +371,9 @@ describe("applyChanges", () => {
         expect(applyChanges(elements, deleteEllipse, true).map(({ id }) => id))
             .toEqual([ "r1", "e1", "i1" ]);
         expect(applyChanges(elements, deleteEllipse, false)).toEqual(elements);
+        // On top of the shapes below it.
+        expect(applyChanges([ RECTANGLE ], deleteEllipse, true).map(({ id }) => id))
+            .toEqual([ "r1", "e1" ]);
     });
 
     it("puts back the z-order of the elements that a change moved", () => {

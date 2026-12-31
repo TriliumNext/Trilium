@@ -178,6 +178,45 @@ describe("TesseractRecognizer", () => {
         expect(mockTesseract.createWorker).toHaveBeenCalledTimes(2);
     });
 
+    it("moves on to the next image when the worker of a language cannot be set up", async () => {
+        // tesseract.js reports the failure of a download to its error handler alone, and its promise never settles.
+        const terminate = vi.fn(async () => 0);
+        mockTesseract.createWorker.mockImplementationOnce((_language, _oem, config) => {
+            process.nextTick(() => process.emit("worker", { terminate } as never));
+            setTimeout(() => config.errorHandler("Network error while fetching"), 0);
+            return new Promise(() => undefined);
+        });
+        mockWorker.recognize.mockResolvedValue({ data: pageWithoutBlocks("text", 90) });
+
+        const failed = expect(recognizer.recognize(image, "xyz")).rejects.toThrow(/Network error/);
+        const next = recognizer.recognize(image, "eng");
+        await failed;
+        expect((await next).text).toBe("text");
+        expect(terminate).toHaveBeenCalledTimes(1);
+
+        // The failure of a later job rejects that job alone, and the worker stays.
+        mockTesseract.createWorker.mock.calls[1][2].errorHandler("undecodable image");
+        await recognizer.recognize(image, "eng");
+        expect(mockTesseract.createWorker).toHaveBeenCalledTimes(2);
+        expect(terminate).toHaveBeenCalledTimes(1);
+    }, 2_000);
+
+    it("gives up on a worker that never answers", async () => {
+        vi.useFakeTimers();
+        try {
+            mockTesseract.createWorker.mockReturnValueOnce(new Promise(() => undefined));
+            mockWorker.recognize.mockResolvedValue({ data: pageWithoutBlocks("text", 90) });
+            const failed = expect(recognizer.recognize(image, "eng")).rejects.toThrow(/did not start/);
+            const next = recognizer.recognize(image, "eng");
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+            await failed;
+            expect((await next).text).toBe("text");
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    }, 2_000);
+
     it("invokes the recognizing-text logger callback", async () => {
         mockWorker.recognize.mockResolvedValue({
             data: pageWithLines(50, [ [ [ "a", 50 ] ] ])
@@ -259,6 +298,32 @@ describe("TesseractRecognizer", () => {
             const result = await recognizer.recognize(image, "eng");
 
             expect(result.text).toBe("kept\nalso-kept");
+        });
+
+        it("reads past blocks, paragraphs and lines that carry nothing beneath them", async () => {
+            mockOptions.getOption.mockReturnValue("0.5");
+            mockWorker.recognize.mockResolvedValue({
+                data: {
+                    text: "word",
+                    confidence: 90,
+                    blocks: [
+                        { paragraphs: null },
+                        { paragraphs: [
+                            { lines: null },
+                            { lines: [
+                                { text: "", words: null },
+                                { text: "word", words: [ { text: "word", confidence: 90 } ] }
+                            ] }
+                        ] }
+                    ]
+                }
+            });
+
+            const result = await recognizer.recognize(image, "eng");
+
+            expect(result.text).toBe("word");
+            expect(result.confidence).toBeCloseTo(0.9);
+            expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining("1 words kept out of 1 total words"));
         });
 
         it("returns empty text and no confidence when no word passes the threshold", async () => {

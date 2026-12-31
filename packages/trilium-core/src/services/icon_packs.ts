@@ -1,4 +1,6 @@
-import { iconFontFaceOverrides, type IconFontMetrics, IconRegistry } from "@triliumnext/commons";
+import {
+    CSS_CLASS_NAME_PATTERN, iconFontFaceOverrides, type IconFontMetrics, IconRegistry
+} from "@triliumnext/commons";
 
 import becca from "../becca/becca";
 import type BAttachment from "../becca/entities/battachment";
@@ -24,13 +26,7 @@ const MIME_TO_CSS_FORMAT_MAPPINGS: Record<typeof PREFERRED_MIME_TYPE[number], st
     "font/woff2": "woff2"
 };
 
-/**
- * Character set a pack's prefix and each of its icon keys must match. Both are interpolated
- * into a CSS class selector, which takes letters, digits, `-`, `_` and any code point at or
- * above U+0080 unescaped. Anything else has to be rejected: a key holding `</style>` ends the
- * inline `<style>` element that `generateCss()` output is served in.
- */
-const CSS_CLASS_NAME_PATTERN = /^[a-zA-Z0-9_\u0080-\uFFFF-]+$/;
+const MAX_LOGGED_SKIPPED_KEYS = 10;
 
 export const MIME_TO_EXTENSION_MAPPINGS: Record<string, string> = {
     "font/ttf": "ttf",
@@ -68,18 +64,21 @@ export interface ProcessedIconPack {
     internal?: boolean;
 }
 
+/** The built-in pack that draws the interface icons under every theme. */
+export const BOXICONS_ICON_PACK: ProcessedIconPack = {
+    prefix: "bx",
+    manifest: boxiconsManifest,
+    manifestNoteId: "boxicons",
+    fontMime: "font/woff2",
+    fontAttachmentId: "boxicons",
+    title: "Boxicons",
+    icon: "bx bx-package",
+    builtin: true
+};
+
 export function getIconPacks() {
     const builtinIconPacks: ProcessedIconPack[] = [
-        {
-            prefix: "bx",
-            manifest: boxiconsManifest,
-            manifestNoteId: "boxicons",
-            fontMime: "font/woff2",
-            fontAttachmentId: "boxicons",
-            title: "Boxicons",
-            icon: "bx bx-package",
-            builtin: true
-        },
+        BOXICONS_ICON_PACK,
         {
             // The icons of the text editor's toolbar, built by `apps/icon-pack-builder`.
             prefix: "cke",
@@ -119,7 +118,7 @@ export function getIconPacks() {
             if (!iconPack) return false;
 
             if (usedPrefixes.has(iconPack.prefix)) {
-                getLog().info(`Skipping icon pack with duplicate prefix '${iconPack.prefix}': ${iconPack.title} (${iconPack.manifestNoteId})`);
+                getLog().warn(`Skipping icon pack with duplicate prefix '${iconPack.prefix}': ${iconPack.title} (${iconPack.manifestNoteId})`);
                 return false;
             }
             usedPrefixes.add(iconPack.prefix);
@@ -233,12 +232,50 @@ export function generateIconTransformCss(): string {
         .join("\n");
 }
 
-export function generateCss({ manifest, fontMime, builtin, fontAttachmentId, prefix }: ProcessedIconPack, fontUrl: string) {
+export function generateCss(iconPack: ProcessedIconPack, fontUrl: string) {
+    const glyphCss = generateIconPackGlyphCss(iconPack);
+    return glyphCss !== null ? `${generateIconPackFontCss(iconPack, fontUrl)}\n${glyphCss}` : null;
+}
+
+/** The font of an icon pack and the rule that draws its prefix in it, without any glyph. */
+export function generateIconPackFontCss({ manifest, fontMime, builtin, fontAttachmentId, prefix }: ProcessedIconPack, fontUrl: string) {
+    const fontFamily = builtin ? fontAttachmentId : `trilium-icon-pack-${prefix}`;
+    const fontFace = [
+        `font-family: '${fontFamily}';`,
+        "font-weight: normal;",
+        "font-style: normal;",
+        `src: url('${fontUrl}') format('${MIME_TO_CSS_FORMAT_MAPPINGS[fontMime]}');`,
+        ...iconFontFaceOverrides(manifest.metrics)
+    ].join("\n            ");
+
+    return `\
+        @font-face {
+            ${fontFace}
+        }
+
+        .${prefix} {
+            font-family: '${fontFamily}' !important;
+            font-weight: normal;
+            font-style: normal;
+            font-variant: normal;
+            line-height: 1;
+            text-rendering: auto;
+            display: inline-block;
+            text-transform: none;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+    `;
+}
+
+/** The `::before` rule of each icon of a pack, which places its character. */
+export function generateIconPackGlyphCss({ manifest, prefix }: ProcessedIconPack) {
     try {
         const iconDeclarations: string[] = [];
+        const skippedKeys: string[] = [];
         for (const [ key, mapping ] of Object.entries(manifest.icons)) {
             if (!CSS_CLASS_NAME_PATTERN.test(key)) {
-                getLog().error(`Skipping icon '${key}' of icon pack '${prefix}': keys allow only letters, digits, dashes, underscores and non-ASCII characters.`);
+                skippedKeys.push(key);
                 continue;
             }
 
@@ -246,35 +283,13 @@ export function generateCss({ manifest, fontMime, builtin, fontAttachmentId, pre
             iconDeclarations.push(`.${prefix}.${key}::before { content: "${glyph}"; }`);
         }
 
-        const fontFamily = builtin ? fontAttachmentId : `trilium-icon-pack-${prefix}`;
-        const fontFace = [
-            `font-family: '${fontFamily}';`,
-            "font-weight: normal;",
-            "font-style: normal;",
-            `src: url('${fontUrl}') format('${MIME_TO_CSS_FORMAT_MAPPINGS[fontMime]}');`,
-            ...iconFontFaceOverrides(manifest.metrics)
-        ].join("\n                ");
+        if (skippedKeys.length) {
+            const examples = skippedKeys.slice(0, MAX_LOGGED_SKIPPED_KEYS).map((key) => `'${key}'`).join(", ");
+            const rest = skippedKeys.length > MAX_LOGGED_SKIPPED_KEYS ? ", …" : "";
+            getLog().warn(`Skipping ${skippedKeys.length} icons of icon pack '${prefix}' (${examples}${rest}): keys allow only letters, digits, dashes, underscores and non-ASCII characters.`);
+        }
 
-        return `\
-            @font-face {
-                ${fontFace}
-            }
-
-            .${prefix} {
-                font-family: '${fontFamily}' !important;
-                font-weight: normal;
-                font-style: normal;
-                font-variant: normal;
-                line-height: 1;
-                text-rendering: auto;
-                display: inline-block;
-                text-transform: none;
-                -webkit-font-smoothing: antialiased;
-                -moz-osx-font-smoothing: grayscale;
-            }
-
-            ${iconDeclarations.join("\n")}
-        `;
+        return iconDeclarations.join("\n");
     } catch (e) {
         getLog().error(safeExtractMessageAndStackFromError(e));
         return null;

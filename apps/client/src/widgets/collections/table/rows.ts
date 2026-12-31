@@ -1,4 +1,7 @@
-import { extractAttributeDefinitionTypeAndName, LabelType } from "@triliumnext/commons";
+import type { LabelType } from "@triliumnext/commons";
+import {
+    extractAttributeDefinitionTypeAndName
+} from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 
 import FNote from "../../../entities/fnote.js";
 import froca from "../../../services/froca.js";
@@ -61,7 +64,7 @@ export async function buildRowDefinitions(parentNote: FNote, infos: AttributeDef
                 // set, and an empty one is a value the field never offered.
                 labels[name] = note.getLabels(name).map((label) => label.value).filter(Boolean);
             } else {
-                labels[name] = note.getLabelValue(name);
+                labels[name] = note.getLabel(name)?.value ?? null;
             }
         }
 

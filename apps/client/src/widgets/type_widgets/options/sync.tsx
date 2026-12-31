@@ -2,12 +2,14 @@ import { SyncTestResponse } from "@triliumnext/commons";
 import { useEffect, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import { isLocalNetworkBlocked, withLocalNetworkAccess } from "../../../services/local_network";
 import server from "../../../services/server";
+import { showLocalNetworkBlocked } from "../../../services/sync";
 import toast from "../../../services/toast";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import FormTextBox from "../../react/FormTextBox";
-import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks";
+import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 import TimeSelector from "./components/TimeSelector";
 
@@ -41,10 +43,15 @@ export function SyncConfiguration() {
             setSyncServerHost(localHost),
             setSyncProxy(localProxy)
         ]);
-        const result = await server.post<SyncTestResponse>("sync/test");
+        const result = await withLocalNetworkAccess(
+            () => server.post<SyncTestResponse>("sync/test"),
+            ({ message }) => message
+        );
 
         if (result.success && result.message) {
             toast.showMessage(result.message);
+        } else if (isLocalNetworkBlocked(result.message)) {
+            showLocalNetworkBlocked();
         } else {
             toast.showError(t("sync_2.handshake_failed", { message: result.message }));
         }
@@ -95,6 +102,8 @@ export function SyncConfiguration() {
                 </OptionCardSection>
             </Card>
 
+            <UnfinishedSync syncServerHost={syncServerHost} />
+
             <Card>
                 <EffectiveSyncServer />
 
@@ -111,6 +120,41 @@ export function SyncConfiguration() {
                 </OptionCardSection>
             </Card>
         </>
+    );
+}
+
+/**
+ * Shown while the last sync of a device without a sync server did not finish, which stops the
+ * consistency checks from fixing anything. Entering the sync server address again hides it, and
+ * so does confirming that the device no longer syncs.
+ */
+function UnfinishedSync({ syncServerHost }: { syncServerHost: string }) {
+    const [isLastSyncUnfinished] = useTriliumOptionBool("isLastSyncUnfinished");
+    const [isConfirmed, setIsConfirmed] = useState(false);
+
+    if (!isLastSyncUnfinished || isConfirmed || syncServerHost) {
+        return null;
+    }
+
+    async function confirmAlone() {
+        await server.post("sync/confirm-alone");
+        setIsConfirmed(true);
+    }
+
+    return (
+        <Card>
+            <OptionCardSection
+                label={t("sync_2.unfinished_title")}
+                description={t("sync_2.unfinished_description")}
+            >
+                <Button
+                    name="confirm-alone-button"
+                    text={t("sync_2.unfinished_confirm")}
+                    size="micro"
+                    onClick={() => void confirmAlone()}
+                />
+            </OptionCardSection>
+        </Card>
     );
 }
 

@@ -1,12 +1,13 @@
-import { dayjs, type InboxTargetResponse } from "@triliumnext/commons";
+import type { InboxTargetResponse } from "@triliumnext/commons";
 
 import type { FNoteRow } from "../entities/fnote.js";
 import froca from "./froca.js";
 import server from "./server.js";
+import utils from "./utils.js";
 import ws from "./ws.js";
 
 async function getInboxNote() {
-    const note = await server.get<FNoteRow>(`special-notes/inbox/${dayjs().format("YYYY-MM-DD")}`, "date-note");
+    const note = await server.get<FNoteRow>(`special-notes/inbox/${utils.formatDateISO(new Date())}`, "date-note");
 
     return await froca.getNote(note.noteId);
 }
@@ -27,7 +28,7 @@ async function getInboxTarget() {
 }
 
 async function getTodayNote() {
-    return await getDayNote(dayjs().format("YYYY-MM-DD"));
+    return await getDayNote(utils.formatDateISO(new Date()));
 }
 
 async function getDayNote(date: string, calendarRootId?: string) {
@@ -99,6 +100,15 @@ async function createSearchNote(opts = {}) {
     return await froca.getNote(note.noteId);
 }
 
+/** Gets the one search note of links, set to `searchString`; see `openLinkSearch`. */
+async function getLinkSearchNote(searchString: string) {
+    const note = await server.post<FNoteRow>("special-notes/link-search-note", { searchString });
+
+    await ws.waitForMaxKnownEntityChangeId();
+
+    return await froca.getNote(note.noteId);
+}
+
 async function createLlmChat() {
     const note = await server.post<FNoteRow>("special-notes/llm-chat");
 
@@ -149,6 +159,7 @@ export default {
     getYearNote,
     createSqlConsole,
     createSearchNote,
+    getLinkSearchNote,
     createLlmChat,
     getMostRecentLlmChat,
     getRecentLlmChats

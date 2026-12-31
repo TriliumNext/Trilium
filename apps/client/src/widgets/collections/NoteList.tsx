@@ -5,10 +5,19 @@ import { Component, VNode } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { NoteContextDataMap } from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { PrintReport } from "../../print";
-import { subscribeToMessages, unsubscribeToMessage as unsubscribeFromMessage } from "../../services/ws";
-import { useGetContextDataFrom, useNoteContext, useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteProperty, useTriliumEvent } from "../react/hooks";
+import froca from "../../services/froca";
+import {
+    subscribeToMessages, unsubscribeToMessage as unsubscribeFromMessage
+} from "../../services/ws";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useParentClass } from "../react/hooks/dom";
+import {
+    useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteProperty
+} from "../react/hooks/note";
+import { useGetContextDataFrom, useNoteContext } from "../react/hooks/note_context";
 import { ViewModeMedia, ViewModeProps, resolveViewType, ViewTypeOptions } from "./interface";
 import ViewModeStorage, { type ViewModeStorageType } from "./view_mode_storage";
 
@@ -32,6 +41,8 @@ interface NoteListProps {
     onProgressChanged?(progress: number): void;
     showTextRepresentation?: boolean;
     onOpenNote?: (noteId: string) => void;
+    /** Shows the collection read-only even when its note can be edited. */
+    isReadOnly?: boolean;
 }
 
 type LazyLoadedComponent = ((props: ViewModeProps<any>) => VNode<any> | undefined);
@@ -65,6 +76,9 @@ const ViewComponents: Record<ViewTypeOptions, { normal: LazyLoadedComponent, pri
     },
     dashboard: {
         normal: lazy(() => import("./dashboard/index.js"))
+    },
+    tasks: {
+        normal: lazy(() => import("./tasks/index.js"))
     }
 };
 
@@ -73,12 +87,29 @@ export default function NoteList(props: Pick<NoteListProps, "displayOnlyCollecti
     const viewType = useNoteViewType(note);
     const noteType = useNoteProperty(note, "type");
     const contentLoad = useGetContextDataFrom(noteContext, "contentLoad");
+    const typeWidgetNote = useGetContextDataFrom(noteContext, "typeWidgetNote");
     const [ enabled, setEnabled ] = useState(noteContext?.hasNoteList());
     useEffect(() => {
         setEnabled(noteContext?.hasNoteList());
     }, [ note, noteContext, viewType, viewScope?.viewMode, noteType ]);
     return <CustomNoteList viewType={viewType} note={note} isEnabled={!!enabled} notePath={notePath} ntxId={ntxId}
-                           contentReady={contentLoad?.state !== "loading"} {...props} />;
+                           contentReady={isNoteContentReady(note, contentLoad, typeWidgetNote)} {...props} />;
+}
+
+/**
+ * Whether the note's own content has loaded, so the note list below it can start: the type widget
+ * shows the note and nothing it loads is pending. Resolving the type alone is not enough, since the
+ * widget's code and its content are still to come.
+ */
+export function isNoteContentReady(
+    note: FNote | null | undefined,
+    contentLoad: NoteContextDataMap["contentLoad"] | undefined,
+    typeWidgetNote: NoteContextDataMap["typeWidgetNote"] | undefined
+) {
+    if (!note) return false;
+    // A widget that draws its content never reports a failed load as shown.
+    if (contentLoad?.state === "error") return true;
+    return typeWidgetNote?.noteId === note.noteId && contentLoad?.state !== "loading";
 }
 
 export function SearchNoteList(props: Omit<NoteListProps, "isEnabled" | "viewType">) {
@@ -97,22 +128,26 @@ export function EmbeddedNoteList(props: Omit<NoteListProps, "isEnabled" | "viewT
 
 export function CustomNoteList({ note, viewType, isEnabled: shouldEnable, contentReady = true, notePath, highlightedTokens, displayOnlyCollections, ntxId, onReady, onProgressChanged, media, ...restProps }: NoteListProps) {
     const widgetRef = useRef<HTMLDivElement>(null);
-    const noteIds = useNoteIds(shouldEnable ? note : null, viewType, ntxId);
+    const { noteIds, isLoaded: noteIdsLoaded } = useNoteIds(shouldEnable ? note : null, viewType, ntxId);
     const isFullHeight = (viewType && viewType !== "list" && viewType !== "grid" && viewType !== "searchPreview");
-    const [ isIntersecting, setIsIntersecting ] = useState(false);
+    // The note the list was latched visible for, so a later load of the same note's content (the
+    // editor fetching its blob) keeps the list mounted, while another note waits for its own.
+    const [ latchedNote, setLatchedNote ] = useState<FNote | null>(null);
+    const isIntersecting = !!note && latchedNote === note;
     const shouldRender = shouldRenderNoteList(note, viewType, isIntersecting, media);
-    const isEnabled = (note && shouldEnable && !!viewType && shouldRender);
+    // A print view reports ready once it has drawn its notes, so it waits for the list of them.
+    const isEnabled = (note && shouldEnable && !!viewType && shouldRender && (media !== "print" || noteIdsLoaded));
+    useParentClass(widgetRef, "list-full-height", !!(isFullHeight && isEnabled));
 
     useEffect(() => {
+        setLatchedNote((latched) => (latched === note ? latched : null));
+
         if (isFullHeight || displayOnlyCollections || note?.type === "book") {
             // Double role: no need to check if the note list is visible if the view is full-height or book, but also prevent legacy views if `displayOnlyCollections` is true.
             return;
         }
 
-        if (!contentReady) {
-            // Drop any previous latch and wait for the load to finish before observing — a note
-            // switch reports "loading" again, so this also resets the latch across note switches.
-            setIsIntersecting(false);
+        if (!note || !contentReady || isIntersecting) {
             return;
         }
 
@@ -122,7 +157,7 @@ export function CustomNoteList({ note, viewType, isEnabled: shouldEnable, conten
                 // widget is hidden (background tab) or below the viewport, so only latch-and-stop
                 // once the widget actually becomes visible (#7901).
                 if (entries[0].isIntersecting) {
-                    setIsIntersecting(true);
+                    setLatchedNote(note);
                     observer.disconnect();
                 }
             },
@@ -139,7 +174,7 @@ export function CustomNoteList({ note, viewType, isEnabled: shouldEnable, conten
             clearTimeout(observeTimeout);
             observer.disconnect();
         };
-    }, [ widgetRef, isFullHeight, displayOnlyCollections, note, contentReady ]);
+    }, [ widgetRef, isFullHeight, displayOnlyCollections, note, contentReady, isIntersecting ]);
 
     // Preload the configuration.
     let props: ViewModeProps<any> | undefined | null = null;
@@ -197,10 +232,15 @@ export function shouldRenderNoteList(
     return !!(isFullHeight || isIntersecting || note?.type === "book" || media === "print");
 }
 
+/**
+ * The notes a collection shows. `isLoaded` is false until the list of `note` has loaded, while
+ * `noteIds` is still empty or holds the previous note's.
+ */
 export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOptions | undefined, ntxId: string | null | undefined) {
     const [ noteIds, setNoteIds ] = useState<string[]>([]);
+    const [ loadedNote, setLoadedNote ] = useState<FNote | null | undefined>(undefined);
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
-    const directChildrenOnly = (viewType === "list" || viewType === "searchPreview" || viewType === "grid" || viewType === "table" || viewType === "dashboard" || note?.type === "search");
+    const directChildrenOnly = (viewType === "list" || viewType === "searchPreview" || viewType === "grid" || viewType === "table" || viewType === "dashboard" || viewType === "tasks" || note?.type === "search");
     const [ labelMaxDepth ] = useNoteLabelInt(note, "maxNestingDepth");
     const maxDepth = (viewType === "calendar" || viewType === "geoMap" || viewType === "board")
         ? labelMaxDepth : undefined;
@@ -219,6 +259,7 @@ export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOpt
         // are cloned/removed. Setting that same reference would be a no-op for React (Object.is), so
         // downstream effects never re-run. Copy it, and skip the update only when nothing changed.
         setNoteIds(prev => sameNoteIds(prev, result) ? prev : [ ...result ]);
+        setLoadedNote(note);
     }
 
     async function getNoteIds(note: FNote) {
@@ -241,11 +282,21 @@ export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOpt
             || loadResults.getBranchRows().some(branch =>
                 branch.parentNoteId === note.noteId
                     || noteIds.includes(branch.parentNoteId ?? ""))
-            || loadResults.getAttributeRows().some(attr => attr.name === "archived" && attr.noteId && noteIds.includes(attr.noteId))
+            || loadResults.getAttributeRows().some(attr => attr.name === "archived" && attr.noteId && isInCollection(note, attr.noteId))
         )) {
             refreshNoteIds();
         }
     });
+
+    // An archived note is missing from noteIds, so it is looked up in the tree instead.
+    function isInCollection(note: FNote, noteId: string) {
+        if (directChildrenOnly) {
+            return note.children.includes(noteId);
+        }
+        const parentNoteIds = froca.getNoteFromCache(noteId)?.parents ?? [];
+        return parentNoteIds.some(parentNoteId =>
+            parentNoteId === note.noteId || noteIds.includes(parentNoteId));
+    }
 
     // Refresh on search.
     useTriliumEvent("searchRefreshed", ({ ntxId: eventNtxId }) => {
@@ -269,7 +320,7 @@ export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOpt
         return () => unsubscribeFromMessage(onImport);
     }, [ note, noteIds, includeArchived, directChildrenOnly, maxDepth ]);
 
-    return noteIds;
+    return { noteIds, isLoaded: loadedNote === note };
 }
 
 /** Order-sensitive equality for note-id lists, used to skip no-op `noteIds` updates. */
@@ -291,7 +342,11 @@ export function useViewModeConfig<T extends object>(note: FNote | null | undefin
         setViewConfig(undefined);
         const viewStorage = new ViewModeStorage<T>(note, viewType);
         const storeFn = (config: T) => {
-            setViewConfig({ note, viewType, config, storeFn });
+            // A view still saves as it unmounts (the table flushes its layout), after the next
+            // note or view type took over; its config is stored but no longer shown.
+            if (storageRef.current === current) {
+                setViewConfig({ note, viewType, config, storeFn });
+            }
             viewStorage.store(config);
         };
         const current = { storage: viewStorage, storeFn, note, viewType };

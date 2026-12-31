@@ -47,6 +47,33 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps a code block that ends in a blank line the same through repeated round trips", () => {
+        const markdown = "```\nfoo\n\n```";
+        const html = markdownService.renderToHtml(markdown, "Title");
+        expect(html).toBe(`<pre><code class="language-text-x-trilium-auto">foo\n</code></pre>`);
+
+        const exported = markdownExportService.toMarkdown(html);
+        expect(exported).toBe(markdown);
+        expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+    });
+
+    it("keeps entity references and list markers with a parenthesis as text through a round trip", () => {
+        for (const html of [ "<p>&amp;copy; and &amp;#169;, but A &amp; B</p>", "<p>1) first</p>", "<p>2024) was a year</p>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+    });
+
+    it("keeps a hash at the end of a heading through a round trip", () => {
+        for (const html of [ "<h2>Issue #</h2>", "<h3>#</h3>", "<h2>C#</h2>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+        // H1 is demoted to H2 on import; the escaped hash must not appear as a backslash.
+        const h1exported = markdownExportService.toMarkdown("<h1>Issue #</h1>");
+        expect(markdownService.renderToHtml(h1exported, "Title")).toBe("<h2>Issue #</h2>");
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage
@@ -345,6 +372,17 @@ $$`;
         }
     });
 
+    it("does not close a formula on an escaped dollar", () => {
+        // `\$` is a literal dollar, so it can't be the closing delimiter of `$5 or \$`
+        const scenarios: [input: string, expected: string][] = [
+            ["costs $5 or \\$x$", `<p>costs $5 or $x$</p>`],
+            ["a $b\\$ c", `<p>a $b$ c</p>`]
+        ];
+        for (const [input, expected] of scenarios) {
+            expect(markdownService.renderToHtml(input, "Title")).toStrictEqual(expected);
+        }
+    });
+
     it("preserves table with column widths", () => {
         const html = /*html*/`<figure class="table" style="width:100%;"><table class="ck-table-resized"><colgroup><col style="width:2.77%;"><col style="width:33.42%;"><col style="width:63.81%;"></colgroup><thead><tr><th>&nbsp;</th><th>&nbsp;</th><th>&nbsp;</th></tr></thead><tbody><tr><td>1</td><td><img class="image_resized" style="aspect-ratio:562/454;width:100%;" src="1_Geo Map_image.png" width="562" height="454"></td><td>Go to any location on openstreetmap.org and right click to bring up the context menu. Select the “Show address” item.</td></tr><tr><td>2</td><td><img class="image_resized" style="aspect-ratio:696/480;width:100%;" src="Geo Map_image.png" width="696" height="480"></td><td>The address will be visible in the top-left of the screen, in the place of the search bar.&nbsp;&nbsp;&nbsp;&nbsp;<br><br>Select the coordinates and copy them into the clipboard.</td></tr><tr><td>3</td><td><img class="image_resized" style="aspect-ratio:640/276;width:100%;" src="5_Geo Map_image.png" width="640" height="276"></td><td>Simply paste the value inside the text box into the <code>#geolocation</code> attribute of a child note of the map and then it should be displayed on the map.</td></tr></tbody></table></figure>`;
         expect(markdownService.renderToHtml(html, "Title")).toStrictEqual(html);
@@ -458,6 +496,20 @@ $$`;
             `<ul><li>[ ]</li></ul>`
         ].join("");
         expect(markdownService.renderToHtml(input, "Title")).toStrictEqual(expected);
+    });
+
+    it("round-trips a todo list whose custom state definition is missing", () => {
+        const original = `<ul class="todo-list"><li data-trilium-task-state="wait" title="Waiting for review">` +
+            `<label class="todo-list__label"><input type="checkbox" disabled="disabled">` +
+            `<span class="todo-list__label__description">Review</span></label>` +
+            `<p data-trilium-block-id="detail">More information</p></li></ul>`;
+        const markdown = markdownExportService.toMarkdown(original, { blockIds: "markers" });
+        expect(markdown).toContain('data-trilium-task-state="wait"');
+        expect(markdown).not.toContain("data-trilium-block-marker");
+        const imported = markdownService.renderToHtml(markdown, "Title");
+        expect(imported).toContain('data-trilium-task-state="wait"');
+        expect(imported).toContain('title="Waiting for review"');
+        expect(imported).toContain('data-trilium-block-id="detail"');
     });
 
     it("round-trips two todo lists separated by an empty paragraph through the Markdown exporter", () => {
@@ -781,6 +833,17 @@ $$`;
             expect(markdownExportService.toMarkdown(roundTrip(original))).toStrictEqual(markdown);
         });
 
+        it("leaves the class name in plain text and stray text inside a layout alone", () => {
+            expect(markdownService.renderToHtml("The trilium-multicolumn-layout class.", "Title"))
+                .toBe("<p>The trilium-multicolumn-layout class.</p>");
+
+            const stray = `<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">` +
+                `stray${column("<p>A</p>")}${column("<p>B</p>")}</div>`;
+            const result = markdownService.renderToHtml(stray, "Title");
+            expect(result).toContain("stray");
+            expect(result).toContain(column("<p>A</p>"));
+        });
+
         it("round-trips a layout inside a tab panel", () => {
             const twoColumns = layout("1-1", "<p>A</p>", "<p>B</p>");
             const panel = `<div class="trilium-tab-panel">${twoColumns}</div>`;
@@ -789,6 +852,36 @@ $$`;
                 `<p class="trilium-tab-title">T</p>${panel}` +
                 "</section></div>";
             expect(roundTrip(original)).toStrictEqual(original);
+        });
+
+        it("round-trips asides, empty ones and those in a column, unchanged", () => {
+            const original =
+                "<p>Before</p>" +
+                "<aside data-position=\"wrap-right\"><p>Side <strong>note</strong></p>" +
+                "<ul><li>One</li><li>Two</li></ul></aside>" +
+                "<aside style=\"--tn-background:#555555;background-color:#555555;\" " +
+                "data-position=\"wrap-right\"><p>As inserted</p></aside>" +
+                "<aside style=\"--tn-background:#e64d4d;background-color:#e64d4d;\">" +
+                "<p>Red</p></aside>" +
+                "<p>Beside</p>" +
+                "<aside><p>&nbsp;</p></aside>" +
+                layout("1-1",
+                    "<aside data-position=\"left\"><h2>In a column</h2></aside>", "<p>B</p>");
+            const markdown = markdownExportService.toMarkdown(original);
+
+            expect(roundTrip(original)).toStrictEqual(original);
+            expect(markdownExportService.toMarkdown(roundTrip(original))).toStrictEqual(markdown);
+
+            const resized = "<aside style=\"--aside-width:18em;\"><p>A</p></aside>";
+            expect(roundTrip(resized)).toStrictEqual(resized);
+        });
+
+        it("reads a bare aside as a new one, and one of raw text in the flow", () => {
+            expect(markdownService.renderToHtml("<aside>\n\nA *side* note\n\n</aside>", "Title"))
+                .toBe("<aside style=\"--tn-background:#555555;background-color:#555555;\" " +
+                    "data-position=\"wrap-right\"><p>A <em>side</em> note</p></aside>");
+            expect(markdownService.renderToHtml("<aside>\nA callout\n\n</aside>", "Title"))
+                .toBe("<aside>\nA callout</aside>");
         });
     });
 });

@@ -61,6 +61,8 @@ A fetch from the app origin to a sync server is cross-origin, so CORS and cookie
 
 - **Android** — probes `GET /_trilium_native_http/ping` once; if `TriliumWebViewClient` answers with the `x-trilium-native-http` marker, GET/HEAD requests go through the **streaming same-origin proxy** (`/_trilium_native_http/fetch?url=…`, request headers tunnelled as `x-trilium-h-<name>`, upstream `Set-Cookie` re-exposed as `x-trilium-set-cookie`, proxy failures → 502 + `x-trilium-proxy-error`). Answered from `WebViewClient.shouldInterceptRequest`, so the body streams into the page with no bridge envelope, no full-body Java string, no base64 — the plugin transport measured ~60 % of a core and ~2 MB/s during an initial sync. A failed probe is retried after 15 s because an old service worker can still own fetches right after an update.
 - **Everything else** (POSTs, binary responses, and all of iOS) uses the stock **`CapacitorHttp` plugin**, reached via the global `window.Capacitor.Plugins` — **not** `import "@capacitor/core"`, since bare specifiers don't resolve in the browser's native module loader.
+- **Android 17 blocks the local network without an error.** Without `ACCESS_LOCAL_NETWORK`, a TCP connection to an address on the network of the device waits until it times out, but a UDP packet fails at once with `EPERM`. `LocalNetworkGuard.java` sends one before a connection: the proxy refuses a blocked target with `x-trilium-network-blocked`, and the handler asks `/_trilium_native_http/check` before a plugin request. On the emulator, `10.0.2.2` is blocked and the LAN address of the computer is not. Only a sync the user starts asks for the permission: `withLocalNetworkAccess()` (`apps/client/src/services/local_network.ts`) calls `requestPermissions` of `LocalNetworkPlugin.java` after a blocked attempt and tries again. After two refusals Android never shows the prompt again, so the error has a button to the settings of the app. A background sync only reports the error.
+- **`capacitor_http_handler.ts` must not import values from commons.** They can land in a chunk of the client that needs `window.glob`, which is not set yet, and the app then fails to start; no unit test shows it.
 - Responses hand **parsed JSON through `data`** and only non-JSON through `body`; the handler must not `JSON.stringify` — the extra string copy OOM-ed the iOS worker on large blobs. Preserve that contract when touching either side.
 - iOS has no `shouldInterceptRequest` equivalent for https, so it stays on the plugin transport; the geo map's tile referer workaround (`apps/client/src/widgets/collections/geomap/map.tsx`) has the same limitation.
 
@@ -128,6 +130,7 @@ writes it into `Directory.Cache` and hands the file to the system share sheet.
 ## Native shells
 
 - **Android `MainActivity`**: installs `TriliumRequestBridge` and sets `TriliumWebViewClient`, draws edge-to-edge with transparent system bars, forwards window insets to the WebView (so the client can pad for the status/navigation bars) and re-applies system bar appearance on configuration change. Nightly and debug builds get a distinct `applicationId` suffix (`.nightly`, `.debug`) and launcher icon so they install side by side (`android/app/build.gradle`).
+- **A web API that Android backs with a device service needs its permission in `AndroidManifest.xml`.** Without `VIBRATE`, the WebView ignores `navigator.vibrate()`, which gives the ticks of `vibrateTick()` in the time columns and the month calendar; the geo map's locate button needs the location permissions. iOS has no `navigator.vibrate()` at all, so a tick there would take a native plugin such as `@capacitor/haptics`.
 - **iOS `ViewController`**: the layout is `body { position: fixed; height: 100vh }` with an inner scrolling container, so WKWebView's reflexive scroll-to-focused-element would drag the toolbar off-screen; the controller pins the outer scroll offset while the keyboard animates and samples the keyboard's top edge every frame into the `--tn-keyboard-gap` CSS variable so the editor toolbar follows an interactive swipe-dismiss. `Keyboard.resize: "native"` in the config is part of the same contract. Because `native` shrinks the WebView (the controller's whole `view`) to the keyboard's top, the area behind the keyboard is the `UIWindow`, whose default background is black and shows through the keyboard's rounded corners; `Keyboard.autoBackdropColor: "dom"` makes the plugin repaint the window with `body`'s computed background on every `keyboardWillShow`. Change the keyboard/toolbar CSS on the client and this controller together.
 - `limitsNavigationsToAppBoundDomains: true` on iOS.
 
@@ -156,6 +159,9 @@ never a `-left` var falling back to `env(…-right)`.
   `apps/client/src/stylesheets/style.css` — platform-scoped to where `env()` is the real source.
 - **`body.desktop` rules are in scope too.** An Android tablet WebView has no `Mobi` in its UA, so
   `isMobile()` is false and `index.ts` picks the desktop layout for it.
+- **The mobile layout's inset rules live with the layout**: `apps/client/src/layouts/MobileLayout.phone.css`
+  (bottom bar, bottom sheets) and `MobileLayout.tablet.css` (the panes run under the status and
+  navigation bars and pad what they hold), not `style.css`.
 - **`--keyboard-height` is injected but read by nothing.** `MainActivity` resizes the WebView through
   `bottomMargin` instead, so the CSS viewport shrinks on its own. iOS drives `--tn-keyboard-gap` from
   `ViewController` for a different purpose; the two are not a pair.
@@ -178,7 +184,7 @@ pnpm --filter @triliumnext/mobile open:android   # Android Studio
 pnpm --filter @triliumnext/mobile run:ios | open:ios   # Xcode (macOS)
 ```
 
-CI: `mobile.yml` (pull requests) builds a debug APK via `.github/actions/build-mobile` and an unsigned iOS **Simulator** `.app` on macOS; `nightly.yml` calls the same action with `nightly: "true"` for the signed `assembleRelease` build under the `.nightly` app id. The action runs the Android JVM unit tests before assembling, and `mobile.yml` uploads their JaCoCo report to Codecov under the `mobile` flag; a separate Ubuntu job runs `swift test` on `apps/mobile/ios/RequestBroker`; the JS unit tests live in the standalone suite.
+CI: `mobile.yml` (pull requests) builds a debug APK via `.github/actions/build-mobile` and an unsigned iOS **Simulator** `.app` on macOS; `nightly.yml` calls the same action with `variant: nightly` for the signed `assembleRelease` build under the `.nightly` app id, and `release.yml` with `variant: stable`: the bare app id, the `package.json` version and a `versionCode` from `scripts/android-version-code.mts` (semver order, pre-releases below their release, since Play rejects a code that does not go up). A stable build makes an APK signed with the app signing key (`ANDROID_*` secrets), attached to the GitHub release, and an AAB signed with the Play upload key (`ANDROID_UPLOAD_*`), kept as the `play-bundle-android` workflow artifact; Gradle runs once per key, each run with its own `TRILIUM_ANDROID_KEYSTORE_*` environment. The action runs the Android JVM unit tests before assembling, and `mobile.yml` uploads their JaCoCo report to Codecov under the `mobile` flag; a separate Ubuntu job runs `swift test` on `apps/mobile/ios/RequestBroker`; the JS unit tests live in the standalone suite.
 
 **Debugging on a device:** a *release*-type build (what `nightly.yml` produces) suppresses WebView
 console→logcat forwarding, so anything logged from JS is invisible to `adb logcat` and log-based
@@ -208,11 +214,11 @@ cd apps/mobile/android
 ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport  # + app/build/reports/coverage/test/debug/
 ```
 
-The project needs `cap sync android` (or `cap update android`) once first, for the generated `capacitor-cordova-android-plugins/`.
+The project needs `cap sync android` (or `cap update android`) once first, for the generated `capacitor.build.gradle` and `capacitor.settings.gradle`.
 
 - **Only Android-free classes are testable.** Unit tests compile against `android.jar`, whose classes (`Uri`, `Handler`, `Log`, `Base64`, `WebResourceResponse`) are stubs that throw "Method not mocked". Logic therefore lives in classes that import none of them (`LocalRequestBroker`, `NativeHttpProxy`, `InterceptedResponse`), with the WebView, the main thread, base64 and logging passed in; the `Trilium*` classes and `MainActivity` are thin adapters with no tests, and the request-path ones (`TriliumRequestBridge`, `TriliumWebViewClient`, `MainActivity`) are listed under `ignore:` in `codecov.yml` so the patch check does not count them. Keep new native logic on the same side of that line, and a new adapter goes on that list.
 - **`org.json` comes from a `testImplementation` dependency**, since `android.jar`'s copy is a stub too. **`com.sun.net.httpserver` is not on the test classpath**, so `NativeHttpProxyTest` serves canned responses from a `ServerSocket` (`StubServer`).
-- **`minSdk` is 24**: `String.join` and `java.util.Base64` need API 26, so production code avoids them; tests can use them.
+- **`minSdk` is 26**, the floor of Capacitor 9, so `String.join` and `java.util.Base64` are available to production code.
 
 Client behavior that differs on the device itself (the keyboard, the visual viewport, touch scrolling) can't be reproduced by these suites or by Playwright. When the device's browser shows it against `pnpm server:start`, log readings into the dev server's log and replay them: the `building-client-ui` skill, `references/measuring-on-a-device.md`.
 The iOS request logic has XCTest tests in a Swift package, `apps/mobile/ios/RequestBroker/`:

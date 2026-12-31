@@ -9,7 +9,7 @@ import { t } from "../../../services/i18n.js";
 import utils from "../../../services/utils.js";
 import { ExtendedAdmonition } from "../../react/Admonition.js";
 import Button from "../../react/Button.js";
-import { useResizeObserver } from "../../react/hooks.js";
+import { useResizeObserver } from "../../react/hooks/dom.js";
 import LightboxLink from "../../react/LightboxLink.js";
 import LoadingSpinner from "../../react/LoadingSpinner.js";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText.js";
@@ -17,23 +17,40 @@ import { formatErrorDetails } from "./chat_error.js";
 import { renderMarkdown } from "./chat_markdown.js";
 import { renderQuoteSourceLinks } from "./chat_quote.js";
 import { ExpandableCard, ExpandableSection } from "./ExpandableCard.js";
-import { type ContentBlock, type FileBlock, getMessageText, type ImageBlock, type StoredMessage, type TextBlock, type TextFileBlock, type ThinkingBlock, type ToolCallBlock } from "./llm_chat_types.js";
+import {
+    type ContentBlock, type FileBlock, getMessageText, type ImageBlock, type StoredMessage,
+    type TextBlock, type TextFileBlock, type ThinkingBlock, type ToolCallBlock
+} from "./llm_chat_types.js";
 import { shortModelName } from "./model_name.js";
 import { SafeImage } from "./retry_image.js";
 import ToolCallCard from "./ToolCallCard.js";
 import { getAttachmentLightbox } from "./useChatAttachments.js";
 
 function shortenNumber(n: number): string {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
+    // Pick the unit by the rounded value, so 999,999 reads 1.0M rather than 1000k, and 9,960 reads 10k rather than 10.0k
+    if (Math.round(n / 1_000) >= 1_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (Math.round(n / 100) >= 100) return `${Math.round(n / 1_000)}k`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
     return n.toString();
 }
 
+interface StreamState {
+    /** Whether the text is the end of the reply that is streaming, which shows a cursor. */
+    isStreaming?: boolean;
+    /** Whether the text still changes without a cursor, as the thought being generated does. */
+    isChanging?: boolean;
+}
+
 /** Renders markdown content using the shared read-only text pipeline (math, syntax highlighting, mermaid, etc.). */
-function MarkdownContent({ html, isStreaming }: { html: string; isStreaming?: boolean }) {
+function MarkdownContent({ html, isStreaming, isChanging }: { html: string } & StreamState) {
     return (
         <>
-            <ReadOnlyTextContent html={html} className="llm-chat-markdown" isChanging={isStreaming} />
+            <ReadOnlyTextContent
+                html={html}
+                className="llm-chat-markdown"
+                isChanging={isStreaming || isChanging}
+                hasStaticCode
+            />
             {isStreaming && <span className="llm-chat-cursor" />}
         </>
     );
@@ -44,9 +61,11 @@ function MarkdownContent({ html, isStreaming }: { html: string; isStreaming?: bo
  * commit re-renders the whole streaming message, but only the smoothed tail block's content
  * actually changes — earlier blocks skip both the re-render and the markdown re-parse.
  */
-const TextBlockContent = memo(function TextBlockContent({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
+const TextBlockContent = memo(function TextBlockContent(
+    { content, ...streamState }: { content: string } & StreamState
+) {
     const html = useMemo(() => renderMarkdown(content), [content]);
-    return <MarkdownContent html={html} isStreaming={isStreaming} />;
+    return <MarkdownContent html={html} {...streamState} />;
 });
 
 interface Props {
@@ -139,7 +158,7 @@ function ThinkingCard({ content, isLive }: { content: string; isLive?: boolean }
                     <span className="llm-chat-thinking-title">{latestThinkingTitle(content) ?? t("llm_chat.thinking")}</span>
                 </div>
                 <div className="expandable-line-body llm-chat-thinking-content">
-                    <TextBlockContent content={content} />
+                    <TextBlockContent content={content} isChanging />
                 </div>
             </div>
         );

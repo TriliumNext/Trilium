@@ -1,7 +1,6 @@
 import type { HighlightedTokenInfo, SearchResultDetails } from "@triliumnext/commons";
 import { extractLlmChatText } from "@triliumnext/commons/src/lib/llm/extract_chat_text.js";
 import { t } from "i18next";
-import striptags from "striptags";
 
 import becca from "../../../becca/becca.js";
 import becca_service from "../../../becca/becca_service.js";
@@ -12,8 +11,11 @@ import optionService from "../../options.js";
 import { getLog } from "../../log.js";
 import scriptService from "../../script.js";
 import { isScriptingEnabled } from "../../scripting_guard.js";
-import { escapeHtml, escapeRegExp, normalizePreservingLength, unescapeHtml } from "../../utils/index.js";
+import {
+    escapeHtml, escapeRegExp, normalizePreservingLength, stripTags, unescapeHtml
+} from "../../utils/index.js";
 import type Expression from "../expressions/expression.js";
+import NoteSet from "../note_set.js";
 import {
     ICON_TAG_RE, readIconClasses, readIconName
 } from "../expressions/note_content_fulltext_preprocessor.js";
@@ -22,6 +24,7 @@ import SearchResult, { precomputeScoringTerms } from "../search_result.js";
 import handleParens from "./handle_parens.js";
 import lex from "./lex.js";
 import parse from "./parse.js";
+import { usesSearchFunction } from "./search_functions.js";
 import type { SearchParams, TokenStructure } from "./types.js";
 import { getSql } from "../../sql/index.js";
 
@@ -161,7 +164,7 @@ function searchFromRelation(note: BNote, relationName: string) {
     return typeof result[0] === "string" ? result : result.map((item) => item.noteId);
 }
 
-function loadNeededInfoFromDatabase() {
+export function loadNeededInfoFromDatabase() {
     /**
      * This complex structure is needed to calculate total occupied space by a note. Several object instances
      * (note, revisions, attachments) can point to a single blobId, and thus the blob size should count towards the total
@@ -275,6 +278,7 @@ function loadNeededInfoFromDatabase() {
 
         if (isNoteRevision) {
             const note = becca.notes[noteId];
+            /* v8 ignore next -- the content-length loop above set revisionCount to 0 for every note in noteBlobs */
             note.revisionCount = (note.revisionCount ?? 0) + 1;
         }
     }
@@ -332,7 +336,9 @@ function findResultsWithExpression(expression: Expression, searchContext: Search
 const RANK_SHORTLIST = 200;
 
 function performSearch(expression: Expression, searchContext: SearchContext, enableFuzzyMatching: boolean): SearchResult[] {
-    const allNoteSet = becca.getAllNoteSet();
+    const allNoteSet = searchContext.limitsReads
+        ? new NoteSet(searchContext.readable(becca.getAllNoteSet().notes))
+        : becca.getAllNoteSet();
 
     const noteIdToNotePath: Record<string, string[]> = {};
     const executionContext = {
@@ -393,21 +399,7 @@ function performSearch(expression: Expression, searchContext: SearchContext, ena
     searchContext.enableFuzzyMatching = originalFuzzyMatching;
 
     if (!noteSet.sorted) {
-        ranked.sort((a, b) => {
-            if (a.score > b.score) {
-                return -1;
-            } else if (a.score < b.score) {
-                return 1;
-            }
-
-            // if score does not decide then sort results by depth of the note.
-            // This is based on the assumption that more important results are closer to the note root.
-            if (a.notePathArray.length === b.notePathArray.length) {
-                return a.notePathTitle < b.notePathTitle ? -1 : 1;
-            }
-
-            return a.notePathArray.length < b.notePathArray.length ? -1 : 1;
-        });
+        ranked.sort(compareByScoreThenDepth);
     }
 
     return ranked;
@@ -421,36 +413,10 @@ function mergeExactAndFuzzyResults(exactResults: SearchResult[], fuzzyResults: S
     const additionalFuzzyResults = fuzzyResults.filter(result => !exactNoteIds.has(result.noteId));
 
     // Sort exact results by score (best exact matches first)
-    exactResults.sort((a, b) => {
-        if (a.score > b.score) {
-            return -1;
-        } else if (a.score < b.score) {
-            return 1;
-        }
-
-        // if score does not decide then sort results by depth of the note.
-        if (a.notePathArray.length === b.notePathArray.length) {
-            return a.notePathTitle < b.notePathTitle ? -1 : 1;
-        }
-
-        return a.notePathArray.length < b.notePathArray.length ? -1 : 1;
-    });
+    exactResults.sort(compareByScoreThenDepth);
 
     // Sort fuzzy results by score (best fuzzy matches first)
-    additionalFuzzyResults.sort((a, b) => {
-        if (a.score > b.score) {
-            return -1;
-        } else if (a.score < b.score) {
-            return 1;
-        }
-
-        // if score does not decide then sort results by depth of the note.
-        if (a.notePathArray.length === b.notePathArray.length) {
-            return a.notePathTitle < b.notePathTitle ? -1 : 1;
-        }
-
-        return a.notePathArray.length < b.notePathArray.length ? -1 : 1;
-    });
+    additionalFuzzyResults.sort(compareByScoreThenDepth);
 
     // CRITICAL: Always put exact matches before fuzzy matches, regardless of scores
     return [...exactResults, ...additionalFuzzyResults];
@@ -510,11 +476,12 @@ function validateSearchQuery(query: string): string | null {
 
     try {
         parseQueryToExpression(query || "", searchContext);
+    /* v8 ignore start -- parse() records what getExpression() throws, and nothing else in it throws on any query */
     } catch (e: unknown) {
-        // The parser reads past the end of a query cut short after `note.labels` and the like, so a
-        // validator that let the throw out would fail on the very text it exists to describe.
+        // A validator that let a throw out would fail on the very text it exists to describe.
         return e instanceof Error ? e.message : String(e);
     }
+    /* v8 ignore stop */
 
     return searchContext.getError();
 }
@@ -529,9 +496,16 @@ function findResultsWithQuery(query: string, searchContext: SearchContext): Sear
     query = query || "";
     searchContext.originalQuery = query;
 
+    const { errorCount, strictClauseCount } = searchContext;
+    // A query that calls a search function finds no note once it reports an error, before or
+    // while it runs.
+    const isRefused = () => searchContext.errorCount > errorCount
+        && (searchContext.strictClauseCount > strictClauseCount
+            || usesSearchFunction(lex(query).expressionTokens));
+
     const expression = parseQueryToExpression(query, searchContext);
 
-    if (!expression) {
+    if (!expression || isRefused()) {
         return [];
     }
 
@@ -544,12 +518,12 @@ function findResultsWithQuery(query: string, searchContext: SearchContext): Sear
         loadNeededInfoFromDatabase();
     }
 
-    if (isPureExpressionQuery) {
-        // For pure expression queries, use standard search without progressive phases
-        return performSearch(expression, searchContext, searchContext.enableFuzzyMatching);
-    }
+    // For pure expression queries, use standard search without progressive phases
+    const results = isPureExpressionQuery
+        ? performSearch(expression, searchContext, searchContext.enableFuzzyMatching)
+        : findResultsWithExpression(expression, searchContext);
 
-    return findResultsWithExpression(expression, searchContext);
+    return isRefused() ? [] : results;
 }
 
 function findFirstNoteWithQuery(query: string, searchContext: SearchContext): BNote | null {
@@ -611,7 +585,7 @@ function extractContentSnippet(noteId: string, searchTokens: HighlightedTokenInf
 
         // Strip HTML tags for text notes
         if (note.type === "text") {
-            // A collapsible's summary and body must not run into surrounding text: striptags
+            // A collapsible's summary and body must not run into surrounding text: `stripTags()`
             // drops tags with no separator, so break the line after the summary and after the
             // whole block. The newlines become paragraph breaks in the snippet (rendered as <br>).
             content = content
@@ -621,14 +595,14 @@ function extractContentSnippet(noteId: string, searchTokens: HighlightedTokenInf
                 .replace(/<br\s*\/?>/gi, "$&\n")
                 .replace(BLOCK_END_TAG_RE, "$&\n");
             // Link previews (link-embed / link-mention) keep their url/title/description in data
-            // attributes that striptags would drop; surface them as separate lines instead.
+            // attributes that `stripTags()` would drop; surface them as separate lines instead.
             content = content.replace(/<(section|span)\b[^>]*\bclass="[^"]*\blink-(?:embed|mention)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi, (element) => {
                 const url = element.match(/\bdata-url="([^"]*)"/i)?.[1] ?? "";
                 const title = element.match(/\bdata-title="([^"]*)"/i)?.[1] ?? "";
                 const description = element.match(/\bdata-description="([^"]*)"/i)?.[1] ?? "";
                 return `\n${[url, title, description].filter(Boolean).join("\n")}\n`;
             });
-            // An icon is an empty element, so striptags leaves no trace of it and a note found by
+            // An icon is an empty element, so `stripTags()` leaves no trace of it and a note found by
             // the icon's name had nothing in its snippet to centre on or to mark. Name it instead;
             // the snippet is escaped before it is shown, so the icon itself cannot be drawn there.
             content = content.replace(ICON_TAG_RE, (tag) => {
@@ -636,7 +610,7 @@ function extractContentSnippet(noteId: string, searchTokens: HighlightedTokenInf
 
                 return className ? ` [${readIconName(className)}] ` : "";
             });
-            content = striptags(content);
+            content = stripTags(content);
             // Decode HTML entities so the snippet shows real characters instead of escape codes
             // (e.g. "&lt;", "&amp;", "&nbsp;") — attribute-sourced text above is entity-encoded too.
             content = unescapeHtml(content).replace(/&nbsp;/g, " ");
@@ -777,6 +751,9 @@ function extractAttributeSnippet(noteId: string, searchTokens: HighlightedTokenI
         }
 
         const matchingAttributes: Array<{name: string, value: string, type: string}> = [];
+        const heldAttributes = new Set(attributes
+            .filter((attr) => !attr.isDefinition())
+            .map((attr) => `${attr.type}:${attr.name}`));
 
         // Look for attributes that match the search tokens
         for (const attr of attributes) {
@@ -784,9 +761,13 @@ function extractAttributeSnippet(noteId: string, searchTokens: HighlightedTokenI
                 continue;
             }
 
-            const attrName = attr.name?.toLowerCase() || "";
-            const attrValue = attr.value?.toLowerCase() || "";
-            const attrType = attr.type || "";
+            // The attribute's own line already shows what its definition sets up.
+            if (attr.isDefinition() && heldAttributes.has(attr.name)) {
+                continue;
+            }
+
+            const attrName = attr.name.toLowerCase();
+            const attrValue = attr.value.toLowerCase();
 
             // Check if any search token matches the attribute name or value
             const normalizedName = normalizePreservingLength(attrName);
@@ -796,10 +777,10 @@ function extractAttributeSnippet(noteId: string, searchTokens: HighlightedTokenI
 
             if (hasMatch) {
                 matchingAttributes.push({
-                    name: attr.name || "",
+                    name: attr.name,
                     // One line per attribute: the lines are joined with newlines, which become `<br>`.
-                    value: (attr.value || "").replace(/\s*[\r\n]+\s*/g, " "),
-                    type: attrType
+                    value: attr.value.replace(/\s*[\r\n]+\s*/g, " "),
+                    type: attr.type
                 });
             }
         }
@@ -811,18 +792,11 @@ function extractAttributeSnippet(noteId: string, searchTokens: HighlightedTokenI
         // Limit to 4 lines maximum, similar to content snippet logic
         const lines: string[] = [];
         for (const attr of matchingAttributes.slice(0, 4)) {
-            let line = "";
             if (attr.type === "label") {
-                line = attr.value ? `#${attr.name}="${attr.value}"` : `#${attr.name}`;
-            } else if (attr.type === "relation") {
+                lines.push(attr.value ? `#${attr.name}="${attr.value}"` : `#${attr.name}`);
+            } else {
                 // For relations, show the target note title if possible
-                const targetNote = attr.value ? becca.notes[attr.value] : null;
-                const targetTitle = targetNote ? targetNote.title : attr.value;
-                line = `~${attr.name}="${targetTitle}"`;
-            }
-
-            if (line) {
-                lines.push(line);
+                lines.push(`~${attr.name}="${becca.notes[attr.value]?.title ?? attr.value}"`);
             }
         }
 
@@ -1033,6 +1007,24 @@ export default {
     extractAttributeSnippet,
     highlightSearchResults
 };
+
+/**
+ * Orders results best score first. A tie goes to the shallower note, on the assumption that more
+ * important notes sit closer to the root, and then to the note path title.
+ */
+function compareByScoreThenDepth(a: SearchResult, b: SearchResult) {
+    if (a.score > b.score) {
+        return -1;
+    } else if (a.score < b.score) {
+        return 1;
+    }
+
+    if (a.notePathArray.length === b.notePathArray.length) {
+        return a.notePathTitle < b.notePathTitle ? -1 : 1;
+    }
+
+    return a.notePathArray.length < b.notePathArray.length ? -1 : 1;
+}
 
 /** Widens a legacy `string[]` (all plain) or a structured token-info list to token infos. */
 function toTokenInfos(tokens: HighlightedTokenInfo[] | string[]): HighlightedTokenInfo[] {

@@ -1,4 +1,4 @@
-import { join as pathJoin } from "node:path";
+import { join as pathJoin, resolve as pathResolve } from "node:path";
 
 import BetterSqlite3Provider from "@triliumnext/server/src/sql_provider.js";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,11 @@ const h = vi.hoisted(() => ({
     // Captured commandLine.appendSwitch calls.
     appendSwitch: vi.fn(),
     recoverInterruptedRestore: vi.fn(),
+    keyring: { store: "sealed table" },
+    osKeyProtector: { isAvailable: vi.fn() },
+    createServerKeyring: vi.fn(),
+    nativeAuthority: { name: "native" },
+    registerNativeAuthority: vi.fn(),
     onBeforeSendHeaders: vi.fn(),
     setName: vi.fn(),
     quit: vi.fn(),
@@ -50,7 +55,7 @@ const h = vi.hoisted(() => ({
     setPath: vi.fn(),
     setUserTasks: vi.fn(),
     // Controllable values.
-    squirrel: { default: false as boolean },
+    spawn: vi.fn(),
     isPrimaryInstance: true as boolean,
     allWindows: [] as unknown[],
     smoothScroll: "true" as string | null,
@@ -61,7 +66,6 @@ const h = vi.hoisted(() => ({
     isDbInitialized: true as boolean,
     securitySettings: {} as SecuritySettings,
     lastFocusedWindow: null as FakeWindow | null,
-    entityChangeIds: [] as string[],
     locale: null as string | null,
     formattingLocale: null as string | null,
     locales: [] as Array<{ id: string; rtl: boolean }>,
@@ -69,8 +73,7 @@ const h = vi.hoisted(() => ({
     initConfig: undefined as undefined | Record<string, unknown>,
     // Captured mocked fns we assert on.
     sendTransactionEntityChangesToAllClients: vi.fn(),
-    beccaLoad: vi.fn(),
-    recalculateMaxEntityChangeId: vi.fn(),
+    recoverFromRollback: vi.fn(),
     banner: vi.fn(),
     createMainWindow: vi.fn((..._a: unknown[]) => Promise.resolve()),
     createSetupWindow: vi.fn((..._a: unknown[]) => Promise.resolve()),
@@ -78,6 +81,9 @@ const h = vi.hoisted(() => ({
     showAndFocusWindow: vi.fn((..._a: unknown[]) => {}),
     registerGlobalShortcuts: vi.fn((..._a: unknown[]) => Promise.resolve()),
     setupAutoLaunch: vi.fn(),
+    setupAppLinks: vi.fn(),
+    registerAppLinkScheme: vi.fn(),
+    unregisterAppLinkScheme: vi.fn(),
     applyLaunchOnStartup: vi.fn(),
     wasLaunchedHidden: vi.fn(() => false),
     disableTray: false,
@@ -133,7 +139,10 @@ vi.mock("electron", () => {
 
 vi.mock("electron-debug", () => ({ default: vi.fn() }));
 vi.mock("electron-dl", () => ({ default: vi.fn() }));
-vi.mock("electron-squirrel-startup", () => ({ get default() { return h.squirrel.default; } }));
+vi.mock("child_process", async (importOriginal) => ({
+    ...await importOriginal<typeof import("child_process")>(),
+    spawn: (...a: unknown[]) => h.spawn(...a)
+}));
 
 vi.mock("fs", () => ({ default: { readFileSync: vi.fn(() => Buffer.from("zip")) } }));
 vi.mock("i18next", () => ({ t: (key: string) => key }));
@@ -156,9 +165,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
         },
         sql_init: { isDbInitialized: () => h.isDbInitialized, dbReady: Promise.resolve() },
         ws: { sendTransactionEntityChangesToAllClients: (...a: unknown[]) => h.sendTransactionEntityChangesToAllClients(...a) },
-        cls: { getAndClearEntityChangeIds: () => h.entityChangeIds },
-        becca_loader: { load: (...a: unknown[]) => h.beccaLoad(...a) },
-        entity_changes: { recalculateMaxEntityChangeId: (...a: unknown[]) => h.recalculateMaxEntityChangeId(...a) }
+        becca_loader: { recoverFromRollback: (...a: unknown[]) => h.recoverFromRollback(...a) }
     };
 });
 
@@ -205,13 +212,29 @@ vi.mock("@triliumnext/server/src/zip_provider.js", () => ({ default: class {} })
 vi.mock("@triliumnext/server/src/services/data_dir.js", () => ({
     default: { TRILIUM_DATA_DIR: "/data", DOCUMENT_PATH: "/data/doc.db" }
 }));
+vi.mock("@triliumnext/server/src/services/keyring/index.js", () => ({
+    createServerKeyring: (...a: unknown[]) => h.createServerKeyring(...a)
+}));
+vi.mock("@triliumnext/server/src/services/keyring/confirmations.js", () => ({
+    registerNativeAuthority: (...a: unknown[]) => h.registerNativeAuthority(...a)
+}));
+vi.mock("./services/keyring_authority", () => ({
+    createNativeAuthority: () => h.nativeAuthority
+}));
+vi.mock("./services/os_keyring", () => ({
+    isKeyringAvailable: vi.fn(async () => false),
+    osKeyProtector: h.osKeyProtector
+}));
 vi.mock("@triliumnext/server/src/services/port.js", () => ({ default: 37740 }));
 vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({ RESOURCE_DIR: "/res" }));
 vi.mock("@triliumnext/server/src/services/config.js", () => ({
     default: { Security: {}, General: { readOnly: false } }
 }));
 vi.mock("@triliumnext/server/src/services/export/zip/factory.js", () => ({ serverZipExportProviderFactory: vi.fn() }));
-vi.mock("@triliumnext/server/src/services/i18n.js", () => ({ initializeTranslations: vi.fn() }));
+vi.mock("@triliumnext/server/src/services/i18n.js", () => ({
+    initializeTranslations: vi.fn(),
+    initializeTranslationsWithParams: vi.fn()
+}));
 vi.mock("@triliumnext/server/src/services/image_provider.js", () => ({ serverImageProvider: {} }));
 vi.mock("@triliumnext/server/src/www.js", () => ({ default: vi.fn(() => h.startServer()) }));
 
@@ -239,7 +262,13 @@ vi.mock("./services/auto_launch", () => ({
     applyLaunchOnStartup: (...a: unknown[]) => h.applyLaunchOnStartup(...a),
     wasLaunchedHidden: () => h.wasLaunchedHidden()
 }));
+vi.mock("./services/app_links", () => ({
+    setupAppLinks: (...a: unknown[]) => h.setupAppLinks(...a),
+    registerAppLinkScheme: (...a: unknown[]) => h.registerAppLinkScheme(...a),
+    unregisterAppLinkScheme: (...a: unknown[]) => h.unregisterAppLinkScheme(...a)
+}));
 vi.mock("./services/shell", () => ({ setupShellHandlers: vi.fn() }));
+vi.mock("./services/note_shortcuts/shortcuts", () => ({ setupNoteShortcuts: vi.fn() }));
 vi.mock("./services/onenote", () => ({ setupOneNoteHandlers: vi.fn() }));
 // Reaches the server's restore session, and through it the data directory, which this spec does not have.
 vi.mock("./services/restore", () => ({ setupRestoreHandlers: vi.fn() }));
@@ -255,6 +284,7 @@ vi.mock("./services/startup_metrics", () => ({
     setupStartupMetricsIpc: vi.fn()
 }));
 vi.mock("./services/transcription", () => ({ setupTranscriptionHandlers: vi.fn() }));
+vi.mock("./services/system_notifications/channel", () => ({ setupSystemNotifications: vi.fn() }));
 
 const realPlatform = process.platform;
 function setPlatform(platform: NodeJS.Platform) {
@@ -273,7 +303,7 @@ function resetState() {
     h.quit.mockClear();
     h.exit.mockClear();
     h.setPath.mockClear();
-    h.squirrel.default = false;
+    h.spawn.mockClear();
     h.isPrimaryInstance = true;
     h.allWindows = [];
     h.smoothScroll = "true";
@@ -284,20 +314,23 @@ function resetState() {
     h.securitySettings = {};
     h.lastFocusedWindow = null;
     h.mainWindow = null;
-    h.entityChangeIds = [];
     h.locale = null;
     h.formattingLocale = null;
     h.locales = [];
     h.initConfig = undefined;
+    h.createServerKeyring.mockReset();
+    h.createServerKeyring.mockReturnValue(h.keyring);
     h.sendTransactionEntityChangesToAllClients.mockClear();
-    h.beccaLoad.mockClear();
-    h.recalculateMaxEntityChangeId.mockClear();
+    h.recoverFromRollback.mockClear();
     h.banner.mockClear();
     h.createMainWindow.mockClear();
     h.createSetupWindow.mockClear();
     h.createExtraWindow.mockClear();
     h.showAndFocusWindow.mockClear();
     h.registerGlobalShortcuts.mockClear();
+    h.setupAppLinks.mockClear();
+    h.registerAppLinkScheme.mockClear();
+    h.unregisterAppLinkScheme.mockClear();
     h.wasLaunchedHidden.mockReset();
     h.wasLaunchedHidden.mockReturnValue(false);
     h.disableTray = false;
@@ -349,7 +382,7 @@ describe("main() bootstrap", () => {
         const { main } = await importMain();
         await main();
 
-        // Streams got an error handler; squirrel false → no exit.
+        // Streams got an error handler; no Squirrel event → no exit.
         expect(h.streamErrorHandlers.length).toBe(2);
         expect(exitSpy).not.toHaveBeenCalled();
 
@@ -378,6 +411,10 @@ describe("main() bootstrap", () => {
         // Startup instrumentation is wired up and the boot phases are marked.
         const { markStartupMetric, setupStartupMetricsIpc } = await import("./services/startup_metrics.js");
         expect(setupStartupMetricsIpc).toHaveBeenCalled();
+        const systemNotifications = await import("./services/system_notifications/channel.js");
+        expect(systemNotifications.setupSystemNotifications).toHaveBeenCalled();
+        const noteShortcuts = await import("./services/note_shortcuts/shortcuts.js");
+        expect(noteShortcuts.setupNoteShortcuts).toHaveBeenCalled();
         for (const phase of ["main-process-start", "database-opened", "core-initialized", "server-started"]) {
             expect(markStartupMetric).toHaveBeenCalledWith(phase);
         }
@@ -465,6 +502,100 @@ describe("main() bootstrap", () => {
         const { main } = await importMain();
         await main();
         expect(h.appendSwitch).toHaveBeenCalledWith("lang", "de");
+    });
+
+    it("enables the Secret portal key provider only inside Flatpak", async () => {
+        setPlatform("linux");
+        process.env.FLATPAK_ID = "org.triliumnotes.Trilium";
+        try {
+            await (await importMain()).main();
+            expect(h.appendSwitch).toHaveBeenCalledWith(
+                "enable-features", "GlobalShortcutsPortal,SecretPortalKeyProviderUseForEncryption");
+        } finally {
+            delete process.env.FLATPAK_ID;
+        }
+    });
+
+    it("moves TMPDIR to the per-app runtime directory inside Flatpak", async () => {
+        const originalEnv = process.env;
+        process.env = { ...originalEnv, XDG_RUNTIME_DIR: "/run/user/1000", TMPDIR: "/tmp" };
+        setPlatform("linux");
+        try {
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+
+            vi.resetModules();
+            process.env.FLATPAK_ID = "com.triliumnext.notes";
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/run/user/1000/app/com.triliumnext.notes");
+
+            // Without a runtime directory, TMPDIR stays where it was.
+            vi.resetModules();
+            process.env.TMPDIR = "/tmp";
+            delete process.env.XDG_RUNTIME_DIR;
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+        } finally {
+            process.env = originalEnv;
+        }
+    });
+
+    it("ignores Squirrel handling when launched with no arguments", async () => {
+        const originalArgv = process.argv;
+        setPlatform("win32");
+        process.argv = [ "trilium.exe" ];
+        try {
+            await (await importMain()).main();
+            expect(h.spawn).not.toHaveBeenCalled();
+            expect(exitSpy).not.toHaveBeenCalled();
+        } finally {
+            process.argv = originalArgv;
+        }
+    });
+
+    it("hands a Squirrel installer event to Update.exe and exits", async () => {
+        const originalArgv = process.argv;
+        const originalExecPath = process.execPath;
+        Object.defineProperty(process, "execPath", { value: "/opt/trilium/app-1.0.0/trilium.exe", configurable: true });
+        try {
+            for (const [ event, action ] of [
+                [ "--squirrel-install", "--createShortcut=trilium.exe" ],
+                [ "--squirrel-updated", "--createShortcut=trilium.exe" ],
+                [ "--squirrel-uninstall", "--removeShortcut=trilium.exe" ]
+            ]) {
+                setPlatform("win32");
+                process.argv = [ "trilium.exe", event ];
+                h.spawn.mockClear();
+                exitSpy.mockClear();
+                const { main } = await importMain();
+                await expect(main()).rejects.toThrow("__exit__");
+                expect(h.spawn).toHaveBeenCalledWith(
+                    pathResolve("/opt/trilium/Update.exe"), [ action ], { detached: true });
+                expect(exitSpy).toHaveBeenCalledWith(0);
+                // Only uninstalling removes the handler of app links.
+                expect(h.unregisterAppLinkScheme).toHaveBeenCalledTimes(event === "--squirrel-uninstall" ? 1 : 0);
+                h.unregisterAppLinkScheme.mockClear();
+                vi.resetModules();
+            }
+
+            // An obsolete version exits without touching the shortcuts.
+            process.argv = [ "trilium.exe", "--squirrel-obsolete" ];
+            h.spawn.mockClear();
+            await expect((await importMain()).main()).rejects.toThrow("__exit__");
+            expect(h.spawn).not.toHaveBeenCalled();
+            vi.resetModules();
+
+            // The same flags mean nothing outside Windows.
+            setPlatform("linux");
+            process.argv = [ "trilium", "--squirrel-install" ];
+            exitSpy.mockClear();
+            await (await importMain()).main();
+            expect(h.spawn).not.toHaveBeenCalled();
+            expect(exitSpy).not.toHaveBeenCalled();
+        } finally {
+            process.argv = originalArgv;
+            Object.defineProperty(process, "execPath", { value: originalExecPath, configurable: true });
+        }
     });
 
     it("exits when it is not the primary instance", async () => {
@@ -613,6 +744,8 @@ describe("app event handlers", () => {
             // The autostart entry is reconciled with the stored option on a DB-ready boot.
             expect(h.setupAutoLaunch).toHaveBeenCalled();
             expect(h.applyLaunchOnStartup).toHaveBeenCalled();
+            expect(h.setupAppLinks).toHaveBeenCalledTimes(1);
+            expect(h.registerAppLinkScheme).toHaveBeenCalledTimes(1);
 
             // The "activate" handler is registered on darwin.
             const activate = h.appOn.get("activate");
@@ -648,6 +781,13 @@ describe("app event handlers", () => {
             h.mainWindow = mainWindow;
             await activate?.();
             expect(h.showAndFocusWindow).toHaveBeenLastCalledWith(mainWindow);
+
+            // Neither a focused nor a main window → nothing to reveal.
+            h.mainWindow = null;
+            h.showAndFocusWindow.mockClear();
+            await activate?.();
+            expect(h.showAndFocusWindow).not.toHaveBeenCalled();
+            expect(h.createMainWindow).toHaveBeenCalledTimes(2);
         });
 
         it("starts hidden only when the tray can reveal the window", async () => {
@@ -703,6 +843,19 @@ describe("app event handlers", () => {
             const { setupTriliumAppProtocol } = await import("./protocol.js");
             const appPromise = vi.mocked(setupTriliumAppProtocol).mock.lastCall?.[0];
             await expect(appPromise).rejects.toThrow("server exploded");
+        });
+
+        it("wraps a non-Error server failure for the protocol handler", async () => {
+            h.isDbInitialized = true;
+            h.startServer = () => Promise.reject("port taken");
+            const { main } = await importMain();
+            const mainPromise = main();
+            await h.appOn.get("ready")?.();
+
+            await expect(mainPromise).rejects.toBe("port taken");
+            const { setupTriliumAppProtocol } = await import("./protocol.js");
+            const appPromise = vi.mocked(setupTriliumAppProtocol).mock.lastCall?.[0];
+            await expect(appPromise).rejects.toThrow(new Error("port taken"));
         });
 
         it("creates the main window while the server is still starting", async () => {
@@ -792,21 +945,39 @@ describe("initializeCore dbConfig callbacks + getDemoArchive", () => {
         await dbConfig.onTransactionCommit();
         expect(h.sendTransactionEntityChangesToAllClients).toHaveBeenCalled();
 
-        // No dirtied entity changes → no becca reload.
-        h.entityChangeIds = [];
+        // A rollback runs the recovery of core at once, which keeps the surviving entity changes.
         await dbConfig.onTransactionRollback();
-        expect(h.beccaLoad).not.toHaveBeenCalled();
-        expect(h.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(1);
-
-        // Dirtied entity changes → becca reload.
-        h.entityChangeIds = ["x"];
-        await dbConfig.onTransactionRollback();
-        expect(h.beccaLoad).toHaveBeenCalledTimes(1);
-        expect(h.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(2);
+        expect(h.recoverFromRollback).toHaveBeenCalledOnce();
+        expect(h.recoverFromRollback).toHaveBeenCalledWith();
 
         // getDemoArchive reads the demo zip.
         const archive = await getDemoArchive();
         expect(archive).toBeInstanceOf(Buffer);
+    });
+
+    it("gives core the keyring of the desktop app, protected by the operating system", async () => {
+        const { main } = await importMain();
+        await main();
+
+        expect(h.createServerKeyring).toHaveBeenCalledExactlyOnceWith("desktop", h.osKeyProtector);
+        expect(h.initConfig?.keyring).toBe(h.keyring);
+        expect(h.registerNativeAuthority).toHaveBeenCalledWith(h.nativeAuthority);
+    });
+
+    it("loads translations in the locale initializeCore() asks for", async () => {
+        const { main } = await importMain();
+        await main();
+
+        const translations = h.initConfig?.translations as
+            | ((instance: unknown, locale: string) => Promise<void>)
+            | undefined;
+        expect(translations).toBeTypeOf("function");
+        const instance = {};
+        await translations?.(instance, "de");
+
+        const i18n = await import("@triliumnext/server/src/services/i18n.js");
+        expect(i18n.initializeTranslationsWithParams).toHaveBeenCalledWith(instance, "de");
+        expect(i18n.initializeTranslations).not.toHaveBeenCalled();
     });
 });
 

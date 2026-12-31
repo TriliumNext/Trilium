@@ -109,6 +109,25 @@ describe("SpacedUpdate", () => {
             expect(updater).not.toHaveBeenCalled();
         });
 
+        it("also saves the changes made while it saves", async () => {
+            let finishFirstSave = () => {};
+            const updater = vi.fn()
+                .mockImplementationOnce(() => new Promise<void>((resolve) => {
+                    finishFirstSave = resolve;
+                }))
+                .mockResolvedValue(undefined);
+            const spacedUpdate = new SpacedUpdate(updater, 50);
+
+            spacedUpdate.scheduleUpdate();
+            const flushed = spacedUpdate.updateNowIfNecessary();
+            spacedUpdate.scheduleUpdate();
+            finishFirstSave();
+            await flushed;
+
+            expect(updater).toHaveBeenCalledTimes(2);
+            expect(spacedUpdate.hasUnsavedChanges()).toBe(false);
+        });
+
         it("re-marks changed, emits error and rethrows when the updater fails", async () => {
             const states: string[] = [];
             let shouldFail = true;
@@ -160,14 +179,29 @@ describe("SpacedUpdate", () => {
 
             // `allSaved` is computed from `changed` BEFORE the (un-awaited) updateNowIfNecessary()
             // flush runs, so the call returns false for a pending change and never throws.
-            let result: boolean;
+            let result: boolean | undefined;
             expect(() => {
                 result = spacedUpdate.isAllSavedAndTriggerUpdate();
             }).not.toThrow();
-            expect(result!).toBe(false);
+            expect(result).toBe(false);
 
             // The flush was started synchronously (updater invoked) rather than awaited.
             expect(updater).toHaveBeenCalledTimes(1);
+        });
+
+        it("leaves a failed flush it started to the retry", async () => {
+            const updater = vi.fn(async () => {
+                throw new Error("flush boom");
+            });
+            const spacedUpdate = new SpacedUpdate(updater, 50);
+
+            spacedUpdate.scheduleUpdate();
+            expect(spacedUpdate.isAllSavedAndTriggerUpdate()).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(updater).toHaveBeenCalledOnce();
+            expect(spacedUpdate.hasUnsavedChanges()).toBe(true);
+            spacedUpdate.discard(null);
         });
 
         it("restores the changed flag when an update fails so a later flush retries", async () => {
@@ -228,6 +262,45 @@ describe("SpacedUpdate", () => {
             expect(updater).not.toHaveBeenCalled();
 
             await vi.advanceTimersByTimeAsync(500);
+            expect(updater).toHaveBeenCalledTimes(1);
+        });
+
+        it("waits for changes made during a save to pause before saving them", async () => {
+            const updater = vi.fn(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            });
+            const spacedUpdate = new SpacedUpdate(updater, 50);
+            const type = () => {
+                spacedUpdate.resetUpdateTimer();
+                spacedUpdate.scheduleUpdate();
+            };
+
+            // The first save starts at 50 ms and runs until 150 ms.
+            type();
+            await vi.advanceTimersByTimeAsync(60);
+            expect(updater).toHaveBeenCalledTimes(1);
+
+            // Typing continues through the save and after it, until 300 ms.
+            for (let i = 0; i < 12; i++) {
+                type();
+                await vi.advanceTimersByTimeAsync(20);
+            }
+            expect(updater).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(60);
+            expect(updater).toHaveBeenCalledTimes(2);
+        });
+
+        it("saves a change within ten intervals, however often the timer is reset", async () => {
+            const updater = vi.fn(async () => {});
+            const spacedUpdate = new SpacedUpdate(updater, 50);
+
+            for (let i = 0; i < 30; i++) {
+                spacedUpdate.resetUpdateTimer();
+                spacedUpdate.scheduleUpdate();
+                await vi.advanceTimersByTimeAsync(20);
+            }
+
             expect(updater).toHaveBeenCalledTimes(1);
         });
     });
@@ -461,6 +534,228 @@ describe("SpacedUpdate", () => {
             await spacedUpdate.updateNowIfNecessary();
 
             expect(commits).toEqual(["async snapshot"]);
+        });
+
+        it("drops the queued and the pending change of a discarded key", async () => {
+            const editor = { content: "first" };
+            const commits: string[] = [];
+            let finishFirstCommit = () => {};
+            const firstCommitDone = new Promise<void>((resolve) => {
+                finishFirstCommit = resolve;
+            });
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A",
+                prepare: () => editor.content,
+                commit: async (data) => {
+                    commits.push(data);
+                    if (commits.length === 1) await firstCommitDone;
+                }
+            }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            const firstSave = spacedUpdate.updateNowIfNecessary();
+            editor.content = "queued";
+            spacedUpdate.scheduleUpdate();
+            expect(spacedUpdate.isAllSavedAndTriggerUpdate()).toBe(false);
+            editor.content = "pending";
+            spacedUpdate.scheduleUpdate();
+
+            spacedUpdate.discard("B");
+            expect(spacedUpdate.hasUnsavedChanges()).toBe(true);
+            spacedUpdate.discard("A");
+            finishFirstCommit();
+            await firstSave;
+            await vi.runAllTimersAsync();
+            expect(commits).toEqual([ "first" ]);
+            expect(spacedUpdate.isAllSavedAndTriggerUpdate()).toBe(true);
+        });
+
+        it("drops a snapshot of a discarded key that is still being taken", async () => {
+            let resolvePrepare = (_data: string) => {};
+            const commits: string[] = [];
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A",
+                prepare: () => new Promise<string>((resolve) => {
+                    resolvePrepare = resolve;
+                }),
+                commit: async (data) => {
+                    commits.push(data);
+                }
+            }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            const save = spacedUpdate.updateNowIfNecessary();
+            spacedUpdate.discard("A");
+            resolvePrepare("typed");
+            await save;
+
+            expect(commits).toEqual([]);
+            expect(spacedUpdate.hasUnsavedChanges()).toBe(false);
+        });
+
+        it("takes an asynchronous snapshot at once when a save is asked for while another one runs", async () => {
+            const editor = { content: "first" };
+            const commits: string[] = [];
+            let finishFirstCommit = () => {};
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A",
+                prepare: async () => editor.content,
+                commit: async (data) => {
+                    commits.push(data);
+                    if (commits.length === 1) {
+                        await new Promise<void>((resolve) => {
+                            finishFirstCommit = resolve;
+                        });
+                    }
+                }
+            }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            const firstSave = spacedUpdate.updateNowIfNecessary();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(commits).toEqual([ "first" ]);
+
+            editor.content = "second";
+            spacedUpdate.scheduleUpdate();
+            const secondSave = spacedUpdate.updateNowIfNecessary();
+            editor.content = "gone";
+            finishFirstCommit();
+            await firstSave;
+            await secondSave;
+
+            expect(commits).toEqual([ "first", "second" ]);
+        });
+
+        it("saves in the background on rebind, leaving a failure to the retry", async () => {
+            const commit = vi.fn(async () => {
+                throw new Error("offline");
+            });
+            const spacedUpdate = new SpacedUpdate<string>({ key: "A", prepare: () => "A", commit }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            spacedUpdate.rebind("B", () => "B", async () => {});
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(commit).toHaveBeenCalledExactlyOnceWith("A");
+            expect(spacedUpdate.isAllSavedAndTriggerUpdate()).toBe(false);
+            spacedUpdate.discard("A");
+        });
+
+        it("retries an asynchronous snapshot that fails while another save runs", async () => {
+            const commits: string[] = [];
+            let prepareCalls = 0;
+            let finishFirstCommit = () => {};
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A",
+                prepare: async () => {
+                    prepareCalls++;
+                    if (prepareCalls === 2) throw new Error("editor busy");
+                    return `snapshot ${prepareCalls}`;
+                },
+                commit: async (data) => {
+                    commits.push(data);
+                    if (commits.length === 1) {
+                        await new Promise<void>((resolve) => {
+                            finishFirstCommit = resolve;
+                        });
+                    }
+                }
+            }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            const firstSave = spacedUpdate.updateNowIfNecessary();
+            await vi.advanceTimersByTimeAsync(1);
+            spacedUpdate.scheduleUpdate();
+            const secondSave = spacedUpdate.updateNowIfNecessary();
+            finishFirstCommit();
+            await firstSave;
+            await secondSave;
+
+            expect(commits).toEqual([ "snapshot 1", "snapshot 3" ]);
+        });
+
+        it("restores the change and retries when a synchronous snapshot throws", async () => {
+            let isEditorGone = true;
+            const commits: string[] = [];
+            const states: string[] = [];
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A",
+                prepare: () => {
+                    if (isEditorGone) throw new Error("no editor");
+                    return "typed";
+                },
+                commit: async (data) => {
+                    commits.push(data);
+                }
+            }, 50, (state) => states.push(state));
+
+            spacedUpdate.scheduleUpdate();
+            await expect(spacedUpdate.updateNowIfNecessary()).rejects.toThrow("no editor");
+            expect(states).toEqual([ "unsaved", "error" ]);
+            expect(spacedUpdate.hasUnsavedChanges()).toBe(true);
+
+            isEditorGone = false;
+            await vi.advanceTimersByTimeAsync(100);
+            expect(commits).toEqual([ "typed" ]);
+            expect(states.at(-1)).toBe("saved");
+        });
+
+        it("skips a key discarded while an earlier key of the same pass commits", async () => {
+            const editor = { content: "A1" };
+            const commits: string[] = [];
+            let finishCommit = () => {};
+            const commitFor = (key: string) => async (data: string) => {
+                commits.push(`${key}:${data}`);
+                if (key === "A") {
+                    await new Promise<void>((resolve) => {
+                        finishCommit = resolve;
+                    });
+                }
+            };
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A", prepare: () => editor.content, commit: commitFor("A")
+            }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            const save = spacedUpdate.updateNowIfNecessary();
+            // While A's first commit runs, a newer change to A and one to B are queued.
+            editor.content = "A2";
+            spacedUpdate.scheduleUpdate();
+            spacedUpdate.rebind("B", () => "B1", commitFor("B"));
+            spacedUpdate.scheduleUpdate();
+            spacedUpdate.rebind("C", () => "C1", commitFor("C"));
+
+            finishCommit();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(commits).toEqual([ "A:A1", "A:A2" ]);
+            spacedUpdate.discard("B");
+            finishCommit();
+            await save;
+
+            expect(commits).toEqual([ "A:A1", "A:A2" ]);
+            expect(spacedUpdate.isAllSavedAndTriggerUpdate()).toBe(true);
+        });
+
+        it("reports the first of several failures of a pass and keeps a single retry", async () => {
+            const commitFor = (key: string) => async () => {
+                throw new Error(`${key} offline`);
+            };
+            const spacedUpdate = new SpacedUpdate<string>({
+                key: "A", prepare: () => "A content", commit: commitFor("A")
+            }, 50);
+
+            spacedUpdate.scheduleUpdate();
+            await expect(spacedUpdate.updateNowIfNecessary()).rejects.toThrow("A offline");
+
+            spacedUpdate.rebind("B", () => "B content", commitFor("B"));
+            spacedUpdate.scheduleUpdate();
+            const timers = vi.getTimerCount();
+            await expect(spacedUpdate.updateNowIfNecessary()).rejects.toThrow("A offline");
+            expect(logError).toHaveBeenLastCalledWith("B offline");
+            expect(vi.getTimerCount()).toBe(timers);
+
+            spacedUpdate.discard("A");
+            spacedUpdate.discard("B");
         });
     });
 

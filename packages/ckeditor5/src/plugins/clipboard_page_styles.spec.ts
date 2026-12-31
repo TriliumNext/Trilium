@@ -141,6 +141,25 @@ describe("ClipboardPageStyles", () => {
             expect(data).not.toContain("<span");
         });
 
+        it("keeps a strikethrough and drops a decoration that is only the default", () => {
+            const data = paste(`<p style="${DUMP}">`
+                + `<span style="text-decoration: line-through;">done</span> `
+                + `<a href="https://example.com" style="text-decoration: none;">link</a></p>`);
+
+            expect(data).toBe("<p><s>done</s> <a href=\"https://example.com\">link</a></p>");
+        });
+
+        it("drops a width that depends on the table's content, and keeps the other table styles", () => {
+            const cell = `<td style="border: 1px solid rgb(61, 68, 77); padding: 6px 13px;">a</td>`;
+            const sized = paste(`<table style="width: max-content;"><tbody><tr>${cell}</tr></tbody></table>`
+                + `<figure class="table" style="width: fit-content(40em);"><table><tbody><tr>${cell}</tr></tbody></table></figure>`);
+            expect(sized).not.toMatch(/-content/);
+            expect(sized).toContain("padding:6px 13px");
+
+            const fixed = paste(`<figure class="table" style="width: 300px;"><table><tbody><tr>${cell}</tr></tbody></table></figure>`);
+            expect(fixed).toContain("width:300px");
+        });
+
         it("leaves colors alone when the HTML is not a dump", () => {
             const data = paste(`<p><span style="color: rgb(255, 0, 0);">red</span> <span style="background-color: rgb(255, 255, 0);">marked</span></p>`);
 

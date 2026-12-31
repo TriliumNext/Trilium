@@ -1,9 +1,12 @@
-import { AttributeEditor, EmbedHistory } from "@triliumnext/ckeditor5";
+import { indentUnit, language as languageFacet } from "@codemirror/language";
+import { EditorView } from "@codemirror/view";
+import { AttributeEditor, EmbedHistory, type InlineEmbedSource } from "@triliumnext/ckeditor5";
 import VanillaCodeMirror from "@triliumnext/codemirror";
+import { Tooltip } from "bootstrap";
 import moveVerticalIcon from "boxicons/svg/regular/bx-move-vertical.svg?raw";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import Component from "../../../components/component";
 import type { SaveState } from "../../../components/note_context";
@@ -12,21 +15,28 @@ import FBlob from "../../../entities/fblob";
 import type FNote from "../../../entities/fnote";
 import contextMenu from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
+import { copyTextWithToast } from "../../../services/clipboard_ext";
+import { setupClipboardImageEmbed } from "../../../services/clipboard_image_embed";
 import type { ContentEditor } from "../../../services/content_renderer";
 import froca from "../../../services/froca";
+import keyboard_actions from "../../../services/keyboard_actions";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
 import search from "../../../services/search";
 import {
-    buildCodeViewTextEditor, getEmbedMenuItems, runEmbedMenuItem, summarizeMenuItem
+    buildCodeViewTextEditor, buildVimPlugin, getEmbedMenuItems, runEmbedMenuItem, summarizeMenuItem
 } from "../../../test/content_embed";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import { CodeMirrorFindTarget } from "../../find_in_code";
+import { SCROLL_RAIL_MEASURE_EVENT } from "../../scroll_rail_markers";
 import { NoteSaves } from "../text/attachment_saves";
-import { getContentEmbedTools, getEmbedFindTarget } from "../text/content_embed_tools";
+import {
+    getContentEmbedTools, getEmbedCodeEditor, getEmbedFindTarget, MountedEmbedContext
+} from "../text/content_embed_tools";
 import EmbedHistories from "../text/embed_history";
-import CodeEmbed from "./CodeEmbed";
+import CodeEmbed, { InlineCodeEmbed } from "./CodeEmbed";
+import { renderCodeEmbedPlaceholder } from "./CodeEmbedEditor";
 
 vi.mock("../../../services/i18n", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -34,9 +44,23 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
         values ? `${key} ${Object.values(values).join(" ")}` : key
 }));
 
+vi.mock("../../../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn() }));
+
+const buildTypeCompletion = vi.hoisted(() => vi.fn(
+    async (_mime: string) => ({ extensions: [], complete: null })
+));
+vi.mock("@triliumnext/codemirror/src/type_completion/index.js", async (importOriginal) => ({
+    ...await importOriginal<object>(),
+    buildTypeCompletion
+}));
+
 // `CodeEditor` reads the theme as a string, and the line numbers set to Auto from the option.
-options.set("codeNoteTheme", "");
-options.set("codeLineNumbersEnabled", "true");
+for (const name of [ "codeNoteTheme", "codeBlockTheme" ] as const) {
+    options.set(name, "");
+}
+for (const name of [ "codeLineNumbersEnabled", "codeBlockLineNumbers" ] as const) {
+    options.set(name, "true");
+}
 
 const parent = new Component();
 const figures: HTMLElement[] = [];
@@ -58,7 +82,10 @@ describe("CodeEmbed", () => {
         const view = await findView(figure, true);
         expect([ view.state.doc.toString(), view.state.readOnly ]).toEqual([ "print(1)", true ]);
         const tools = getContentEmbedTools(figure);
-        expect([ tools?.hasEditableFlag, tools?.boxSizeIcon ]).toEqual([ true, moveVerticalIcon ]);
+        expect([
+            tools?.hasEditableFlag, tools?.boxSizeIcon, tools?.hasPositions,
+            tools?.hiddenToolbarItems
+        ]).toEqual([ true, moveVerticalIcon, false, undefined ]);
         expect(moveVerticalIcon).toContain("<svg");
 
         const { figure: locked } = await mount(note, buildEditor({ canEdit: () => false }), {
@@ -94,6 +121,48 @@ describe("CodeEmbed", () => {
         expect(editor.scheduleSave).toHaveBeenCalledOnce();
         const getContent = vi.mocked(editor.scheduleSave).mock.calls[0][0];
         expect(getContent()).toBe("# print(1)");
+    });
+
+    it("takes the text and the focus from the text editor while the toggle is on", async () => {
+        const getAction = vi.spyOn(keyboard_actions, "getAction")
+            .mockResolvedValue({ effectiveShortcuts: [ "Alt+T" ] } as never);
+        const { textEditor, editable } = buildCodeViewTextEditor();
+        const editor = buildEditor();
+        const { figure } = await mount(buildCodeNote("print(1)"), editor, {
+            isEditable: true, container: editable
+        });
+        const view = await findView(figure);
+        expect(getContentEmbedTools(figure)?.acceptsText).toBe(true);
+        const send = (name: string, detail?: string) => act(() => {
+            figure.querySelector(".include-note-content")
+                ?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+        });
+
+        act(() => view.dispatch({ selection: { anchor: 6, head: 7 } }));
+        send("insertText", "→");
+        expect([ view.state.doc.toString(), view.state.selection.main.head ])
+            .toEqual([ "print(→)", 7 ]);
+        expect(editor.scheduleSave).toHaveBeenCalledOnce();
+        expect(view.hasFocus).toBe(false);
+        send("restoreFocus");
+        expect(view.hasFocus).toBe(true);
+
+        // The text editor hears no key pressed in the embed.
+        expect(getAction).toHaveBeenCalledWith("insertDateTimeToText", true);
+        const event = new KeyboardEvent("keydown", {
+            key: "t", code: "KeyT", altKey: true, bubbles: true, cancelable: true
+        });
+        view.contentDOM.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(textEditor.execute).toHaveBeenCalledExactlyOnceWith("insertDateTimeToText");
+
+        await act(async () => {
+            figure.removeAttribute("data-editable");
+            await Promise.resolve();
+        });
+        expect(view.state.readOnly).toBe(true);
+        send("insertText", "→");
+        expect(view.state.doc.toString()).toBe("print(→)");
     });
 
     it("lists the snippets of its language after a slash while the toggle is on", async () => {
@@ -147,7 +216,11 @@ describe("CodeEmbed", () => {
         expect(await target.replace(1, "log")).toBe(1);
         expect(view.state.doc.toString()).toBe("print(1)\nlog(2)");
         expect(onContentChange).toHaveBeenCalledOnce();
-        expect(target.close(0)).toBe(true);
+        const select = target.close(0);
+        expect(figure.querySelectorAll(".cm-searchMatch")).toHaveLength(0);
+        expect([ view.state.selection.main.from, view.state.selection.main.to ])
+            .not.toEqual([ 0, 5 ]);
+        select?.();
         expect([ view.state.selection.main.from, view.state.selection.main.to ]).toEqual([ 0, 5 ]);
         stopWatching();
         act(() => view.dispatch({ changes: { from: 0, insert: "#" } }));
@@ -164,6 +237,64 @@ describe("CodeEmbed", () => {
         expect(await target.replace(0, "log")).toBe(1);
         expect(await target.replaceAll("log")).toBe(1);
         expect(view.state.doc.toString()).toBe("#print(1)\nlog(2)");
+    });
+
+    it("names drawn matches by text, others by line; reports heights while searching", async () => {
+        const { figure } = await mount(buildCodeNote("print(1)\nprint(2)"), buildEditor(), {
+            isEditable: true
+        });
+        const view = await findView(figure);
+        const target = getEmbedFindTarget(figure);
+        if (!(target instanceof CodeMirrorFindTarget)) throw new Error("Expected a code target.");
+        const performFind = vi.spyOn(view as unknown as VanillaCodeMirror, "performFind");
+        const check = () => true;
+        const options = { matchCase: false, wholeWord: false };
+
+        await target.find("print", options, check);
+        expect(performFind).toHaveBeenLastCalledWith("print", false, false, false, check);
+        const rects = vi.spyOn(Element.prototype, "getBoundingClientRect");
+        const lines = [ ...figure.querySelectorAll(".cm-line") ];
+        const lineOf = (range: unknown) => range instanceof Range
+            ? lines.findIndex((line) => line.contains(range.startContainer))
+            : null;
+        const drawn = target.getMatchTargets();
+        expect(drawn.map((range) => range instanceof Range && range.toString()))
+            .toEqual([ "print", "print" ]);
+        expect(drawn.map(lineOf)).toEqual([ 0, 1 ]);
+
+        // A match outside the drawn ranges has no text in the page.
+        const visibleRanges = vi.spyOn(view, "visibleRanges", "get")
+            .mockReturnValue([ { from: 0, to: 8 } ]);
+        const lineTop = (position: number) =>
+            view.lineBlockAt(position).top + view.documentPadding.top;
+        const partly = target.getMatchTargets();
+        expect(lineOf(partly[0])).toBe(0);
+        expect(partly[1]).toEqual({ within: view.scrollDOM, offset: lineTop(9) });
+        expect(rects).not.toHaveBeenCalled();
+        rects.mockRestore();
+        visibleRanges.mockRestore();
+        expect(target.countMatches()).toBe(2);
+
+        // While it searches, each change of the editor's heights reaches the scroll rail.
+        const onMeasure = vi.fn();
+        figure.addEventListener(SCROLL_RAIL_MEASURE_EVENT, onMeasure);
+        act(() => view.dispatch({ changes: { from: 0, insert: "\n" } }));
+        expect(onMeasure).toHaveBeenCalledOnce();
+        target.close(null);
+        act(() => view.dispatch({ changes: { from: 0, insert: "\n" } }));
+        expect(onMeasure).toHaveBeenCalledOnce();
+        act(() => view.dispatch({ changes: { from: 0, to: 2 } }));
+        await target.find("print", options, check);
+
+        // A write whose check fails in the frame of its search after the edit keeps the edit.
+        const isWanted = () => false;
+        await act(async () => {
+            await target.replaceAll("log", isWanted);
+        });
+        expect(view.state.doc.toString()).toBe("log(1)\nlog(2)");
+        expect(performFind).toHaveBeenLastCalledWith("print", false, false, false, isWanted);
+        expect(figure.querySelectorAll(".cm-searchMatch")).toHaveLength(0);
+        expect(target.countMatches()).toBe(0);
     });
 
     it("keeps its edits on the text note's undo stack, read-only and remounted too", async () => {
@@ -605,6 +736,13 @@ describe("CodeEmbed", () => {
         });
         const attachmentView = await findView(attachmentFigure);
         attachment.getBlob = async () => buildBlob("b");
+        const otherSaved = new LoadResults([]);
+        otherSaved.addAttachmentRow({ attachmentId: "another" } as never, "any");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults: otherSaved });
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(attachmentView.state.doc.toString()).toBe("a");
         const attachmentSaved = new LoadResults([]);
         attachmentSaved.addAttachmentRow({ attachmentId: attachment.attachmentId } as never, "any");
         await act(async () => {
@@ -741,6 +879,605 @@ describe("CodeEmbed", () => {
     });
 });
 
+describe("InlineCodeEmbed", () => {
+    function getBadge(figure: HTMLElement) {
+        return figure.querySelector<HTMLElement>("pre.code-embed-editor > .code-language-badge");
+    }
+
+    function getLabel(figure: HTMLElement) {
+        return getBadge(figure)?.textContent?.trim() ?? null;
+    }
+
+    it("shows the code in the language of its embed", async () => {
+        const setMimeType = vi.spyOn(VanillaCodeMirror.prototype, "setMimeType");
+        const { editable } = buildCodeViewTextEditor();
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", container: editable
+        });
+
+        const view = await findView(figure, true);
+        expect([ view.state.doc.toString(), view.state.readOnly ]).toEqual([ "pass", true ]);
+        expect(setMimeType).toHaveBeenLastCalledWith("text/x-python");
+        const tools = getContentEmbedTools(figure);
+        // The menu of the embed offers the box size, the position and the Editable toggle.
+        expect([
+            tools?.hasEditableFlag, tools?.boxSizeIcon, tools?.hasPositions,
+            tools?.hiddenToolbarItems, tools?.toolbarTitle
+        ]).toEqual([
+            true, moveVerticalIcon, true, [
+                "contentEmbedBoxSizeDropdown", "contentEmbedPositionDropdown",
+                "toggleContentEmbedEditable"
+            ],
+            "block_handle_menu.types.code_block"
+        ]);
+
+        // Without an editor, as in a read-only text note.
+        const { figure: shown } = await mountInline("x", undefined, { language: "text-x-sh" });
+        await findView(shown, true);
+        await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/x-sh"));
+        expect(getLabel(shown)).toBeNull();
+        expectBoxSizeIconAlone(shown);
+
+        // The language of a later version of Trilium.
+        const { figure: later } = await mountInline("x", buildEditor(), {
+            language: "text-x-later", isEditable: true, container: editable
+        });
+        await findView(later);
+        await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/plain"));
+        expect(getLabel(later)).toBe("Plain text");
+        expect(getContentEmbedTools(later)?.getTools().map(({ text }) => text))
+            .toEqual([ "Plain text" ]);
+    });
+
+    it("has a copy of the note contain its current code and language, or a part", async () => {
+        setupClipboardImageEmbed();
+        const note = document.createElement("div");
+        note.className = "ck-content";
+        document.body.append(note);
+        onTestFinished(() => note.remove());
+        const { figure, rerender } = await mountInline("old", undefined, {
+            language: "text-x-sh", container: note
+        });
+        const view = await findView(figure, true);
+        const code = Array.from({ length: 300 }, (_, index) => `line ${index}`).join("\n");
+        await rerender(code);
+        await vi.waitFor(() => expect(view.state.doc.lines).toBe(300));
+
+        const expectCopy = (text: string) => {
+            const setData = vi.fn();
+            const event = new Event("copy", { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "clipboardData", { value: { setData } });
+            document.getSelection()?.selectAllChildren(note);
+            document.dispatchEvent(event);
+            expect(setData).toHaveBeenCalledWith("text/plain", expect.stringContaining(text));
+            expect(setData).toHaveBeenCalledWith("text/html", expect.stringContaining(
+                `<pre><code class="language-text-x-sh">${text}</code></pre>`));
+        };
+        expectCopy(code);
+
+        const editor = getEmbedCodeEditor(figure);
+        expect(editor).toBe(view);
+        editor?.selectInHost(0, 9);
+        expectCopy("line 0\nli");
+    });
+
+    it("follows the options of code blocks, unlike an included note", async () => {
+        setDifferentCodeOptions();
+        const describeView = (view: Awaited<ReturnType<typeof findView>>) => [
+            view.dom.dataset.themeName, view.lineWrapping,
+            !!view.dom.querySelector(".cm-lineNumbers"), view.state.tabSize
+        ];
+
+        const { figure } = await mountInline("pass", buildEditor(), { language: "text-x-python" });
+        const view = await findView(figure, true);
+        const { figure: included } = await mount(buildCodeNote("pass"), buildEditor());
+        const includedView = await findView(included, true);
+        await vi.waitFor(() => {
+            expect(describeView(view)).toEqual([ "github-light", true, false, 2 ]);
+            expect(describeView(includedView)).toEqual([ "nord", false, true, 8 ]);
+        });
+    });
+
+    it("indents with the character that its code uses, unless its embed sets one", async () => {
+        const getIndent = async (code: string, embedAttributes?: Record<string, string>) => {
+            const { figure } = await mountInline(code, buildEditor(), {
+                language: "text-x-python", isEditable: true, embedAttributes
+            });
+            return (await findView(figure)).state.facet(indentUnit);
+        };
+
+        expect(await getIndent("if a:\n\tpass")).toBe("\t");
+        expect(await getIndent("if a:\n  pass")).toBe("    ");
+        expect(await getIndent("if a:\n\tpass", { "data-code-indent-with-tabs": "false" }))
+            .toBe("    ");
+    });
+
+    it("has buttons for the indentation while it is edited on a phone", async () => {
+        const getToolIds = (figure: HTMLElement) =>
+            getContentEmbedTools(figure)?.getTools().map(({ id }) => id);
+        const device = glob.device;
+        onTestFinished(() => {
+            glob.device = device;
+        });
+        glob.device = "mobile";
+        const { figure } = await mountInline("a", buildEditor(), {
+            language: "text-x-python", isEditable: true
+        });
+        const view = await findView(figure);
+        expect(getToolIds(figure)).toEqual([ "outdent", "indent", "codeLanguage" ]);
+
+        const tools = getContentEmbedTools(figure);
+        act(() => tools?.execute("indent"));
+        expect(view.state.doc.toString()).toBe("    a");
+        act(() => tools?.execute("outdent"));
+        expect(view.state.doc.toString()).toBe("a");
+
+        await act(async () => {
+            delete figure.dataset.editable;
+            await Promise.resolve();
+        });
+        await findView(figure, true);
+        expect(getToolIds(figure)).toEqual([ "codeLanguage" ]);
+    });
+
+    it("runs no TypeScript language service, unlike an included script note", async () => {
+        const setMimeType = vi.spyOn(VanillaCodeMirror.prototype, "setMimeType");
+        buildTypeCompletion.mockClear();
+        for (const [ language, mime ] of [
+            [ "application-javascript-env-backend", "application/javascript;env=backend" ],
+            [ "text-jsx", "text/jsx" ]
+        ]) {
+            for (const isEditable of [ true, false ]) {
+                const { figure } = await mountInline("api.", buildEditor(), {
+                    language, isEditable
+                });
+                await findView(figure, !isEditable);
+                expect(setMimeType).toHaveBeenLastCalledWith(mime);
+            }
+        }
+
+        const script = buildNote({
+            title: "Script", type: "code", mime: "application/javascript;env=frontend",
+            content: "api."
+        });
+        const { figure: included } = await mount(script, buildEditor(), { isEditable: true });
+        await findView(included);
+        await Promise.all(setMimeType.mock.results.map(({ value }) => value));
+        expect(new Set(buildTypeCompletion.mock.calls.map(([ mime ]) => mime)))
+            .toEqual(new Set([ "application/javascript;env=frontend" ]));
+    });
+
+    it("starts a paragraph on Enter past blank lines, unlike an included note", async () => {
+        const insertParagraphBeside = vi.fn(() => true);
+        const { editable } = buildCodeViewTextEditor({
+            ContentEmbedCaret: { insertParagraphBeside }
+        });
+        const pressEnterAt = (view: Awaited<ReturnType<typeof findView>>, head: number) => {
+            act(() => view.dispatch({ selection: { anchor: head } }));
+            const event = new KeyboardEvent("keydown", {
+                key: "Enter", bubbles: true, cancelable: true
+            });
+            act(() => {
+                view.contentDOM.dispatchEvent(event);
+            });
+            return event.defaultPrevented;
+        };
+
+        const { figure } = await mountInline("foo\n\n", buildEditor(), {
+            language: "text-plain", isEditable: true, container: editable
+        });
+        const view = await findView(figure);
+        const content = figure.querySelector(".code-embed-content");
+        expect(pressEnterAt(view, view.state.doc.length)).toBe(true);
+        expect(view.state.doc.toString()).toBe("foo");
+        expect(insertParagraphBeside).toHaveBeenLastCalledWith(content, "end", false);
+
+        act(() => view.dispatch({ changes: { from: 0, insert: "\n" } }));
+        expect(pressEnterAt(view, 0)).toBe(true);
+        expect(view.state.doc.toString()).toBe("foo");
+        expect(insertParagraphBeside).toHaveBeenLastCalledWith(content, "start", false);
+
+        const { figure: included } = await mount(buildCodeNote("foo\n\n"), buildEditor(), {
+            isEditable: true, container: editable
+        });
+        const includedView = await findView(included);
+        pressEnterAt(includedView, includedView.state.doc.length);
+        expect(includedView.state.doc.toString()).toBe("foo\n\n\n");
+        expect(insertParagraphBeside).toHaveBeenCalledTimes(2);
+    });
+
+    it("edits the code, follows the code the note writes, and sets its language", async () => {
+        options.set("codeNotesMimeTypes", JSON.stringify([ "text/x-python", "text/x-sh" ]));
+        vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const setMimeType = vi.spyOn(VanillaCodeMirror.prototype, "setMimeType");
+        let unsavedContent: string | undefined;
+        const editor = buildEditor({
+            getUnsavedContent: () => unsavedContent,
+            scheduleSave: vi.fn((getContent: () => string) => {
+                unsavedContent = getContent();
+            })
+        });
+        const { textEditor, editable } = buildCodeViewTextEditor();
+        const { figure, rerender } = await mountInline("a", editor, {
+            language: "text-x-python", isEditable: true, container: editable
+        });
+
+        const view = await findView(figure);
+        act(() => view.dispatch({ changes: { from: 1, insert: "b" } }));
+        expect(unsavedContent).toBe("ab");
+
+        // Once written, the code that the note holds replaces the shown code.
+        unsavedContent = undefined;
+        await rerender("c");
+        expect(view.state.doc.toString()).toBe("c");
+        unsavedContent = "c, edited";
+        await rerender("d");
+        expect(view.state.doc.toString()).toBe("c");
+
+        await selectMenuItem(figure, "codeLanguage", "Shell (bash)");
+        expect(textEditor.execute)
+            .toHaveBeenLastCalledWith("setContentEmbedCodeView", { language: "text/x-sh" });
+        await act(async () => {
+            figure.dataset.language = "text-x-sh";
+            await Promise.resolve();
+        });
+        await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/x-sh"));
+        expect(getLabel(figure)).toBe("Shell (bash)");
+    });
+
+    it("offers the tab width in the menu of its embed after the line numbers", async () => {
+        const { textEditor, editable } = buildCodeViewTextEditor();
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", container: editable
+        });
+        await findView(figure, true);
+        expect(getContentEmbedTools(figure)?.getTools().map(({ id }) => id))
+            .toEqual([ "codeLanguage" ]);
+        const getStyleItems = () => {
+            const item = getEmbedMenuItems(figure)[2];
+            if (!item || "kind" in item) throw new Error("Expected the tab width submenu.");
+            return [ item.title, item.uiIcon, item.items?.slice(0, 3).map(summarizeMenuItem) ];
+        };
+        expect(getEmbedMenuItems(figure).map((item) => "title" in item && item.title)).toEqual([
+            "note_actions.word_wrap", "link_context_menu.line_numbers",
+            "link_context_menu.tab_width"
+        ]);
+        expect(getStyleItems()).toEqual([
+            "link_context_menu.tab_width", "bx bx-right-indent", [
+                { kind: "header", title: "status_bar.tab_width_style_header" },
+                { title: "status_bar.tab_width_style_spaces", checked: true },
+                { title: "status_bar.tab_width_style_tabs", checked: false }
+            ]
+        ]);
+
+        await runEmbedMenuItem(figure, 2, 2);
+        expect(textEditor.execute).toHaveBeenLastCalledWith(
+            "setContentEmbedCodeView", { tabWidth: undefined, indentWithTabs: true }
+        );
+        await vi.waitFor(() => expect(getStyleItems()[2]).toMatchObject([
+            {}, { checked: false }, { checked: true }
+        ]));
+    });
+
+    it("names the language while edited, and offers a copy button otherwise", async () => {
+        const copyButton = (figure: HTMLElement) =>
+            figure.querySelector<HTMLElement>(".code-embed-content > button.copy-button");
+        const { editable } = buildCodeViewTextEditor();
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", isEditable: true, container: editable
+        });
+        await findView(figure);
+        await vi.waitFor(() => expect(getLabel(figure)).toBe("Python"));
+        expect(copyButton(figure)).toBeNull();
+
+        // With the Editable toggle off, the block reads as a code block of a read-only note.
+        await act(async () => {
+            delete figure.dataset.editable;
+            await Promise.resolve();
+        });
+        await findView(figure, true);
+        expect(getLabel(figure)).toBeNull();
+        const button = copyButton(figure);
+        if (!button) throw new Error("Expected a copy button.");
+        expect([ button.classList.contains("bx-copy"), button.getAttribute("type") ])
+            .toEqual([ true, "button" ]);
+        act(() => button.click());
+        expect(copyTextWithToast).toHaveBeenCalledExactlyOnceWith("pass");
+
+        // Without an editor, as in a read-only text note.
+        const { figure: shown } = await mountInline("x", undefined, {
+            language: "text-x-python"
+        });
+        await findView(shown, true);
+        expect(copyButton(shown)).not.toBeNull();
+    });
+
+    it("opens the language menu of its toolbar from the badge, with an arrow", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const focusTracker = { add: vi.fn(), remove: vi.fn() };
+        const { textEditor, editable } = buildCodeViewTextEditor();
+        Object.assign(textEditor, { ui: { focusTracker } });
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", isEditable: true, container: editable
+        });
+        await findView(figure);
+        const badge = getBadge(figure);
+        if (!badge) throw new Error("Expected a language badge.");
+        expect(badge.querySelector(".bx-chevron-down")).not.toBeNull();
+        getContentEmbedTools(figure)?.openMenu?.("codeLanguage", document.createElement("button"));
+        act(() => badge.click());
+
+        const [ [ toolbarMenu ], [ menu ] ] = show.mock.calls;
+        expect(menu).toMatchObject({
+            anchor: badge, centered: true, hasArrow: true, filterable: true, focusFilter: true
+        });
+        expect(menu.items).toBe(toolbarMenu.items);
+
+        // The text editor stays focused while the menu is up, so the block keeps its outline.
+        const container = document.createElement("div");
+        expect(badge.getAttribute("aria-expanded")).toBe("false");
+        await vi.waitFor(() => expect(Tooltip.getInstance(badge)).not.toBeNull());
+        act(() => menu.onShow?.(container));
+        expect(badge.getAttribute("aria-expanded")).toBe("true");
+        expect(Tooltip.getInstance(badge)).toBeNull();
+        expect(focusTracker.add).toHaveBeenCalledExactlyOnceWith(container);
+        act(() => menu.onHide?.());
+        expect(badge.getAttribute("aria-expanded")).toBe("false");
+        expect(focusTracker.remove).toHaveBeenCalledExactlyOnceWith(container);
+
+        // The press that closes the menu opens no other one.
+        vi.spyOn(contextMenu, "dismissedByLastPress", "get").mockReturnValue(true);
+        act(() => badge.click());
+        expect(show).toHaveBeenCalledTimes(2);
+    });
+
+    it("focuses the code and the filter of its menu from the badge, except on a phone", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", isEditable: true
+        });
+        const view = await findView(figure);
+        const badge = getBadge(figure);
+        if (!badge) throw new Error("Expected a language badge.");
+        const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        badge.dispatchEvent(press);
+        expect([ press.defaultPrevented, badge.tabIndex ]).toEqual([ true, -1 ]);
+
+        const device = glob.device;
+        onTestFinished(() => {
+            glob.device = device;
+        });
+        glob.device = "mobile";
+        act(() => badge.click());
+        expect(show).toHaveBeenCalledOnce();
+        expect(show.mock.lastCall?.[0].focusFilter).toBe(false);
+        expect(document.activeElement).not.toBe(view.contentDOM);
+
+        glob.device = device;
+        act(() => badge.click());
+        expect(show).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe(view.contentDOM);
+    });
+
+    it("scrolls with the arrow keys while read-only, unlike a code note", async () => {
+        const pressDown = (view: EditorView) => {
+            const scrollBy = vi.spyOn(view.scrollDOM, "scrollBy");
+            view.scrollDOM.style.overflowY = "auto";
+            view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "ArrowDown", bubbles: true, cancelable: true
+            }));
+            return {
+                isScrolled: scrollBy.mock.calls.length > 0,
+                isCursorMoved: view.state.selection.main.head > 0
+            };
+        };
+        const { figure } = await mountInline("a\nb", buildEditor(), { language: "text-x-python" });
+        expect(pressDown(await findView(figure, true)))
+            .toEqual({ isScrolled: true, isCursorMoved: false });
+
+        const { figure: edited } = await mountInline("a\nb", buildEditor(), {
+            language: "text-x-python", isEditable: true
+        });
+        expect(pressDown(await findView(edited)))
+            .toEqual({ isScrolled: false, isCursorMoved: true });
+
+        const { figure: codeNote } = await mount(buildCodeNote("a\nb"), buildEditor());
+        expect(pressDown(await findView(codeNote, true)))
+            .toEqual({ isScrolled: false, isCursorMoved: true });
+    });
+
+    it("translates the folding texts of its editor", async () => {
+        const { figure } = await mountInline("a", buildEditor(), { language: "text-x-python" });
+        const { state } = await findView(figure, true);
+        const texts = [ "Fold line", "Unfold line", "unfold", "folded code" ];
+        expect(texts.map((text) => state.phrase(text))).toEqual([
+            "code_editor.fold_line", "code_editor.unfold_line", "code_editor.unfold_line",
+            "code_editor.folded_code"
+        ]);
+    });
+
+    it("shows the code as its embed sets it before the first paint", async () => {
+        const language = "text-x-python";
+        // The first block loads the editor and the language.
+        const { figure: first } = await mountInline("1", buildEditor(), { language });
+        await findView(first, true);
+
+        const { figure, box } = buildFigure({
+            isEditable: true,
+            embedAttributes: {
+                "data-language": language, "data-code-wrap-lines": "true",
+                "data-code-line-numbers": "false"
+            }
+        });
+        const editor = buildEditor();
+        render(
+            <ParentComponent.Provider value={parent}>
+                <MountedEmbedContext.Provider value={figure}>
+                    <InlineCodeEmbed content="pass" editor={editor} language={language} />
+                </MountedEmbedContext.Provider>
+            </ParentComponent.Provider>,
+            box
+        );
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        const view = EditorView.findFromDOM(figure);
+        const describeView = () => [
+            view?.state.doc.toString(), view?.state.readOnly, view?.lineWrapping,
+            !!figure.querySelector(".cm-lineNumbers"), view?.state.facet(languageFacet)?.name
+        ];
+        const expected = [ "pass", false, true, false, "python" ];
+        expect(describeView()).toEqual(expected);
+
+        await act(async () => {});
+        expect(EditorView.findFromDOM(figure)).toBe(view);
+        expect(describeView()).toEqual(expected);
+        expect(editor.scheduleSave).not.toHaveBeenCalled();
+    });
+
+    it("has a placeholder of the same layout until it mounts", async () => {
+        setDifferentCodeOptions();
+        const embeds: InlineMountOptions[] = [
+            { language: "text-x-python" },
+            {
+                language: "text-x-python",
+                isEditable: true,
+                embedAttributes: {
+                    "data-code-wrap-lines": "false", "data-code-line-numbers": "true",
+                    "data-code-tab-width": "6"
+                }
+            },
+            // Adds a gutter for its errors.
+            { language: "application-json" }
+        ];
+        for (const { language, isEditable = false, embedAttributes } of embeds) {
+            const { figure } = await mountInline("a\nb", buildEditor(), {
+                language, isEditable, embedAttributes
+            });
+            const view = await findView(figure, !isEditable);
+            await vi.waitFor(() => {
+                expect(view.dom.dataset.themeName).toBe("github-light");
+                expect(view.state.facet(languageFacet)).not.toBeNull();
+            });
+            const source: InlineEmbedSource = {
+                language, getSource: () => "a\nb", setSource: () => {},
+                subscribe: () => () => {}, isReadOnly: () => false
+            };
+            const box = document.createElement("div");
+            box.append(await renderCodeEmbedPlaceholder(source, figure));
+            expect(describeLayout(box)).toEqual(describeLayout(figure));
+            expect(box.querySelector(".cm-content")?.textContent).toBe("a\nb\n");
+
+            // A read-only text note keeps the toggle, which then has no effect.
+            const shown = await renderCodeEmbedPlaceholder(
+                { ...source, isReadOnly: () => true }, figure);
+            expect(shown.classList.contains("has-copy-button")).toBe(true);
+        }
+    });
+
+    it("takes the Vim keys of the text note around it, of code notes elsewhere", async () => {
+        options.set("vimKeymapEnabled", "true");
+        const hasVimKeys = (view: { scrollDOM: HTMLElement }) =>
+            view.scrollDOM.classList.contains("cm-vimMode");
+        const vim = buildVimPlugin();
+        const { editable } = buildCodeViewTextEditor({ TriliumVim: vim });
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", isEditable: true, container: editable
+        });
+        const view = await findView(figure);
+        const { figure: included } = await mount(buildCodeNote("print(1)"), buildEditor(), {
+            container: editable
+        });
+        const includedView = await findView(included, true);
+        expect([ hasVimKeys(view), hasVimKeys(includedView) ]).toEqual([ false, false ]);
+
+        act(() => vim.setMode("normal"));
+        await vi.waitFor(() =>
+            expect([ hasVimKeys(view), hasVimKeys(includedView) ]).toEqual([ true, true ]));
+        const { figure: added } = await mountInline("x", buildEditor(), {
+            language: "text-x-python", container: editable
+        });
+        const addedView = await findView(added, true);
+        await vi.waitFor(() => expect(hasVimKeys(addedView)).toBe(true));
+        act(() => vim.setMode(null));
+        expect(hasVimKeys(view)).toBe(false);
+
+        // A read-only text note has no Vim mode. Outside a text note, the option applies.
+        const readOnlyText = document.createElement("div");
+        readOnlyText.className = "note-detail-readonly-text-content";
+        document.body.append(readOnlyText);
+        const { figure: shown } = await mountInline("x", undefined, {
+            language: "text-x-python", container: readOnlyText
+        });
+        const shownView = await findView(shown, true);
+        const { figure: apart } = await mount(buildCodeNote("print(2)"), undefined);
+        const apartView = await findView(apart, true);
+        await vi.waitFor(() => expect(hasVimKeys(apartView)).toBe(true));
+        expect(hasVimKeys(shownView)).toBe(false);
+        readOnlyText.remove();
+        options.set("vimKeymapEnabled", "false");
+    });
+});
+
+/** Sets each option of code blocks and its twin of code notes apart until the test ends. */
+function setDifferentCodeOptions() {
+    const values = {
+        codeBlockTheme: "default:github-light", codeNoteTheme: "default:nord",
+        codeBlockWordWrap: "true", codeLineWrapEnabled: "false",
+        codeBlockLineNumbers: "false", codeLineNumbersEnabled: "true",
+        codeBlockTabWidth: "2", codeNoteTabWidth: "8"
+    } as const;
+    const names = Object.keys(values) as (keyof typeof values)[];
+    const initial = names.map((name) => options.get(name));
+    for (const name of names) {
+        options.set(name, values[name]);
+    }
+    onTestFinished(() => {
+        for (const [ index, name ] of names.entries()) {
+            options.set(name, initial[index]);
+        }
+    });
+}
+
+/** The classes and the inline styles that lay out the code in `root`. */
+function describeLayout(root: HTMLElement) {
+    const elements = [ ...root.querySelectorAll<HTMLElement>(
+        ".code-embed-content, pre, .cm-editor, .cm-scroller, .cm-gutters, .cm-gutter, .cm-content"
+    ) ];
+    return elements.map((element) => ({
+        // An editor has further classes for its style rules, of which the placeholder has more.
+        className: element.matches(".cm-editor") ? "cm-editor" : element.className,
+        themeName: element.dataset.themeName,
+        tabSize: element.style.tabSize
+    }));
+}
+
+interface InlineMountOptions
+    extends Pick<MountOptions, "isEditable" | "container" | "embedAttributes"> {
+    language: string;
+}
+
+/** Renders `InlineCodeEmbed` in the markup of an embed, as the host does. */
+async function mountInline(
+    content: string,
+    editor: ContentEditor | undefined,
+    { language, isEditable, container, embedAttributes }: InlineMountOptions
+) {
+    const { figure, box } = buildFigure({
+        isEditable, container, embedAttributes: { "data-language": language, ...embedAttributes }
+    });
+    const renderContent = (shown: string) => render(
+        <ParentComponent.Provider value={parent}>
+            <InlineCodeEmbed content={shown} editor={editor} language={language} />
+        </ParentComponent.Provider>,
+        box
+    );
+
+    await act(async () => renderContent(content));
+    return {
+        figure,
+        rerender: (shown: string) => act(async () => renderContent(shown))
+    };
+}
+
 interface MountOptions {
     content?: string;
     mime?: string;
@@ -761,6 +1498,29 @@ async function mount(
     options: MountOptions = {}
 ) {
     const content = options.content ?? "";
+    const { figure, box } = buildFigure(options);
+
+    await act(async () => {
+        render(
+            <ParentComponent.Provider value={parent}>
+                <CodeEmbed
+                    entity={entity}
+                    editor={editor}
+                    content={options.content ?? (await entity.getBlob())?.content ?? content}
+                    mime={options.mime ?? entity.mime}
+                    codeLanguage={options.codeLanguage}
+                    isCodeWrapped={options.isCodeWrapped}
+                    hasCodeLineNumbers={options.hasCodeLineNumbers}
+                />
+            </ParentComponent.Provider>,
+            box
+        );
+    });
+    return { figure };
+}
+
+/** The markup of an embed in the page, with the box that its content renders in. */
+function buildFigure(options: MountOptions) {
     const figure = document.createElement("figure");
     figure.className = "include-note";
     if (options.isEditable) {
@@ -782,24 +1542,7 @@ async function mount(
     figure.append(wrapper);
     (options.container ?? document.body).append(figure);
     figures.push(figure);
-
-    await act(async () => {
-        render(
-            <ParentComponent.Provider value={parent}>
-                <CodeEmbed
-                    entity={entity}
-                    editor={editor}
-                    content={options.content ?? (await entity.getBlob())?.content ?? content}
-                    mime={options.mime ?? entity.mime}
-                    codeLanguage={options.codeLanguage}
-                    isCodeWrapped={options.isCodeWrapped}
-                    hasCodeLineNumbers={options.hasCodeLineNumbers}
-                />
-            </ParentComponent.Provider>,
-            box
-        );
-    });
-    return { figure };
+    return { figure, box };
 }
 
 function buildCodeNote(content: string) {

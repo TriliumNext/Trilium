@@ -5,7 +5,7 @@ import { getSql } from "../../services/sql/index";
 import { CoreApiTester } from "../../test/api_tester";
 
 // Changing/setting a password does real scrypt (N=16384) hashing + data-key
-// re-derivation. Under the browser provider that runs in pure JS (scrypt-js),
+// re-derivation. Under the browser provider that runs in pure JS (@noble/hashes),
 // ~10x slower with V8 coverage instrumentation than Node's native scryptSync —
 // enough to blow the 5s default. Give the standalone suite a larger
 // timeout; the server suite keeps the strict default.
@@ -41,6 +41,15 @@ describe("Password API (core)", () => {
         });
         expect(res.status).toBe(200);
         expect(res.body.success).toBe(true);
+    });
+
+    it("answers a wrong current password with a status that the rate limiter counts", async () => {
+        const before = getPasswordHash();
+        const res = await api.post("/api/password/change", {
+            body: { current_password: "not-the-password", new_password: "other5678" }
+        });
+        expect(res.status).toBe(400);
+        expect(getPasswordHash()).toBe(before);
     });
 
     it("sets the password via setPassword when none is set yet", async () => {

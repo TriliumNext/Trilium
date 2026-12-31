@@ -17,8 +17,9 @@ class ZoomComponent extends Component {
                 }
             });
 
+            // A widget that zooms its own content on Ctrl+wheel cancels the event.
             window.addEventListener("wheel", (event) => {
-                if (event.ctrlKey) {
+                if (event.ctrlKey && !event.defaultPrevented) {
                     this.setZoomFactorAndSave(this.getCurrentZoom() - event.deltaY * 0.001);
                 }
             });

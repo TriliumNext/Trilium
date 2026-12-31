@@ -1,14 +1,15 @@
 import type {
     HostedCompletionApply
 } from "@triliumnext/codemirror/src/extensions/hosted_completion";
-import { isMarkdownMime } from "@triliumnext/commons";
+import { isLabelOrTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
+import { isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
 import { useCallback, useEffect, useRef } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote.js";
 import type LoadResults from "../../../services/load_results.js";
 import search from "../../../services/search.js";
 import { logError } from "../../../services/ws.js";
-import { useTriliumEvent } from "../../react/hooks";
+import { useTriliumEvent } from "../../react/hooks/events";
 import type { CommandEntry } from "../../react/NoteAutocomplete";
 
 /** Matches a `/command` token at the start of a line or after whitespace. Shared by every editor. */
@@ -75,7 +76,8 @@ let pendingSearch: { notes: Promise<FNote[]>; changes?: LoadResults } | null = n
 export function isCodeSnippetChange(loadResults: LoadResults, knownNoteIds: Set<string>): boolean {
     const attributeChanged = loadResults.getAttributeRows().some((attr) => {
         if (attr.type === "label") {
-            return attr.name === "snippet" || attr.name === "snippetDescription";
+            return attr.name === "snippet"
+                || isLabelOrTranslation(attr.name ?? "", "snippetDescription");
         }
         if (attr.type === "relation") {
             return attr.value === "_template_markdown_snippet" || attr.value === "_template_code_snippet";

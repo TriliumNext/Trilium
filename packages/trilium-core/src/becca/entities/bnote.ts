@@ -1,5 +1,11 @@
-import type { AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType, RevisionRow, RevisionSource } from "@triliumnext/commons";
-import { dayjs, getNoteIcon, isMarkdownMime } from "@triliumnext/commons";
+import type {
+    AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType,
+    RevisionRow, RevisionSource, SavedAttachmentRow
+} from "@triliumnext/commons";
+import {
+    dayjs, findTranslation, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isMarkdownMime
+} from "@triliumnext/commons";
+import i18next from "i18next";
 
 import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
@@ -8,6 +14,7 @@ import eventService from "../../services/events.js";
 import handlers from "../../services/handlers.js";
 import noteService from "../../services/notes.js";
 import optionService from "../../services/options.js";
+import { getPluginNoteTypeExtension, getPluginNoteTypeIcon } from "../../services/plugins.js";
 import protectedSessionService from "../../services/protected_session.js";
 import searchService from "../../services/search/services/search.js";
 import { normalizeSearchText, tokenizeNormalizedText } from "../../services/search/utils/text_utils.js";
@@ -20,8 +27,12 @@ import type BBranch from "./bbranch.js";
 import BRevision from "./brevision.js";
 import { getLog } from "../../services/log.js";
 import { getSql } from "../../services/sql/index.js";
+import { decodeBase64 } from "../../services/utils/binary.js";
 import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll } from "../../services/utils/index.js";
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
+
+/** How many notes `getAllNotePaths()` visits at most. */
+const MAX_PATH_STEPS = 20_000;
 
 const LABEL = "label";
 const RELATION = "relation";
@@ -48,6 +59,24 @@ interface Relationship {
 interface ConvertOpts {
     /** if true, the action is not triggered by user, but e.g. by migration, and only perfect candidates will be migrated */
     autoConversion?: boolean;
+}
+
+export interface SaveRevisionOptions {
+    description?: string;
+    source?: RevisionSource;
+    /** The ID of the new revision, drawn by the client of a draft. */
+    revisionId?: string;
+    /** What the revision holds instead of the note as it is now. */
+    draft?: RevisionDraft;
+}
+
+/** Changes that an editor could not save, kept as a revision of their own format. */
+export interface RevisionDraft {
+    content: string;
+    type: NoteType;
+    mime: string;
+    /** The attachment edits of the draft, written into the copies of the attachments. */
+    attachments?: SavedAttachmentRow[];
 }
 
 /** A note's title in the two forms scoring needs, cached together since both derive from it. */
@@ -299,6 +328,10 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.type === "code" && isMarkdownMime(this.mime);
     }
 
+    isHandwriting() {
+        return isHandwritingNote(this.type, this.mime);
+    }
+
     isImage() {
         return this.type === "image" || (this.type === "file" && this.mime?.startsWith("image/"));
     }
@@ -502,6 +535,10 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getOwnedAttribute(RELATION, name);
     }
 
+    /**
+     * The value of a label, or its translation for the display language. A value that is compared,
+     * sorted or saved must not depend on the language: use `getLabel(name)?.value` for it.
+     */
     getLabelValue(name: string): string | null {
         return this.getAttributeValue(LABEL, name);
     }
@@ -529,15 +566,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     getAttributeValue(type: string, name: string): string | null {
-        const attr = this.getAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getAttribute(type, name));
     }
 
     getOwnedAttributeValue(type: string, name: string): string | null {
-        const attr = this.getOwnedAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getOwnedAttribute(type, name));
     }
 
     getLabels(name?: string): BAttribute[] {
@@ -1001,6 +1034,15 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return getSql().getRows<AttachmentRow>(query, [this.noteId]).map((row) => new BAttachment(row));
     }
 
+    /**
+     * The attachments that revisions, copies and exports of the note carry: all but those of a
+     * derived role, which the note rebuilds (`isDerivedAttachmentRole()`).
+     */
+    getPortableAttachments() {
+        return this.getAttachments()
+            .filter((attachment) => !isDerivedAttachmentRole(attachment.role));
+    }
+
     getAttachmentById(attachmentId: string) {
         const query = /*sql*/`\
             SELECT attachments.*, LENGTH(blobs.content) AS contentLength
@@ -1031,21 +1073,30 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getAttachments().filter((attachment) => attachment.title === title)[0];
     }
 
+    /** Every path from the root to the note, up to what `MAX_PATH_STEPS` allows to walk. */
     getAllNotePaths(): string[][] {
-        if (this.noteId === "root") {
-            return [["root"]];
-        }
+        const notePaths: string[][] = [];
+        const pathToHere: string[] = [];
+        let steps = 0;
 
-        const parentNotes = this.getParentNotes();
+        const walk = (note: BNote) => {
+            // Clones multiply the paths: n levels of two notes, each below both notes of the level
+            // above, have 2^n.
+            if (++steps > MAX_PATH_STEPS || pathToHere.includes(note.noteId)) {
+                return;
+            }
 
-        const notePaths =
-            parentNotes.length === 1
-                ? parentNotes[0].getAllNotePaths() // optimization for the most common case
-                : parentNotes.flatMap((parentNote) => parentNote.getAllNotePaths());
-
-        for (const notePath of notePaths) {
-            notePath.push(this.noteId);
-        }
+            pathToHere.push(note.noteId);
+            if (note.noteId === "root") {
+                notePaths.push(pathToHere.slice().reverse());
+            } else {
+                for (const parentNote of note.getParentNotes()) {
+                    walk(parentNote);
+                }
+            }
+            pathToHere.pop();
+        };
+        walk(this);
 
         return notePaths;
     }
@@ -1075,18 +1126,26 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return notePath?.join("/");
     }
 
+    /**
+     * Whether every path of the note to the root goes through `_hidden`. The root and `_hidden`
+     * itself are visible. Each note and parent link is visited once per call.
+     */
     isHiddenCompletely() {
         if (this.noteId === "root") {
             return false;
         }
 
-        for (const parentNote of this.parents) {
-            if (parentNote.noteId === "root") {
-                return false;
-            } else if (parentNote.noteId === "_hidden") {
-                continue;
-            } else if (!parentNote.isHiddenCompletely()) {
-                return false;
+        const visited = new Set<string>([ this.noteId ]);
+        const pending: BNote[] = [ this ];
+        for (let note = pending.pop(); note; note = pending.pop()) {
+            for (const parentNote of note.parents) {
+                if (parentNote.noteId === "root") {
+                    return false;
+                }
+                if (parentNote.noteId !== "_hidden" && !visited.has(parentNote.noteId)) {
+                    visited.add(parentNote.noteId);
+                    pending.push(parentNote);
+                }
             }
         }
 
@@ -1094,9 +1153,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     isDescendantOfNote(ancestorNoteId: string): boolean {
-        const notePaths = this.getAllNotePaths();
-
-        return notePaths.some((path) => path.includes(ancestorNoteId));
+        return this.noteId === ancestorNoteId || this.getAncestorNoteIds().includes(ancestorNoteId);
     }
 
     setAttribute(type: AttributeType, name: string, value?: string) {
@@ -1319,19 +1376,21 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return !(this.noteId in this.becca.notes) || this.isBeingDeleted;
     }
 
-    saveRevision(opts: { description?: string; source?: RevisionSource } = {}): BRevision {
+    saveRevision(opts: SaveRevisionOptions = {}): BRevision {
         return getSql().transactional(() => {
-            let noteContent = this.getContent();
+            const { draft } = opts;
+            const type = draft?.type ?? this.type;
 
             const revision = new BRevision(
                 {
+                    revisionId: opts.revisionId,
                     noteId: this.noteId,
                     // title and text should be decrypted now
                     title: this.title,
                     description: opts.description || "",
                     source: opts.source || "auto",
-                    type: this.type,
-                    mime: this.mime,
+                    type,
+                    mime: draft?.mime ?? this.mime,
                     isProtected: this.isProtected,
                     utcDateLastEdited: this.utcDateModified,
                     utcDateCreated: dateUtils.utcNowDateTime(),
@@ -1344,33 +1403,74 @@ class BNote extends AbstractBeccaEntity<BNote> {
 
             revision.save(); // to generate revisionId, which is then used to save attachments
 
-            for (const noteAttachment of this.getAttachments()) {
-                const revisionAttachment = noteAttachment.copy();
-
-                /* v8 ignore next 3 -- defensive: revision.save() above always assigns revisionId */
-                if (!revision.revisionId) {
-                    throw new Error("Revision ID is missing.");
-                }
-
-                revisionAttachment.ownerId = revision.revisionId;
-                revisionAttachment.setContent(noteAttachment.getContent(), { forceSave: true });
-
-                if (this.type === "text" && typeof noteContent === "string") {
-                    // content is rewritten to point to the revision attachments
-                    noteContent = noteContent.replaceAll(`attachments/${noteAttachment.attachmentId}`, `attachments/${revisionAttachment.attachmentId}`);
-
-                    noteContent = noteContent.replaceAll(
-                        new RegExp(`href="[^"]*attachmentId=${noteAttachment.attachmentId}[^"]*"`, "gi"),
-                        `href="api/attachments/${revisionAttachment.attachmentId}/download"`
-                    );
-                }
+            /* v8 ignore next 3 -- defensive: revision.save() above always assigns revisionId */
+            if (!revision.revisionId) {
+                throw new Error("Revision ID is missing.");
             }
 
-            revision.setContent(noteContent);
+            const attachmentIds =
+                this.copyAttachments(revision.revisionId, draft?.attachments ?? []);
+            let content = draft ? draft.content : this.getContent();
+            if (typeof content === "string") {
+                // The revision previews a text note with download links to its own attachments.
+                if (type === "text") {
+                    content = toAttachmentDownloadLinks(content, attachmentIds);
+                }
+                content = remapAttachmentReferences(content, attachmentIds);
+            }
+            revision.setContent(content);
 
             this.eraseExcessRevisionSnapshots();
             return revision;
         });
+    }
+
+    /**
+     * Copies the attachments of this note to the owner `ownerId`, with `edits`, the attachment rows
+     * of a draft, written into the copies or added. Returns the ID of each copy by the ID of the
+     * attachment it copies.
+     */
+    private copyAttachments(ownerId: string, edits: SavedAttachmentRow[]) {
+        const attachmentIds = new Map<string, string>();
+        const noteAttachments = this.getPortableAttachments();
+        const matches = matchAttachmentRows(noteAttachments, edits);
+        const usedEdits = new Map(Array.from(matches, ([ edit, { attachmentId } ]) =>
+            [ attachmentId, edit ]));
+        for (const noteAttachment of noteAttachments) {
+            const edit = usedEdits.get(noteAttachment.attachmentId);
+            if (edit?.isDeleted) continue;
+
+            const copy = noteAttachment.copy();
+            copy.ownerId = ownerId;
+            copy.position = edit?.position ?? noteAttachment.position;
+            const editedContent = edit && decodeAttachmentRow(edit);
+            copy.setContent(editedContent ?? noteAttachment.getContent(), { forceSave: true });
+            // Both are saved, so both have an ID.
+            attachmentIds.set(noteAttachment.attachmentId as string, copy.attachmentId as string);
+        }
+
+        // An attachment of a draft that the note does not have: a new one, or one deleted since.
+        for (const edit of edits) {
+            if (!matches.has(edit) && !edit.isDeleted) {
+                const { role, mime, title, position } = edit;
+                const { isProtected } = this;
+                const copy = new BAttachment({ ownerId, role, mime, title, position, isProtected });
+                copy.setContent(decodeAttachmentRow(edit), { forceSave: true });
+                if (edit.attachmentId) {
+                    attachmentIds.set(edit.attachmentId, copy.attachmentId as string);
+                }
+            }
+        }
+        return attachmentIds;
+    }
+
+    /**
+     * Whether the note keeps revisions. With `#disableVersioning`, or a snapshot limit of zero, it
+     * keeps none, and a version that is replaced is lost.
+     */
+    isVersioned() {
+        return !this.isLabelTruthy("disableVersioning")
+            && this.resolveSnapshotLimit(undefined) !== 0;
     }
 
     /**
@@ -1459,7 +1559,8 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     getFileName() {
-        return formatDownloadTitle(this.title, this.type, this.mime);
+        const pluginExtension = this.type === "plugin" ? getPluginNoteTypeExtension(this.mime) : undefined;
+        return formatDownloadTitle(this.title, this.type, this.mime, pluginExtension);
     }
 
     /**
@@ -1544,7 +1645,8 @@ class BNote extends AbstractBeccaEntity<BNote> {
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
             workspaceIconClass: undefined,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
 
         return `tn-icon ${icon}`;
@@ -1640,4 +1742,100 @@ export function compareNotePathRecords(a: NotePathRecord, b: NotePathRecord): nu
     return a.notePath.length - b.notePath.length;
 }
 
+/**
+ * `content` with every reference to an attachment of `attachmentIds` pointing at the attachment
+ * that the map gives for it: its URLs (`attachments/<id>`), its link parameter (`attachmentId=`)
+ * and the attribute of an attachment embed (`data-attachment-id`).
+ */
+export function remapAttachmentReferences(content: string, attachmentIds: Map<string, string>) {
+    if (attachmentIds.size === 0) {
+        return content;
+    }
+
+    const remap = (match: string, prefix: string, attachmentId: string) => {
+        const newId = attachmentIds.get(attachmentId);
+        return newId ? `${prefix}${newId}` : match;
+    };
+    return content
+        .replace(/(attachments\/)([a-zA-Z0-9_]+)(?![a-zA-Z0-9_])/g, remap)
+        .replace(/(attachmentId=)([a-zA-Z0-9_]+)(?![a-zA-Z0-9_])/g, remap)
+        .replace(/(data-attachment-id=["'])([a-zA-Z0-9_]+)(?=["'])/g, remap);
+}
+
+/**
+ * `content` with each link to an attachment of `attachmentIds` turned into a download link of the
+ * attachment that the map gives for it, which a revision can show without its note.
+ *
+ * Exported for testing.
+ */
+export function toAttachmentDownloadLinks(content: string, attachmentIds: Map<string, string>) {
+    return content.replace(/href="([^"]*)"/gi, (match, href: string) => {
+        const attachmentId = /attachmentId=([a-zA-Z0-9_]+)/i.exec(href)?.[1];
+        const newId = attachmentId && attachmentIds.get(attachmentId);
+        return newId ? `href="api/attachments/${newId}/download"` : match;
+    });
+}
+
+/**
+ * `content` with each download link of {@link toAttachmentDownloadLinks} to an attachment of
+ * `attachmentIds` turned back into a link to the attachment of the note `noteId` that the map gives
+ * for it, as a restored revision of a text note holds it.
+ */
+export function toAttachmentReferenceLinks(
+    content: string, noteId: string, attachmentIds: Map<string, string>
+) {
+    return content.replace(/href="api\/attachments\/([a-zA-Z0-9_]+)\/download"/g,
+        (match, attachmentId: string) => {
+            const newId = attachmentIds.get(attachmentId);
+            return newId
+                ? `href="#root/${noteId}?viewMode=attachments&amp;attachmentId=${newId}"`
+                : match;
+        });
+}
+
+/**
+ * The attachments that the rows of a save replace or delete, by these rows. `attachments` has those
+ * of the note. A row without an ID goes by its title, to the first attachment that no other row
+ * has. Deletions come before, so that a save can use the title of an attachment that it deletes.
+ */
+export function matchAttachmentRows<T extends MatchedAttachmentRow>(
+    attachments: BAttachment[], rows: T[]
+) {
+    const matches = new Map<T, BAttachment>();
+    const remaining = new Set(attachments);
+    const getRank = (row: T) => (row.attachmentId ? 0 : row.isDeleted ? 1 : 2);
+    for (const row of [ ...rows ].sort((a, b) => getRank(a) - getRank(b))) {
+        const attachment = Array.from(remaining).find(({ attachmentId, title, role }) =>
+            (row.attachmentId ? attachmentId === row.attachmentId : title === row.title)
+            && (!row.isDeleted || role === row.role));
+        if (attachment) {
+            matches.set(row, attachment);
+            remaining.delete(attachment);
+        }
+    }
+    return matches;
+}
+
+type MatchedAttachmentRow = Pick<
+    SavedAttachmentRow, "attachmentId" | "title" | "role" | "isDeleted"
+>;
+
+/** The content of `row`, decoded when its `encoding` is `base64`. */
+export function decodeAttachmentRow(row: Pick<SavedAttachmentRow, "content" | "encoding">) {
+    return row.encoding === "base64" ? decodeBase64(row.content) : row.content;
+}
+
 export default BNote;
+
+/**
+ * The value of an attribute in the display language. The translation comes from the note that owns
+ * the attribute, so that a value of a note is not replaced by a translation it inherits.
+ */
+function getDisplayValue(attribute: BAttribute | null) {
+    if (!attribute) {
+        return null;
+    }
+    // Becca can drop a note before its attributes, as during a sync.
+    const ownerAttributes = attribute.note?.ownedAttributes ?? [];
+    return (findTranslation(attribute, ownerAttributes, i18next.language) ?? attribute).value;
+}

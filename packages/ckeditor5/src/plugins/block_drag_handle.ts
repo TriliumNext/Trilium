@@ -1,6 +1,6 @@
 import {
-    BlockButtonView, ClipboardObserver, DomEmitterMixin, DragDrop, env,
-    findClosestScrollableAncestor, IconDragIndicator, type Model, type ModelElement,
+    BlockButtonView, ClipboardObserver, createElement, DomEmitterMixin, DragDrop, type Editor, env,
+    findClosestScrollableAncestor, IconDragIndicator, IconPlus, type Model, type ModelElement,
     ModelLiveRange, type ModelRange, type ModelSchema, Plugin, Rect, type ViewElement
 } from "ckeditor5";
 
@@ -12,16 +12,33 @@ const TARGET_CLASS = "block-drag-handle-target";
 /**
  * The drag handle of `BlockToolbar` without the toolbar, for the fixed-toolbar editor: a grip
  * beside the block at the selection that drags the selected blocks to another place in the note.
- * The drag follows `DragDropBlockToolbar`, which only works with `BlockToolbar` itself.
+ * The drag follows `DragDropBlockToolbar`, which only works with `BlockToolbar` itself. Beside a
+ * blank paragraph, the handle is a "+" that opens the insert menu of `blockDragHandle` on a click.
+ *
+ * The handle sits in a container right after the editable, inside whatever scrolls the blocks,
+ * so a scroll moves it along with them and needs no work here.
  */
 export default class BlockDragHandle extends Plugin {
 
     buttonView?: BlockButtonView;
+    /** Whether the menu of the handle is open, which keeps the blocks that it drags tinted. */
+    declare public isMenuOpen: boolean;
+    /** Whether the handle stands beside a blank paragraph, where a click opens the insert menu. */
+    declare public opensInsertMenu: boolean;
+    private readonly host = this.editor.config.get("blockDragHandle");
+    private container?: HTMLElement;
+    /** The editable that `container` follows, observed for changes of its size. */
+    private domEditable?: HTMLElement;
+    /** Whether the handle scrolls along with its block, as of the last placement. */
+    private isScrollingWithBlock = false;
+    private resizeObserver?: ResizeObserver;
     private isDragging = false;
     private isHovered = false;
     private isUpdateScheduled = false;
+    private buttonSize?: { width: number; height: number };
     private targets: ViewElement[] = [];
     private readonly domEmitter = new (DomEmitterMixin())();
+    private readonly layoutEmitter = new (DomEmitterMixin())();
 
     static get pluginName() {
         return "BlockDragHandle" as const;
@@ -32,6 +49,8 @@ export default class BlockDragHandle extends Plugin {
     }
 
     init() {
+        this.set("isMenuOpen", false);
+        this.set("opensInsertMenu", false);
         // `DragDrop` is disabled on Android.
         if (env.isAndroid) {
             return;
@@ -39,14 +58,15 @@ export default class BlockDragHandle extends Plugin {
 
         const editor = this.editor;
         const buttonView = new BlockButtonView(editor.locale);
-        buttonView.set({
-            label: editor.t("Drag to move"),
-            icon: IconDragIndicator,
-            tooltip: true,
-            isToggleable: false
-        });
+        buttonView.set({ tooltip: true, isToggleable: false });
+        buttonView.bind("icon").to(this, "opensInsertMenu",
+            (opensInsertMenu) => opensInsertMenu ? IconPlus : IconDragIndicator);
+        buttonView.bind("label").to(this, "opensInsertMenu",
+            (opensInsertMenu) => opensInsertMenu ? editor.t("Insert") : editor.t("Drag to move"));
+        buttonView.bind("class").to(this, "opensInsertMenu",
+            (opensInsertMenu) => opensInsertMenu ? "block-drag-handle--insert" : "");
         buttonView.extendTemplate({
-            attributes: { draggable: "true" },
+            attributes: { class: "block-drag-handle", draggable: "true" },
             on: {
                 dragstart: buttonView.bindTemplate.to((domEvent) => {
                     this.startDrag(domEvent as DragEvent);
@@ -61,18 +81,25 @@ export default class BlockDragHandle extends Plugin {
                 })
             }
         });
-        buttonView.on("execute", () => editor.editing.view.focus());
-        editor.ui.view.body.add(buttonView);
+        buttonView.on("execute", () => {
+            editor.editing.view.focus();
+            const element = buttonView.element;
+            if (this.opensInsertMenu && this.host && element) {
+                this.isMenuOpen = true;
+                this.host.openInsertMenu(editor, element, () => {
+                    this.isMenuOpen = false;
+                });
+            }
+        });
+        buttonView.render();
         this.buttonView = buttonView;
 
         this.listenTo(editor.ui, "update", () => this.update());
+        this.on("change:isMenuOpen", () => this.updateTargets());
         this.listenTo(editor, "change:isReadOnly", () => this.update(), { priority: "low" });
-        this.listenTo(editor.ui.focusTracker, "change:isFocused", () => this.update());
-
-        this.domEmitter.listenTo(window, "resize", () => this.scheduleUpdate());
-        this.domEmitter.listenTo(document, "scroll", () => this.scheduleUpdate(), {
-            useCapture: true,
-            usePassive: true
+        this.listenTo(editor.ui.focusTracker, "change:isFocused", (_evt, _name, isFocused) => {
+            this.followLayoutChanges(isFocused);
+            this.update();
         });
 
         this.domEmitter.listenTo(document, "dragover", (_evt, domEvent: DragEvent) => {
@@ -88,8 +115,40 @@ export default class BlockDragHandle extends Plugin {
 
     override destroy() {
         this.domEmitter.stopListening();
+        this.layoutEmitter.stopListening();
+        this.resizeObserver?.disconnect();
+        this.container?.remove();
         this.buttonView?.destroy();
         super.destroy();
+    }
+
+    /**
+     * Moves the handle with its block on resizes and scrolls while the editor has focus. Without
+     * focus there is no handle to move.
+     */
+    private followLayoutChanges(isFocused: boolean) {
+        if (!isFocused) {
+            this.layoutEmitter.stopListening();
+            return;
+        }
+
+        this.layoutEmitter.listenTo(window, "resize", () => this.scheduleUpdate());
+        this.layoutEmitter.listenTo(document, "scroll", (_evt, domEvent: Event) => {
+            if (this.mustFollowScrollOf(domEvent.target)) {
+                this.scheduleUpdate();
+            }
+        }, { useCapture: true, usePassive: true });
+    }
+
+    /**
+     * Whether the placed handle has to follow a scroll of `scrolled`: a scroll inside the editable
+     * moves the blocks away from the handle, and a scroll of an element that holds the editable
+     * moves a handle that does not scroll with its block.
+     */
+    private mustFollowScrollOf(scrolled: EventTarget | null) {
+        const domEditable = this.domEditable;
+        return scrolled instanceof Node && !!domEditable && (domEditable.contains(scrolled)
+            || (!this.isScrollingWithBlock && scrolled.contains(domEditable)));
     }
 
     private scheduleUpdate() {
@@ -104,34 +163,77 @@ export default class BlockDragHandle extends Plugin {
         });
     }
 
-    /** Shows the handle beside the first selected block, or hides it. */
+    /**
+     * Shows the handle beside the first selected block, or hides it. Measures everything before
+     * changing the button, so that a scroll costs no layout of its own.
+     */
     private update() {
         const buttonView = this.buttonView;
         if (!buttonView?.element || this.isDragging) {
             return;
         }
 
+        this.opensInsertMenu = !!this.host && isInBlankParagraph(this.editor.model);
         const target = this.getTarget();
-        if (!target) {
+        const position = target && this.findPosition(buttonView, buttonView.element, target);
+        if (!position) {
             buttonView.isVisible = false;
             this.updateTargets();
             return;
         }
 
-        // The button must be visible before it can be measured.
+        buttonView.top = position.top;
+        buttonView.left = position.left;
         buttonView.isVisible = true;
-        const buttonRect = this.placeButton(buttonView, buttonView.element, target);
-
-        // Hide the handle when its block scrolls out of the visible part of the editable.
-        const visibleRect = new Rect(target.domEditable).getVisible();
-        const buttonCenter = buttonRect.top + buttonRect.height / 2;
-        buttonView.isVisible = !!visibleRect
-            && buttonCenter >= visibleRect.top
-            && buttonCenter <= visibleRect.bottom;
         this.updateTargets();
     }
 
-    /** Tints the blocks that a drag moves while the pointer is over the visible handle. */
+    /**
+     * Puts the handle's container right after `domEditable`, inside whatever scrolls the blocks,
+     * and places the handle again whenever the size of the editable changes while the editor has
+     * focus, as when an embed renders. Returns the container.
+     */
+    private mount(buttonElement: HTMLElement, domEditable: HTMLElement) {
+        if (!this.container) {
+            // The classes of the body collection, which the styles of the editor's UI expect.
+            this.container = createElement(document, "div", {
+                class: "ck ck-reset_all ck-rounded-corners block-drag-handle-container",
+                dir: this.editor.locale.uiLanguageDirection
+            }, [ buttonElement ]);
+            // A press focuses the handle, and the editor must stay focused for the drag to start.
+            this.editor.ui.focusTracker.add(this.container);
+        }
+        const container = this.container;
+        if (container.previousElementSibling === domEditable) {
+            return container;
+        }
+
+        domEditable.after(container);
+        this.domEditable = domEditable;
+        this.resizeObserver?.disconnect();
+        this.resizeObserver = new ResizeObserver(() => {
+            if (this.editor.ui.focusTracker.isFocused) {
+                this.scheduleUpdate();
+            }
+        });
+        this.resizeObserver.observe(domEditable);
+        return container;
+    }
+
+    /**
+     * Whether the handle in `container` scrolls along with `domBlock`, within the closest scrolling
+     * ancestor of the block.
+     */
+    private scrollsWith(container: HTMLElement, domBlock: HTMLElement) {
+        const scrollable = findClosestScrollableAncestor(domBlock);
+        const containingBlock = container.offsetParent;
+        return !!scrollable && !!containingBlock && scrollable.contains(containingBlock);
+    }
+
+    /**
+     * Tints the blocks that a drag moves while the pointer is over the visible handle or its menu
+     * is open.
+     */
     private updateTargets() {
         const view = this.editor.editing.view;
         // `view.change()` throws during rendering, and the `layoutChanged` after it updates again.
@@ -139,9 +241,12 @@ export default class BlockDragHandle extends Plugin {
             return;
         }
 
-        const isShown = this.isHovered && !this.isDragging && !!this.buttonView?.isVisible;
-        const range = isShown ? getDraggedRange(this.editor.model) : null;
-        const targets = range ? this.toViewElements(range) : [];
+        const isShown = (this.isHovered || this.isMenuOpen) && !this.isDragging
+            && !!this.buttonView?.isVisible;
+        const mapper = this.editor.editing.mapper;
+        const targets = (isShown ? getDraggedBlocks(this.editor) : [])
+            .map((block) => mapper.toViewElement(block))
+            .filter((element) => element !== undefined);
         const previous = this.targets;
         if (targets.length === previous.length
             && targets.every((target, index) => target === previous[index])) {
@@ -158,15 +263,6 @@ export default class BlockDragHandle extends Plugin {
                 writer.addClass(TARGET_CLASS, target);
             }
         });
-    }
-
-    /** The editing view elements of the outermost nodes in `range`. */
-    private toViewElements(range: ModelRange) {
-        const mapper = this.editor.editing.mapper;
-        return Array.from(range.getItems({ shallow: true }))
-            .filter((item) => item.is("element"))
-            .map((element) => mapper.toViewElement(element))
-            .filter((element) => element !== undefined);
     }
 
     private getTarget(): BlockTarget | null {
@@ -190,31 +286,62 @@ export default class BlockDragHandle extends Plugin {
     }
 
     /**
-     * Places the handle outside the editable, level with the first line of the block.
-     * Same geometry as `BlockToolbar`. Returns the handle's rectangle in the viewport.
+     * Finds where the handle goes in its container: outside the editable, level with the first
+     * line of the block, as `BlockToolbar` places it. Returns nothing when that is out of the
+     * visible part of the editable and the handle does not scroll with the block.
      */
-    private placeButton(
+    private findPosition(
         buttonView: BlockButtonView,
         buttonElement: HTMLElement,
         target: BlockTarget
     ) {
         const { domBlock, domEditable } = target;
+        const container = this.mount(buttonElement, domEditable);
+        const buttonRect = this.measureButton(buttonView, buttonElement);
         const styles = window.getComputedStyle(domBlock);
         const paddingTop = parseInt(styles.paddingTop, 10);
         const lineHeight = parseInt(styles.lineHeight, 10) || parseInt(styles.fontSize, 10) * 1.2;
         const editableRect = new Rect(domEditable);
-        const buttonRect = new Rect(buttonElement);
+        const containerRect = new Rect(container);
 
         const left = this.editor.locale.uiLanguageDirection === "ltr"
             ? editableRect.left - buttonRect.width
             : editableRect.right;
         const top = new Rect(domBlock).top + paddingTop + (lineHeight - buttonRect.height) / 2;
-        buttonRect.moveTo(left, top);
+        const position = { top: top - containerRect.top, left: left - containerRect.left };
 
-        const absoluteRect = buttonRect.toAbsoluteRect();
-        buttonView.top = absoluteRect.top;
-        buttonView.left = absoluteRect.left;
+        // A handle that scrolls with its block is clipped with it. Any other one hides when its
+        // block scrolls out of the visible part of the editable.
+        this.isScrollingWithBlock = this.scrollsWith(container, domBlock);
+        if (this.isScrollingWithBlock) {
+            return position;
+        }
 
+        const visibleRect = editableRect.getVisible();
+        const buttonCenter = top + buttonRect.height / 2;
+        if (!visibleRect || buttonCenter < visibleRect.top || buttonCenter > visibleRect.bottom) {
+            return null;
+        }
+
+        return position;
+    }
+
+    /**
+     * Measures the handle. A hidden handle has no box, so it gets the size it had when last shown
+     * instead of being shown to be measured, which would cost a layout on every scroll. Only the
+     * first measurement shows it.
+     */
+    private measureButton(buttonView: BlockButtonView, buttonElement: HTMLElement) {
+        if (!buttonView.isVisible && !this.buttonSize) {
+            buttonView.isVisible = true;
+        }
+
+        const buttonRect = new Rect(buttonElement);
+        if (buttonView.isVisible) {
+            this.buttonSize = { width: buttonRect.width, height: buttonRect.height };
+        } else {
+            Object.assign(buttonRect, this.buttonSize);
+        }
         return buttonRect;
     }
 
@@ -222,7 +349,7 @@ export default class BlockDragHandle extends Plugin {
     private startDrag(domEvent: DragEvent) {
         const editor = this.editor;
         const dragDrop = editor.plugins.get(DragDrop);
-        const range = getDraggedRange(editor.model);
+        const range = getDraggedRange(editor);
         if (!dragDrop.isEnabled || !range) {
             domEvent.preventDefault();
             return;
@@ -311,10 +438,12 @@ function clamp(value: number, min: number, max: number) {
 }
 
 /**
- * The range that the handle drags: the selected blocks, widened over the limit elements and the
- * containers that they cover whole.
+ * The range that the handle drags: the selected blocks with the blocks hidden after them, such as
+ * the section of a collapsed heading, widened over the limit elements and the containers that
+ * they cover whole.
  */
-function getDraggedRange(model: Model) {
+export function getDraggedRange(editor: Editor) {
+    const model = editor.model;
     const blocks = Array.from(model.document.selection.getSelectedBlocks(), getDraggedBlock);
     const firstBlock = blocks.at(0);
     // The outermost block that holds the last one, so that a collapsible moves whole even when
@@ -325,11 +454,30 @@ function getDraggedRange(model: Model) {
         return null;
     }
 
-    const range = model.createRange(
+    let range = model.createRange(
         model.createPositionBefore(firstBlock),
         model.createPositionAfter(lastBlock)
     );
+    if (editor.plugins.has("HiddenBlocks")) {
+        range = editor.plugins.get("HiddenBlocks").widenOverHiddenRun(range);
+    }
     return widenToWholeContainers(model, widenToCommonLimit(model, range));
+}
+
+/** The outermost elements of the range that the handle drags, which it tints. */
+export function getDraggedBlocks(editor: Editor): ModelElement[] {
+    const range = getDraggedRange(editor);
+    return range
+        ? Array.from(range.getItems({ shallow: true }))
+            .filter((item): item is ModelElement => item.is("element"))
+        : [];
+}
+
+/** Whether the selection is collapsed in an empty paragraph. */
+function isInBlankParagraph(model: Model) {
+    const selection = model.document.selection;
+    const parent = selection.getFirstPosition()?.parent;
+    return selection.isCollapsed && !!parent?.is("element", "paragraph") && parent.isEmpty;
 }
 
 /** The block that the handle drags for `block`: the whole collapsible for its title. */
@@ -405,7 +553,20 @@ function setDraggedRange(dragDrop: DragDrop, range: ModelRange) {
     state._draggedRange = ModelLiveRange.fromRange(range);
 }
 
+/** What the host of the editor does for the block handle. */
+export interface BlockDragHandleHost {
+    /**
+     * Opens the menu that inserts content at the selection, in the blank paragraph beside the
+     * handle, below `handle`. Calls `onClose` once the menu is closed, or at once if it opens none.
+     */
+    openInsertMenu(editor: Editor, handle: HTMLElement, onClose: () => void): void;
+}
+
 declare module "ckeditor5" {
+    interface EditorConfig {
+        blockDragHandle?: BlockDragHandleHost;
+    }
+
     interface PluginsMap {
         [BlockDragHandle.pluginName]: BlockDragHandle;
     }

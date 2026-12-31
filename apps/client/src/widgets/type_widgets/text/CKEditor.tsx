@@ -1,33 +1,62 @@
 import {
-    type CKEditorError, CKTextEditor, ClassicEditor, getLinkAtSelection, type IconPickerRequest,
-    onTextEditorError, PopupEditor, replaceLinkAtSelection, SnippetDefinition
+    assignBlockId, type Batch, type CKEditorError, CKTextEditor, ClassicEditor,
+    type ContentEmbedDialogRequest, type DocumentHeading,
+    getAnchorNames, getHeadings, getLinkAtSelection, type IconPickerRequest,
+    type InsertMediaRequest, isRedrawOnly, type LinkAtSelection, type LinkDialogRequest,
+    type LinkDisplayMode, onTextEditorError, PopupEditor, replaceLinkAtSelection,
+    SnippetDefinition
 } from "@triliumnext/ckeditor5";
-import { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
+import { type BoxSize, DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
 import { createPortal, HTMLAttributes, RefObject } from "preact";
 import { useEffect, useImperativeHandle, useRef, useState } from "preact/hooks";
 
 import froca from "../../../services/froca";
 import { isMobile } from "../../../services/utils";
-import { useKeyboardShortcuts, useNoteContext, useSyncedRef, useTriliumOption, useTriliumOptionBool } from "../../react/hooks";
+import { useSyncedRef } from "../../react/hooks/dom";
+import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useNoteContext } from "../../react/hooks/note_context";
+import { useKeyboardShortcuts } from "../../react/hooks/shortcuts";
+import { InsertMediaBalloon } from "../../dialogs/insert_media";
+import { openHelpPageFor } from "../../react/HelpButton";
 import IconPicker from "../../react/IconPicker";
 import type { AiNoteLocation } from "./ai_assistant_stream";
 import { useAiMenuFooter, useAiQuickActions } from "./ai_quick_actions";
 import { buildConfig, BuildEditorOptions, type ContentEmbedHandlers } from "./config";
-
-export type BoxSize = "tiny" | "small" | "medium" | "full" | "expandable";
+import { buildVimConfig, useVimMode } from "./vim_mode";
 
 export interface CKEditorApi {
     /** returns true if user selected some text, false if there's no selection */
     hasSelection(): boolean;
     getSelectedText(): string;
-    /** The address and the whole text of the link around the caret, or `null` outside one. */
-    getCurrentLink(): { href: string; text: string } | null;
+    /** The link around the caret or the selected link preview, or `null` outside one. */
+    getCurrentLink(): LinkAtSelection | null;
+    /** The names of the anchors in the document. */
+    getAnchors(): string[];
+    /** The headings of the document that have text, in document order. */
+    getHeadings(): DocumentHeading[];
+    /**
+     * The block id of `heading`, which gets a new id first if it has none. `undefined` once the
+     * editor is gone.
+     */
+    assignBlockId(heading: DocumentHeading): string | undefined;
     addLink(notePath: string, linkTitle: string | null, externalLink?: boolean): void;
-    /** Rewrites the link around the caret, as {@link addLink} would write a new one. */
+    /**
+     * Rewrites the link around the caret or the selected link preview, as {@link addLink} would
+     * write a new one.
+     */
     updateLink(notePath: string, linkTitle: string | null, externalLink?: boolean): Promise<void>;
+    /**
+     * Puts a preview of `url` in place of the link around the caret or the selected link preview,
+     * or at the selection. `title` and `description` replace the page's own. Rejects when a
+     * selected media embed gets an address that plays nothing.
+     */
+    addLinkPreview(
+        url: string, display: LinkDisplayMode, title: string | null, description: string | null
+    ): Promise<void>;
     addLinkToEditor(linkHref: string, linkTitle: string): void;
     addHtmlToEditor(html: string): void;
-    addContentEmbed(noteId: string, boxSize?: BoxSize): void;
+    /** Inserts an embed of the note at the selection, untitled when `hideTitle`. */
+    addContentEmbed(noteId: string, boxSize?: BoxSize, options?: { hideTitle?: boolean }): void;
     addImage(noteId: string): Promise<void>;
 }
 
@@ -67,9 +96,22 @@ interface CKEditorProps extends Pick<HTMLAttributes<HTMLDivElement>, "className"
     containerRef?: RefObject<HTMLDivElement | null>;
     /** What renders the embeds of the editor and acts on them. Editors without embeds leave it out. */
     contentEmbedHandlers?: ContentEmbedHandlers;
+    /** Shows the link dialog, as `internalLink.showDialog` does. */
+    showLinkDialog?: (request: LinkDialogRequest) => (() => void) | null;
+    /** Shows the Include note dialog, as `contentEmbed.pickNote` does. */
+    showContentEmbedDialog?: (request: ContentEmbedDialogRequest) => (() => void) | null;
+    /** Whether the editor holds only some blocks of its note, as the editor of an excerpt does. */
+    isExcerpt?: boolean;
+    /** Whether the type widget of the editor is displayed. Only a displayed one shows Vim mode. */
+    isVisible?: boolean;
 }
 
-export default function CKEditor({ containerRef: externalContainerRef, contentLanguage, className, tabIndex, isClassicEditor, editorRef: externalEditorRef, onNotificationWarning, onNotificationInfo, onEditorError, onChange, onEditorInitialized, editorApi, templates, rebuildKey, contentEmbedHandlers }: CKEditorProps) {
+export default function CKEditor({
+    containerRef: externalContainerRef, contentLanguage, className, tabIndex, isClassicEditor,
+    editorRef: externalEditorRef, onNotificationWarning, onNotificationInfo, onEditorError,
+    onChange, onEditorInitialized, editorApi, templates, rebuildKey, contentEmbedHandlers,
+    showLinkDialog, showContentEmbedDialog, isExcerpt, isVisible
+}: CKEditorProps) {
     const containerRef = useSyncedRef<HTMLDivElement>(externalContainerRef, null);
     const editorRef = useRef<CKTextEditor>(null);
     const stopReportingErrorsRef = useRef<() => void>(undefined);
@@ -129,7 +171,7 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
     const quickActions = useAiQuickActions();
     const menuFooter = useAiMenuFooter();
     const [ editor, setEditor ] = useState<CKTextEditor>();
-    const { parentComponent, ntxId, note, notePath } = useNoteContext();
+    const { parentComponent, ntxId, note, notePath, noteContext } = useNoteContext();
     // Which note the assistant says a run is writing into. Kept in a ref for the same reason the
     // snippets are: switching notes reuses the editor rather than rebuilding it, so a captured
     // note would name whichever one happened to be open when the editor was built.
@@ -139,6 +181,12 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
     noteRef.current = note;
     const contentEmbedHandlersRef = useRef(contentEmbedHandlers);
     contentEmbedHandlersRef.current = contentEmbedHandlers;
+    const showLinkDialogRef = useRef(showLinkDialog);
+    showLinkDialogRef.current = showLinkDialog;
+    const showContentEmbedDialogRef = useRef(showContentEmbedDialog);
+    showContentEmbedDialogRef.current = showContentEmbedDialog;
+    const isExcerptRef = useRef(isExcerpt);
+    isExcerptRef.current = isExcerpt;
     /** The open icon picker request and its balloon container, or `null` when none is open. */
     const [ iconPickerRequest, setIconPickerRequest ] = useState<IconPickerRequest | null>(null);
 
@@ -154,7 +202,24 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
         return () => setIconPickerRequest(null);
     }
 
+    /** The open Insert media prompt and its balloon container, or `null` when none is open. */
+    const [ insertMediaRequest, setInsertMediaRequest ] =
+        useState<InsertMediaRequest | null>(null);
+
+    // On mobile, `showInsertMediaDialog` opens the prompt in a modal instead of the balloon.
+    function showInsertMediaPrompt(request: InsertMediaRequest) {
+        if (isMobile()) {
+            const { onInsert } = request;
+            parentComponent?.triggerCommand("showInsertMediaDialog", { onInsert });
+            return null;
+        }
+
+        setInsertMediaRequest(request);
+        return () => setInsertMediaRequest(null);
+    }
+
     useKeyboardShortcuts("text-detail", containerRef, parentComponent, ntxId);
+    useVimMode(editor, note, noteContext, isVisible);
 
     useImperativeHandle(editorApi, () => ({
         hasSelection() {
@@ -183,6 +248,18 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
             const editor = editorRef.current;
             return editor ? getLinkAtSelection(editor) : null;
         },
+        getAnchors() {
+            const editor = editorRef.current;
+            return editor ? getAnchorNames(editor) : [];
+        },
+        getHeadings() {
+            const editor = editorRef.current;
+            return editor ? getHeadings(editor) : [];
+        },
+        assignBlockId(heading) {
+            const model = editorRef.current?.model;
+            return model && assignBlockId(model, heading.element);
+        },
         async updateLink(notePath, linkTitle, externalLink) {
             const editor = editorRef.current;
             if (!editor) return;
@@ -190,6 +267,15 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
             editor.editing.view.focus();
             const href = externalLink ? notePath : `#${notePath}`;
             await replaceLinkAtSelection(editor, href, linkTitle);
+        },
+        async addLinkPreview(url, display, title, description) {
+            const editor = editorRef.current;
+            if (!editor) return;
+
+            editor.editing.view.focus();
+            await editor.execute("insertLinkEmbed", {
+                url, mode: display, title: title ?? undefined, description: description ?? undefined
+            });
         },
         addLink(notePath, linkTitle, externalLink) {
             const editor = editorRef.current;
@@ -215,7 +301,7 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
                 }
             });
         },
-        addContentEmbed(noteId, boxSize) {
+        addContentEmbed(noteId, boxSize, options) {
             const editor = editorRef.current;
             if (!editor) return;
 
@@ -225,7 +311,8 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
                 editor?.model.insertContent(
                     writer.createElement("contentEmbed", {
                         noteId,
-                        boxSize
+                        boxSize,
+                        ...(options?.hideTitle ? { hideTitle: true } : {})
                     })
                 );
             });
@@ -296,17 +383,33 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
                 contentLanguage: contentLanguage ?? null,
                 templates: templatesRef.current,
                 getNoteLocation: () => noteLocationRef.current,
+                getChildNoteParent: () => {
+                    const parentNote = noteRef.current;
+                    const parentNotePath = noteLocationRef.current?.notePath;
+                    if (!parentNote || !parentNotePath) return undefined;
+                    return { notePath: parentNotePath, isProtected: parentNote.isProtected, ntxId };
+                },
                 getNoteId: () => noteRef.current?.noteId,
+                isExcerpt: () => !!isExcerptRef.current,
                 getComponentId: () => parentComponent?.componentId,
                 triggerHostCommand: (command, data) => parentComponent?.triggerCommand(command, data),
                 showIconPicker,
+                showInsertMediaPrompt,
                 referenceSource: {
                     getEditor: () => editorRef.current,
                     getNote: () => noteRef.current,
                     getNotePath: () => noteLocationRef.current?.notePath,
-                    save: () => parentComponent?.triggerCommand("saveNoteDetailNow")
+                    save: () => parentComponent?.triggerCommand("saveNoteDetailNow"),
+                    openHelpPage: (helpPage) => openHelpPageFor(helpPage, ntxId)
                 },
-                getContentEmbedHandlers: () => contentEmbedHandlersRef.current
+                getContentEmbedHandlers: () => contentEmbedHandlersRef.current,
+                showLinkDialog: (request) => showLinkDialogRef.current?.(request) ?? null,
+                showContentEmbedDialog:
+                    (request) => showContentEmbedDialogRef.current?.(request) ?? null,
+                vim: buildVimConfig({
+                    getContainer: () => containerRef.current,
+                    triggerHostCommand: (command) => parentComponent?.triggerCommand(command)
+                })
             });
 
             if (isStale) {
@@ -420,11 +523,16 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
         return () => notificationPlugin.off("show:info", onNotificationInfo);
     }, [ editor, onNotificationInfo ]);
 
-    // React to on change listener.
+    // `isRedrawOnly()` skips a link drawn again with a renamed note's title: saving it would send
+    // content that another editor or device can have changed since.
     useEffect(() => {
         if (!editor) return;
-        editor.model.document.on("change:data", onChange);
-        return () => editor.model.document.off("change:data", onChange);
+        const modelDocument = editor.model.document;
+        const listener = (_event: unknown, batch: Batch) => {
+            if (!isRedrawOnly(modelDocument, batch)) onChange();
+        };
+        modelDocument.on("change:data", listener);
+        return () => modelDocument.off("change:data", listener);
     }, [ editor, onChange ]);
 
     return (
@@ -437,6 +545,10 @@ export default function CKEditor({ containerRef: externalContainerRef, contentLa
                     onSelect={iconPickerRequest.onSelect}
                 />,
                 iconPickerRequest.container
+            )}
+            {insertMediaRequest && createPortal(
+                <InsertMediaBalloon onInsert={insertMediaRequest.onInsert} />,
+                insertMediaRequest.container
             )}
         </>
     );

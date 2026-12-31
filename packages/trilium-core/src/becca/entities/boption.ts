@@ -24,9 +24,15 @@ class BOption extends AbstractBeccaEntity<BOption> {
     constructor(row?: OptionRow) {
         super();
 
-        if (row) {
-            this.updateFromRow(row);
+        if (!row) {
+            return;
         }
+
+        this.updateFromRow(row);
+        this.init();
+    }
+
+    override init() {
         this.becca.options[this.name] = this;
     }
 
@@ -37,10 +43,11 @@ class BOption extends AbstractBeccaEntity<BOption> {
         this.utcDateModified = row.utcDateModified;
     }
 
-    override beforeSaving() {
+    /** @param opts.utcDateModified the date to save the option with, instead of now. */
+    override beforeSaving(opts?: { utcDateModified?: string }) {
         super.beforeSaving();
 
-        this.utcDateModified = dateUtils.utcNowDateTime();
+        this.utcDateModified = opts?.utcDateModified ?? dateUtils.utcNowDateTime();
     }
 
     getPojo() {

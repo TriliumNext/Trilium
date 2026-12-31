@@ -17,7 +17,7 @@ const ALLOWED_STATIC_VALUE_IMPORTS: readonly string[] = [];
 /**
  * `local-server-worker.ts` is the standalone SQLite worker's entry module. Its
  * design (see the file's own header) requires that nothing runs before the
- * module body installs `self.onerror` / `self.onunhandledrejection` and waits
+ * module body installs its `error` and `unhandledrejection` handlers and waits
  * for the INIT message — every heavy dependency is pulled in with a dynamic
  * `import()` from inside `initialize()`, in a controlled order.
  *
@@ -37,6 +37,17 @@ describe("local-server-worker.ts static imports", () => {
         );
 
         expect(offenders, forbiddenImportMessage(offenders)).toEqual([]);
+    });
+});
+
+/**
+ * `openDatabase()` runs while the core chunk still loads, which it can only do as long as its modules
+ * do not wait for that chunk.
+ */
+describe("the modules that open the database", () => {
+    it.each([ "sql_provider", "security_settings", "current_database" ])("%s does not import core", (name) => {
+        const imports = staticValueImportsOf(join(__dirname, "lightweight", `${name}.ts`));
+        expect(imports.filter((specifier) => specifier.startsWith("@triliumnext/core"))).toEqual([]);
     });
 });
 

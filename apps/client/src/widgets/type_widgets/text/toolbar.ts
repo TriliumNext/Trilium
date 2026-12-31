@@ -74,9 +74,9 @@ export function buildMobileToolbar(aiAssistant: boolean) {
                         "|",
                         "horizontalLine", "pageBreak", "footnote",
                         "|",
-                        "math", "drawingCanvas", "mermaid",
+                        "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
                         "|",
-                        "bookmark", "linkEmbed", "contentEmbed",
+                        "bookmark", "childNote", "contentEmbed",
                         "|",
                         "specialCharacters", "emoji", "insertIcon",
                         "|",
@@ -94,6 +94,7 @@ export function buildMobileToolbar(aiAssistant: boolean) {
                 "indent",
                 "moveBlockUp",
                 "moveBlockDown",
+                "sortSelection",
                 ...(aiAssistant ? ["|", "aiAssistantMenu"] : [])
             ]
         },
@@ -127,9 +128,10 @@ export function buildMobileToolbar(aiAssistant: boolean) {
             "cuttonote"
         ],
         // The row of the `contextToolbar` button in a list, as a list has no toolbar of its own. It
-        // replaces the main row, so it repeats the indentation and the moves, used most in a list.
+        // replaces the main row, so it repeats the indentation, the moves and the sort, used most
+        // in a list.
         listToolbar: [
-            "outdent", "indent", "moveBlockUp", "moveBlockDown",
+            "outdent", "indent", "moveBlockUp", "moveBlockDown", "sortSelection",
             "|",
             "listTypeMenu", "listStartAt", "listReversed"
         ],
@@ -165,6 +167,7 @@ export function buildClassicToolbar(multilineToolbar: boolean, aiAssistant: bool
                 // down among the last items the assistant was grouped away at every ordinary note
                 // width.
                 ...(aiAssistant ? ["aiAssistant"] : []),
+                "link",
                 "attachMenu",
                 "blockQuote",
                 "admonition",
@@ -173,15 +176,24 @@ export function buildClassicToolbar(multilineToolbar: boolean, aiAssistant: bool
                 "code",
                 "codeBlock",
                 "|",
-                "footnote",
                 {
                     ...buildInsertGroup(),
-                    items: ["link", "linkEmbed", "bookmark", "internallink", "contentEmbed", "|", "collapsible", "tabs", "multicolumnLayout", "math", "drawingCanvas", "mermaid", "horizontalLine", "pageBreak", "|", "dateTime", "specialCharacters", "emoji", "insertIcon"]
+                    items: [
+                        "collapsible", "tabs", "multicolumnLayout",
+                        "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
+                        "horizontalLine", "pageBreak",
+                        "|",
+                        "bookmark", "footnote", "dateTime",
+                        "specialCharacters", "emoji", "insertIcon",
+                        "|",
+                        "contentEmbed", "childNote"
+                    ]
                 },
                 "|",
                 buildAlignmentToolbar(),
                 "outdent",
                 "indent",
+                "sortSelection",
                 "|",
                 "insertTemplate",
                 "markdownImport",
@@ -238,20 +250,29 @@ export function buildFloatingToolbar(aiAssistant: boolean) {
             "numberedList",
             "todoList",
             "|",
+            "link",
             "attachMenu",
             "blockQuote",
             "admonition",
             "codeBlock",
             "insertTable",
-            "footnote",
             {
                 ...buildInsertGroup(),
-                items: ["link", "linkEmbed", "bookmark", "internallink", "contentEmbed", "|", "collapsible", "tabs", "multicolumnLayout", "math", "drawingCanvas", "mermaid", "horizontalLine", "pageBreak", "dateTime"]
+                items: [
+                    "collapsible", "tabs", "multicolumnLayout",
+                    "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
+                    "horizontalLine", "pageBreak",
+                    "|",
+                    "bookmark", "footnote", "dateTime",
+                    "|",
+                    "contentEmbed", "childNote"
+                ]
             },
             "|",
             buildAlignmentToolbar(),
             "outdent",
             "indent",
+            "sortSelection",
             "|",
             "insertTemplate",
             "markdownImport",

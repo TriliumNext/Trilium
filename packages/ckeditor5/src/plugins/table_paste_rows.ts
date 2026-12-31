@@ -1,7 +1,7 @@
 import { Command, Plugin, Table, TableClipboard, TableUtils, TableWalker } from "ckeditor5";
 import type { Editor, ModelInsertContentEvent } from "ckeditor5";
 
-import CutToNotePlugin from "./cuttonote.js";
+import ClipboardPasteTarget from "./clipboard_paste_target.js";
 import { splitIntoGroups } from "./table_move/table_move_groups.js";
 
 /**
@@ -11,7 +11,7 @@ import { splitIntoGroups } from "./table_move/table_move_groups.js";
 export default class TablePasteRows extends Plugin {
 
     static get requires() {
-        return [CutToNotePlugin, Table, TableUtils] as const;
+        return [ClipboardPasteTarget, Table, TableUtils] as const;
     }
 
     static get pluginName() {
@@ -66,7 +66,6 @@ export class TablePasteRowsCommand extends Command {
         const tableUtils = editor.plugins.get(TableUtils);
         const cells = tableUtils.getSelectionAffectedTableCells(model.document.selection);
         const table = cells[0]?.findAncestor("table");
-        /* v8 ignore next 3 -- defensive: disabled whenever the selection is outside a table */
         if (!table) {
             return;
         }

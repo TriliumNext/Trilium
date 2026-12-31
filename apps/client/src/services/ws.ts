@@ -2,17 +2,18 @@ import { WebSocketMessage } from "@triliumnext/commons";
 
 import appContext from "../components/app_context.js";
 import type { EntityChange } from "../server_types.js";
-import bundleService from "./bundle.js";
 import froca from "./froca.js";
-import frocaUpdater from "./froca_updater.js";
+import frocaUpdater, { getLoggableEntityChange } from "./froca_updater.js";
 import { t } from "./i18n.js";
 import options from "./options.js";
 import server from "./server.js";
-import toastService, { showUnhandledError } from "./toast.js";
+import toastService, { showSyncStopped, showUnhandledError } from "./toast.js";
 import utils, { getErrorMessage, isPreAuthScreen } from "./utils.js";
 
 type MessageHandler = (message: WebSocketMessage) => void;
 let messageHandlers: MessageHandler[] = [];
+/** The listeners of {@link subscribeToReconnect}. */
+const reconnectListeners: (() => void)[] = [];
 
 let ws: WebSocket;
 // In Electron desktop, messaging goes over Chromium IPC (no TCP socket,
@@ -24,7 +25,22 @@ let lastAcceptedEntityChangeId = window.glob.maxEntityChangeIdAtLoad ?? 0;
 let lastAcceptedEntityChangeSyncId = window.glob.maxEntityChangeSyncIdAtLoad ?? 0;
 let lastProcessedEntityChangeId = window.glob.maxEntityChangeIdAtLoad ?? 0;
 let lastPingTs: number;
+let unansweredPingSince: number | null = null;
 let frontendUpdateDataQueue: EntityChange[] = [];
+
+/** The close code that the backend sends when it refuses the CSRF token of a connection. */
+const CSRF_REFUSED_CLOSE_CODE = 4403;
+/** Whether the token was renewed after a refusal since the last admitted connection. */
+let isCsrfTokenRenewed = false;
+let isRenewingCsrfToken = false;
+/** Whether the renewed token was refused too, after which the socket stays closed. */
+let areLiveUpdatesRefused = false;
+/** Whether this page is logging out, after which the socket stays closed too. */
+let isLoggingOut = false;
+/** Whether the backend has admitted the current connection, which its first message tells. */
+let isConnectionAdmitted = false;
+/** Whether the backend has admitted a connection since the page loaded. */
+let wasConnectionAdmitted = false;
 
 function sendOutgoing(message: object): boolean {
     if (ipcWs) {
@@ -69,11 +85,24 @@ export function unsubscribeToMessage(messageHandler: MessageHandler) {
 }
 
 /**
+ * Calls `listener` each time the backend admits a connection after an earlier one. The messages
+ * sent in between are lost, so a listener loads what it shows again.
+ */
+export function subscribeToReconnect(listener: () => void) {
+    reconnectListeners.push(listener);
+}
+
+/**
  * Dispatch a message to all handlers and process it.
  * This is the main entry point for incoming messages from any provider
  * (WebSocket, Worker, etc.)
  */
 export async function dispatchMessage(message: WebSocketMessage) {
+    // Every window shows decrypted notes from now on, so an expiry `ping` must reload each one.
+    if (message.type === "protectedSessionLogin") {
+        glob.isProtectedSessionAvailable = true;
+    }
+
     // Notify all subscribers
     for (const messageHandler of messageHandlers) {
         messageHandler(message);
@@ -86,6 +115,8 @@ export async function dispatchMessage(message: WebSocketMessage) {
     // Process the message
     if (messageType === "ping") {
         lastPingTs = Date.now();
+        unansweredPingSince = null;
+        toastService.closePersistent("lost-websocket-connection");
 
         // The backend expires the protected session with a one-shot `reload-frontend` broadcast;
         // if the connection was down at that moment, the client would keep showing decrypted
@@ -101,26 +132,26 @@ export async function dispatchMessage(message: WebSocketMessage) {
     } else if (messageType === "frontend-update") {
         await executeFrontendUpdate(msg.data.entityChanges);
     } else if (messageType === "sync-hash-check-failed") {
-        // Not auto-dismissed after the usual few seconds: syncing stays broken until the user acts,
-        // and the backend only reports it once (it would otherwise recur with every sync attempt).
-        // The sector list is interpolated unescaped ({{- }}) since the toast renders its message as
-        // text: i18next's HTML escaping would only turn the `entityName/sector` slash into a
-        // literal `&#x2F;`.
-        toastService.showErrorTitleAndMessage(
-            t("ws.sync-hash-check-failed-title"),
-            t("ws.sync-hash-check-failed", { sectors: (msg.sectors ?? []).join(", ") }),
-            50 * 60000
-        );
+        showSyncStopped(msg.sectors);
+    } else if (messageType === "blob-download") {
+        if (msg.outcome === "downloaded") {
+            await frocaUpdater.processDownloadedBlob(msg.blobId);
+        }
     } else if (messageType === "consistency-checks-failed") {
         toastService.showError(t("ws.consistency-checks-failed"), 50 * 60000);
     } else if (messageType === "api-log-messages") {
         appContext.triggerEvent("apiLogMessages", { noteId: msg.noteId, messages: msg.messages });
+    } else if (messageType === "reminder-status-changed") {
+        appContext.triggerEvent("reminderStatusChanged", { noteIds: msg.noteIds });
+    } else if (messageType === "reminder-list-changed") {
+        appContext.triggerEvent("reminderListChanged", { revision: msg.revision });
     } else if (messageType === "toast") {
         toastService.showMessage(msg.message, msg.timeout);
     } else if (messageType === "unhandled-error") {
         showUnhandledError(msg.message, msg.stack);
     } else if (messageType === "execute-script") {
         const originEntity = msg.originEntityId ? await froca.getNote(msg.originEntityId) : null;
+        const { default: bundleService } = await import("./bundle.js");
 
         bundleService.getAndExecuteBundle(msg.currentNoteId, originEntity, msg.script, msg.params);
     }
@@ -136,12 +167,15 @@ function logRows(entityChanges: EntityChange[]) {
     const filteredRows = entityChanges.filter((row) => !processedEntityChangeIds.has(row.id) && (row.entityName !== "options" || row.entityId !== "openNoteContexts"));
 
     if (filteredRows.length > 0) {
-        console.debug(utils.now(), "Frontend update data: ", filteredRows);
+        console.debug(utils.now(), "Frontend update data: ",
+            filteredRows.map(getLoggableEntityChange));
     }
 }
 
 async function executeFrontendUpdate(entityChanges: EntityChange[]) {
     lastPingTs = Date.now();
+    unansweredPingSince = null;
+    toastService.closePersistent("lost-websocket-connection");
 
     if (entityChanges.length > 0) {
         logRows(entityChanges);
@@ -210,6 +244,20 @@ async function runInUpdateQueue(task: () => Promise<void>) {
  * This is only used in WebSocket mode (not standalone).
  */
 async function handleWebSocketMessage(event: MessageEvent<string>) {
+    // Messages arrive only over a connection that the backend admitted.
+    isCsrfTokenRenewed = false;
+    if (!isConnectionAdmitted) {
+        isConnectionAdmitted = true;
+        if (wasConnectionAdmitted) {
+            for (const listener of reconnectListeners) {
+                listener();
+            }
+            // The `reminder-status-changed` messages sent meanwhile are lost.
+            appContext.triggerEvent("reminderStatusChanged", { noteIds: null });
+            appContext.triggerEvent("reminderListChanged", {});
+        }
+        wasConnectionAdmitted = true;
+    }
     const message = JSON.parse(event.data) as WebSocketMessage;
     await dispatchMessage(message);
 }
@@ -270,7 +318,8 @@ async function consumeFrontendUpdateData() {
                 // if there's an error in updating the frontend, then the easy option to recover is to reload the frontend completely
                 utils.reloadFrontendApp(`processing entity changes failed: ${e.message}`);
             } else {
-                console.log("nonProcessedEntityChanges causing the timeout", nonProcessedEntityChanges);
+                console.log("nonProcessedEntityChanges causing the timeout",
+                    nonProcessedEntityChanges.map(getLoggableEntityChange));
 
                 toastService.showError(t("ws.encountered-error", { message: e.message }));
             }
@@ -299,11 +348,57 @@ function connectWebSocket() {
 
     // use wss for secure messaging
     const ws = new WebSocket(webSocketUri);
-    ws.onopen = () => console.debug(utils.now(), `Connected to server ${webSocketUri} with WebSocket`);
+    isConnectionAdmitted = false;
+    ws.onopen = () => {
+        // The backend admits a connection only when its first message is the page's CSRF token.
+        ws.send(JSON.stringify({ type: "csrf-token", token: glob.csrfToken }));
+        console.debug(utils.now(), `Connected to server ${webSocketUri} with WebSocket`);
+    };
     ws.onmessage = handleWebSocketMessage;
-    // we're not handling ws.onclose here because reconnection is done in sendPing()
+    // Reconnection is done in sendPing(), except after a refused token.
+    ws.onclose = (event) => {
+        if (event.code === CSRF_REFUSED_CLOSE_CODE) {
+            void renewRefusedToken();
+        }
+    };
 
     return ws;
+}
+
+/** Connects again once with a new CSRF token, and stops after a second refusal. */
+async function renewRefusedToken() {
+    if (isCsrfTokenRenewed) {
+        areLiveUpdatesRefused = true;
+        showLostConnectionToast();
+        return;
+    }
+
+    isCsrfTokenRenewed = true;
+    isRenewingCsrfToken = true;
+    try {
+        await server.refreshCsrfToken();
+    } finally {
+        isRenewingCsrfToken = false;
+    }
+    ws = connectWebSocket();
+}
+
+/**
+ * Closes the socket of the page that logs out. The backend asks the pages of the session to reload,
+ * which would cancel the navigation to the logout route.
+ */
+function closeForLogout() {
+    isLoggingOut = true;
+    ws?.close();
+}
+
+function showLostConnectionToast() {
+    toastService.showPersistent({
+        id: "lost-websocket-connection",
+        title: t("ws.lost-websocket-connection-title"),
+        message: t("ws.lost-websocket-connection-message"),
+        icon: "no-signal"
+    });
 }
 
 async function sendPing() {
@@ -320,28 +415,37 @@ async function sendPing() {
         return;
     }
 
-    if (Date.now() - lastPingTs > 30000) {
+    const now = Date.now();
+    const isConnectionLost = unansweredPingSince !== null && now - unansweredPingSince > 30000;
+
+    if (isConnectionLost) {
         console.warn(utils.now(), "Lost websocket connection to the backend");
-        toastService.showPersistent({
-            id: "lost-websocket-connection",
-            title: t("ws.lost-websocket-connection-title"),
-            message: t("ws.lost-websocket-connection-message"),
-            icon: "no-signal"
-        });
+        showLostConnectionToast();
     }
 
     if (ws.readyState === ws.OPEN) {
-        toastService.closePersistent("lost-websocket-connection");
+        if (!isConnectionLost) {
+            toastService.closePersistent("lost-websocket-connection");
+        }
+        if (unansweredPingSince === null) {
+            unansweredPingSince = now;
+        }
         ws.send(
             JSON.stringify({
                 type: "ping",
                 lastEntityChangeId: lastAcceptedEntityChangeId
             })
         );
-    } else if (ws.readyState === ws.CLOSED || ws.readyState === ws.CLOSING) {
-        console.log(utils.now(), "WS closed or closing, trying to reconnect");
+    } else {
+        if (unansweredPingSince === null) {
+            unansweredPingSince = now;
+        }
+        const isReconnectHeld = isRenewingCsrfToken || areLiveUpdatesRefused || isLoggingOut;
+        if ((ws.readyState === ws.CLOSED || ws.readyState === ws.CLOSING) && !isReconnectHeld) {
+            console.log(utils.now(), "WS closed or closing, trying to reconnect");
 
-        ws = connectWebSocket();
+            ws = connectWebSocket();
+        }
     }
 }
 
@@ -391,6 +495,7 @@ export function throwError(message: string) {
 
 export default {
     logError,
+    closeForLogout,
     subscribeToMessages,
     waitForMaxKnownEntityChangeId,
     reloadFroca,

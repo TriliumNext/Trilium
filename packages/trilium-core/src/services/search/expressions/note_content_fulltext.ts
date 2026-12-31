@@ -102,6 +102,8 @@ class NoteContentFulltextExp extends Expression {
         }
 
         const resultNoteSet = new NoteSet();
+        // The notes whose content findInText() matched against, whatever the outcome.
+        const readNoteIds = new Set<string>();
 
         // Search through notes with content, reading only those of `inputNoteSet`.
         for (const row of getSql().iterateRows<SearchRow>(`
@@ -111,16 +113,18 @@ class NoteContentFulltextExp extends Expression {
                   AND isDeleted = 0
                   AND LENGTH(content) < ${MAX_SEARCH_CONTENT_SIZE}
                   AND noteId IN (SELECT value FROM json_each(?))`, [ inputNoteSet.toSqlParam() ])) {
-            this.findInText(row, inputNoteSet, resultNoteSet, searchContext);
+            this.readContent(row, inputNoteSet, resultNoteSet, searchContext, readNoteIds);
         }
 
-        this.findInVirtualNotes(inputNoteSet, resultNoteSet, searchContext);
+        this.findInVirtualNotes(inputNoteSet, resultNoteSet, searchContext, readNoteIds);
 
         // For exact match with flatText, also search notes WITHOUT content (they may have matching attributes)
         if (this.flatText && (this.operator === "=" || this.operator === "!=")) {
             for (const note of inputNoteSet.notes) {
-                // Skip if already found or doesn't exist
-                if (resultNoteSet.hasNoteId(note.noteId) || !(note.noteId in becca.notes)) {
+                // Skip if already found or doesn't exist. A negation needs the body as well as the
+                // attributes to miss, so a note whose body findInText() rejected stays out.
+                if (resultNoteSet.hasNoteId(note.noteId) || !(note.noteId in becca.notes)
+                    || (this.operator === "!=" && readNoteIds.has(note.noteId))) {
                     continue;
                 }
 
@@ -235,7 +239,7 @@ class NoteContentFulltextExp extends Expression {
      * only reaches them when it opts into hidden notes or scopes itself to the subtree — which is
      * why this pass does not change what an ordinary search finds.
      */
-    findInVirtualNotes(inputNoteSet: NoteSet, resultNoteSet: NoteSet, searchContext: SearchContext) {
+    findInVirtualNotes(inputNoteSet: NoteSet, resultNoteSet: NoteSet, searchContext: SearchContext, readNoteIds: Set<string>) {
         for (const noteId in becca.notes) {
             const note = becca.notes[noteId];
 
@@ -250,7 +254,14 @@ class NoteContentFulltextExp extends Expression {
             }
 
             // Virtual notes are never protected — nothing about them is user data.
-            this.findInText({ noteId, type: note.type, mime: note.mime, content, isProtected: false }, inputNoteSet, resultNoteSet, searchContext);
+            this.readContent({ noteId, type: note.type, mime: note.mime, content, isProtected: false }, inputNoteSet, resultNoteSet, searchContext, readNoteIds);
+        }
+    }
+
+    /** Runs {@link findInText} and adds the note to `readNoteIds` when its content was matched against. */
+    private readContent(row: SearchRow, inputNoteSet: NoteSet, resultNoteSet: NoteSet, searchContext: SearchContext, readNoteIds: Set<string>) {
+        if (this.findInText(row, inputNoteSet, resultNoteSet, searchContext) !== undefined) {
+            readNoteIds.add(row.noteId);
         }
     }
 
@@ -276,7 +287,8 @@ class NoteContentFulltextExp extends Expression {
             return;
         }
 
-        content = preprocessContent(content, type, mime, this.raw, (id) => becca.notes[id]?.title ?? null);
+        const resolveTitle = (id: string) => readableTitle(id, searchContext);
+        content = preprocessContent(content, type, mime, this.raw, resolveTitle);
 
         // Apply content size validation and preprocessing
         const processedContent = validateAndPreprocessContent(content, noteId);
@@ -481,6 +493,7 @@ class NoteContentFulltextExp extends Expression {
 
         // Apply content size limits for phrase matching
         const limitedText = validateAndPreprocessContent(searchText);
+        /* v8 ignore next 3 -- findInText() only calls this with non-empty content, which is never null here */
         if (!limitedText) {
             return false;
         }
@@ -488,6 +501,7 @@ class NoteContentFulltextExp extends Expression {
         const words = limitedText.toLowerCase().split(/\s+/);
 
         // Only skip phrase matching for truly extreme word counts that could crash the system
+        /* v8 ignore next 4 -- validateAndPreprocessContent() caps the word count; only text past its 100 MB size cut gets here */
         if (words.length > FUZZY_SEARCH_CONFIG.ABSOLUTE_MAX_WORD_COUNT) {
             console.error(`Phrase matching skipped due to extreme word count that could cause system instability: ${words.length} words`);
             return false;
@@ -589,6 +603,12 @@ class NoteContentFulltextExp extends Expression {
     private fuzzyMatchSingle(token: string, word: string): string | null {
         return fuzzyMatchWordWithResult(token, word, getAutoMaxEditDistance(token.length));
     }
+}
+
+/** The title of a note that a reference link in the content names, when the query can read it. */
+function readableTitle(noteId: string, searchContext: SearchContext) {
+    const note = becca.notes[noteId];
+    return note && searchContext.canRead(note) ? note.title : null;
 }
 
 export default NoteContentFulltextExp;

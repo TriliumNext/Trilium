@@ -2,16 +2,34 @@ import type { ToggleInParentResponse } from "@triliumnext/commons";
 
 import appContext from "../components/app_context.js";
 import type FNote from "../entities/fnote.js";
-import { setBooleanWithInheritance } from "../services/attributes.js";
+import { setBooleanWithInheritance, setLabelValueWithInheritance } from "../services/attributes.js";
 import branchService from "../services/branches.js";
 import { t } from "../services/i18n.js";
 import options from "../services/options.js";
 import server from "../services/server.js";
 import toast from "../services/toast.js";
-import { isMobile, reloadFrontendApp } from "../services/utils.js";
+import { isMobile } from "../services/utils.js";
 import contextMenu, { type ContextMenuEvent, type MenuItem } from "./context_menu.js";
 
 const VISIBLE_LAUNCHER_PARENTS = ["_lbVisibleLaunchers", "_lbMobileVisibleLaunchers"];
+
+/**
+ * The `#bookmarkOpenMode` values in menu order, each with the icon of the link menu item that opens
+ * a note the same way.
+ */
+export const BOOKMARK_OPEN_MODES = [
+    { value: "currentTab", uiIcon: "bx bx-tab",
+        titleKey: "launcher_button_context_menu.open_mode_current_tab" },
+    { value: "newTab", uiIcon: "bx bx-link-external",
+        titleKey: "launcher_button_context_menu.open_mode_new_tab" },
+    { value: "newSplit", uiIcon: "bx bx-dock-right",
+        titleKey: "launcher_button_context_menu.open_mode_new_split" },
+    { value: "newWindow", uiIcon: "bx bx-window-open",
+        titleKey: "launcher_button_context_menu.open_mode_new_window" },
+    { value: "quickEdit", uiIcon: "bx bx-edit",
+        titleKey: "launcher_button_context_menu.open_mode_quick_edit" }
+] as const;
+const DEFAULT_OPEN_MODE = "currentTab";
 
 function getVisibleLauncherBranch(launcherNote: FNote) {
     return launcherNote.getParentBranches().find((b) => VISIBLE_LAUNCHER_PARENTS.includes(b.parentNoteId));
@@ -105,7 +123,11 @@ export async function showLauncherContextMenu<T extends string>(
     if (launcherNote && canRemoveFromLaunchBar(launcherNote, options.parentNoteId)) {
         // Bookmarks and dropped notes are regular notes, which `#bookmarkFolder` shows as folders.
         if (launcherNote.type !== "launcher") {
-            pushGroup(widgetItems, buildShowAsFolderItem(launcherNote));
+            pushGroup(
+                widgetItems,
+                buildOpenModeItem(launcherNote),
+                buildShowAsFolderItem(launcherNote)
+            );
         }
         pushGroup(widgetItems, {
             title: t("launcher_button_context_menu.remove_from_launch_bar"),
@@ -126,6 +148,7 @@ export async function showLauncherContextMenu<T extends string>(
         items,
         selectMenuItemHandler: ({ command }) => {
             if (command === REMOVE_COMMAND) {
+                /* v8 ignore else -- the removal item exists only when `launcherNote` is set */
                 if (launcherNote) {
                     void removeFromLaunchBar(launcherNote, options.parentNoteId);
                 }
@@ -136,12 +159,37 @@ export async function showLauncherContextMenu<T extends string>(
     });
 }
 
-/** Appends `item` to `items` as a group of its own. */
-function pushGroup(items: MenuItem<string>[], item: MenuItem<string>) {
+/** Appends `group` to `items` as a group of its own. */
+function pushGroup(items: MenuItem<string>[], ...group: MenuItem<string>[]) {
     if (items.length > 0) {
         items.push({ kind: "separator" });
     }
-    items.push(item);
+    items.push(...group);
+}
+
+/**
+ * The _Open mode_ submenu, which sets where a click on the note's button opens it. A folder's mode
+ * is inheritable, so the notes in its menu follow it, and the check shows the mode they follow.
+ */
+function buildOpenModeItem(note: FNote): MenuItem<string> {
+    const isFolder = note.isLabelTruthy("bookmarkFolder");
+    const labels = note.getLabels("bookmarkOpenMode");
+    const labelValue = (isFolder ? labels.find((label) => label.isInheritable) : labels[0])?.value;
+    const current = BOOKMARK_OPEN_MODES.find((mode) => mode.value === labelValue)?.value
+        ?? DEFAULT_OPEN_MODE;
+
+    return {
+        title: t("launcher_button_context_menu.open_mode"),
+        uiIcon: "bx bx-link-external",
+        items: BOOKMARK_OPEN_MODES.map(({ value, titleKey, uiIcon }) => ({
+            title: t(titleKey),
+            uiIcon,
+            checked: value === current,
+            handler: () => setLabelValueWithInheritance(
+                note, "bookmarkOpenMode", value, DEFAULT_OPEN_MODE, isFolder
+            )
+        }))
+    };
 }
 
 function buildShowAsFolderItem(note: FNote): MenuItem<string> {
@@ -152,22 +200,6 @@ function buildShowAsFolderItem(note: FNote): MenuItem<string> {
         checked: isFolder,
         handler: () => setBooleanWithInheritance(note, "bookmarkFolder", !isFolder)
     };
-}
-
-/**
- * Shows a context menu containing only the shared launch-bar management segment. Used by launch-bar chrome
- * that is not itself a launcher (e.g. the left-pane toggle), which has no launcher-specific items to add.
- */
-export function showLaunchBarManagementContextMenu(e: ContextMenuEvent) {
-    e.preventDefault();
-
-    contextMenu.show<string>({
-        x: e.pageX ?? 0,
-        y: e.pageY ?? 0,
-        items: buildLaunchBarManagementItems(),
-        // The items are self-contained via their own handlers, so nothing needs to be routed here.
-        selectMenuItemHandler: () => {}
-    });
 }
 
 /**
@@ -202,8 +234,7 @@ function buildOrientationItem(target: "vertical" | "horizontal", currentOrientat
     const isCurrent = currentOrientation === target;
     const label = target === "vertical" ? t("theme.layout-vertical-title") : t("theme.layout-horizontal-title");
     return {
-        // The unchecked item triggers a reload when picked, so hint that after its label.
-        title: isCurrent ? label : `${label} ${t("launcher_button_context_menu.will_reload_frontend")}`,
+        title: label,
         // `bx-empty` reserves the icon slot so unchecked items stay aligned with the checked one.
         uiIcon: "bx bx-empty",
         checked: isCurrent,
@@ -217,6 +248,4 @@ async function setLayoutOrientation(orientation: "vertical" | "horizontal") {
     }
 
     await options.save("layoutOrientation", orientation);
-    // The layout tree and body classes are computed once at boot, so a reload is required to apply the change.
-    reloadFrontendApp(`layout orientation change: ${orientation}`);
 }

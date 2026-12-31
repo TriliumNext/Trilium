@@ -3,7 +3,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { RefObject } from "preact";
 
 import Icon from "../../react/Icon";
-import { DEFAULT_SIDEBAR, useExcalidrawTranslation } from "./CanvasEmbedTools";
+import { DEFAULT_SIDEBAR, SEARCH_TAB, useExcalidrawTranslation } from "./CanvasEmbedTools";
 
 interface CanvasDrawingMenuProps {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
@@ -19,7 +19,14 @@ export default function CanvasDrawingMenu({ apiRef, isEditable }: CanvasDrawingM
             <MainMenu.DefaultItems.LoadScene />
             <MainMenu.DefaultItems.SaveAsImage />
             <MainMenu.Separator />
-            <MainMenu.DefaultItems.SearchMenu />
+            <MainMenu.Item
+                icon={<Icon icon="bx bx-search" />}
+                onSelect={() => apiRef.current?.toggleSidebar({
+                    name: DEFAULT_SIDEBAR, tab: SEARCH_TAB, force: true
+                })}
+            >
+                {t("search.title")}
+            </MainMenu.Item>
             {isEditable && (
                 <MainMenu.Item
                     icon={<Icon icon="bx bx-library" />}
@@ -33,15 +40,11 @@ export default function CanvasDrawingMenu({ apiRef, isEditable }: CanvasDrawingM
     );
 }
 
+/**
+ * The main menu of Excalidraw in a canvas note, empty: the menu of `CanvasToolChooser` holds the
+ * background and `CanvasToolChooser.css` hides this one, which still renders, since without it
+ * Excalidraw shows its default menu. Renders inside `<Excalidraw>`.
+ */
 export function CanvasNoteMenu() {
-    return (
-        <MainMenu>
-            <MainMenu.DefaultItems.LoadScene />
-            <MainMenu.DefaultItems.SaveAsImage />
-            <MainMenu.DefaultItems.SearchMenu />
-            <MainMenu.DefaultItems.Help />
-            <MainMenu.DefaultItems.ClearCanvas />
-            <MainMenu.DefaultItems.ChangeCanvasBackground />
-        </MainMenu>
-    );
+    return <MainMenu />;
 }

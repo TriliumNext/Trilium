@@ -1,5 +1,5 @@
 import { BootstrapDefinition } from "@triliumnext/commons";
-import { attributes, BNote, getSharedBootstrapItems, icon_packs as iconPackService, options as optionService, password as passwordService, sql_init, task_states } from "@triliumnext/core";
+import { attributes, BNote, getSharedBootstrapItems, options as optionService, password as passwordService, routes, sql_init } from "@triliumnext/core";
 import type { Request, Response } from "express";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -8,10 +8,12 @@ import assetPath from "../services/asset_path.js";
 import config from "../services/config.js";
 import { getLog } from "@triliumnext/core";
 import { isInternalElectronRequest } from "../services/electron_request.js";
+import { isInteractiveSession } from "../services/login_session.js";
 import port from "../services/port.js";
 import openID from "../services/open_id.js";
-import { isDev, isMac, supportsBackgroundMaterial } from "../services/utils.js";
-import totp from "../services/totp.js";
+import { isDev, isElectron, isMac, supportsBackgroundMaterial } from "../services/utils.js";
+import { getSecondFactorCheck } from "../services/second_factor.js";
+import { getKnownCpuArchMismatch } from "./api/system_info.js";
 import { generateCsrfToken } from "./csrf_protection.js";
 
 type View = "desktop" | "mobile" | "print";
@@ -48,8 +50,12 @@ export function bootstrap(req: Request, res: Response) {
         // to trust whoever can reach it. Asked for anywhere else, the screen would be holding out
         // for an answer the routes behind it were never going to want. The second factor rides on
         // the same exemption, since it is only ever asked for alongside the password.
-        setupAuthRequired: sharedItems.setupAuthRequired && !isElectronRenderer && !noAuthentication,
+        // Over the network the lock does not depend on the password row, which syncs.
+        setupAuthRequired: sharedItems.hasExistingData === true && !isElectronRenderer
+            && !noAuthentication,
         setupSecondFactorRequired: sharedItems.setupSecondFactorRequired && !isElectronRenderer && !noAuthentication,
+        setupLockedWithoutPassword: sharedItems.hasExistingData === true && !isElectronRenderer
+            && !noAuthentication && !passwordService.isPasswordSet(),
         baseApiUrl: "api/",
         appPath,
         isStandalone: false,
@@ -97,8 +103,12 @@ export function bootstrap(req: Request, res: Response) {
         // session data) carrying `passwordSet: false`; theme and icon-pack CSS still come
         // from commonItems so the screen matches the rest of the app.
         res.send({
-            ...commonItems,
+            ...withoutInstanceState(commonItems),
             passwordSet: false,
+            setPasswordInDesktopApp: isElectron,
+            passwordRemoved: !!optionService.getOptionOrNull("encryptedDataKey"),
+            // The font options belong to the user, who has not signed in yet.
+            fontCss: undefined,
             hasNativeTitleBar: false,
             hasBackgroundEffects: false,
             isMainWindow: true
@@ -106,7 +116,8 @@ export function bootstrap(req: Request, res: Response) {
         return;
     }
 
-    if (!isElectronRenderer && !noAuthentication && !req.session.loggedIn) {
+    // A sync session is treated as logged out, so it gets no CSRF token.
+    if (!isElectronRenderer && !noAuthentication && !isInteractiveSession(req.session)) {
         // Pre-auth window: a password is set but the user hasn't logged in. Skipped only
         // for the trusted desktop renderer, which doesn't gate on a web session; a browser
         // reaching the desktop's HTTP listener still logs in here. Serve a minimal payload
@@ -127,13 +138,16 @@ export function bootstrap(req: Request, res: Response) {
         const ssoConnectionFailed = Boolean(req.session.ssoConnectionFailed);
         delete req.session.ssoConnectionFailed;
         res.send({
-            ...commonItems,
+            ...withoutInstanceState(commonItems),
             loggedIn: false,
+            fontCss: undefined,
             login: {
                 ssoEnabled: openID.isOpenIDEnabled(),
                 ssoIssuerName: openID.getSSOIssuerName(),
                 ssoIssuerIcon: openID.getSSOIssuerIcon(),
-                totpEnabled: totp.isTotpEnabled(),
+                // Also shown for a factor that cannot be checked and for the words of the
+                // reset variable.
+                totpEnabled: getSecondFactorCheck() !== "none",
                 ssoError,
                 ssoConnectionFailed
             },
@@ -153,7 +167,6 @@ export function bootstrap(req: Request, res: Response) {
 
     const options = optionService.getOptionMap();
     const nativeTitleBarVisible = options.nativeTitleBarVisible === "true";
-    const iconPacks = iconPackService.getIconPacks();
 
     // One-shot: consume the enrollment flag set by the OIDC afterCallback so the client toasts the
     // successful connection exactly once after the post-enrollment redirect.
@@ -177,21 +190,16 @@ export function bootstrap(req: Request, res: Response) {
         csrfToken,
         oauthJustEnrolled,
         oauthConnectionFailed,
+        // What the client would otherwise ask for as it starts, `/api/options` and `/api/system-checks`.
+        options: routes.getClientOptions(),
+        isCpuArchMismatch: getKnownCpuArchMismatch(),
         hasNativeTitleBar: isElectronRenderer && nativeTitleBarVisible,
         hasBackgroundEffects: options.backgroundEffects === "true"
+            && options.eInkMode !== "true"
             && isElectronRenderer
             && (supportsBackgroundMaterial || isMac)
             && !nativeTitleBarVisible,
-        isMainWindow: view === "mobile" ? true : !req.query.extraWindow,
-        iconPackCss: [
-            ...iconPacks
-                .map((p: iconPackService.ProcessedIconPack) => iconPackService.generateCss(p, p.builtin
-                    ? `${assetPath}/fonts/${p.fontAttachmentId}.${iconPackService.MIME_TO_EXTENSION_MAPPINGS[p.fontMime]}`
-                    : `api/attachments/download/${p.fontAttachmentId}`)),
-            task_states.generateTaskStateCss(iconPacks)
-        ]
-            .filter(Boolean)
-            .join("\n\n"),
+        isMainWindow: view === "mobile" ? true : !req.query.extraWindow
     } satisfies BootstrapDefinition);
 }
 
@@ -234,4 +242,15 @@ export function getView(req: Request): View {
     }
 
     return "desktop";
+}
+
+/** The items for a browser without a session, which is not told what goes on in the instance. */
+function withoutInstanceState<T extends object>(items: T) {
+    return {
+        ...items,
+        isProtectedSessionAvailable: false,
+        maxEntityChangeIdAtLoad: undefined,
+        maxEntityChangeSyncIdAtLoad: undefined,
+        documentIdHash: undefined
+    };
 }

@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getContext } from "../../services/context.js";
 import noteService from "../../services/notes.js";
+import reminderHooks from "../../services/reminders/hooks.js";
+import { getSql } from "../../services/sql/index.js";
 import { randomString } from "../../services/utils/index.js";
 import becca from "../becca.js";
-import BAttribute from "./battribute.js";
+import BAttribute, { REMINDER_WRITE } from "./battribute.js";
 import BNote from "./bnote.js";
 
 let counter = 0;
@@ -422,6 +424,106 @@ describe("BAttribute", () => {
 
             expect(makeAttr("label:").isDefinition()).toBe(false);
             expect(makeAttr("relation:").isDefinition()).toBe(false);
+        });
+    });
+
+    describe("the labels of the reminder service", () => {
+        it("are auto links, which the attribute editor neither shows nor deletes", () => {
+            const owner = createNote();
+            const attributeOf = (type: "label" | "relation", name: string) => new BAttribute({
+                attributeId: `attr-${randomString(8)}`, noteId: owner.noteId, type, name,
+                value: owner.noteId, position: 0, isInheritable: false
+            });
+
+            for (const name of [ "reminder:state", "reminder:activated", "reminder:mark" ]) {
+                expect(attributeOf("label", name).isAutoLink(), name).toBe(true);
+                expect(attributeOf("relation", name).isAutoLink(), name).toBe(true);
+            }
+            expect(attributeOf("label", "reminder").isAutoLink()).toBe(false);
+        });
+
+        it("are saved by the reminder code alone, also when a save renames one in place", () => {
+            const note = createNote();
+            const rowOf = (attributeId: string) => getSql().getRowOrNull<{ name: string }>(
+                "SELECT name FROM attributes WHERE attributeId = ?", [ attributeId ]);
+
+            getContext().init(() => {
+                const state = new BAttribute({
+                    noteId: note.noteId, type: "label", name: "reminder:state", value: "x"
+                });
+                expect(() => state.save()).toThrow(/only the reminder code/);
+                expect(state.attributeId).toBeUndefined();
+
+                const plain = note.addLabel("plain");
+                plain.name = "Reminder:Mark";
+                expect(() => plain.save()).toThrow(/only the reminder code/);
+                expect(rowOf(plain.attributeId)).toEqual({ name: "plain" });
+
+                state.save({ writer: REMINDER_WRITE });
+                expect(rowOf(state.attributeId)).toEqual({ name: "reminder:state" });
+                state.name = "plain";
+                expect(() => state.save()).toThrow(/only the reminder code/);
+                expect(rowOf(state.attributeId)).toEqual({ name: "reminder:state" });
+
+                const nameless = new BAttribute();
+                Object.assign(nameless, { noteId: note.noteId, type: "label" });
+                expect(() => nameless.save()).toThrow(/Invalid empty name/);
+            });
+        });
+
+        it("are saved under a date that the caller gives, as any label is", () => {
+            const note = createNote();
+            const date = "2026-12-04 10:00:00.001Z";
+
+            const label = getContext().init(() => {
+                const plain = note.addLabel("dated");
+                plain.value = "changed";
+                return plain.save({ utcDateModified: date });
+            });
+
+            expect(label.utcDateModified).toBe(date);
+            expect(getSql().getValue("SELECT utcDateModified FROM attributes WHERE attributeId = ?",
+                [ label.attributeId ])).toBe(date);
+            expect(getSql().getValue(/*sql*/`SELECT utcDateChanged FROM entity_changes
+                WHERE entityName = 'attributes' AND entityId = ?`, [ label.attributeId ]))
+                .toBe(date);
+        });
+    });
+
+    describe("a local write", () => {
+        it("hands the reminder service the stored row and the new one", () => {
+            const note = createNote();
+            const take = vi.spyOn(reminderHooks, "takeAttributeWrite");
+            try {
+                const label = getContext().init(() => new BAttribute({
+                    noteId: note.noteId, type: "label", name: "startDate", value: "2026-12-14"
+                }).save());
+                expect(take).toHaveBeenLastCalledWith(null,
+                    expect.objectContaining({ name: "startDate", value: "2026-12-14" }));
+
+                getContext().init(() => {
+                    label.name = "dueDate";
+                    label.save();
+                });
+                expect(take).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ name: "startDate" }),
+                    expect.objectContaining({ name: "dueDate" }));
+
+                getContext().init(() => label.markAsDeleted());
+                expect(take).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ name: "dueDate" }), null);
+
+                // The labels of a note that is being deleted go with the note.
+                const calls = take.mock.calls.length;
+                getContext().init(() => {
+                    new BAttribute({ noteId: note.noteId, type: "label", name: "startDate",
+                        value: "2026-12-15" }).save();
+                    note.deleteNote();
+                });
+                expect(take).toHaveBeenCalledTimes(calls + 1);
+            } finally {
+                take.mockRestore();
+            }
         });
     });
 });

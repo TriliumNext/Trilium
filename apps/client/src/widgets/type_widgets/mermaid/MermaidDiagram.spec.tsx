@@ -12,6 +12,7 @@ import { getContentEmbedTools } from "../text/content_embed_tools";
 import MermaidDiagram from "./MermaidDiagram";
 
 vi.mock("../../../services/mermaid", () => ({
+    getMermaidTheme: () => "dark",
     renderMermaidSvg: vi.fn(async () => "<svg></svg>")
 }));
 const openInAppHelpFromUrl = vi.hoisted(() => vi.fn());
@@ -19,11 +20,32 @@ vi.mock("../../../services/utils", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/utils")>(),
     openInAppHelpFromUrl
 }));
-// react-zoom-pan-pinch measures its boxes, which happy-dom cannot do.
-vi.mock("react-zoom-pan-pinch", () => ({
-    TransformWrapper: (props: { children?: ComponentChildren }) => <>{props.children}</>,
-    TransformComponent: (props: { children?: ComponentChildren }) => <div>{props.children}</div>
-}));
+// react-zoom-pan-pinch measures its boxes, which happy-dom cannot do. This fake keeps the scale,
+// and reports each change of it as the library does.
+vi.mock("react-zoom-pan-pinch", async () => {
+    const { forwardRef, useImperativeHandle, useRef } = await import("preact/compat");
+    interface FakeProps {
+        children?: ComponentChildren;
+        onTransform?: (ref: unknown, state: { scale: number }) => void;
+    }
+    return {
+        TransformWrapper: forwardRef((props: FakeProps, ref) => {
+            const state = useRef({ scale: 1 });
+            const apply = (scale: number) => {
+                state.current.scale = scale;
+                props.onTransform?.(null, { scale });
+            };
+            useImperativeHandle(ref, () => ({
+                instance: { state: state.current },
+                zoomIn: (step: number) => apply(state.current.scale + step),
+                zoomOut: (step: number) => apply(state.current.scale - step),
+                resetTransform: () => apply(1)
+            }));
+            return <>{props.children}</>;
+        }),
+        TransformComponent: (props: { children?: ComponentChildren }) => <div>{props.children}</div>
+    };
+});
 
 // `CodeEditor` reads the theme as a string, and the line numbers set to Auto from the option.
 options.set("codeNoteTheme", "");
@@ -45,7 +67,8 @@ describe("MermaidDiagram", () => {
         const { figure } = await mount({ editor: buildEditor() });
         expect(getContentEmbedTools(figure)).toMatchObject({
             hasEditableFlag: true,
-            hasDisplayModes: true
+            hasDisplayModes: true,
+            acceptsText: true
         });
     });
 
@@ -98,12 +121,53 @@ describe("MermaidDiagram", () => {
     it("groups the fullscreen with the zoom, and the help apart", async () => {
         const { figure } = await mount({ editor: buildEditor(), displayMode: "split" });
         figure.dataset.hideTitle = "true";
-        figure.dataset.boxSize = "medium";
+        figure.dataset.boxSize = "resizable";
         const tools = getContentEmbedTools(figure)?.getTools() ?? [];
         expect(tools.map(({ id, group }) => [ id, group ])).toEqual([
             [ "zoomOut", "zoom" ], [ "resetZoom", "zoom" ], [ "zoomIn", "zoom" ],
             [ "fullscreen", "zoom" ], [ "syntaxHelp", "help" ]
         ]);
+
+        // Without the diagram there is nothing to zoom.
+        const source = await mount({
+            editor: buildEditor(), displayMode: "source", hideTitle: true, boxSize: "resizable"
+        });
+        expect(getContentEmbedTools(source.figure)?.getTools().map(({ id }) => id))
+            .toEqual([ "fullscreen", "syntaxHelp" ]);
+    });
+
+    it("zooms and goes fullscreen from the toolbar, which follows the zoom level", async () => {
+        const { figure } = await mount({ editor: buildEditor() });
+        await waitForDiagram(figure);
+        const tools = getContentEmbedTools(figure);
+        if (!tools) throw new Error("Expected the tools of the diagram.");
+        const onChange = vi.fn();
+        const unsubscribe = tools.subscribe(onChange);
+        const level = () => Number.parseInt(
+            tools.getTools().find(({ id }) => id === "resetZoom")?.text ?? "", 10);
+        const run = (id: string) => act(async () => tools.execute(id));
+        expect(level()).toBe(100);
+        await run("zoomIn");
+        const zoomedIn = level();
+        expect(zoomedIn).toBeGreaterThan(100);
+        expect(onChange).toHaveBeenCalledOnce();
+        await run("zoomOut");
+        expect(level()).toBeLessThan(zoomedIn);
+        await run("zoomIn");
+        await run("resetZoom");
+        expect(level()).toBe(100);
+
+        onChange.mockClear();
+        unsubscribe();
+        await run("zoomIn");
+        expect(level()).toBe(zoomedIn);
+        expect(onChange).not.toHaveBeenCalled();
+
+        const box = figure.querySelector<HTMLElement>(".include-note-content");
+        if (!box) throw new Error("Expected the content box.");
+        box.requestFullscreen = vi.fn(async () => {});
+        await run("fullscreen");
+        expect(box.requestFullscreen).toHaveBeenCalledOnce();
     });
 
     it("shows a render error in the card of the Mermaid note", async () => {
@@ -128,6 +192,8 @@ describe("MermaidDiagram", () => {
         if (!box) throw new Error("Expected the content box.");
         await vi.waitFor(() => expect(figure.querySelector(".render-container svg")).not.toBeNull());
         expect(getZoomButtons(figure)).toBeNull();
+        // Drawn in the `--mermaid-theme` where the embed is, which a presentation sets.
+        expect(renderMermaidSvg).toHaveBeenCalledWith(expect.any(String), "dark");
 
         await act(async () => {
             box.dispatchEvent(new Event("enterFullscreen", { bubbles: true }));
@@ -144,7 +210,7 @@ describe("MermaidDiagram", () => {
     });
 
     it("offers fullscreen over a read-only diagram whose box has no title row", async () => {
-        const untitled = await mount({ editor: undefined, boxSize: "medium", hideTitle: true });
+        const untitled = await mount({ editor: undefined, boxSize: "resizable", hideTitle: true });
         await waitForDiagram(untitled.figure);
         const buttons = getZoomButtons(untitled.figure)?.querySelectorAll("button");
         // Zoom out, the zoom level, zoom in, fullscreen.
@@ -161,7 +227,7 @@ describe("MermaidDiagram", () => {
         });
         expect(getZoomButtons(untitled.figure)?.querySelectorAll("button")).toHaveLength(3);
 
-        for (const options of [ { boxSize: "small", hideTitle: true }, { boxSize: "full" } ]) {
+        for (const options of [ { boxSize: "compact", hideTitle: true }, { boxSize: "full" } ]) {
             const other = await mount({ editor: undefined, ...options });
             await waitForDiagram(other.figure);
             expect(getZoomButtons(other.figure)?.querySelectorAll("button")).toHaveLength(3);
@@ -207,6 +273,41 @@ describe("MermaidDiagram", () => {
         });
         expect(await isSourceEditable(figure)).toBe(false);
         expect(await findSourceView(figure)).toBe(view);
+    });
+
+    it("follows a source saved elsewhere, unless its own has unsaved edits", async () => {
+        const editor = buildEditor();
+        const { figure } = await mount({ editor, isEditable: true });
+        const view = await findSourceView(figure);
+        const box = figure.querySelector(".include-note-content");
+        if (!box) throw new Error("Expected the content box.");
+        const saveElsewhere = (content: string) => act(async () =>
+            render(<MermaidDiagram content={content} editor={editor} />, box));
+
+        await saveElsewhere("graph LR;");
+        await vi.waitFor(() => expect(view.state.doc.toString()).toBe("graph LR;"));
+        vi.mocked(renderMermaidSvg).mockClear();
+        editor.getUnsavedContent = () => "graph LR; A-->B";
+        await saveElsewhere("graph BT;");
+        expect(view.state.doc.toString()).toBe("graph LR;");
+        expect(renderMermaidSvg).not.toHaveBeenCalled();
+    });
+
+    it("stacks its panes on mobile, the diagram first", async () => {
+        const { device } = window.glob;
+        const isVertical = async () => {
+            const { figure } = await mount({ editor: buildEditor(), displayMode: "split" });
+            await findSourceView(figure);
+            return figure.querySelector(".note-detail-split")?.classList
+                .contains("split-vertical");
+        };
+        expect(await isVertical()).toBe(false);
+        window.glob.device = "mobile";
+        try {
+            expect(await isVertical()).toBe(true);
+        } finally {
+            window.glob.device = device;
+        }
     });
 
     it("keeps the edits of its source on the text note's undo stack, read-only too", async () => {

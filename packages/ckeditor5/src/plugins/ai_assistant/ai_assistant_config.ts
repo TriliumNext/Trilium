@@ -84,7 +84,7 @@ export interface AiCompletionUsage {
 /**
  * Host-provided transport for AI completions. The plugin knows nothing about providers, endpoints
  * or authentication — the client injects this the same way it injects `snippets.definitions` or
- * `syntaxHighlighting.loadHighlightJs`.
+ * `contentEmbed.detectLanguage`.
  *
  * The returned promise resolves when the stream finishes — with the run's usage, when the
  * provider reports it — and rejects on transport or provider error. An abort through `signal`
@@ -127,9 +127,10 @@ export interface AiDiffResult {
 
 /**
  * Renders an inline HTML diff between two HTML fragments, returning HTML in which insertions and
- * deletions are marked with `<ins>`/`<del>` elements (the `htmldiff-js` output convention, the
- * same mechanism Trilium's revision dialog uses). Returning an {@link AiDiffResult} instead of a
- * bare string lets the renderer also say how much of the response it could not align.
+ * deletions are marked with `<ins>`/`<del>` elements (the output convention of the client's
+ * `diffHtml()`, the same mechanism Trilium's revision dialog uses). Returning an
+ * {@link AiDiffResult} instead of a bare string lets the renderer also say how much of the
+ * response it could not align.
  */
 export type AiDiffFunction = (oldHtml: string, newHtml: string) => string | AiDiffResult;
 

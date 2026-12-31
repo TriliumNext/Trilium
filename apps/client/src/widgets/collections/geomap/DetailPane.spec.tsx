@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
@@ -10,10 +10,12 @@ import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import linkContextMenu from "../../../menus/link_context_menu";
 import froca from "../../../services/froca";
-import link from "../../../services/link";
+import link, { setupLinkHandlers } from "../../../services/link";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
-import { useLegacyImperativeHandlers, useNoteContext, useTriliumEvent } from "../../react/hooks";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteContext } from "../../react/hooks/note_context";
+import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
 import { ParentComponent } from "../../react/react_utils";
 import { OTHER_WAYS_TO_OPEN } from "../../EmbeddedNotePane";
 import DetailPane, { PaneSelection } from "./DetailPane";
@@ -441,6 +443,28 @@ describe("DetailPane", () => {
         expect(map.fitted).toHaveLength(1);
     });
 
+    it("waits for the source of its own track, whichever others arrive before", async () => {
+        buildNote({ id: "root", title: "root", children: [
+            { id: "hikeown", title: "A hike", mime: GPX_MIME }
+        ] });
+        const note = froca.notes["hikeown"];
+        const map = fakeMap();
+        await mount([ note ], map, false, false, { noteId: note.noteId });
+        await settle();
+
+        const own = trackSourceId(note.noteId);
+        map.addSource(own, {
+            type: "FeatureCollection",
+            features: [ {
+                type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [ 1, 2 ] }
+            } ]
+        });
+        await act(async () => { map.fireSourceData(trackSourceId("another")); });
+        expect(map.fitted).toHaveLength(0);
+        await act(async () => { map.fireSourceData(own); });
+        expect(map.fitted).toHaveLength(1);
+    });
+
     /**
      * A file may hold several journeys, and the clicked line says which it is (the `track` index,
      * see GpxTrack): only that one is framed. The other journey's ground — and a waypoint hung off
@@ -620,6 +644,35 @@ describe("DetailPane", () => {
 
         // Half of what the pane reaches into the map: its width plus the gap it stands off by.
         expect(map.eased).toEqual([ { center: [ 2, 1 ], offset: [ -200, 0 ] } ]);
+    });
+
+    it("holds the marker and the track clear on the other side in a right-to-left app",
+        async () => {
+        const wasRtl = glob.isRtl;
+        glob.isRtl = true;
+        try {
+            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const map = fakeMap();
+            await mount([ note ], map, false, false, { noteId: note.noteId });
+            await settle();
+            expect(map.eased).toEqual([ expect.objectContaining({ offset: [ 200, 0 ] }) ]);
+
+            const shape = buildNote({ title: "Lot", "#geoShape": "line:1,2 3,4" });
+            // Too narrow for the pane and its air, so only the air is left clear.
+            for (const [ width, left ] of [ [ 1200, 460 ], [ 500, 60 ] ]) {
+                const map = fakeMap({ width });
+                act(() => render(null, container as HTMLElement));
+                await mount([ shape ], map, false, false, { noteId: shape.noteId });
+                await settle();
+                expect(map.fitted).toEqual([ expect.objectContaining({
+                    options: expect.objectContaining({
+                        padding: { top: 60, bottom: 60, left, right: 60 }
+                    })
+                }) ]);
+            }
+        } finally {
+            glob.isRtl = wasRtl;
+        }
     });
 
     it("stands the marker at the zoom the selection names", async () => {
@@ -902,6 +955,9 @@ describe("DetailPane", () => {
      * keeps meaning what it means anywhere in the app.
      */
     describe("following a link inside the pane", () => {
+        // A click the pane leaves alone reaches the app's link handlers.
+        beforeAll(() => setupLinkHandlers());
+
         function twoMarkersAndAStray() {
             buildNote({ id: "root", title: "root", children: [
                 { id: "fromhere", title: "From here", "#geolocation": "1,2" },
@@ -920,9 +976,9 @@ describe("DetailPane", () => {
         }
 
         /** A link as the note's content carries one, clicked as the browser reports it. */
-        function clickLink(noteId: string, init: MouseEventInit = {}) {
+        function clickLink(noteId: string, init: MouseEventInit = {}, query = "") {
             const anchor = document.createElement("a");
-            anchor.setAttribute("href", `#root/${noteId}`);
+            anchor.setAttribute("href", `#root/${noteId}${query}`);
             pane()?.querySelector(".geo-detail-pane-body")?.appendChild(anchor);
 
             const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
@@ -960,6 +1016,25 @@ describe("DetailPane", () => {
 
             // The click fell through to the app's own handler, and the pane stayed where it was.
             expect(openInCurrentNoteContext).toHaveBeenCalledWith(expect.anything(), "root/offmap", expect.anything());
+            expect(pane()?.textContent).toContain("From here");
+        });
+
+        it("leaves a link to a place in a PDF to the app, which opens the PDF there", async () => {
+            const notes = twoMarkersAndAStray();
+            const map = fakeMap();
+            await openPaneOn(notes[0], notes, map);
+
+            const targets: Record<string, string>[] = [
+                { page: "3" }, { page: "3", annotation: "12R" }, { page: "3", heading: "abc" }
+            ];
+            for (const target of targets) {
+                openInCurrentNoteContext.mockClear();
+                const query = `?${new URLSearchParams(target)}`;
+                await act(async () => { clickLink("tothere", {}, query); });
+                await settle();
+                expect(openInCurrentNoteContext, query).toHaveBeenCalledWith(
+                    expect.anything(), "root/tothere", expect.objectContaining(target));
+            }
             expect(pane()?.textContent).toContain("From here");
         });
 

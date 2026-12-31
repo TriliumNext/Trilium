@@ -4,8 +4,9 @@ import mimeTypes from "mime-types";
 import type BBranch from "../../../becca/entities/bbranch.js";
 import type BNote from "../../../becca/entities/bnote.js";
 import { ExportFormat, NoteMeta, NoteMetaFile } from "../../../meta.js";
+import { getPluginNoteTypeExtension } from "../../plugins.js";
 import type { ZipArchive } from "../../zip_provider.js";
-import { mapCodeMimeToExtension } from "../single.js";
+import { mapCodeMimeToExtension } from "../../utils/index.js";
 
 type RewriteLinksFn = (content: string, noteMeta: NoteMeta) => string;
 
@@ -110,6 +111,10 @@ export abstract class ZipExportProvider {
         if (mime?.toLowerCase()?.trim() === "text/mermaid") {
             return "txt";
         }
+        const pluginExtension = type === "plugin" ? getPluginNoteTypeExtension(mime) : undefined;
+        if (pluginExtension) {
+            return pluginExtension;
+        }
         return mapCodeMimeToExtension(mime) || mimeTypes.extension(mime) || "dat";
 
 
@@ -124,7 +129,7 @@ export abstract class ZipExportProvider {
  * for one spelling of a format exactly as it does for the other.
  */
 function pictureExtensionFor(mime: string): string | null {
-    const normalized = mime?.trim().toLowerCase() ?? "";
+    const normalized = mime.trim().toLowerCase();
 
     return isAcceptedImageMime(normalized) ? imageExtensionForMime(normalized) : null;
 }

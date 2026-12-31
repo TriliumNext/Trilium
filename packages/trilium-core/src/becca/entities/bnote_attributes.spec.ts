@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import i18next from "i18next";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { getContext } from "../../services/context.js";
 import noteService from "../../services/notes.js";
 import { buildNote } from "../../test/becca_easy_mocking.js";
+import becca from "../becca.js";
+import BAttribute from "./battribute.js";
 import BBranchEntity from "./bbranch.js";
 import type BBranch from "./bbranch.js";
 import type BNote from "./bnote.js";
@@ -160,6 +163,80 @@ describe("BNote attribute methods (real DB)", () => {
             // Must terminate; the cycle guard returns an empty inheritable set
             // for the already-visited ancestor.
             expect(Array.isArray(x.getAttributes())).toBe(true);
+        });
+    });
+
+    describe("translations of labels", () => {
+        const language = i18next.language;
+
+        afterEach(() => {
+            i18next.language = language;
+        });
+
+        it("gives the translation through the value getters, else the default", () => {
+            const { note } = createNote("root");
+            getContext().init(() => {
+                note.addLabel("greeting", "Hello");
+                note.addLabel("locale:ro:greeting", "Salut");
+            });
+            const readValues = () => [
+                note.getLabelValue("greeting"), note.getOwnedLabelValue("greeting"),
+                note.getAttributeValue("label", "greeting"),
+                note.getOwnedAttributeValue("label", "greeting")
+            ];
+            expect(readValues()).toEqual([ "Hello", "Hello", "Hello", "Hello" ]);
+
+            i18next.language = "ro";
+            expect(readValues()).toEqual([ "Salut", "Salut", "Salut", "Salut" ]);
+            expect(note.getLabel("greeting")?.value).toBe("Hello");
+            expect(note.getOwnedLabel("greeting")?.value).toBe("Hello");
+            expect(note.getLabelValues("greeting")).toEqual([ "Hello" ]);
+            expect(note.getLabels("greeting")).toHaveLength(1);
+            expect(note.hasLabel("greeting", "Hello")).toBe(true);
+            expect(note.hasLabel("greeting", "Salut")).toBe(false);
+
+            // A write changes the default alone, and a translation without a default has no effect.
+            getContext().init(() => note.setLabel("greeting", "Hi"));
+            expect(note.getLabel("greeting")?.value).toBe("Hi");
+            expect(note.getLabelValue("greeting")).toBe("Salut");
+            getContext().init(() => note.removeLabel("greeting"));
+            expect(note.getLabelValue("greeting")).toBeNull();
+            expect(note.hasLabel("locale:ro:greeting")).toBe(true);
+        });
+
+        it("takes the translation from the note that owns the label", () => {
+            const parent = createNote("root").note;
+            const child = createNote(parent.noteId).note;
+            const childWithOwn = createNote(parent.noteId).note;
+            const template = createNote("root").note;
+            const instance = createNote("root").note;
+            getContext().init(() => {
+                parent.addLabel("greeting", "Hello", true);
+                parent.addLabel("locale:ro:greeting", "Salut", true);
+                childWithOwn.addLabel("greeting", "Hey");
+                // The translation applies wherever its label does, inheritable or not.
+                template.addLabel("greeting", "Welcome", true);
+                template.addLabel("locale:ro:greeting", "Bun venit");
+                instance.addRelation("template", template.noteId);
+            });
+
+            i18next.language = "ro";
+            expect(child.getLabelValue("greeting")).toBe("Salut");
+            expect(childWithOwn.getLabelValue("greeting")).toBe("Hey");
+            expect(instance.getLabelValue("greeting")).toBe("Bun venit");
+        });
+
+        it("gives the default of a label whose note is not in Becca", () => {
+            const parent = createNote("root").note;
+            const child = createNote(parent.noteId).note;
+            getContext().init(() => parent.addLabel("greeting", "Hello", true));
+            expect(child.getLabelValue("greeting")).toBe("Hello");
+
+            // A sync that deletes the parent drops the note before the caches of its children.
+            delete becca.notes[parent.noteId];
+            const value = child.getLabelValue("greeting");
+            becca.notes[parent.noteId] = parent;
+            expect(value).toBe("Hello");
         });
     });
 
@@ -362,6 +439,42 @@ describe("BNote attribute methods (real DB)", () => {
 
             getContext().init(() => note.removeLabel("archived"));
             expect(note.isArchived).toBe(false);
+        });
+    });
+
+    describe("dangling template relations", () => {
+        it("ignores a template relation whose target note is not loaded", () => {
+            const { note } = createNote("root");
+            const relation = new BAttribute({
+                attributeId: "bnMissingTplRel", noteId: note.noteId, type: "relation", name: "template", value: "bnMissingTpl"
+            });
+
+            note.invalidateThisCache();
+
+            try {
+                expect(note.getAttributes().map((a) => a.attributeId)).toContain("bnMissingTplRel");
+            } finally {
+                note.ownedAttributes = note.ownedAttributes.filter((a) => a !== relation);
+                delete becca.attributes.bnMissingTplRel;
+                note.invalidateThisCache();
+            }
+        });
+
+        it("skips template relations whose owning note is not loaded", () => {
+            const { note: template } = createNote("root");
+            const relation = new BAttribute({
+                attributeId: "bnGhostOwnerRel", noteId: "bnGhostOwner", type: "relation", name: "template", value: template.noteId
+            });
+            delete becca.notes.bnGhostOwner;
+
+            try {
+                expect(() => template.invalidateSubTree()).not.toThrow();
+                expect(template.getSubtreeNotesIncludingTemplated()).toEqual([ template ]);
+                expect(template.getInheritingNotes()).toEqual([ template ]);
+            } finally {
+                template.targetRelations = template.targetRelations.filter((r) => r !== relation);
+                delete becca.attributes.bnGhostOwnerRel;
+            }
         });
     });
 });

@@ -10,8 +10,9 @@ import searchService from "../../../services/search/services/search.js";
 import SearchContext from "../../../services/search/search_context.js";
 import TaskContext from "../../../services/task_context.js";
 import { z } from "zod";
+import { getStructuredNoteAdapter } from "./structured_note_adapter.js";
 
-import { applyTextEdits, getContentPreview, getLlmNote, getLlmParentNotes, getNoteContentForLlm, getNoteMeta, getSvgImageError, isExcludedFromLlm, LLM_NOTE_TYPES, PROTECTED_SYSTEM_NOTES, setNoteContentFromLlm, SVG_MIME, TOOL_LIMITS } from "./helpers.js";
+import { applyTextEdits, getContentPreview, getLlmNote, getLlmParentNotes, getNoteContentForLlm, getNoteMeta, getSvgImageError, isExcludedFromLlm, LLM_NOTE_TYPES, PROTECTED_SYSTEM_NOTES, saveLlmRevision, scanWrittenContent, setNoteContentFromLlm, SVG_MIME, TOOL_LIMITS } from "./helpers.js";
 import { defineTools } from "./tool_registry.js";
 
 export const noteTools = defineTools({
@@ -63,7 +64,7 @@ export const noteTools = defineTools({
     },
 
     get_note: {
-        description: "Get a note's metadata by its ID. Returns title, type, mime, dates, parent/child relationships, attributes, and a short content preview. Use get_note_content for the full content.",
+        description: "Get a note's metadata by its ID. Returns title, type, mime, dates, parent/child relationships, attributes, and a short content preview. Use get_note_content for ordinary notes or read_note_data for structured notes.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note to retrieve")
         }),
@@ -78,7 +79,7 @@ export const noteTools = defineTools({
     },
 
     get_note_content: {
-        description: "Read the full content of a note by its ID. Use search_notes first to find relevant note IDs. Text notes are returned as Markdown.",
+        description: "Read the full content of a note by its ID. Use search_notes first to find relevant note IDs. Text notes are returned as Markdown. To-do lists with states that lack a Markdown symbol are kept as HTML (data-trilium-task-state). Structured notes return guidance to use read_note_data.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note to read")
         }),
@@ -102,7 +103,7 @@ export const noteTools = defineTools({
         description: [
             "Replace the ENTIRE content of a note. Only use this for a full rewrite or for rich-text ('text') notes.",
             "For small or localized changes to a non-text note, prefer edit_note_content — resending the whole note wastes tokens.",
-            "For text notes, provide Markdown content.",
+            "For text notes, provide Markdown content. For structured notes use edit_note_data.",
             "To change a note's type (e.g. text to code) or a code note's language, pass type and/or mime (same values as create_note) along with the content rewritten for the new type — for text to code, only the code itself.",
             "Returns the resulting content; do not call get_note_content afterwards to verify."
         ].join(" "),
@@ -121,11 +122,17 @@ export const noteTools = defineTools({
             if (!note.isContentAvailable()) {
                 return { error: "Note is protected and cannot be modified" };
             }
+            if (getStructuredNoteAdapter(note.type)) {
+                return { error: "Use edit_note_data to modify structured notes" };
+            }
             if (!note.hasStringContent()) {
                 return { error: `Cannot update content for note type: ${note.type}` };
             }
 
             const newType = type ?? note.type;
+            if (getStructuredNoteAdapter(newType)) {
+                return { error: "Use create_note and edit_note_data for structured notes" };
+            }
             const typeChanged = newType !== note.type;
             let newMime = mime ?? note.mime;
             if (typeChanged && !mime) {
@@ -142,13 +149,14 @@ export const noteTools = defineTools({
             }
             const mimeChanged = newMime !== note.mime;
 
-            note.saveRevision({ source: "llm" });
+            saveLlmRevision(note);
             if (typeChanged || mimeChanged) {
                 note.type = newType;
                 note.mime = newMime;
                 note.save();
             }
             setNoteContentFromLlm(note, content);
+            scanWrittenContent(note);
             return {
                 success: true,
                 noteId: note.noteId,
@@ -160,7 +168,7 @@ export const noteTools = defineTools({
     },
 
     append_to_note: {
-        description: "Append content to the end of an existing note. For text notes, provide Markdown content. Returns the resulting (combined) content; do not call get_note_content afterwards to verify.",
+        description: "Append content to the end of an existing non-structured note. For text notes, provide Markdown content. Returns the resulting (combined) content; do not call get_note_content afterwards to verify.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note to append to"),
             content: z.string().describe("The content to append (Markdown for text notes, plain text for code notes)")
@@ -174,6 +182,9 @@ export const noteTools = defineTools({
             }
             if (!note.isContentAvailable()) {
                 return { error: "Note is protected and cannot be modified" };
+            }
+            if (getStructuredNoteAdapter(note.type)) {
+                return { error: "Use edit_note_data to modify structured notes" };
             }
             if (!note.hasStringContent()) {
                 return { error: `Cannot update content for note type: ${note.type}` };
@@ -195,8 +206,9 @@ export const noteTools = defineTools({
                 newContent = existingContent + (existingContent.endsWith("\n") ? "" : "\n") + content;
             }
 
-            note.saveRevision({ source: "llm" });
+            saveLlmRevision(note);
             note.setContent(newContent);
+            scanWrittenContent(note);
             return {
                 success: true,
                 noteId: note.noteId,
@@ -213,7 +225,7 @@ export const noteTools = defineTools({
             "changes to large notes — it is far cheaper. Each edit's oldText must appear",
             "exactly once in the note; include surrounding context to make it unique.",
             "Multiple edits are applied in order. Does not support rich-text ('text')",
-            "notes — use set_note_content for those.",
+            "notes — use set_note_content for those. Use edit_note_data for structured notes.",
             "Returns the resulting content with all edits applied; do not call",
             "get_note_content afterwards to verify."
         ].join(" "),
@@ -238,6 +250,9 @@ export const noteTools = defineTools({
             if (!note.isContentAvailable()) {
                 return { error: "Note is protected and cannot be modified" };
             }
+            if (getStructuredNoteAdapter(note.type)) {
+                return { error: "Use edit_note_data to modify structured notes" };
+            }
             if (!note.hasStringContent()) {
                 return { error: `Cannot edit content for note type: ${note.type}` };
             }
@@ -259,8 +274,9 @@ export const noteTools = defineTools({
                 return { error: svgError };
             }
 
-            note.saveRevision({ source: "llm" });
+            saveLlmRevision(note);
             note.setContent(result.content);
+            scanWrittenContent(note);
             return {
                 success: true,
                 noteId: note.noteId,
@@ -277,13 +293,14 @@ export const noteTools = defineTools({
             "- 'text': rich text (provide content in Markdown)",
             "- 'code': source code (must also set mime)",
             "- 'render': displays output of a child code note (content is empty, add a code note as child and set ~renderNote relation)",
-            "- 'book': container that displays children as a collection (grid/list by default; a #viewType label selects other views, e.g. 'dashboard' renders children as widgets on a drag-and-drop grid — load the 'dashboards' skill first via load_skill)",
+            "- 'book': container that displays children as a collection (grid/list by default; a #viewType label selects other views, e.g. 'dashboard' renders children as widgets on a drag-and-drop grid — load the 'dashboards' skill first via load_skill; 'presentation' renders children as slides — load the 'presentations' skill first)",
             "- 'mermaid': Mermaid diagram source",
             "- 'canvas': Excalidraw drawing (JSON content)",
             "- 'webView': embedded web page (set content to URL or HTML)",
             "- 'relationMap': visual map of note relations (JSON content)",
             "- 'search': saved search (content is the search query)",
             "- 'mindMap': mind map (JSON content)",
+            "- 'spreadsheet': creates a blank workbook (provide empty content)",
             "- 'image': an SVG drawing (content is complete SVG source, mime 'image/svg+xml'; no other image formats). For flowcharts, sequence, class or state diagrams prefer 'mermaid'.",
             "Common mime values for code notes:",
             "'text/javascript' (plain JavaScript, not executed as a Trilium script),",
@@ -295,8 +312,12 @@ export const noteTools = defineTools({
         inputSchema: z.object({
             parentNoteId: z.string().describe("The ID of the parent note. Use 'root' for top-level notes."),
             title: z.string().describe("The title of the new note"),
-            content: z.string().describe("The content of the note (Markdown for text notes, plain text for code notes, SVG source for image notes, empty string for render notes)"),
-            type: z.enum(LLM_NOTE_TYPES).describe("The type of note to create."),
+            content: z.string().describe(
+                "Markdown for text notes, plain text for code notes, " +
+                "SVG source for image notes, empty string for render and spreadsheet notes"
+            ),
+            type: z.enum([ ...LLM_NOTE_TYPES, "spreadsheet" ] as const)
+                .describe("The type of note to create."),
             mime: z.string().optional().describe("MIME type, REQUIRED for code notes (e.g. 'application/javascript;env=backend', 'text/jsx'). Ignored for other types.")
         }),
         mutates: true,
@@ -321,18 +342,30 @@ export const noteTools = defineTools({
                 return { error: "Cannot create note under a protected parent" };
             }
 
-            const htmlContent = type === "text"
-                ? markdownImport.renderToHtml(content, title)
-                : content;
+            let noteContent = content;
+
+            if (type === "text") {
+                noteContent = markdownImport.renderToHtml(content, title);
+            } else {
+                const adapter = getStructuredNoteAdapter(type);
+                if (adapter) {
+                    if (content !== "") {
+                        return { error: "Structured note creation requires empty content" };
+                    }
+                    mime = adapter.mime;
+                    noteContent = adapter.createBlank();
+                }
+            }
 
             try {
                 const { note } = noteService.createNewNote({
                     parentNoteId,
                     title,
-                    content: htmlContent,
+                    content: noteContent,
                     type,
                     ...(mime ? { mime } : {})
                 });
+                scanWrittenContent(note);
 
                 return {
                     success: true,

@@ -25,12 +25,16 @@ vi.mock("../../../services/utils", async (importOriginal) => ({
 // assertion about a description true of any string at all.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
-vi.mock("../../react/hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../react/hooks")>()),
+vi.mock("../../react/hooks/options", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/options")>()),
     useTriliumOptionBool: (name: string) => [ mocks.stored[name] === true, vi.fn() ]
 }));
 
 vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
+
+vi.mock("../../react/CodeBlock", () => ({
+    default: ({ mimeType }: { mimeType?: string }) => <pre data-mime={mimeType} />
+}));
 
 import SecuritySettings from "./security";
 
@@ -139,18 +143,28 @@ describe("the security settings", () => {
     it("leaves everything as it was when the main process refuses the write", async () => {
         mocks.confirms = false;
         open();
-        await flip(0);
+        for (const index of [ 0, 1, 2 ]) {
+            await flip(index);
+            expect(switches()[index].checked).toBe(false);
+        }
 
         expect(restartOffered()).toBe(false);
     });
 
     it("treats a setting turned back to what it already was as no change at all", async () => {
         open();
-        await flip(0);
-        expect(restartOffered()).toBe(true);
+        const description = (index: number) => switches()[index].closest(".tn-card-option")
+            ?.querySelector(".tn-card-option-description")?.textContent;
+        for (const index of [ 0, 1, 2 ]) {
+            const before = description(index);
+            await flip(index);
+            expect(restartOffered()).toBe(true);
+            expect(description(index)).toBe("security.restart_required");
 
-        await flip(0);
-        expect(restartOffered()).toBe(false);
+            await flip(index);
+            expect(restartOffered()).toBe(false);
+            expect(description(index)).toBe(before);
+        }
     });
 
     it("holds the switches out of reach on a server build, and says where to set them instead", () => {
@@ -163,6 +177,9 @@ describe("the security settings", () => {
 
         // The config-file and environment-variable instructions, which the desktop build has no use for.
         expect(host.querySelectorAll(".collapsible")).toHaveLength(2);
+        const snippets = [ ...host.querySelectorAll<HTMLElement>("pre[data-mime]") ];
+        expect(snippets.map(({ dataset }) => dataset.mime))
+            .toEqual([ "text/x-ini", "text/x-sh", "text/x-ini", "text/x-sh" ]);
         expect(restartOffered()).toBe(false);
     });
 });

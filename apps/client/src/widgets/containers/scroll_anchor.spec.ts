@@ -68,6 +68,12 @@ describe("findScrollAnchor", () => {
                 .toEqual({ element: byId(container, "p2"), offset: -80 });
             expect(rects[0]).not.toHaveBeenCalled();
             expect(rects[5]).not.toHaveBeenCalled();
+
+            // A block without a box in between is passed over.
+            placeAt(byId(container, "p2"), 0, 0, 0);
+            placeAt(byId(container, "p1"), 10, 100);
+            expect(findScrollAnchor(container, previous))
+                .toEqual({ element: byId(container, "p1"), offset: -90 });
         });
 
         it("searches all blocks when it left the container", () => {

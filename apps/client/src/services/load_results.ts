@@ -78,7 +78,11 @@ export default class LoadResults {
     private revisionRows: RevisionRow[];
     private noteReorderings: string[];
     private contentNoteIdToComponentId: ContentNoteIdToComponentIdRow[];
+    /** The notes whose title, type, MIME type or protection changed, beyond their content. */
+    private noteIdsWithChangedProperties = new Set<string>();
     private optionNames: OptionNames[];
+    /** The options of plugins that changed, kept out of `optionNames` and the options service. */
+    private pluginOptionNames: string[];
     private attachmentRows: { attachment: AttachmentRow; componentId?: string | null }[];
     public hasEtapiTokenChanges: boolean = false;
 
@@ -107,6 +111,7 @@ export default class LoadResults {
         this.contentNoteIdToComponentId = [];
 
         this.optionNames = [];
+        this.pluginOptionNames = [];
 
         this.attachmentRows = [];
     }
@@ -194,6 +199,14 @@ export default class LoadResults {
         return componentIds && componentIds.find((sId) => sId !== componentId) !== undefined;
     }
 
+    addNotePropertiesChange(noteId: string) {
+        this.noteIdsWithChangedProperties.add(noteId);
+    }
+
+    hasNotePropertiesChanged(noteId: string) {
+        return this.noteIdsWithChangedProperties.has(noteId);
+    }
+
     addNoteContent(noteId: string, componentId: string) {
         this.contentNoteIdToComponentId.push({ noteId, componentId });
     }
@@ -216,6 +229,14 @@ export default class LoadResults {
 
     getOptionNames() {
         return this.optionNames;
+    }
+
+    addPluginOption(name: string) {
+        this.pluginOptionNames.push(name);
+    }
+
+    getPluginOptionNames() {
+        return this.pluginOptionNames;
     }
 
     addAttachmentRow(attachment: AttachmentRow, componentId?: string | null) {
@@ -246,6 +267,7 @@ export default class LoadResults {
             this.revisionRows.length === 0 &&
             this.contentNoteIdToComponentId.length === 0 &&
             this.optionNames.length === 0 &&
+            this.pluginOptionNames.length === 0 &&
             this.attachmentRows.length === 0 &&
             !this.hasEtapiTokenChanges
         );

@@ -15,6 +15,7 @@ import { GPX_MIME } from "./GpxTrack";
 import { ParentMap } from "./map";
 import type { SearchResult } from "./results";
 import SearchBox from "./SearchBox";
+import { geoSpace, imageSpace, type MapSpace, MapSpaceContext } from "./space";
 
 /** The pin is drawn on the map by its own component, which has a spec of its own; here it only has to
  *  stand in the right place, so it is rendered as something the DOM can be asked about. */
@@ -89,13 +90,17 @@ function pickedPlace() {
     return result?.kind === "place" ? result.place : null;
 }
 
-function renderSearchBox(map: ReturnType<typeof fakeMap> | null, notes: FNote[] = []) {
+function renderSearchBox(
+    map: ReturnType<typeof fakeMap> | null, notes: FNote[] = [], space: MapSpace = geoSpace
+) {
     picked = [];
     let container: HTMLElement | undefined;
     act(() => {
         container = renderInto(
             <ParentMap.Provider value={map as unknown as MapLibreGLMap}>
-                <SearchBox notes={notes} onPickResult={(result) => picked.push(result)} />
+                <MapSpaceContext.Provider value={space}>
+                    <SearchBox notes={notes} onPickResult={(result) => picked.push(result)} />
+                </MapSpaceContext.Provider>
             </ParentMap.Provider>
         );
     });
@@ -392,6 +397,62 @@ describe("geo map SearchBox", () => {
         expect(labels()).toEqual([ "geo-map.search-failed" ]);
     });
 
+    it("waits for the geocoder on a row of its own, and drops an answer it no longer needs",
+        async () => {
+        const answers: {
+            resolve: (results: GeoSearchResult[]) => void; reject: (e: Error) => void
+        }[] = [];
+        mockGeocoder([]).mockImplementation(() =>
+            new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+        const container = renderSearchBox(fakeMap(), []);
+
+        await type(container, "tokyo");
+        await pick(0);
+        expect(labels()).toEqual([ "geo-map.searching-online" ]);
+
+        // Neither the late answer nor the late failure touches what the newer query shows.
+        await type(container, "berlin");
+        await act(async () => answers[0].resolve([ TOKYO ]));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.search-online(berlin)" ]);
+
+        await pick(0);
+        await type(container, "paris");
+        await act(async () => answers[1].reject(new Error("rate limited")));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.search-online(paris)" ]);
+
+        await pick(0);
+        await act(async () => answers[2].resolve([ TOKYO ]));
+        await settle();
+        expect(labels()).toContain("Tokyo");
+    });
+
+    it("drops the outcome of a search that another one replaced", async () => {
+        const answers: {
+            resolve: (results: GeoSearchResult[]) => void; reject: (e: Error) => void
+        }[] = [];
+        mockGeocoder([]).mockImplementation(() =>
+            new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+        const container = renderSearchBox(fakeMap(), []);
+        for (const query of [ "tokyo", "berlin", "paris" ]) {
+            await type(container, query);
+            await pick(0);
+        }
+        expect(answers).toHaveLength(3);
+
+        await act(async () => answers[0].resolve([ TOKYO ]));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.searching-online" ]);
+        await act(async () => answers[1].reject(new Error("rate limited")));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.searching-online" ]);
+
+        await act(async () => answers[2].resolve([ UNBOUNDED ]));
+        await settle();
+        expect(labels()).toEqual([ "Somewhere" ]);
+    });
+
     it("offers the geocoder again once the query moves on from what it answered", async () => {
         mockGeocoder([ { id: "2", label: "Berlin, Germany", name: "Berlin", lat: 52.52, lng: 13.405 } ]);
         const container = renderSearchBox(fakeMap(), []);
@@ -650,5 +711,66 @@ describe("geo map SearchBox", () => {
 
     it("renders nothing when the map failed to initialize", () => {
         expect(renderSearchBox(null).querySelector(".geo-search-toolbar")).toBeNull();
+    });
+});
+
+describe("the search bar of an image map", () => {
+    /** The view of {@link fakeMap} is centered on about 611,260 in the pixels of this image. */
+    const space = imageSpace({ width: 1000, height: 1000 });
+
+    it("searches only the notes placed on the image, and never the geocoder", async () => {
+        const search = mockGeocoder([ TOKYO ]);
+        const container = renderSearchBox(fakeMap(), [
+            buildNote({ title: "Hall lamp", "#mapPosition": "10,10" }),
+            buildNote({ title: "Hall carpet", "#mapShape": "polygon:600,250 620,250 620,270" }),
+            // On the world map only, or nowhere: neither is drawn on the image.
+            buildNote({ title: "Hall of fame", "#geolocation": "51.5,-0.12" }),
+            buildNote({ title: "Hall walk", mime: GPX_MIME }),
+            // A GPX note with a position is a marker on an image.
+            buildNote({ title: "Hall route", mime: GPX_MIME, "#mapPosition": "900,900" })
+        ], space);
+        expect(field(container).placeholder).toBe("geo-map.search-notes-placeholder");
+
+        await type(container, "hall");
+        expect(labels()).toEqual([ "Hall carpet", "Hall lamp", "Hall route" ]);
+        // Kilometers mean nothing on an image.
+        expect(document.querySelector(".form-autocomplete-entry-trailing")).toBeNull();
+
+        await type(container, "tokyo");
+        expect(labels()).toEqual([ "geo-map.no-notes-found" ]);
+        await press(container, "Enter");
+        expect(search).not.toHaveBeenCalled();
+        expect(picked).toEqual([]);
+
+        // Not a latitude and a longitude here.
+        await type(container, "45.9432, 24.9668");
+        expect(labels()).toEqual([ "geo-map.no-notes-found" ]);
+    });
+
+    it("orders the notes by their distance on the image", async () => {
+        const container = renderSearchBox(fakeMap(), [
+            // Farther on the image, though nearer on the globe the image is laid over.
+            buildNote({ title: "Door north", "#mapPosition": "611,20" }),
+            buildNote({ title: "Door east", "#mapPosition": "811,260" })
+        ], space);
+
+        await type(container, "door");
+        expect(labels()).toEqual([ "Door east", "Door north" ]);
+    });
+
+    it("shows a marker at a zoom that suits the resolution of the image", async () => {
+        const map = fakeMap();
+        const lamp = buildNote({ title: "Lamp", "#mapPosition": "10,10" });
+        const container = renderSearchBox(map, [ lamp ], space);
+
+        await type(container, "lamp");
+        await pick(0);
+
+        const center = space.toLngLat([ 10, 10 ]);
+        expect(map.flyTo).toHaveBeenCalledWith({ center, zoom: space.noteZoom });
+        expect(space.noteZoom).toBeLessThan(space.maxZoom);
+        expect(picked.at(-1)).toEqual({
+            results: [ { kind: "note", noteId: lamp.noteId, center } ], index: 0
+        });
     });
 });

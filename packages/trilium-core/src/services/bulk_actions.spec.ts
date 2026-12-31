@@ -1,14 +1,18 @@
 import type { BulkAction } from "@triliumnext/commons";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import i18next from "i18next";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
+import BAttribute from "../becca/entities/battribute.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import bulkActionService from "./bulk_actions.js";
 import cloningService from "./cloning.js";
 import config from "./config.js";
 import { getContext } from "./context.js";
+import { getLog } from "./log.js";
 import noteService from "./notes.js";
+import { parseReminderState, writeState } from "./reminders/state.js";
 import { getSql } from "./sql/index.js";
 
 let counter = 0;
@@ -83,6 +87,17 @@ describe("bulk_actions service (real DB)", () => {
             expect(() => getContext().init(() => bulkActionService.executeActions(actions, [note.note.noteId]))).not.toThrow();
             expect(note.note.hasLabel("appliedAfterFailure")).toBe(true);
         });
+
+        it("goes on with a note that is deleted already when an action on it fails", () => {
+            const { note } = createNote("root");
+            const deleteNote = vi.spyOn(note, "deleteNote");
+            getContext().init(() => bulkActionService.executeActions([
+                { name: "deleteNote" }, { name: "executeScript", script: "missing()" },
+                { name: "deleteNote" }
+            ], [ note.noteId ]));
+            expect(becca.getNote(note.noteId)).toBeNull();
+            expect(deleteNote).toHaveBeenCalledTimes(2);
+        });
     });
 
     describe("label actions", () => {
@@ -118,6 +133,184 @@ describe("bulk_actions service (real DB)", () => {
                 bulkActionService.executeActions([{ name: "deleteLabel", labelName: "shade" }], [note.note.noteId])
             );
             expect(note.note.hasOwnedLabel("shade")).toBe(false);
+        });
+
+        it("skip the labels of the reminder service", () => {
+            const { note } = createNote("root");
+            const state = parseReminderState("k3Jd82LmQp0x 2026-12-14 dismissed "
+                + "2026-12-13T07:00:00.000Z 2026-12-13T07:20:04.512Z");
+            if (!state) {
+                throw new Error("The state of the spec does not parse.");
+            }
+            getContext().init(() => {
+                writeState(note.noteId, state);
+                note.addLabel("plain", "x");
+            });
+            const rowsOf = () => getSql().getRows(/*sql*/`SELECT attributeId, name, value
+                FROM attributes WHERE noteId = ? AND isDeleted = 0 ORDER BY name`, [ note.noteId ]);
+            const before = rowsOf();
+
+            getContext().init(() => bulkActionService.executeActions([
+                { name: "addLabel", labelName: "reminder:mark", labelValue: "x" },
+                { name: "updateLabelValue", labelName: "reminder:state", labelValue: "x" },
+                { name: "renameLabel", oldLabelName: "reminder:state", newLabelName: "renamed" },
+                { name: "renameLabel", oldLabelName: "plain", newLabelName: "child:reminder:mark" },
+                { name: "deleteLabel", labelName: "reminder:state" }
+            ], [ note.noteId ]));
+
+            expect(rowsOf()).toEqual(before);
+        });
+    });
+
+    describe("labels with translations", () => {
+        /** Creates a note with inheritable labels and gives its ID. */
+        function createWith(labels: Record<string, string>) {
+            const { note } = createNote("root");
+            getContext().init(() => {
+                for (const [ name, value ] of Object.entries(labels)) {
+                    note.addLabel(name, value, true);
+                }
+            });
+            return note.noteId;
+        }
+
+        function apply(noteId: string, ...actions: BulkAction[]) {
+            getContext().init(() => bulkActionService.executeActions(actions, [ noteId ]));
+        }
+
+        /** The labels of a note, which must be the same in Becca and in the database. */
+        function labelsOf(noteId: string) {
+            const labels = becca.getNoteOrThrow(noteId).getOwnedAttributes("label")
+                .map(({ name, value }) => `${name}=${value}`)
+                .sort();
+            const rows = getSql().getColumn<string>(/*sql*/`SELECT name || '=' || value
+                FROM attributes WHERE noteId = ? AND isDeleted = 0`, [ noteId ]);
+            expect(rows.sort()).toEqual(labels);
+            return labels;
+        }
+
+        function rename(oldLabelName: string, newLabelName: string): BulkAction {
+            return { name: "renameLabel", oldLabelName, newLabelName };
+        }
+
+        it("renames the translations with their label, replacing those of the new name", () => {
+            const noteId = createWith({
+                a: "Hello", "locale:ro:a": "Salut", "locale:ro:b": "old", "locale:de:b": "alt",
+                "locale:ro:c": "c"
+            });
+            apply(noteId, rename("a", "b"));
+
+            expect(labelsOf(noteId)).toEqual([ "b=Hello", "locale:ro:b=Salut", "locale:ro:c=c" ]);
+            const labels = becca.getNoteOrThrow(noteId).getOwnedAttributes("label");
+            expect(labels.every((label) => label.isInheritable)).toBe(true);
+        });
+
+        it("leaves the translations where the new name is taken or cannot have any", () => {
+            const taken = createWith({
+                a: "Hello", "locale:ro:a": "Salut", b: "Welcome", "locale:de:b": "Willkommen"
+            });
+            apply(taken, rename("a", "b"));
+            expect(labelsOf(taken))
+                .toEqual([ "b=Hello", "b=Welcome", "locale:de:b=Willkommen", "locale:ro:a=Salut" ]);
+
+            // The name is taken in the form that it is stored in.
+            const other = createWith({ a: "Hello", "locale:ro:a": "Salut", b_c: "Welcome" });
+            apply(other, rename("a", "b c"));
+            expect(labelsOf(other)).toEqual([ "b_c=Hello", "b_c=Welcome", "locale:ro:a=Salut" ]);
+
+            const setting = createWith({ a: "red", "locale:ro:a": "roșu" });
+            apply(setting, rename("a", "color"));
+            expect(labelsOf(setting)).toEqual([ "color=red", "locale:ro:a=roșu" ]);
+
+            const same = createWith({ a: "Hello", "locale:ro:a": "Salut" });
+            apply(same, rename("a", "a"));
+            expect(labelsOf(same)).toEqual([ "a=Hello", "locale:ro:a=Salut" ]);
+
+            const withoutDefault = createWith({ "locale:ro:a": "Salut", "locale:ro:b": "Hei" });
+            const before = labelsOf(withoutDefault);
+            apply(withoutDefault, rename("a", "b"));
+            expect(labelsOf(withoutDefault)).toEqual(before);
+        });
+
+        it("changes one translation alone by its stored name", () => {
+            const noteId = createWith({ a: "Hello", "locale:ro:a": "Salut", "locale:de:a": "x" });
+            apply(noteId, rename("locale:ro:a", "locale:fr:a"),
+                { name: "deleteLabel", labelName: "locale:de:a" });
+            expect(labelsOf(noteId)).toEqual([ "a=Hello", "locale:fr:a=Salut" ]);
+        });
+
+        it("refuses an empty new name before it changes anything", () => {
+            const noteId = createWith({
+                a: "Hello", "locale:ro:a": "Salut", "locale:ro:unnamed": "x"
+            });
+            const before = labelsOf(noteId);
+            for (const newName of [ "", "  ", undefined as unknown as string ]) {
+                apply(noteId, rename("a", newName));
+                expect(labelsOf(noteId), `"${newName}"`).toEqual(before);
+            }
+        });
+
+        it("writes a label and its translations together, or none of them", () => {
+            /** Makes the next write of the label `name` fail, as on a full disk. */
+            function failOnce(method: "save" | "markAsDeleted", name: string) {
+                const original = BAttribute.prototype[method] as (...args: unknown[]) => unknown;
+                const spy = vi.spyOn(BAttribute.prototype, method)
+                    .mockImplementation(function (this: BAttribute, ...args: unknown[]) {
+                        if (this.name !== name) {
+                            return original.apply(this, args) as never;
+                        }
+                        spy.mockRestore();
+                        throw new Error("The disk is full.");
+                    });
+            }
+
+            const renamed = [ "b=Hello", "locale:ro:b=Salut" ];
+            const cases: [ "save" | "markAsDeleted", string, BulkAction, string[] ][] = [
+                [ "save", "b", rename("a", "b"), renamed ],
+                [ "save", "locale:ro:b", rename("a", "b"), renamed ],
+                [ "markAsDeleted", "locale:ro:a", { name: "deleteLabel", labelName: "a" },
+                    [ "locale:de:b=alt" ] ]
+            ];
+            for (const [ method, failing, action, after ] of cases) {
+                const noteId = createWith({
+                    a: "Hello", "locale:ro:a": "Salut", "locale:de:b": "alt"
+                });
+                const before = labelsOf(noteId);
+
+                failOnce(method, failing);
+                apply(noteId, action);
+                expect(labelsOf(noteId), `${action.name} fails at ${failing}`).toEqual(before);
+
+                // The next action of the same batch works on the note that Becca loaded again.
+                failOnce(method, failing);
+                apply(noteId, action, action);
+                expect(labelsOf(noteId), `${action.name} again`).toEqual(after);
+            }
+        });
+
+        it("deletes a label with its translations, so that none comes back with the name", () => {
+            const noteId = createWith({ a: "Hello", "locale:ro:a": "Salut", "locale:ro:b": "b" });
+            const withoutDefault = createWith({ "locale:ro:a": "Salut" });
+            for (const id of [ noteId, withoutDefault ]) {
+                apply(id, { name: "deleteLabel", labelName: "a" });
+            }
+            expect(labelsOf(noteId)).toEqual([ "locale:ro:b=b" ]);
+            expect(labelsOf(withoutDefault)).toEqual([]);
+        });
+
+        it("applies an action with an empty name to all labels, translations included", () => {
+            const [ deleted, renamed ] = [ 1, 2 ].map(
+                () => createWith({ a: "Hello", "locale:ro:a": "Salut" }));
+            apply(deleted, { name: "deleteLabel", labelName: "" });
+            expect(labelsOf(deleted)).toEqual([]);
+            apply(renamed, rename("", "b"));
+            expect(labelsOf(renamed)).toEqual([ "b=Hello", "b=Salut" ]);
+        });
+
+        it("deletes the label alone with `keepTranslations`", () => {
+            const noteId = createWith({ a: "Design", "locale:ro:a": "Proiectare" });
+            apply(noteId, { name: "deleteLabel", labelName: "a", keepTranslations: true });
+            expect(labelsOf(noteId)).toEqual([ "locale:ro:a=Proiectare" ]);
         });
     });
 
@@ -159,6 +352,24 @@ describe("bulk_actions service (real DB)", () => {
         });
     });
 
+    it("renameLabel / renameRelation keep inheritable attributes inheritable", () => {
+        const note = createNote("root");
+        getContext().init(() => {
+            note.note.addLabel("color", "red", true);
+            note.note.addRelation("link", "root", true);
+            bulkActionService.executeActions(
+                [
+                    { name: "renameLabel", oldLabelName: "color", newLabelName: "shade" },
+                    { name: "renameRelation", oldRelationName: "link", newRelationName: "ref" }
+                ],
+                [note.note.noteId]
+            );
+        });
+
+        expect(note.note.getOwnedLabel("shade")).toMatchObject({ value: "red", isInheritable: true });
+        expect(note.note.getOwnedRelation("ref")).toMatchObject({ value: "root", isInheritable: true });
+    });
+
     describe("renameNote", () => {
         it("evaluates the new title as a template with `note` in scope", () => {
             const note = createNote("root");
@@ -171,6 +382,23 @@ describe("bulk_actions service (real DB)", () => {
             );
 
             expect(note.note.title).toBe(`Prefix - ${note.note.noteId}`);
+        });
+
+        it("reads the default of a label, whatever the display language", () => {
+            const { note } = createNote("root");
+            getContext().init(() => {
+                note.addLabel("greeting", "Hello");
+                note.addLabel("locale:ro:greeting", "Salut");
+            });
+            const language = i18next.language;
+            i18next.language = "ro";
+            getContext().init(() => bulkActionService.executeActions(
+                [ { name: "renameNote", newTitle: "${note.getLabelValue('greeting')} 1" } ],
+                [ note.noteId ]
+            ));
+            i18next.language = language;
+
+            expect(note.title).toBe("Hello 1");
         });
 
         it("leaves the title untouched when the evaluated value is identical", () => {
@@ -271,6 +499,17 @@ describe("bulk_actions service (real DB)", () => {
             expect(revisions.length).toBe(1);
             expect(revisions[0].description).toBe("");
         });
+
+        it("skips a note whose content is not available", () => {
+            const note = createNote("root");
+            vi.spyOn(note.note, "isContentAvailable").mockReturnValue(false);
+
+            getContext().init(() =>
+                bulkActionService.executeActions([ { name: "saveRevision" } ], [ note.note.noteId ])
+            );
+
+            expect(note.note.getRevisions().length).toBe(0);
+        });
     });
 
     describe("deleteRevisions", () => {
@@ -325,6 +564,44 @@ describe("bulk_actions service (real DB)", () => {
             // A clone is created under the target while the originals remain.
             expect(becca.getBranchFromChildAndParent(note.note.noteId, target.note.noteId)).not.toBeNull();
             expect(becca.getBranchFromChildAndParent(note.note.noteId, "root")).not.toBeNull();
+        });
+
+        it("logs a refused move of a single-parent note", () => {
+            const note = createNote("root");
+            const info = vi.spyOn(getLog(), "info");
+
+            try {
+                getContext().init(() =>
+                    bulkActionService.executeActions(
+                        [ { name: "moveNote", targetParentNoteId: note.note.noteId } ],
+                        [ note.note.noteId ]
+                    )
+                );
+
+                expect(info).toHaveBeenCalledWith(expect.stringContaining(
+                    `Moving/cloning note ${note.note.noteId} to ${note.note.noteId} failed`));
+                expect(becca.getBranchFromChildAndParent(note.note.noteId, "root")).not.toBeNull();
+            } finally {
+                info.mockRestore();
+            }
+        });
+
+        it("leaves the note in place when the clone is refused", () => {
+            const note = createNote("root");
+            const secondParent = createNote("root");
+            getContext().init(() =>
+                cloningService.cloneNoteToParentNote(note.note.noteId, secondParent.note.noteId)
+            );
+
+            getContext().init(() =>
+                bulkActionService.executeActions(
+                    [ { name: "moveNote", targetParentNoteId: note.note.noteId } ],
+                    [ note.note.noteId ]
+                )
+            );
+
+            expect(note.note.getParentNotes().map((parent) => parent.noteId).sort())
+                .toStrictEqual([ "root", secondParent.note.noteId ].sort());
         });
 
         it("is a no-op when the target parent does not exist", () => {

@@ -1,12 +1,15 @@
 import { Modal as BootstrapModal } from "bootstrap";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import GeoMapProperties, { type GeoMapImageState, isTileUrlTemplate } from "./GeoMapProperties";
+
+beforeAll(() => preloadDropdownPopups());
 
 vi.mock("../../../services/i18n", () => ({
     t: (key: string) => key
@@ -276,6 +279,19 @@ describe("GeoMapProperties", () => {
         type(url, ` ${TILE_URL} `);
         expect(query(".geo-map-tiles-url-error")).toBeNull();
         expect(mocks.setLabel).toHaveBeenCalledWith(note.noteId, "map:style", TILE_URL);
+    });
+
+    it("writes nothing for a tileset URL left as it was or emptied, and drops the error", () => {
+        draw({ "#map:style": TILE_URL });
+        const url = query<HTMLInputElement>(".geo-map-tiles-url");
+
+        for (const value of [ TILE_URL, "" ]) {
+            type(url, "https://tiles.example.org/map.png");
+            expect(query(".geo-map-tiles-url-error")).not.toBeNull();
+            type(url, value);
+            expect(query(".geo-map-tiles-url-error")).toBeNull();
+        }
+        expect(mocks.setLabel).not.toHaveBeenCalled();
     });
 
     it("goes back to a built-in style by disabling the tileset, which it keeps", () => {

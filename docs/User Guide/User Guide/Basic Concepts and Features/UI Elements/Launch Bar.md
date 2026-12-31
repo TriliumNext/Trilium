@@ -3,7 +3,7 @@
 
 On desktop, depending on the layout selected, the launcher bar will either be on the left side of the screen with buttons displayed vertically or at the top of the screen. See <a class="reference-link" href="Vertical%20and%20horizontal%20layout.md">Vertical and horizontal layout</a> for more information.
 
-On mobile, the launch bar will always be at the bottom.
+On mobile, the launch bar is at the bottom of the screen on a phone, and on the left side of the screen with buttons displayed vertically on wider screens, such as a tablet in landscape.
 
 If there are too many items in the launch bar to fit the screen, it will become scrollable.
 
@@ -20,7 +20,7 @@ There are two ways to configure the launch bar:
 *   Right click in the empty space between launchers on the launch bar and select _Configure launch bar…_
 *   Click on the <a class="reference-link" href="Global%20menu.md">Global menu</a> and select _Configure launch bar_.
 
-This will open a new tab with the <a class="reference-link" href="Note%20Tree.md">Note Tree</a> listing the launchers.
+This opens a popup with a <a class="reference-link" href="Note%20Tree.md">Note Tree</a> listing the launchers on the left and the selected launcher on the right. To work in a tab instead, press the <span class="tn-icon bx bx-expand-alt"></span> _Switch to full editor_ button in the top-right corner of the popup (not available on mobile).
 
 ![](Launch%20Bar_image.jpg)
 
@@ -28,7 +28,9 @@ Expanding _Available Launchers_ section will show the list of launchers that are
 
 ## Configuring the mobile launch bar
 
-The launch bar on mobile uses a different configuration from the desktop one. The reasoning is that not all desktop icons are available on mobile, and fewer icons fit on a mobile screen.
+The launch bar on a phone uses a different configuration from the desktop one. The reasoning is that not all desktop icons are available on mobile, and fewer icons fit on a phone screen.
+
+A tablet shows the desktop launch bar instead, in either orientation, and its tabs in the tab bar of the desktop version. Launchers marked as desktop-only are shown there too, while the launcher that opens the AI chat in the right sidebar is not, since the mobile layout has no right sidebar. The mobile layout counts as a tablet while the window is at least 744 pixels wide and 600 pixels tall, so a foldable switches between the two launch bars as it unfolds and folds.
 
 To configure the launch bar on mobile, go to <a class="reference-link" href="Global%20menu.md">Global menu</a> and select _Configure launch bar_.
 
@@ -51,7 +53,7 @@ To add a note to the launch bar, drag it from the <a class="reference-link" hre
 
 The button is a clone of the note in the _Visible Launchers_ section (see <a class="reference-link" href="../Notes/Cloning%20Notes.md">Cloning Notes</a>), so it always shows the note's current title and icon. Right click it and select _Remove from launch bar_ to remove the clone; the note itself stays where it is in the tree. If the launch bar is the only place the note is in, it's moved to the _Available Launchers_ instead, so that the note isn't deleted.
 
-To list the note's children instead of opening the note, right click the button and check _Folder_, the same way as for a [bookmark folder](../Navigation/Bookmarks.md).
+To list the note's children instead of opening the note, right click the button and check _Show as a folder_, the same way as for a [bookmark folder](../Navigation/Bookmarks.md). To open the note in a new tab, a split, a new window or a quick edit popup instead of the current tab, right click the button and pick a place under _Open mode_, as described in [Bookmarks](../Navigation/Bookmarks.md).
 
 ## Customizing the launcher
 

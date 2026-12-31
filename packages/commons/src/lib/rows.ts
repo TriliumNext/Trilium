@@ -1,6 +1,14 @@
 // TODO: Booleans should probably be numbers instead (as SQLite does not have booleans.);
 // TODO: check against schema.sql which properties really are "optional"
 
+import type {
+    NotificationAttentionLevel,
+    NotificationCategory,
+    NotificationChannelRecordKind,
+    NotificationMarkKind,
+    NotificationType
+} from "./notifications.js";
+
 export interface AttachmentRow {
     attachmentId?: string;
     ownerId: string;
@@ -21,7 +29,13 @@ export interface AttachmentRow {
     encoding?: "base64";
 }
 
-export const REVISION_SOURCES = ["auto", "manual", "etapi", "llm", "restore"] as const;
+/**
+ * Where a revision comes from. `draft` holds changes that an editor could not save over a newer
+ * version, and `fragment` the edited blocks of an excerpt that could not be put back into the note.
+ */
+export const REVISION_SOURCES = [
+    "auto", "manual", "etapi", "llm", "restore", "draft", "fragment"
+] as const;
 export type RevisionSource = (typeof REVISION_SOURCES)[number];
 
 export interface RevisionRow {
@@ -71,6 +85,50 @@ export interface EtapiTokenRow {
     utcDateCreated?: string;
     utcDateModified?: string;
     isDeleted?: boolean;
+}
+
+/** One generation of a notification. `notificationId` is computed from `id` and `raisedAt`. */
+export interface NotificationRow {
+    notificationId: string;
+    id: string;
+    raisedAt: string;
+    tag: string | null;
+    noteId: string | null;
+    category: NotificationCategory;
+    type: NotificationType;
+    attentionLevel: NotificationAttentionLevel;
+    /** Whether this version was written by an instance that knew the notification as sensitive. */
+    isSensitive: boolean;
+    producer: string;
+    /** JSON of a `NotificationContent`. */
+    content: string;
+    utcDateCreated: string;
+    utcDateModified: string;
+}
+
+/** A fact about a generation. `markId` is the `notificationId` and the letter of the kind. */
+export interface NotificationMarkRow {
+    markId: string;
+    notificationId: string;
+    kind: NotificationMarkKind;
+    utcDateCreated: string;
+}
+
+export interface NotificationPrivateTextRow {
+    notificationId: string;
+    /** JSON of a `NotificationPrivateContent`. */
+    content: string;
+    utcDateCreated: string;
+    utcDateModified: string;
+}
+
+export interface NotificationChannelRecordRow {
+    recordId: string;
+    channelId: string;
+    kind: NotificationChannelRecordKind;
+    content: string;
+    utcDateCreated: string;
+    utcDateModified: string;
 }
 
 export interface BlobRow {
@@ -129,7 +187,8 @@ export const ALLOWED_NOTE_TYPES = [
     "code",
     "mindMap",
     "spreadsheet",
-    "llmChat"
+    "llmChat",
+    "plugin"
 ] as const;
 export type NoteType = (typeof ALLOWED_NOTE_TYPES)[number];
 

@@ -1,12 +1,21 @@
 import type { EditorConfig, InlineEmbedSource } from "@triliumnext/ckeditor5";
-import { DISPLAYABLE_LOCALE_IDS, IMAGE_MIMES, LOCALES, SANITIZER_DEFAULT_ALLOWED_TAGS } from "@triliumnext/commons";
+import { getEmbedContentInfo } from "../../../services/content_renderer.js";
+import froca from "../../../services/froca.js";
+import type { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
+import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
+import { IMAGE_MIMES } from "@triliumnext/commons/src/lib/image_mimes.js";
+import { SANITIZER_DEFAULT_ALLOWED_TAGS } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import linkContextMenu from "../../../menus/link_context_menu.js";
 import imageService from "../../../services/image.js";
 import linkService from "../../../services/link.js";
-import { ensureMimeTypesForHighlighting } from "../../../services/syntax_highlight.js";
-import type { AddLinkOpts } from "../../dialogs/add_link.js";
+import type { LinkTarget } from "../../../services/link_targets.js";
+import { detectCodeLanguage } from "../../../services/syntax_highlight.js";
+import type { EditLinkOpts } from "../../dialogs/edit_link.js";
+import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers.js";
 import { buildConfig, type BuildEditorOptions, OPEN_SOURCE_LICENSE_KEY } from "./config.js";
+import { createSlashCommandList, openSlashCommandMenu } from "./mention_list_view.js";
 
 // Mutable option values, reset before each test (see `beforeEach`).
 const optionsState = vi.hoisted(() => ({
@@ -16,12 +25,14 @@ const optionsState = vi.hoisted(() => ({
 // Toggles whether the editor advertises raw-image clipboard support.
 const imageState = vi.hoisted(() => ({ copySupported: false }));
 
-// The app catalog, as far as the config is concerned: `bundle` is the `translation` namespace the
-// editor messages are read back from, and `t` resolves a key against `entries`. Unknown keys echo
+// The app catalog, as far as the config is concerned: `bundle` is the English `translation`
+// namespace the editor messages are read back from, which i18next holds only while the app is in
+// English (`language`) and the server serves otherwise, and `t` resolves a key against `entries`. Unknown keys echo
 // back the way i18next does for a missing entry, which keeps every lookup visible in the assertions
 // rather than resolving to `undefined` against an uninitialized i18n.
 const catalogState = vi.hoisted(() => ({
     bundle: undefined as Record<string, unknown> | undefined,
+    language: "en",
     entries: {} as Record<string, string>
 }));
 vi.mock("../../../services/i18n.js", () => ({
@@ -36,9 +47,15 @@ vi.mock("i18next", () => ({
         // i18next binds `getResourceBundle` in `init()`, so it is absent until the app has booted —
         // the case for a test that builds a config without one.
         get getResourceBundle() {
-            return catalogState.bundle && (() => catalogState.bundle);
-        }
+            return catalogState.bundle && ((lng: string) => (lng === catalogState.language ? catalogState.bundle : undefined));
+        },
+        // `services/dayjs` follows the language from here.
+        on: () => {}
     }
+}));
+
+vi.mock("../../../services/catalogue_requests.js", () => ({
+    takeCatalogue: async (lng: string, ns: string) => (lng === "en" && ns === "translation" ? catalogState.bundle : {})
 }));
 
 vi.mock("../../../services/options.js", () => ({
@@ -79,12 +96,6 @@ vi.mock("../../../services/image.js", () => ({
     }
 }));
 
-// Keep the real module, but skip the actual theme/mime loading the lazy loader would trigger.
-vi.mock("../../../services/syntax_highlight.js", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../../services/syntax_highlight.js")>()),
-    ensureMimeTypesForHighlighting: vi.fn(async () => {})
-}));
-
 // Heavy modules pulled in lazily by the editor config — replace with light stubs.
 const promptState = vi.hoisted(() => ({ answer: null as string | null, seen: [] as unknown[] }));
 vi.mock("../../../services/dialog.js", () => ({
@@ -93,9 +104,30 @@ vi.mock("../../../services/dialog.js", () => ({
         return promptState.answer;
     })
 }));
-vi.mock("@triliumnext/highlightjs", () => ({ default: { name: "hljs-stub" } }));
+// The editor functions that the `@` list reads the headings and anchors of its own note with.
+const editorTargets = vi.hoisted(() => ({
+    getHeadings: vi.fn(),
+    getAnchorNames: vi.fn(),
+    assignBlockId: vi.fn()
+}));
+vi.mock("@triliumnext/ckeditor5", async (importOriginal) => ({
+    ...await importOriginal<typeof import("@triliumnext/ckeditor5")>(),
+    ...editorTargets
+}));
+const { createNoteMentionList } = vi.hoisted(() => ({ createNoteMentionList: vi.fn() }));
+vi.mock("./mention_list_view.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./mention_list_view.js")>();
+    createNoteMentionList.mockImplementation(original.createNoteMentionList);
+    return { ...original, createNoteMentionList };
+});
 vi.mock("../../../services/math.js", () => ({ default: { name: "katex-stub" } }));
-vi.mock("../../../services/content_renderer.js", () => ({ getUploadBoxSize: vi.fn(() => "medium") }));
+vi.mock("../../../services/content_renderer.js", () => ({
+    getUploadBoxDefaults: vi.fn((mime: string) => ({
+        boxSize: mime.startsWith("audio/") ? "compact" : "resizable",
+        isTitleHidden: mime.startsWith("audio/")
+    })),
+    getEmbedContentInfo: vi.fn()
+}));
 const { convertImageToDrawing } = vi.hoisted(() => ({
     convertImageToDrawing: vi.fn(async () => "d1")
 }));
@@ -115,6 +147,11 @@ vi.mock("../../../services/server.js", async (importOriginal) => {
         }
     };
 });
+const { openInCurrentNoteContext } = vi.hoisted(() => ({ openInCurrentNoteContext: vi.fn() }));
+vi.mock("../../../components/note_context.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../components/note_context.js")>()),
+    openInCurrentNoteContext
+}));
 vi.mock("../../../services/link_embed.js", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/link_embed.js")>()),
     fetchMetadata: vi.fn(async (url: string, ownerNoteId: string) => ({ url, embedType: "opengraph", title: ownerNoteId }))
@@ -140,10 +177,12 @@ interface DynamicConfig {
     };
     math: { enableMathField: boolean; lazyLoad(): Promise<void> };
     contentEmbed: { inlineLanguages: string[] };
-    syntaxHighlighting: { loadHighlightJs(): Promise<{ default: unknown }> };
     mention?: {
         feeds: unknown[];
-        hostedFeeds?: { marker: string; minimumCharacters?: number; allowSpaces?: boolean; list(): unknown }[];
+        hostedFeeds?: {
+            marker: string; minimumCharacters?: number; allowSpaces?: boolean;
+            list(editor?: unknown): unknown;
+        }[];
     };
 }
 
@@ -156,6 +195,7 @@ beforeEach(() => {
     optionsState.json = {};
     imageState.copySupported = false;
     catalogState.bundle = undefined;
+    catalogState.language = "en";
     catalogState.entries = {};
     window.glob.isDev = false;
 });
@@ -164,6 +204,35 @@ afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+});
+
+describe("CK config host callbacks", () => {
+    interface HostConfig {
+        insertMedia: { showPrompt(request: unknown): unknown };
+        inlineIcon: { showPicker(request: unknown): unknown };
+        internalLink: { showDialog(request: unknown): unknown };
+        imageToDrawing: { convert(src: string): Promise<string | null> };
+    }
+
+    it("answers null where the editor has no host for a dialog or no note", async () => {
+        const bare = await buildConfig(baseOpts()) as unknown as HostConfig;
+        expect(bare.insertMedia.showPrompt({})).toBeNull();
+        expect(bare.inlineIcon.showPicker({})).toBeNull();
+        expect(bare.internalLink.showDialog({})).toBeNull();
+        expect(await bare.imageToDrawing.convert("a.png")).toBeNull();
+        expect(convertImageToDrawing).not.toHaveBeenCalled();
+
+        const prompt = { close() {} };
+        const showInsertMediaPrompt = vi.fn(() => prompt);
+        const hosted = await buildConfig(baseOpts({
+            showInsertMediaPrompt, getNoteId: () => "note", getComponentId: () => "comp"
+        } as unknown as Partial<BuildEditorOptions>)) as unknown as HostConfig;
+        const request = { kind: "video" };
+        expect(hosted.insertMedia.showPrompt(request)).toBe(prompt);
+        expect(showInsertMediaPrompt).toHaveBeenCalledExactlyOnceWith(request);
+        expect(await hosted.imageToDrawing.convert("a.png")).toBe("d1");
+        expect(convertImageToDrawing).toHaveBeenCalledExactlyOnceWith("note", "a.png", "comp");
+    });
 });
 
 describe("CK config", () => {
@@ -193,6 +262,18 @@ describe("CK config", () => {
         }
     }, 20_000);
 
+    it("mounts the floating UI in the document body, even for an editor in a shadow root", async () => {
+        const config = await buildConfig(baseOpts());
+        expect(config.ui?.overlayContainer).toBe(document.body);
+    });
+
+    // With "auto", a pasted image goes inline in a list item or after text, and on its own line in an
+    // empty paragraph; CKEditor's fallback inserts every image as a block.
+    it("inserts images inline or as a block depending on where the cursor is", async () => {
+        const config = await buildConfig(baseOpts());
+        expect((config.image as { insert?: { type?: string } }).insert?.type).toBe("auto");
+    });
+
     // The `text-editor.ck` section of the English catalog is the registry of editor strings: each
     // entry names the English message id a plugin passes to `editor.t()`, and the value the editor
     // gets for it is that key resolved through the app's i18n.
@@ -217,6 +298,7 @@ describe("CK config", () => {
 
     it("turns the English editor catalog into the dictionary the editor resolves messages through", async () => {
         catalogState.bundle = { "text-editor": { ck: { "insert-a-table": "Insert a table." } } };
+        catalogState.language = "de";
         catalogState.entries["text-editor.ck.insert-a-table"] = "Tabelle einfügen";
 
         const config = await buildConfig(baseOpts({ uiLanguage: "de" }));
@@ -226,16 +308,11 @@ describe("CK config", () => {
         expect(translations.at(-1)?.de.dictionary["Insert a table."]).toBe("Tabelle einfügen");
     });
 
-    it("excludes Trilium frontend/backend script JS variants from code-block languages", async () => {
+    it("offers the enabled languages of a code block, but no variants of a script", async () => {
         const config = await buildConfig(baseOpts());
 
-        const languages = (config.codeBlock?.languages ?? []).map((l) => l.language);
-        // Plain JavaScript (and other code languages) remain selectable.
-        expect(languages).toContain("text-javascript");
-        expect(languages).toContain("text-css");
-        // The script-environment variants are meaningless in a display-only code block.
-        expect(languages).not.toContain("application-javascript-env-frontend");
-        expect(languages).not.toContain("application-javascript-env-backend");
+        expect((config.codeBlock?.languages ?? []).map(({ language }) => language))
+            .toEqual([ "text-plain", "text-javascript", "text-css" ]);
     });
 
     it("wires the MathLive→KaTeX compatibility macros into the math engine", async () => {
@@ -391,16 +468,40 @@ describe("CK config - tables", () => {
         // Headers without a value are left out rather than sent as the text "null".
         expect(await config.attachmentUpload?.getHeaders?.())
             .toStrictEqual({ "x-csrf-token": "csrf", "trilium-component-id": "editor1" });
-        expect(config.attachmentUpload?.getEmbedBoxSize?.("image/png", 1)).toBe("medium");
+        expect(config.attachmentUpload?.getEmbedBox?.("image/png", 1))
+            .toEqual({ boxSize: "resizable", isTitleHidden: false });
+        expect(config.attachmentUpload?.getEmbedBox?.("audio/mpeg", 1))
+            .toEqual({ boxSize: "compact", isTitleHidden: true });
+    });
+
+    it("tells the editor what the cache knows of an embedded note or attachment", async () => {
+        const config = await buildConfig(baseOpts());
+        const info = { defaultBoxSize: "compact" as const, hasCompactContent: true };
+        vi.mocked(getEmbedContentInfo).mockReturnValue(info);
+        const describe = config.contentEmbed?.getEmbedContentInfo;
+        if (!describe) throw new Error("Expected the host to describe embeds.");
+
+        expect(describe({ noteId: "unknown" })).toBeNull();
+        expect(describe({ attachmentId: "unknown" })).toBeNull();
+        froca.notes.cached = { noteId: "cached" } as never;
+        froca.attachments.att = { attachmentId: "att" } as never;
+        try {
+            expect(describe({ noteId: "cached" })).toBe(info);
+            expect(describe({ attachmentId: "att" })).toBe(info);
+            expect(vi.mocked(getEmbedContentInfo).mock.calls)
+                .toEqual([ [ froca.notes.cached ], [ froca.attachments.att ] ]);
+        } finally {
+            delete froca.notes.cached;
+            delete froca.attachments.att;
+        }
     });
 
     it("hands the dialogs and cut to note of the editor to the app commands that do them", async () => {
         const triggerHostCommand = vi.fn(async () => undefined);
         const config = await buildConfig(baseOpts({ triggerHostCommand }));
+
         const callbacks = [
-            [ config.internalLink?.openDialog, "addLinkToText" ],
             [ config.markdownImport?.open, "pasteMarkdownIntoText" ],
-            [ config.contentEmbed?.pickNote, "addIncludeNoteToText" ],
             [ config.cutToNote?.cut, "cutIntoNote" ],
             [ config.cutToNote?.saveNow, "saveNoteDetailNow" ]
         ] as const;
@@ -420,6 +521,66 @@ describe("CK config - tables", () => {
         expect((await buildConfig(baseOpts({ showIconPicker }))).inlineIcon?.showPicker(request)).toBe(release);
         expect(showIconPicker).toHaveBeenCalledWith(request);
         expect((await buildConfig(baseOpts())).inlineIcon?.showPicker(request)).toBeNull();
+    });
+
+    it("shows the link dialog the editor asks for, and none without a host for it", async () => {
+        const release = vi.fn();
+        const showLinkDialog = vi.fn(() => release);
+        const request = {
+            container: document.createElement("div"), target: "url" as const, close: vi.fn()
+        };
+
+        expect((await buildConfig(baseOpts({ showLinkDialog }))).internalLink?.showDialog(request))
+            .toBe(release);
+        expect(showLinkDialog).toHaveBeenCalledWith(request);
+        expect((await buildConfig(baseOpts())).internalLink?.showDialog(request)).toBeNull();
+        // The note suggestions of the dialog render in the page's body.
+        expect((await buildConfig(baseOpts())).hostedBalloon)
+            .toStrictEqual({ keepOpenSelector: FLOATING_LAYER_SELECTOR });
+    });
+
+    it("shows the Include note dialog the editor asks for, and none without a host", async () => {
+        const release = vi.fn();
+        const showContentEmbedDialog = vi.fn(() => release);
+        const request = { container: document.createElement("div"), close: vi.fn() };
+
+        const config = await buildConfig(baseOpts({ showContentEmbedDialog }));
+        expect(config.contentEmbed?.pickNote?.(request)).toBe(release);
+        expect(showContentEmbedDialog).toHaveBeenCalledWith(request);
+        expect((await buildConfig(baseOpts())).contentEmbed?.pickNote?.(request)).toBeNull();
+    });
+
+    it("hands the menu of a link the path and the view scope of the note it links to", async () => {
+        const getEntries = vi.spyOn(linkContextMenu, "getLinkToolbarEntries")
+            .mockResolvedValue({ target: [], actions: [], afterUnlink: [] });
+        const download = vi.spyOn(linkContextMenu, "downloadLinkedAttachment")
+            .mockResolvedValue();
+        onTestFinished(() => {
+            getEntries.mockRestore();
+            download.mockRestore();
+        });
+        const host = (await buildConfig(baseOpts())).linkMenu;
+        const element = document.createElement("a");
+        const run = vi.fn();
+        const notePath = "root/parent1/note1";
+        const href = `#${notePath}?viewMode=attachments&attachmentId=a1`;
+        const viewScope = expect.objectContaining({ viewMode: "attachments", attachmentId: "a1" });
+
+        await host?.describeNoteLink(href, element, run);
+        host?.openNote(href, element);
+        host?.downloadAttachment(href);
+        expect(getEntries).toHaveBeenCalledExactlyOnceWith(notePath, viewScope, element, run);
+        expect(openInCurrentNoteContext)
+            .toHaveBeenCalledExactlyOnceWith({ target: element }, notePath, viewScope);
+        expect(download).toHaveBeenCalledExactlyOnceWith(notePath, viewScope);
+
+        // An address that names no note.
+        await host?.describeNoteLink("https://example.com", element, run);
+        host?.openNote("https://example.com", element);
+        host?.downloadAttachment("https://example.com");
+        expect(getEntries).toHaveBeenLastCalledWith("", {}, element, run);
+        expect(openInCurrentNoteContext).toHaveBeenCalledOnce();
+        expect(download).toHaveBeenLastCalledWith("", {});
     });
 
     it("copies block and tab references from the reference source, and none without one", async () => {
@@ -458,6 +619,9 @@ describe("CK config - tables", () => {
             loadNote: vi.fn(),
             loadAttachment: vi.fn(),
             loadInline: vi.fn(),
+            flushInline: vi.fn(),
+            loadUnknown: vi.fn(),
+            loadMedia: vi.fn(),
             focusAttachment: vi.fn(),
             getAttachmentHref: vi.fn(async () => "#root/n1?viewMode=attachments&attachmentId=a1"),
             openMenu: vi.fn(),
@@ -469,6 +633,7 @@ describe("CK config - tables", () => {
         const embed = document.createElement("figure");
         const wrapper = document.createElement("div");
         const source = {} as InlineEmbedSource;
+        const video = { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", embedType: "youtube" };
         const onBlockChange = vi.fn();
         const host = (await buildConfig(baseOpts({ getContentEmbedHandlers: () => handlers })))
             .contentEmbed;
@@ -478,6 +643,9 @@ describe("CK config - tables", () => {
         host?.loadNote?.("n2", wrapper, undefined, undefined, onBlockChange);
         host?.loadAttachment?.("a1", wrapper, "medium");
         host?.loadInline?.(source, wrapper, "full", { isFocused: true });
+        host?.flushInline?.();
+        host?.loadUnknown?.(wrapper, "small");
+        host?.loadMedia?.(video, wrapper, "compact");
         host?.focusAttachment?.("a1");
         host?.openMenu?.(embed, wrapper);
 
@@ -485,6 +653,9 @@ describe("CK config - tables", () => {
         expect(second.loadNote).toHaveBeenCalledExactlyOnceWith("n2", wrapper, undefined, undefined, onBlockChange);
         expect(first.loadAttachment).toHaveBeenCalledWith("a1", wrapper, "medium");
         expect(first.loadInline).toHaveBeenCalledWith(source, wrapper, "full", { isFocused: true });
+        expect(first.flushInline).toHaveBeenCalledOnce();
+        expect(first.loadUnknown).toHaveBeenCalledWith(wrapper, "small");
+        expect(first.loadMedia).toHaveBeenCalledWith(video, wrapper, "compact");
         expect(first.focusAttachment).toHaveBeenCalledWith("a1");
         expect(first.openMenu).toHaveBeenCalledWith(embed, wrapper);
         expect(await host?.getAttachmentHref?.("a1")).toBe("#root/n1?viewMode=attachments&attachmentId=a1");
@@ -497,24 +668,40 @@ describe("CK config - tables", () => {
         expect(host?.getTools?.(embed)).toBeNull();
         expect(host?.enter?.(embed, "start")).toBe(false);
         expect(() => host?.loadNote?.("n1", wrapper, undefined, undefined, onBlockChange)).not.toThrow();
+        expect(() => host?.flushInline?.()).not.toThrow();
     });
 
     it("titles reference links through the link service, in the note open at the time", async () => {
         const loadTitle = vi.spyOn(linkService, "loadReferenceLinkTitle").mockResolvedValue();
-        onTestFinished(() => loadTitle.mockRestore());
+        const getTitleSync = vi.spyOn(linkService, "getReferenceLinkTitleSync")
+            .mockReturnValue("Title");
+        onTestFinished(() => {
+            loadTitle.mockRestore();
+            getTitleSync.mockRestore();
+        });
         let noteId = "n1";
-        const referenceLink = (await buildConfig(baseOpts({ getNoteId: () => noteId }))).referenceLink;
+        let isExcerpt = false;
+        const referenceLink = (await buildConfig(baseOpts({
+            getNoteId: () => noteId, isExcerpt: () => isExcerpt
+        }))).referenceLink;
         const element = document.createElement("span");
+        const content = document.createElement("div");
 
-        referenceLink?.renderTitle?.(element, "#root/n2", "Stored");
+        referenceLink?.renderTitle?.(element, "#root/n2", "Stored", content);
+        expect(referenceLink?.getTitleSync?.("#root/n2", "Stored", content)).toBe("Title");
         noteId = "n3";
+        isExcerpt = true;
         referenceLink?.renderTitle?.(element, "#root/n2");
+        referenceLink?.getTitleSync?.("#root/n2");
 
         expect(referenceLink?.getTitle).toBe(linkService.getReferenceLinkTitle);
-        expect(referenceLink?.getTitleSync).toBe(linkService.getReferenceLinkTitleSync);
         expect(loadTitle.mock.calls.map(([ $el, ...rest ]) => [ $el[0], ...rest ])).toEqual([
-            [ element, "#root/n2", "n1", "Stored" ],
-            [ element, "#root/n2", "n3", undefined ]
+            [ element, "#root/n2", "n1", "Stored", content, false ],
+            [ element, "#root/n2", "n3", undefined, undefined, true ]
+        ]);
+        expect(getTitleSync.mock.calls).toEqual([
+            [ "#root/n2", "Stored", content, false ],
+            [ "#root/n2", undefined, undefined, true ]
         ]);
     });
 
@@ -525,10 +712,10 @@ describe("CK config - tables", () => {
 
         referenceLink?.fixLink?.("Gone", fix);
 
-        expect(triggerHostCommand).toHaveBeenCalledExactlyOnceWith("showAddLinkDialog", expect.objectContaining({
+        expect(triggerHostCommand).toHaveBeenCalledExactlyOnceWith("showEditLinkDialog", expect.objectContaining({
             text: "Gone", hasSelection: false, fixLink: true
         }));
-        const [ , dialog ] = triggerHostCommand.mock.calls[0] as unknown as [ string, AddLinkOpts ];
+        const [ , dialog ] = triggerHostCommand.mock.calls[0] as unknown as [ string, EditLinkOpts ];
         await dialog.addLink("root/n9", null);
         expect(fix).toHaveBeenCalledExactlyOnceWith("#root/n9");
     });
@@ -785,15 +972,11 @@ describe("CK config - image actions", () => {
 });
 
 describe("CK config - lazy loaders", () => {
-    it("lazy-loads KaTeX and highlight.js on demand", async () => {
+    it("lazy-loads KaTeX on demand", async () => {
         const config = await buildDynamicConfig();
 
         await config.math.lazyLoad();
         expect((window as unknown as { katex: unknown }).katex).toEqual({ name: "katex-stub" });
-
-        const hljs = await config.syntaxHighlighting.loadHighlightJs();
-        expect(hljs.default).toEqual({ name: "hljs-stub" });
-        expect(ensureMimeTypesForHighlighting).toHaveBeenCalled();
     });
 });
 
@@ -801,6 +984,11 @@ describe("CK config - inline embeds", () => {
     it("keeps the source of every source embed type inline, as a code block of its language", async () => {
         const config = await buildDynamicConfig();
         expect(config.contentEmbed.inlineLanguages).toEqual([ "mermaid" ]);
+    });
+
+    it("detects the language of a code block with highlight.js", async () => {
+        const config = await buildConfig(baseOpts());
+        expect(config.contentEmbed?.detectLanguage).toBe(detectCodeLanguage);
     });
 });
 
@@ -815,6 +1003,46 @@ describe("CK config - mention feed", () => {
         const hosted = config.mention?.hostedFeeds?.[0];
         expect(hosted).toMatchObject({ marker: "@", minimumCharacters: 0, allowSpaces: true });
         expect(hosted?.list()).toEqual(expect.objectContaining({ show: expect.any(Function), handleKeyDown: expect.any(Function) }));
+    });
+
+    it("has the @ list read the headings and anchors of its own note from the editor", async () => {
+        // With `textNoteCompletionLinkTargetsEnabled` off too: the list reads it as it draws.
+        optionsState.map["textNoteCompletionEnabled"] = "true";
+        let noteId: string | undefined = "noteAbc";
+        const config = await buildDynamicConfig({ getNoteId: () => noteId });
+        const editor = { model: { name: "model" } };
+        config.mention?.hostedFeeds?.[0]?.list(editor);
+        const getOwnLinkTargets: (notePath: string) => LinkTarget[] | undefined =
+            createNoteMentionList.mock.lastCall?.[0].getOwnLinkTargets;
+
+        // The server reads the headings and anchors of any other note.
+        expect(getOwnLinkTargets("root/other")).toBeUndefined();
+        expect(editorTargets.getHeadings).not.toHaveBeenCalled();
+
+        const heading = { element: { name: "heading2" }, level: 2, text: "Intro" };
+        editorTargets.getHeadings.mockReturnValue([ heading ]);
+        editorTargets.getAnchorNames.mockReturnValue([ "top" ]);
+        editorTargets.assignBlockId.mockReturnValue("a b");
+        const targets = getOwnLinkTargets("root/parent/noteAbc");
+        expect(editorTargets.getHeadings).toHaveBeenCalledExactlyOnceWith(editor);
+        expect(editorTargets.getAnchorNames).toHaveBeenCalledExactlyOnceWith(editor);
+        expect(targets).toMatchObject([
+            { kind: "heading", title: "Intro", level: 2 },
+            { kind: "anchor", title: "top", params: { bookmark: "top" } }
+        ]);
+        expect(targets?.[1]?.createLinkPath()).toBe("root/parent/noteAbc?bookmark=top");
+        // The editor gives the heading its block id, so the server is never asked for one.
+        expect(targets?.[0]?.createReference).toBeUndefined();
+        expect(editorTargets.assignBlockId).not.toHaveBeenCalled();
+        expect(targets?.[0]?.createLinkPath()).toBe("root/parent/noteAbc?block=a%20b");
+        expect(editorTargets.assignBlockId)
+            .toHaveBeenCalledExactlyOnceWith(editor.model, heading.element);
+
+        // The editor is reused for the next note, so the note is read on each call.
+        noteId = "next";
+        expect(getOwnLinkTargets("root/parent/noteAbc")).toBeUndefined();
+        noteId = undefined;
+        expect(getOwnLinkTargets("root/parent/noteAbc")).toBeUndefined();
     });
 });
 
@@ -856,16 +1084,26 @@ describe("CK config - disabled plugins", () => {
         expect(disabledConfig.math.enableMathField).toBe(false);
     });
 
-    it("removes the emoji and slash-command plugins based on their option toggles", async () => {
+    it("removes the emoji plugin based on its option toggle", async () => {
         const disabled = await buildConfig(baseOpts());
         expect(disabled.removePlugins).toContain("TriliumEmojiMention");
-        expect(disabled.removePlugins).toContain("TriliumSlashCommands");
 
         optionsState.map["textNoteEmojiCompletionEnabled"] = "true";
-        optionsState.map["textNoteSlashCommandsEnabled"] = "true";
         const enabled = await buildConfig(baseOpts());
         expect(enabled.removePlugins).not.toContain("TriliumEmojiMention");
+    });
+
+    it("turns off only the `/` key with the slash commands option, not the block handle's insert menu", async () => {
+        const disabled = await buildConfig(baseOpts());
+        expect(disabled.removePlugins).not.toContain("TriliumSlashCommands");
+        expect(disabled.slashCommand).toEqual({ removeCommands: [ "bulletedList", "numberedList" ] });
+        expect(disabled.blockDragHandle?.openInsertMenu).toBe(openSlashCommandMenu);
+
+        optionsState.map["textNoteSlashCommandsEnabled"] = "true";
+        const enabled = await buildConfig(baseOpts());
         expect(enabled.removePlugins).not.toContain("TriliumSlashCommands");
+        expect(enabled.slashCommand?.list).toBe(createSlashCommandList);
+        expect(enabled.blockDragHandle?.openInsertMenu).toBe(openSlashCommandMenu);
     });
 
     it("hands the toolbar's group menus and the color menu to the app's own menu", async () => {

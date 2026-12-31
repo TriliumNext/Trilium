@@ -19,6 +19,20 @@ function setDevice(device: "mobile" | "desktop") {
     (window as unknown as { glob?: { device?: string } }).glob = { device };
 }
 
+/** The items of the Insert group of the classic toolbar, the block toolbar and the mobile one. */
+function getInsertGroups() {
+    const toolbars = [
+        buildClassicToolbar(false, true).toolbar.items,
+        buildFloatingToolbar(true).blockToolbar,
+        buildMobileToolbar(true).toolbar.items
+    ];
+    return toolbars.map((items) => {
+        const group = items.find((item) => typeof item === "object"
+            && "label" in item && item.label === "text-editor.toolbar-groups.insert");
+        return (group as { items: string[] } | undefined)?.items ?? [];
+    });
+}
+
 describe("CKEditor config", () => {
     it("has same toolbar items for fixed and floating", () => {
         function traverseItems(config: ToolbarConfig): string[] {
@@ -37,6 +51,9 @@ describe("CKEditor config", () => {
         // have no natural slot in the floating selection/block toolbar — so exclude them from the
         // fixed-vs-floating parity check.
         const FIXED_ONLY_ITEMS = new Set(["undo", "redo"]);
+        // The selection popup keeps the internal link button beside the link button, whose dialog
+        // also inserts links to notes.
+        const FLOATING_ONLY_ITEMS = new Set(["internallink"]);
 
         const classicToolbarConfig = buildClassicToolbar(false, true);
         const classicToolbarItems = new Set(
@@ -44,7 +61,8 @@ describe("CKEditor config", () => {
         );
 
         const floatingToolbarConfig = buildFloatingToolbar(true);
-        const floatingToolbarItems = traverseItems(floatingToolbarConfig.toolbar);
+        const floatingToolbarItems = traverseItems(floatingToolbarConfig.toolbar)
+            .filter((item) => !FLOATING_ONLY_ITEMS.has(item));
         const floatingBlockToolbarItems = traverseItems({ items: floatingToolbarConfig.blockToolbar });
         const floatingToolbarAllItems = new Set([ ...floatingToolbarItems, ...floatingBlockToolbarItems ]);
 
@@ -54,7 +72,7 @@ describe("CKEditor config", () => {
 });
 
 describe("the Insert group", () => {
-    it("offers the drawing canvas above the Mermaid diagram, on both toolbars", () => {
+    it("offers the drawing canvas above the Mermaid diagram, then the media embed", () => {
         const toolbars = [
             buildClassicToolbar(false, true).toolbar.items,
             buildFloatingToolbar(true).blockToolbar
@@ -64,8 +82,40 @@ describe("the Insert group", () => {
                 && "label" in item && item.label === "text-editor.toolbar-groups.insert");
             const groupItems = (group as { items: string[] } | undefined)?.items ?? [];
             const index = groupItems.indexOf("drawingCanvas");
-            expect(groupItems.slice(index, index + 2)).toEqual([ "drawingCanvas", "mermaid" ]);
+            expect(groupItems.slice(index, index + 3))
+                .toEqual([ "drawingCanvas", "mermaid", "insertMedia" ]);
             expect(items).not.toContain("drawingCanvas");
+        }
+    });
+
+    it("offers the aside right above the math equation, in every toolbar", () => {
+        for (const items of getInsertGroups()) {
+            const index = items.indexOf("aside");
+            expect(items.slice(index, index + 2)).toEqual([ "aside", "math" ]);
+        }
+    });
+});
+
+describe("the code block button", () => {
+    it("is on every toolbar, in the Insert group of the mobile one", () => {
+        expect(buildClassicToolbar(false, true).toolbar.items).toContain("codeBlock");
+        expect(buildFloatingToolbar(true).blockToolbar).toContain("codeBlock");
+        expect(getInsertGroups()[2]).toContain("codeBlock");
+    });
+});
+
+describe("the sort selection button", () => {
+    it("follows the indentation in every toolbar, or the block moves on a phone", () => {
+        const mobile = buildMobileToolbar(true);
+        const placements = [
+            [ buildClassicToolbar(false, true).toolbar.items, "indent" ],
+            [ buildFloatingToolbar(true).blockToolbar, "indent" ],
+            [ mobile.toolbar.items, "moveBlockDown" ],
+            [ mobile.listToolbar, "moveBlockDown" ]
+        ] as const;
+        for (const [ items, previous ] of placements) {
+            const index = items.indexOf(previous);
+            expect(items.slice(index, index + 2)).toEqual([ previous, "sortSelection" ]);
         }
     });
 });
@@ -137,6 +187,47 @@ describe("group labels", () => {
     });
 });
 
+describe("the insert menus", () => {
+    function insertItems(items: unknown[]) {
+        const group = items.find((item): item is { label: string; items: string[] } =>
+            typeof item === "object" && item !== null
+            && "label" in item && item.label === "text-editor.toolbar-groups.insert");
+        return group?.items ?? [];
+    }
+
+    it("end with the included note and the new child note, in a group of their own", () => {
+        const classic = buildClassicToolbar(false, true).toolbar.items;
+        const floating = buildFloatingToolbar(true).blockToolbar;
+        for (const items of [ classic, floating ]) {
+            expect(insertItems(items).slice(-3))
+                .toStrictEqual([ "|", "contentEmbed", "childNote" ]);
+        }
+    });
+
+    it("open the group of the date and time with the anchor, then the footnote", () => {
+        const classic = buildClassicToolbar(false, true).toolbar.items;
+        const floating = buildFloatingToolbar(true).blockToolbar;
+        for (const items of [ classic, floating ]) {
+            const insert = insertItems(items);
+            const index = insert.indexOf("bookmark");
+            expect(insert.slice(index - 1, index + 3))
+                .toStrictEqual([ "|", "bookmark", "footnote", "dateTime" ]);
+            expect(items).not.toContain("footnote");
+        }
+    });
+
+    it("leave links to the link button on the bar, right ahead of the attach menu", () => {
+        const classic = buildClassicToolbar(false, true).toolbar.items;
+        const floating = buildFloatingToolbar(true).blockToolbar;
+        for (const items of [ classic, floating ]) {
+            const insert = insertItems(items);
+            expect(insert).not.toContain("link");
+            expect(insert).not.toContain("internallink");
+            expect(items.indexOf("attachMenu")).toBe(items.indexOf("link") + 1);
+        }
+    });
+});
+
 describe("buildMobileToolbar", () => {
     it("nests only the insert menu, which holds the least used insertions and the wrapping blocks", () => {
         const { toolbar, textFormattingToolbar } = buildMobileToolbar(true);
@@ -154,9 +245,9 @@ describe("buildMobileToolbar", () => {
                 "|",
                 "horizontalLine", "pageBreak", "footnote",
                 "|",
-                "math", "drawingCanvas", "mermaid",
+                "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
                 "|",
-                "bookmark", "linkEmbed", "contentEmbed",
+                "bookmark", "childNote", "contentEmbed",
                 "|",
                 "specialCharacters", "emoji", "insertIcon",
                 "|",
@@ -166,7 +257,7 @@ describe("buildMobileToolbar", () => {
         expect((textFormattingToolbar as unknown[]).every((item) => typeof item === "string")).toBe(true);
         expect(toolbar.items.slice(10)).toStrictEqual([
             "|",
-            "outdent", "indent", "moveBlockUp", "moveBlockDown",
+            "outdent", "indent", "moveBlockUp", "moveBlockDown", "sortSelection",
             "|",
             "aiAssistantMenu"
         ]);
@@ -204,9 +295,9 @@ describe("buildMobileToolbar", () => {
         }
     });
 
-    it("leads the list's own toolbar with the indentation and the moves, then the list properties", () => {
+    it("leads the list's own toolbar with the indentation, the moves and the sort", () => {
         expect(buildMobileToolbar(true).listToolbar).toStrictEqual([
-            "outdent", "indent", "moveBlockUp", "moveBlockDown",
+            "outdent", "indent", "moveBlockUp", "moveBlockDown", "sortSelection",
             "|",
             "listTypeMenu", "listStartAt", "listReversed"
         ]);
@@ -231,7 +322,6 @@ describe("buildMobileToolbar", () => {
         const MOBILE_VARIANTS: Record<string, string> = {
             insertTable: "insertTableMenu",
             link: "addLink",
-            internallink: "addLink",
             heading: "blockType",
             bulletedList: "blockType",
             numberedList: "blockType",

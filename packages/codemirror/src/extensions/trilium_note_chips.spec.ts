@@ -162,6 +162,53 @@ describe("triliumNoteChips over Markdown's note links", () => {
         expect(view.state.doc.toString()).toContain("[[abc123]]");
     });
 
+    it("draws a link to a part of a note as one chip, resolved with the link's parameters", () => {
+        const resolve = vi.fn<NoteChipResolver>((noteId, params) => ({
+            title: params ? `Tolkien - ${params}` : "Tolkien", icon: "bx bx-user"
+        }));
+        const doc = "See [[abc123?block=h1%3Ab]] and [[abc123]], not [[abc123?a]b]].";
+        const parent = build(doc, resolve, [ markdown() ], WIKILINKS);
+        const view = editorFor(parent);
+        ensureSyntaxTree(view.state, doc.length);
+        view.dispatch({ selection: EditorSelection.cursor(0) });
+
+        const chips = [ ...parent.querySelectorAll(".cm-note-chip") ];
+        expect(chips.map((chip) => chip.getAttribute("title")))
+            .toEqual([ "abc123?block=h1%3Ab", "abc123" ]);
+        expect(chips.map((chip) => chip.textContent)).toEqual([ "Tolkien - block=h1%3Ab", "Tolkien" ]);
+        expect(resolve).toHaveBeenCalledWith("abc123", "block=h1%3Ab");
+        expect(resolve).toHaveBeenCalledWith("abc123", undefined);
+    });
+
+    it("draws a link with the path of the note as one chip, resolved by the note it ends with", () => {
+        const resolve = vi.fn<NoteChipResolver>(() => ({ title: "Tolkien", icon: "bx bx-user" }));
+        const doc = "See [[root/parent1/abc123?block=x1]] and [[parent1/abc123]], not [[a b/abc123]].";
+        const parent = build(doc, resolve, [ markdown() ], WIKILINKS);
+        const view = editorFor(parent);
+        ensureSyntaxTree(view.state, doc.length);
+        view.dispatch({ selection: EditorSelection.cursor(0) });
+
+        expect(parent.querySelectorAll(".cm-note-chip")).toHaveLength(2);
+        expect(resolve).toHaveBeenCalledWith("abc123", "block=x1");
+        expect(resolve).toHaveBeenCalledWith("abc123", undefined);
+        expect(parent.textContent).toContain("[[a b/abc123]]");
+    });
+
+    it("lets the host fill a chip after drawing it with the title and the icon", () => {
+        const render = vi.fn((element: HTMLElement) => {
+            element.lastChild?.replaceWith("Tolkien - Chapter 1");
+        });
+        const parent = build("See [[abc123?block=c1]].", () => ({ title: "Tolkien", icon: "bx bx-user", render }),
+            [ markdown() ], WIKILINKS);
+        const view = editorFor(parent);
+        ensureSyntaxTree(view.state, view.state.doc.length);
+        view.dispatch({ selection: EditorSelection.cursor(0) });
+
+        const chip = parent.querySelector<HTMLElement>(".cm-note-chip");
+        expect(render).toHaveBeenCalledWith(chip);
+        expect(chip?.textContent).toBe("Tolkien - Chapter 1");
+    });
+
     it("shows the link's text while the selection touches it, and lets the caret into it", () => {
         const { parent, view } = buildMarkdown("See [[abc123]] here", 0);
         expect(parent.querySelector(".cm-note-chip")).not.toBe(null);

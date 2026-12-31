@@ -25,13 +25,20 @@ It asserts all 9 package.jsons match, that the metainfo `<release>` is the versi
 
 ## The recipe (order is load-bearing)
 
+`pnpm chore:release` (`scripts/release.mts`) runs this whole table interactively — lint, version
+suggestion, note draft + `!!!meta.json` registration, consume + commit, bump + commit, pre-flight,
+tag, push, then merging the tag into `stable` from a detached temporary worktree. Each step skips
+what is already done, so rerun it after a failure; `--dry-run` prints instead of mutating. Prefer it
+to the manual steps; they stay documented for debugging and hotfixes.
+
 | # | Step | Command / file | Gotcha |
 |---|------|----------------|--------|
-| 1 | Write release notes | create `docs/Release Notes/Release Notes/v<X.Y.Z>.md` | filename = tag incl. `v`; publish hard-fails without it (`release.yml:155`) |
+| 1 | Write release notes | `pnpm chore:release-notes v<X.Y.Z> --unlisted` drafts `docs/Release Notes/Release Notes/v<X.Y.Z>.md` from closed issues, new languages and `.changelog/` entries; edit it by hand from there | filename = tag incl. `v`; publish hard-fails without it (`release.yml:155`); rerunning needs `--force` and overwrites hand edits |
+| 1b | Consume the entries | `pnpm chore:release-notes consume v<X.Y.Z>` | deletes the listed `.changelog/` entries (an rc/beta moves them to `.changelog/pre-release/` so the final release lists them again); run it once the note is final |
 | 2 | Bump ROOT only | edit `package.json` `version` | do NOT hand-edit the other package.jsons |
-| 3 | Propagate | `pnpm chore:update-version` | rewrites 8 package.jsons from root, and regenerates the metainfo `<releases>` Flathub displays; never the reverse |
+| 3 | Propagate | `pnpm chore:update-version` | rewrites 8 package.jsons from root, and regenerates the metainfo `<releases>` Flathub displays, each with the overview of its release note as Flathub's release notes; fails if step 1's note is missing; never the reverse |
 | 4 | Pre-flight | `npx tsx .claude/skills/cutting-a-release/scripts/preflight-release-check.mts v<X.Y.Z>` | catches the 4 files CI never checks, a stale metainfo `<release>` + a missing notes file |
-| 5 | Commit | `chore(release): prepare for v<X.Y.Z>` | stage every changed package.json, the metainfo + the new release-notes md |
+| 5 | Commit | `chore(release): prepare for v<X.Y.Z>` | stage every changed package.json, the metainfo, the new release-notes md + the deleted `.changelog/` entries |
 | 6 | Tag (`v`-prefixed) | `git tag v<X.Y.Z>` | `release.yml` only fires on `v*` |
 | 7 | Push commit + tag | `git push && git push --tags` | |
 | 8 | Watch CI, then download + smoke-test the GitHub release | — | see [references/ci-pipeline.md](references/ci-pipeline.md) to map a red job |
@@ -44,7 +51,7 @@ The upstream doc (`docs/Developer Guide/Developer Guide/Building/Releasing a new
 |---|---|---|
 | npm script | `chore:update-version` (`package.json:38`) | `chore:ci-update-nightly-version` (`package.json:34`) |
 | Use for | **releases — manual, this skill** | CI nightlies only |
-| Invoked by | you | `nightly.yml:75`, `main-docker.yml:163` |
+| Invoked by | you | `nightly.yml:75`, `main-docker.yml:178` |
 | Reads root version? | yes (`update-version.ts:28`) | yes, then mutates it |
 | Writes root? | **no** | **yes** (`update-nightly-version.ts:47`) |
 | Files written | **9**: apps server/client/standalone/desktop/edit-docs + packages commons/pdfjs-viewer/trilium-core, + the Flathub metainfo (`update-version.ts:31,35,44`) | **6**: root + apps server/client/standalone/desktop + pdfjs-viewer (`update-nightly-version.ts:50,55`) |
@@ -86,6 +93,7 @@ This isn't theoretical — real release-prep commits touched *different* file su
 - **`RELEASE_PAT`, not `GITHUB_TOKEN`** — `release.yml:161`. Confirmed the only PAT in the release flow; winget (downstream) uses a separate `WINGET_PAT` (`release-winget.yml:19`).
 - **Flathub opens a pull request, it does not publish.** `release.yml` has no Flathub job; `release-flathub.yml` runs on `release: published` (prereleases skipped) and opens a pull request against `flathub/org.triliumnotes.Trilium` that someone still has to merge. `gh workflow run "Release to Flathub" -f ref=v<X.Y.Z>` re-runs it by hand. Needs the `FLATHUB_PAT` secret. See the `packaging-for-flathub` skill.
 - **Don't hand-edit child package.jsons** — let `update-version` propagate from root, or they desync silently past the 5-file gate.
+- **The format guides name this release before its number is final.** A change of the database format or of the ZIP export is documented as "since v0.111.0" while the PR is open. If the release gets another number, correct it: the newest items of the page `Version change log.md` have it, in the folders `Trilium database format` and `Trilium ZIP export format` of `docs/Developer Guide/Developer Guide/Interoperability/`, and `grep -rn "v0.111.0" "docs/Developer Guide"` finds the other places. `pnpm chore:release` doesn't check this.
 - **`update-version` is idempotent but partial in the diff** — it rewrites all 8 unconditionally; only the previously-stale ones show up in `git status`. "Only 6 files changed" is normal and not a sign you missed one. The metainfo is the exception: its `<releases>` is *derived*, not accumulated — the newest 5 `vX.Y.Z` tags, dated by `creatordate`, with the version being prepared dated today until its own tag supplies the date. A re-run after tagging therefore settles on the tag date, and a checkout without tags fails the script rather than truncating the list.
 
 ## Testing packaging on CI: dispatching `nightly.yml` on a branch

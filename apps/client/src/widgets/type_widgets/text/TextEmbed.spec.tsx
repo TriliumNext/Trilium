@@ -1,6 +1,6 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
 import { render } from "preact";
-import { useContext } from "preact/hooks";
+import { useContext, useEffect } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,28 +11,37 @@ import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
 import type { ContentEditor } from "../../../services/content_renderer";
+import { buildVimPlugin } from "../../../test/content_embed";
 import { buildNote } from "../../../test/easy-froca";
 import { TextEditorFindTarget } from "../../find_in_text";
 import MergedFind from "../../merged_find";
-import { useTriliumEvent } from "../../react/hooks";
+import { useTriliumEvent } from "../../react/hooks/events";
 import { ParentComponent } from "../../react/react_utils";
 import type { TypeWidgetProps } from "../type_widget";
 import { getContentEmbedTools, getEmbedFindTarget } from "./content_embed_tools";
 import { NestedEmbedContext } from "./editable_embed";
 import TextEmbed from "./TextEmbed";
+import { HostVimModeContext } from "./vim_mode";
 
 const editorAskedToSave = vi.fn();
 const editorProps = vi.fn();
 /** What the text editor holds. */
 let editorData = "";
+/** Whether the text editor waits to show the note, as a real one does until the note loads. */
+let isContentHeld = false;
 
 /** The text editor, which has a spec of its own. It listens for what a real editor listens for. */
 vi.mock("./EditableText", () => ({
     getBlockData: () => ({ content: editorData }),
-    default: (props: TypeWidgetProps) => {
+    getNoteData: () => editorData,
+    default: (props: TypeWidgetProps & { onContentShown?: () => void }) => {
         const isNested = useContext(NestedEmbedContext);
-        editorProps({ ...props, isNested });
+        const hostVimMode = useContext(HostVimModeContext);
+        editorProps({ ...props, isNested, hostVimMode });
         useTriliumEvent("beforeNoteContextRemove", editorAskedToSave);
+        useEffect(() => {
+            if (!isContentHeld) props.onContentShown?.();
+        }, []);
         return (
             <div className="editable-text-stub">
                 <div
@@ -62,6 +71,7 @@ beforeEach(() => {
     };
     editorAskedToSave.mockClear();
     editorProps.mockClear();
+    isContentHeld = false;
 });
 
 afterEach(() => {
@@ -139,7 +149,7 @@ describe("TextEmbed", () => {
         // The plugins of the editor find their host from its DOM.
         const stub = figure.querySelector<HTMLElement>(".editable-text-stub");
         expect(stub && appContext.getComponentByEl(stub)).toBe(props.parentComponent);
-        expect(figure.querySelector(".editable-embed-preview")).toBeNull();
+        expect(figure.querySelector<HTMLElement>(".editable-embed-preview")?.hidden).toBe(true);
 
         // The title row of the embed shows how the saving of the note goes.
         act(() => props.noteContext?.setContextData("saveState", { state: "error" }));
@@ -155,7 +165,46 @@ describe("TextEmbed", () => {
         expect(editorAskedToSave).toHaveBeenCalledWith({ ntxIds: [ props.ntxId ] });
         expect(figure.querySelector(".save-status-badge")).toBeNull();
         expect(figure.querySelector(".editable-text-stub")).toBeNull();
-        expect(figure.querySelector(".editable-embed-preview")).not.toBeNull();
+        expect(figure.querySelector<HTMLElement>(".editable-embed-preview")?.hidden).toBe(false);
+    });
+
+    it("gives its editor the Vim mode of the text note around it", async () => {
+        const hostVimMode = () => editorProps.mock.lastCall?.[0].hostVimMode;
+        const vim = buildVimPlugin();
+        vim.setMode("normal");
+        await mount(buildTextNote("vim"), buildEditor(), { isEditable: true, vim });
+        await vi.waitFor(() => expect(editorProps).toHaveBeenCalled(), { timeout: 5000 });
+        await vi.waitFor(() => expect(hostVimMode()).toBe(true));
+
+        act(() => vim.setMode(null));
+        expect(hostVimMode()).toBe(false);
+    });
+
+    it("keeps the preview in place until its editor shows the note", async () => {
+        isContentHeld = true;
+        const preview = buildPreview("<p>Shown</p>");
+        const { figure } = await mount(buildTextNote("loading"), buildEditor(), {
+            isEditable: true, preview
+        });
+        await vi.waitFor(() => expect(editorProps).toHaveBeenCalled(), { timeout: 5000 });
+        const loading = figure.querySelector(".editable-embed-editor.loading");
+        expect(loading).not.toBeNull();
+        expect(loading?.querySelector(".editable-text-stub")).not.toBeNull();
+        const shownPreview = figure.querySelector<HTMLElement>(".editable-embed-preview");
+        expect(shownPreview?.firstChild).toBe(preview);
+        expect(shownPreview?.hidden).toBe(false);
+
+        const { onContentShown } = editorProps.mock.lastCall?.[0] as {
+            onContentShown?: () => void;
+        };
+        expect(onContentShown).toBeTypeOf("function");
+        act(() => onContentShown?.());
+        expect(figure.querySelector(".editable-embed-editor.loading")).toBeNull();
+        expect(figure.querySelector(".editable-embed-editor > .text-embed-editor")).not.toBeNull();
+        // Hidden, not unmounted, so that the embed boxes it shows survive the edit.
+        const hiddenPreview = figure.querySelector<HTMLElement>(".editable-embed-preview");
+        expect(hiddenPreview?.firstChild).toBe(preview);
+        expect(hiddenPreview?.hidden).toBe(true);
     });
 
     it("previews what the editor holds once it closes, before the note saves", async () => {
@@ -260,6 +309,23 @@ describe("TextEmbed", () => {
         await settle();
         expect(figure.querySelector(".editable-embed-preview")?.innerHTML)
             .toBe("<div><p>Newer</p></div>");
+    });
+
+    it("reads its note again for a save of that note alone", async () => {
+        const note = buildTextNote("own");
+        const { figure } = await mount(note, buildEditor());
+        await settle();
+        const getBlob = vi.fn(async () => buildBlob("<p>Changed</p>"));
+        note.getBlob = getBlob;
+
+        await act(async () => reloadNoteContent(buildTextNote("another")));
+        await settle();
+        expect(getBlob).not.toHaveBeenCalled();
+        await act(async () => reloadNoteContent(note));
+        await vi.waitFor(() => {
+            expect(figure.querySelector(".editable-embed-preview")?.innerHTML)
+                .toBe("<div><p>Changed</p></div>");
+        });
     });
 
     it("shows the newest content once shown, when hidden reads land out of order", async () => {
@@ -425,6 +491,8 @@ interface MountOptions {
     content?: string;
     block?: string;
     onBlockChange?: (block: string) => void;
+    /** The `TriliumVim` plugin of the text editor around the embed. */
+    vim?: ReturnType<typeof buildVimPlugin>;
 }
 
 /** Renders `TextEmbed` in the markup of an embed, as the host does. */
@@ -447,7 +515,13 @@ async function mount(note: FNote, editor: ContentEditor | undefined, options: Mo
     const hostRoot = document.createElement("div");
     hostRoot.className = "ck-editor__editable";
     const toolbar = options.hasFixedToolbar ? { element: document.createElement("div") } : undefined;
-    Object.assign(hostRoot, { ckeditorInstance: { ui: { view: { toolbar } } } });
+    const { vim } = options;
+    Object.assign(hostRoot, {
+        ckeditorInstance: {
+            ui: { view: { toolbar } },
+            plugins: { has: (name: string) => name === "TriliumVim" && !!vim, get: () => vim }
+        }
+    });
     hostRoot.append(figure);
     document.body.append(hostRoot);
     figures.push(figure);

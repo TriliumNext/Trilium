@@ -1,10 +1,17 @@
 import { applyTabs } from "@triliumnext/ckeditor5/src/plugins/tabs/tabs_read_only.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { scrollRangeIntoView } from "../services/highlight_matches";
+import { highlightedRanges, highlightedTexts } from "../test/highlights";
 import type FindWidget from "./find";
 import FindInHtml, { HtmlFindTarget, HtmlNoteFindTarget } from "./find_in_html.js";
 import MergedFind from "./merged_find";
 import { registerEmbedFindTarget } from "./type_widgets/text/content_embed_tools";
+
+vi.mock("../services/highlight_matches", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../services/highlight_matches")>()),
+    scrollRangeIntoView: vi.fn()
+}));
 
 const OPTIONS = { matchCase: false, wholeWord: false };
 const CONTENT = "<p>needle before</p>"
@@ -23,7 +30,7 @@ afterEach(() => {
 });
 
 /**
- * Builds a FindInHtml wired to a real (happy-dom) content element, so mark.js can mutate it.
+ * Builds a FindInHtml wired to a real (happy-dom) content element, so the find can mutate it.
  */
 function setup(html: string) {
     const container = document.createElement("div");
@@ -42,11 +49,6 @@ function setup(html: string) {
 }
 
 describe("FindInHtml", () => {
-    beforeEach(() => {
-        // happy-dom doesn't implement scrollIntoView; jumpTo() calls it.
-        (Element.prototype as any).scrollIntoView = vi.fn();
-    });
-
     afterEach(() => {
         document.body.innerHTML = "";
     });
@@ -56,10 +58,10 @@ describe("FindInHtml", () => {
 
         const result = await finder.performFind("alpha", false, false);
 
-        expect(result.totalFound).toBe(2);
-        expect(result.currentFound).toBe(1);
-        expect(container.querySelectorAll(".ck-find-result").length).toBe(2);
-        expect(container.querySelectorAll(".find-result-secondary").length).toBe(0);
+        expect(result?.totalFound).toBe(2);
+        expect(result?.currentFound).toBe(1);
+        expect(highlightedTexts("find-result", container)).toEqual([ "alpha", "alpha" ]);
+        expect(highlightedTexts("find-result-secondary", container)).toEqual([]);
     });
 
     it("highlightExtraTokens marks non-seed tokens with the muted secondary class only", async () => {
@@ -69,8 +71,8 @@ describe("FindInHtml", () => {
         await finder.highlightExtraTokens([ "beta", "gamma" ]);
 
         // Seed count is unaffected: Enter/F3 still cycles only the primary matches.
-        expect(container.querySelectorAll(".ck-find-result").length).toBe(1);
-        expect(container.querySelectorAll(".find-result-secondary").length).toBe(2);
+        expect(highlightedTexts("find-result", container)).toEqual([ "alpha" ]);
+        expect(highlightedTexts("find-result-secondary", container)).toEqual([ "beta", "gamma" ]);
     });
 
     it("findBoxClosed clears the primary and the secondary marks together", async () => {
@@ -78,19 +80,23 @@ describe("FindInHtml", () => {
 
         await finder.performFind("alpha", false, false);
         await finder.highlightExtraTokens([ "beta" ]);
-        expect(container.querySelectorAll(".ck-find-result, .find-result-secondary").length).toBe(2);
+        expect(highlightedTexts("find-result", container)).toEqual([ "alpha" ]);
+        expect(highlightedTexts("find-result-secondary", container)).toEqual([ "beta" ]);
 
-        await finder.findBoxClosed(1, 0);
+        await finder.findBoxClosed();
 
+        expect(highlightedTexts("find-result", container)).toEqual([]);
+        expect(highlightedTexts("find-result-selected", container)).toEqual([]);
+        expect(highlightedTexts("find-result-secondary", container)).toEqual([]);
         expect(container.innerHTML).toBe("<p>alpha beta gamma</p>");
     });
 
-    it("highlightExtraTokens is a no-op before a find has run (no mark instance yet)", async () => {
+    it("highlightExtraTokens is a no-op before a find has run", async () => {
         const { finder, container } = setup("<p>alpha beta</p>");
 
         await finder.highlightExtraTokens([ "beta" ]);
 
-        expect(container.querySelectorAll(".find-result-secondary").length).toBe(0);
+        expect(highlightedTexts("find-result-secondary", container)).toEqual([]);
     });
 
     it("highlightExtraTokens safely handles tokens containing regex metacharacters", async () => {
@@ -100,7 +106,7 @@ describe("FindInHtml", () => {
         await finder.highlightExtraTokens([ "a.c", "a+c" ]);
 
         // Literal matches only, no regex injection (both literal tokens exist once each).
-        const secondary = Array.from(container.querySelectorAll(".find-result-secondary")).map((el) => el.textContent);
+        const secondary = highlightedTexts("find-result-secondary", container);
         expect(secondary).toContain("a.c");
         expect(secondary).toContain("a+c");
     });
@@ -120,7 +126,7 @@ describe("FindInHtml", () => {
 
         const result = await finder.performFind("needle", false, false);
 
-        expect(result.totalFound).toBe(1);
+        expect(result?.totalFound).toBe(1);
         expect(activeTitle()).toBe("B");
     });
 
@@ -135,17 +141,74 @@ describe("FindInHtml", () => {
         expect(await handler.performFind("needle", false, false))
             .toEqual({ totalFound: 3, currentFound: 1 });
         await handler.findNext(1, 1, 2);
-        const selected = content.querySelector(".ck-find-result_selected");
-        expect(selected?.closest("details")?.open).toBe(true);
+        const [ selected ] = highlightedRanges("find-result-selected", content);
+        expect(selected?.startContainer.parentElement?.closest("details")?.open).toBe(true);
         await handler.highlightExtraTokens([ "before", "" ]);
-        expect(content.querySelector(".find-result-secondary")?.textContent).toBe("before");
+        expect(highlightedTexts("find-result-secondary", content)).toEqual([ "before" ]);
 
         cleanups.push(registerEmbedFindTarget(embed, new HtmlFindTarget(embed)));
         expect(parent.invalidateResults).toHaveBeenCalledOnce();
-        await handler.findBoxClosed(3, 3);
-        expect(content.querySelector(".ck-find-result, .find-result-secondary")).toBeNull();
+        await handler.findBoxClosed();
+        expect(highlightedTexts("find-result", content)).toEqual([]);
+        expect(highlightedTexts("find-result-secondary", content)).toEqual([]);
         cleanups.push(registerEmbedFindTarget(content, new HtmlFindTarget(content)));
         expect(parent.invalidateResults).toHaveBeenCalledOnce();
+    });
+});
+
+describe("FindInHtml checks", () => {
+    it("follows the case and the word options", async () => {
+        const { finder } = setup("<p>Alpha alphabet alpha</p>");
+        const count = async (matchCase: boolean, wholeWord: boolean) =>
+            (await finder.performFind("alpha", matchCase, wholeWord))?.totalFound;
+        expect([ await count(false, false), await count(true, false), await count(false, true),
+            await count(true, true) ]).toEqual([ 3, 2, 2, 1 ]);
+    });
+
+    it("finds nothing before the note shows its content, or without a match in it", async () => {
+        const getContentElement = vi.fn().mockResolvedValue(null);
+        const finder = new FindInHtml({
+            noteContext: { getContentElement }, invalidateResults: vi.fn()
+        } as unknown as FindWidget);
+        const nothing = { totalFound: 0, currentFound: 0 };
+        expect(await finder.performFind("alpha", false, false)).toEqual(nothing);
+        expect(finder.getMatchTargets({ isStale: false })).toEqual([]);
+
+        const content = document.createElement("div");
+        content.textContent = "beta";
+        document.body.append(content);
+        getContentElement.mockResolvedValue($(content));
+        expect(await finder.performFind("alpha", false, false)).toEqual(nothing);
+        expect(highlightedTexts("find-result-selected", content)).toEqual([]);
+        expect(await finder.performFind("beta", false, false))
+            .toEqual({ totalFound: 1, currentFound: 1 });
+    });
+
+    it("changes nothing once its check fails after the content arrives or the search", async () => {
+        const { finder, container } = setup("<p>alpha beta alpha</p>");
+
+        expect(await finder.performFind("alpha", false, false, () => false)).toBeNull();
+        expect(highlightedTexts("find-result", container)).toEqual([]);
+
+        // The leaves paint as their search starts; the start match is never made current.
+        const check = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+        expect(await finder.performFind("alpha", false, false, check)).toBeNull();
+        expect(highlightedTexts("find-result-selected", container)).toEqual([]);
+        expect(scrollRangeIntoView).not.toHaveBeenCalled();
+    });
+
+    it("names the ranges of its matches; scrolls at once only for an instant step", async () => {
+        const { finder, container } = setup("<p>alpha beta alpha</p>");
+        await finder.performFind("alpha", false, false);
+        vi.mocked(scrollRangeIntoView).mockClear();
+
+        const targets = finder.getMatchTargets({ isStale: false });
+        expect(targets.map((target) => String(target))).toEqual([ "alpha", "alpha" ]);
+        expect(await finder.findNext(1, 0, 1)).toBe(true);
+        expect(scrollRangeIntoView).toHaveBeenLastCalledWith(targets[1], undefined);
+        await finder.findNext(0, 1, 0, { isInstant: true });
+        expect(scrollRangeIntoView).toHaveBeenLastCalledWith(targets[0], "instant");
+        expect(highlightedTexts("find-result-selected", container)).toEqual([ "alpha" ]);
     });
 });
 
@@ -155,24 +218,36 @@ describe("HtmlNoteFindTarget", () => {
         const target = new HtmlNoteFindTarget(content);
 
         expect(await target.find("needle", OPTIONS)).toBe(3);
-        expect(embed.querySelectorAll(".include-note-wrapper .ck-find-result")).toHaveLength(0);
+        const wrapper = embed.querySelector(".include-note-wrapper");
+        expect(wrapper && highlightedTexts("find-result", wrapper)).toEqual([]);
         expect(target.getEmbeds()).toEqual([ embed ]);
         expect(target.countMatchesBefore(embed)).toBe(1);
         expect(target.canReplace()).toBe(false);
         expect(await target.replaceAll()).toBe(3);
 
         target.highlight(2);
-        const selected = content.querySelector(".ck-find-result_selected");
-        expect(selected?.textContent).toBe("needle");
-        expect(selected?.closest("details")?.open).toBe(true);
+        const [ selected ] = highlightedRanges("find-result-selected", content);
+        expect(selected?.toString()).toBe("needle");
+        expect(selected?.startContainer.parentElement?.closest("details")?.open).toBe(true);
         expect(target.getFirstMatchBelow(-Infinity)).toBe(0);
         expect(target.getFirstMatchBelow(Infinity)).toBeNull();
         target.highlight(null);
-        expect(content.querySelector(".ck-find-result_selected")).toBeNull();
+        expect(highlightedTexts("find-result-selected", content)).toEqual([]);
 
-        expect(target.close()).toBe(false);
-        expect(content.querySelector(".ck-find-result")).toBeNull();
+        expect(target.close()).toBeNull();
+        expect(highlightedTexts("find-result", content)).toEqual([]);
         expect(await target.find("", OPTIONS)).toBe(0);
+    });
+
+    it("searches the content of a box around the boxes nested in it", async () => {
+        const { embed: outer } = mount();
+        const box = outer.querySelector<HTMLElement>(".include-note-content");
+        if (!box) throw new Error("The embed has no content box.");
+        box.innerHTML = CONTENT;
+        const target = new HtmlNoteFindTarget(box);
+
+        expect(await target.find("needle", OPTIONS)).toBe(3);
+        expect(target.getEmbeds()).toEqual([ box.querySelector(".include-note") ]);
     });
 
     it("leaves the matches of an embed to the target of its content", async () => {
@@ -183,7 +258,7 @@ describe("HtmlNoteFindTarget", () => {
         const find = new MergedFind(new HtmlNoteFindTarget(content));
 
         expect(await find.find("needle", OPTIONS)).toBe(4);
-        expect(box.querySelectorAll(".ck-find-result")).toHaveLength(1);
+        expect(highlightedTexts("find-result", box)).toEqual([ "needle" ]);
 
         find.highlight(1);
         expect(box.querySelector("details")?.open).toBe(true);

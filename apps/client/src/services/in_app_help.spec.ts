@@ -56,15 +56,23 @@ describe("getHelpUrlForNote", () => {
         expect(getHelpUrlForNote(note)).toBe("6RM1Q7ppFVoj");
     });
 
+    it("returns the handwriting help id for a handwriting code note", () => {
+        const note = buildNote({ title: "Ink", type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(note.isHandwriting()).toBe(true);
+        expect(getHelpUrlForNote(note)).toBe("BJCquOdYNvni");
+    });
+
     it("returns the per-note-type help id when one is defined", () => {
         const note = buildNote({ title: "Mermaid", type: "mermaid" });
         expect(getHelpUrlForNote(note)).toBe(byNoteType.mermaid);
         expect(getHelpUrlForNote(note)).toBe("s1aBHPd79XYj");
+        const canvas = buildNote({ title: "Canvas", type: "canvas" });
+        expect(getHelpUrlForNote(canvas)).toBe("grjYqerjn243");
     });
 
     it("returns the calendarRoot help id for a note labelled calendarRoot", () => {
         // type with a null byNoteType entry so it falls through to the label checks
-        const note = buildNote({ title: "Cal", type: "canvas", "#calendarRoot": "" });
+        const note = buildNote({ title: "Cal", type: "relationMap", "#calendarRoot": "" });
         expect(getHelpUrlForNote(note)).toBe("l0tKav7yLHGF");
     });
 

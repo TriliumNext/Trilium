@@ -2,11 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import type BNote from "../becca/entities/bnote.js";
 import { getContext } from "./context.js";
+import imageService from "./image.js";
 import { downloadImages, downloadPictureToAttachment, storeLinkPreviewPictures } from "./image_download.js";
+import { getLog } from "./log.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
 import { initRequest } from "./request.js";
+import { getSql } from "./sql/index.js";
 
 /**
  * Runs against the real in-memory fixture DB booted by the server suite setup, through which
@@ -29,6 +32,20 @@ function createNote(content: string): BNote {
     ).note;
 }
 
+/** Runs `work` as a request of the client component `componentId` runs. */
+function inRequestOf<T>(componentId: string, work: () => T): T {
+    return getContext().init(() => {
+        getContext().set("componentId", componentId);
+        return work();
+    });
+}
+
+/** The client component that the last change of the note `noteId` names. */
+function getLastChangeComponent(noteId: string) {
+    return getSql().getValue<string>(/*sql*/`SELECT componentId FROM entity_changes
+        WHERE entityName = 'notes' AND entityId = ? ORDER BY id DESC LIMIT 1`, [ noteId ]);
+}
+
 /** A 1x1 PNG. The bytes are asked what they are, so a placeholder buffer would rightly be refused. */
 const PIXEL_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
@@ -48,11 +65,16 @@ const card = (url: string, favicon: string, image?: string) =>
  */
 let asked: string[] = [];
 let answerWith: (url: string) => Buffer | undefined = () => PIXEL_PNG;
+/** Whether the address is left without an answer. */
+let holdBack: (url: string) => boolean = () => false;
 
 beforeAll(() => {
     initRequest(fakeRequestProvider({
         getImage: async (url: string) => {
             asked.push(url);
+            if (holdBack(url)) {
+                return new Promise<ArrayBuffer>(() => undefined);
+            }
             const bytes = answerWith(url);
 
             if (!bytes) {
@@ -242,18 +264,117 @@ describe("downloadImages (real DB)", () => {
             const content = `<p><img src="${url}"></p>`;
             const note = createNote(content);
 
-            withDownloads(true, () => downloadImages(note.noteId, content));
+            // Started by the save of an editor, and run later in the context of that request.
+            withDownloads(true, () => inRequestOf("editor", () => downloadImages(note.noteId, content)));
 
             // Long enough for the fetch to have answered and the pass over the note to have run.
-            await vi.advanceTimersByTimeAsync(10_000);
+            await inRequestOf("editor", () => vi.advanceTimersByTimeAsync(10_000));
 
             const [ attachment ] = note.getAttachments();
             // The reader is left with a note that names what this instance holds rather than what
             // someone else's server does — without their having saved again to get it.
             expect(String(note.getContent()))
                 .toBe(`<p><img src="api/attachments/${attachment.attachmentId}/image/${encodeURIComponent(attachment.title)}"></p>`);
+            // The editor reloads a change that names no component, and takes its own for saved.
+            expect(getLastChangeComponent(note.noteId)).toBe("NA");
         } finally {
             vi.useRealTimers();
+        }
+    });
+
+    it("mends the note itself once its pictures arrive, without the post-processing pass", async () => {
+        vi.useFakeTimers();
+        const postProcess = vi.spyOn(noteService, "asyncPostProcessContent").mockResolvedValue();
+
+        try {
+            const url = freshUrl();
+            const content = `<p><img src="${url}"></p>`;
+            const note = createNote(content);
+
+            withDownloads(true, () => downloadImages(note.noteId, content));
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            const [ attachment ] = note.getAttachments();
+            const mended = `<p><img src="api/attachments/${attachment.attachmentId}/image/${encodeURIComponent(attachment.title)}"></p>`;
+            expect(String(note.getContent())).toBe(mended);
+            expect(postProcess).toHaveBeenCalledWith(expect.objectContaining({ noteId: note.noteId }), mended);
+
+            // A picture deleted before the pass leaves its address as it was.
+            const otherUrl = freshUrl();
+            const otherContent = `<p><img src="${otherUrl}"></p>`;
+            const other = createNote(otherContent);
+            withDownloads(true, () => downloadImages(other.noteId, otherContent));
+            await vi.advanceTimersByTimeAsync(1_000);
+            const [ deleted ] = other.getAttachments();
+            getContext().init(() => deleted.markAsDeleted());
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(String(other.getContent())).toBe(otherContent);
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("logs a picture that could not be kept, and a note gone by the time it is mended", async () => {
+        vi.useFakeTimers();
+        const error = vi.spyOn(getLog(), "error");
+
+        try {
+            const note = createNote("<p>x</p>");
+            const unsaved = freshUrl();
+            vi.spyOn(imageService, "saveImageToAttachment").mockReturnValueOnce({ attachmentId: undefined, title: "x.png" });
+            withDownloads(true, () => downloadImages(note.noteId, `<p><img src="${unsaved}"></p>`));
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            const gone = freshUrl();
+            withDownloads(true, () => downloadImages("missingNoteOfTheSpec", `<p><img src="${gone}"></p>`));
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            // The note becomes a file while its picture is on the way.
+            const binary = createNote("<p>x</p>");
+            withDownloads(true, () => downloadImages(binary.noteId, `<p><img src="${freshUrl()}"></p>`));
+            getContext().init(() => {
+                binary.type = "file";
+                binary.mime = "application/octet-stream";
+                binary.save();
+                binary.setContent(new Uint8Array([ 1, 2, 3 ]));
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            const lines = error.mock.calls.map(([ line ]) => String(line));
+            expect(lines).toEqual(expect.arrayContaining([
+                `Download of '${unsaved}' for note '${note.noteId}' failed due to no attachment ID.`,
+                expect.stringMatching(new RegExp(`^Download of '${gone}' for note 'missingNoteOfTheSpec' failed with error`)),
+                "Cannot find note 'missingNoteOfTheSpec' to replace image link.",
+                `Note '${binary.noteId}' has a non-string content, cannot replace image link.`
+            ]));
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("updates a note that shares a picture while another download gets no answer", async () => {
+        const [ stuck, owner, note ] = [ createNote("<p>x</p>"), createNote("<p>x</p>"), createNote("<p>x</p>") ];
+        const [ stuckUrl, url ] = [ freshUrl(), freshUrl() ];
+        const content = `<p><img src="${url}"></p>`;
+        vi.useFakeTimers();
+
+        try {
+            holdBack = (asking) => asking === stuckUrl;
+            getContext().init(() => note.setContent(content));
+            withDownloads(true, () => {
+                downloadImages(stuck.noteId, `<p><img src="${stuckUrl}"></p>`);
+                downloadImages(owner.noteId, content);
+                downloadImages(note.noteId, content);
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(asked).toEqual([ stuckUrl, url ]);
+            expect(String(note.getContent())).toContain('src="api/attachments/');
+        } finally {
+            vi.useRealTimers();
+            holdBack = () => false;
         }
     });
 
@@ -279,9 +400,11 @@ describe("storeLinkPreviewPictures (real DB)", () => {
         // sinks refuse outright — so until they are fetched the card shows placeholders.
         const note = createNote(card("https://example.com/page", "https://example.com/favicon.png", "https://cdn.example.com/cover.png"));
 
-        await getContext().init(() => storeLinkPreviewPictures(note));
+        await inRequestOf("editor", () => storeLinkPreviewPictures(note));
 
         expect(asked).toEqual([ "https://example.com/favicon.png", "https://cdn.example.com/cover.png" ]);
+        // Written after the downloads, so as a change of no component that the editor reloads.
+        expect(getLastChangeComponent(note.noteId)).toBe("NA");
 
         // Roled and named exactly as a preview fetched here would be.
         const attachments = note.getAttachments();
@@ -405,6 +528,30 @@ describe("storeLinkPreviewPictures (real DB)", () => {
 
         expect(note.getAttachments()).toHaveLength(0);
         expect(String(note.getContent())).toContain(`data-favicon="data:image/png;base64,AAAA"`);
+    });
+
+    it("leaves an inline picture in place when it cannot be stored, and names one of a card with no address", async () => {
+        const icon = `data:image/png;base64,${PIXEL_PNG.toString("base64")}`;
+        const failing = createNote(card("https://example.com/page", icon));
+        const info = vi.spyOn(getLog(), "info");
+        vi.spyOn(imageService, "saveImageToAttachment").mockImplementationOnce(() => {
+            throw new Error("disk full");
+        });
+
+        try {
+            await getContext().init(() => storeLinkPreviewPictures(failing));
+
+            expect(String(failing.getContent())).toContain(`data-favicon="${icon}"`);
+            expect(info).toHaveBeenCalledWith(
+                `Could not store an inline preview picture of note '${failing.noteId}': Error: disk full`);
+        } finally {
+            vi.restoreAllMocks();
+        }
+
+        const addressless = createNote(`<span class="link-mention" data-favicon="${icon}"></span>`);
+        await getContext().init(() => storeLinkPreviewPictures(addressless));
+        expect(addressless.getAttachments().map((a) => a.role)).toEqual([ "favicon" ]);
+        expect(String(addressless.getContent())).not.toContain("base64");
     });
 
     it("drops nothing and keeps going when a picture cannot be had", async () => {

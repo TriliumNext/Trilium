@@ -1,13 +1,12 @@
 import type { CryptoProvider, ScryptOptions } from "@triliumnext/core";
 import { binary_utils } from "@triliumnext/core";
 import crypto from "crypto";
-import { generator } from "rand-token";
 
-const randtoken = generator({ source: "crypto" });
+const CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 export default class NodejsCryptoProvider implements CryptoProvider {
 
-    createHash(algorithm: "md5" | "sha1" | "sha512", content: string | Uint8Array): Uint8Array {
+    createHash(algorithm: "md5" | "sha1" | "sha256" | "sha512", content: string | Uint8Array): Uint8Array {
         return crypto.createHash(algorithm).update(content).digest();
     }
 
@@ -24,12 +23,17 @@ export default class NodejsCryptoProvider implements CryptoProvider {
     }
 
     randomString(length: number): string {
-        return randtoken.generate(length);
+        let result = "";
+        for (let i = 0; i < length; i++) {
+            result += CHARS[crypto.randomInt(CHARS.length)];
+        }
+        return result;
     }
 
     hmac(secret: string | Uint8Array, value: string | Uint8Array) {
-        const hmac = crypto.createHmac("sha256", Buffer.from(secret.toString(), "ascii"));
-        hmac.update(value.toString());
+        // Bytes are used as they are and text as UTF-8, like the browser provider does.
+        const hmac = crypto.createHmac("sha256", binary_utils.wrapStringOrBuffer(secret));
+        hmac.update(binary_utils.wrapStringOrBuffer(value));
         return hmac.digest("base64");
     }
 

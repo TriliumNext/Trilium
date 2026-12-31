@@ -135,4 +135,26 @@ describe("tool annotations", () => {
         expect(registered.map((r) => r.name)).toContain("read_tool");
         expect(registered.map((r) => r.config.annotations)).toEqual(registered.map(() => undefined));
     });
+
+    it("marks the reminder tools that write as destructive, and the others as reads", async () => {
+        const { allToolRegistries } = await import("@triliumnext/core/src/services/llm/tools/index.js");
+        const { reminderTools } = await import("@triliumnext/core/src/services/llm/tools/reminder_tools.js");
+        allToolRegistries.push(reminderTools);
+        try {
+            await createMcpServer();
+        } finally {
+            allToolRegistries.pop();
+        }
+
+        const names = new Set([ ...reminderTools ].map(([ name ]) => name));
+        const hints = Object.fromEntries(registered.filter((r) => names.has(r.name))
+            .map((r) => [ r.name, r.config.annotations ]));
+        const read = { readOnlyHint: true, openWorldHint: false };
+        const write = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+        expect(hints).toEqual({
+            get_reminder_settings: read, search_reminders: read, get_note_reminders: read,
+            get_pending_reminders: read, create_reminder: write, create_event_reminder: write,
+            delete_reminder: write, snooze_reminder: write, dismiss_reminder: write
+        });
+    });
 });

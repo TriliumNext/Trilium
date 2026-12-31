@@ -10,7 +10,10 @@ import "./index.css";
 
 import { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
 import clsx from "clsx";
-import { Calendar as FullCalendar, DateClickInfo, DateSelectInfo, EventChangeInfo, EventClickInfo, EventDisplayInfo, EventSourceFuncInfo, LocaleInput, MountInfo, PluginInput } from "fullcalendar";
+import {
+    Calendar as FullCalendar, DateClickInfo, DateSelectInfo, EventChangeInfo, EventClickInfo,
+    EventDisplayInfo, EventSourceFuncInfo, LocaleInput, MountInfo, PluginInput
+} from "fullcalendar";
 import { createPortal, RefObject } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -24,24 +27,40 @@ import { type NoteTypeOption } from "../../../services/note_types";
 import note_tooltip from "../../../services/note_tooltip";
 import { isMobile } from "../../../services/utils";
 import CollectionProperties from "../../note_bars/CollectionProperties";
-import { DEFAULT_SLOT_DURATION, DEFAULT_SLOT_LABEL_INTERVAL } from "../../note_bars/collection-properties-config";
+import {
+    DEFAULT_SLOT_DURATION, DEFAULT_SLOT_LABEL_INTERVAL
+} from "../../note_bars/collection-properties-config";
 import ActionButton from "../../react/ActionButton";
 import Button, { ButtonGroup } from "../../react/Button";
 import CollapseOnOverflow from "../../react/CollapseOnOverflow";
 import Dropdown from "../../react/Dropdown";
 import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers";
 import { FormListItem } from "../../react/FormList";
-import { useEffectiveReadOnly, useNoteContext, useNoteLabel, useNoteLabelBoolean, useNoteTypeOptions, useSpacedUpdate, useTriliumEvent, useTriliumOption, useTriliumOptionInt } from "../../react/hooks";
+import { useSpacedUpdate } from "../../react/hooks/dom";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteLabel, useNoteLabelBoolean } from "../../react/hooks/note";
+import { useTriliumOption, useTriliumOptionInt } from "../../react/hooks/options";
+import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
+import { useNoteTypeOptions } from "../../react/hooks/note_types";
 import { ParentComponent } from "../../react/react_utils";
 import { offeredTemplateIds, useTemplateChoice } from "../../react/TemplateDropdown";
 import { ViewModeProps } from "../interface";
 import type { PromotedAttributeSetting } from "../promoted_attributes";
-import { type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, newEvent } from "./api";
+import type { ReminderDraft } from "../reminder_model";
+import {
+    type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, moveOccurrence, newEvent
+} from "./api";
 import Calendar from "./calendar";
 import { openCalendarContextMenu } from "./context_menu";
-import { CalendarSelection, EventDraft } from "./selection";
-import { buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay } from "./event_builder";
-import { formatDateToLocalISO, formatTimeToLocalISO, isAttributeChangeAffecting, isBranchChangeAffecting, isValidDuration, parseDurationSeconds, parseStartEndDateFromEvent, parseStartEndTimeFromEvent } from "./utils";
+import { CalendarSelection, EventDraft, occurrenceKey, selectionMatch } from "./selection";
+import {
+    buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay
+} from "./event_builder";
+import {
+    formatDateToLocalISO, formatTimeToLocalISO, isAttributeChangeAffecting, isBranchChangeAffecting,
+    isValidDuration, parseDurationSeconds, parseStartEndDateFromEvent, parseStartEndTimeFromEvent,
+    updateEventTitles
+} from "./utils";
 
 const CALENDAR_VIEWS = [
     {
@@ -87,6 +106,7 @@ const SUPPORTED_CALENDAR_VIEW_TYPE = CALENDAR_VIEWS.map(v => v.type);
 export const LOCALE_MAPPINGS: Record<DISPLAYABLE_LOCALE_IDS, (() => Promise<{ default: LocaleInput }>) | null> = {
     de: () => import("fullcalendar/locales/de"),
     es: () => import("fullcalendar/locales/es"),
+    fa: () => import("fullcalendar/locales/fa"),
     fr: () => import("fullcalendar/locales/fr"),
     it: () => import("fullcalendar/locales/it"),
     hi: () => import("fullcalendar/locales/hi"),
@@ -94,6 +114,7 @@ export const LOCALE_MAPPINGS: Record<DISPLAYABLE_LOCALE_IDS, (() => Promise<{ de
     ga: null,
     cn: () => import("fullcalendar/locales/zh-cn"),
     cs: () => import("fullcalendar/locales/cs"),
+    da: () => import("fullcalendar/locales/da"),
     tw: () => import("fullcalendar/locales/zh-tw"),
     ro: () => import("fullcalendar/locales/ro"),
     ru: () => import("fullcalendar/locales/ru"),
@@ -112,11 +133,11 @@ export const LOCALE_MAPPINGS: Record<DISPLAYABLE_LOCALE_IDS, (() => Promise<{ de
 };
 
 export default function CalendarView({
-    note, noteIds, onOpenNote, viewConfig, saveConfig
+    note, noteIds, onOpenNote, viewConfig, saveConfig, isReadOnly: forcedReadOnly
 }: ViewModeProps<CalendarViewData>) {
     const parentComponent = useContext(ParentComponent);
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const containerRef = useRef<HTMLDivElement>(null);
     const calendarRef = useRef<FullCalendar>(null);
     // The event the view's popovers stand for — a chip clicked, or a range just dragged out (see
@@ -194,7 +215,8 @@ export default function CalendarView({
      * — which is where such a surface would have opened anyway.
      */
     const commitDraft = useCallback(async (
-        title: string, draft: EventDraft, template: NoteTypeOption | undefined
+        title: string, draft: EventDraft, template: NoteTypeOption | undefined,
+        reminder: ReminderDraft | null
     ) => {
         if (!selection || !("draft" in selection)) return;
 
@@ -202,6 +224,7 @@ export default function CalendarView({
             title: title.trim() || undefined,
             ...draft,
             template,
+            reminder: reminder ?? undefined,
             componentId: parentComponent?.componentId
         });
 
@@ -275,7 +298,7 @@ export default function CalendarView({
 
         // Where the chip is named by the anchor of last resort: null, there being no press on the
         // grid to name one — the popover re-anchors to the first chip drawn (see eventAnchorRect).
-        setSelection({ noteId, anchor: null });
+        setSelection({ noteId, occurrence: occurrenceKey(event), anchor: null });
         if (event.start) calendarRef.current?.gotoDate(event.start);
         return true;
     }, []);
@@ -304,7 +327,11 @@ export default function CalendarView({
             onOpenNote(noteId);
         } else if (noteId) {
             // The click names which of the event's chips to stand by (see eventAnchorRect).
-            setSelection({ noteId, anchor: { x: e.jsEvent.clientX, y: e.jsEvent.clientY } });
+            setSelection({
+                noteId,
+                occurrence: occurrenceKey(e.event),
+                anchor: { x: e.jsEvent.clientX, y: e.jsEvent.clientY }
+            });
         }
     }, [ onOpenNote ]);
 
@@ -348,17 +375,7 @@ export default function CalendarView({
         }
 
         // Title change.
-        for (const noteId of loadResults.getNoteIds().filter(noteId => drawnNoteIds.has(noteId))) {
-            const event = api.getEventById(noteId);
-            const note = froca.getNoteFromCache(noteId);
-            if (!event || !note) continue;
-            // Only update the title if it has actually changed.
-            // setProp() triggers FullCalendar's eventChange callback, which would
-            // re-save the event's dates and cause unwanted side effects.
-            if (event.title !== note.title) {
-                event.setProp("title", note.title);
-            }
-        }
+        updateEventTitles(api, new Set(loadResults.getNoteIds().filter(noteId => drawnNoteIds.has(noteId))));
     });
 
     return (plugins &&
@@ -403,14 +420,18 @@ export default function CalendarView({
                 // preview would, at full length and editable, and the two are drawn beside the
                 // same chip. The geo map's marker previews keep clear of its detail pane the same
                 // way (see Tooltips there).
-                eventClass={(arg) => clsx(
-                    // What the chip's own colouring hangs off, Forma's single-accent chip not
-                    // being able to say Trilium's pair of a dark bar over a flat body (see
-                    // index.css).
-                    "calendar-event",
-                    selection && "noteId" in selection && arg.event.extendedProps.noteId === selection.noteId
-                        && "calendar-event-selected no-tooltip-preview"
-                )}
+                eventClass={(arg) => {
+                    const match = selectionMatch(selection, arg.event);
+                    return clsx(
+                        // What the chip's own colouring hangs off, Forma's single-accent chip not
+                        // being able to say Trilium's pair of a dark bar over a flat body (see
+                        // index.css).
+                        "calendar-event",
+                        match === "selected" && "calendar-event-selected no-tooltip-preview",
+                        // The other occurrences of a selected recurring event.
+                        match === "series" && "calendar-event-series"
+                    );
+                }}
                 eventContent={eventContent}
                 eventInnerClass={eventInnerClass}
                 eventDidMount={eventDidMount}
@@ -433,6 +454,7 @@ export default function CalendarView({
                 <Suspense fallback={null}>
                     <EventPopover
                         noteId={selection.noteId}
+                        occurrence={selection.occurrence}
                         anchor={selection.anchor}
                         container={containerRef.current}
                         parentNote={note}
@@ -448,6 +470,7 @@ export default function CalendarView({
                         draft={selection.draft}
                         anchor={selection.anchor}
                         container={containerRef.current}
+                        parentNote={note}
                         templates={eventTemplates}
                         /* Handed over whole rather than fired and forgotten: a creation that fails has
                            to reach the ghost, which is what opens its form again for another try. */
@@ -656,6 +679,16 @@ function useEditing(note: FNote, isEditable: boolean, isCalendarRoot: boolean, c
         const { startTime, endTime } = parseStartEndTimeFromEvent(e.event);
         const note = await froca.getNote(e.event.extendedProps.noteId);
         if (!note) return;
+
+        // FullCalendar moves every occurrence of a recurring event with the one dragged, so the
+        // grid is put back and only that occurrence moves out of the series.
+        const occurrence = occurrenceKey(e.oldEvent);
+        if (occurrence) {
+            e.revert();
+            await moveOccurrence(note, occurrence, { startDate, endDate, startTime, endTime },
+                componentId);
+            return;
+        }
         changeEvent(note, { startDate, endDate, startTime, endTime, componentId });
     }, [ componentId ]);
 
@@ -785,6 +818,11 @@ function useEventDisplayCustomization(parentNote: FNote, componentId: string | u
         if (e.event.extendedProps.noteId) {
             e.el.dataset.eventNoteId = String(e.event.extendedProps.noteId);
         }
+        // Tells the occurrences of a recurring event apart for `eventAnchorRect()`.
+        const occurrence = occurrenceKey(e.event);
+        if (occurrence) {
+            e.el.dataset.eventOccurrence = occurrence;
+        }
 
         // Disable the default context menu.
         e.el.dataset.noContextMenu = "true";
@@ -807,7 +845,7 @@ function useEventDisplayCustomization(parentNote: FNote, componentId: string | u
             if (!note) return;
 
             openCalendarContextMenu(contextMenuEvent, note, parentNote, componentId, isReadOnly,
-                attributeSettingsRef.current);
+                attributeSettingsRef.current, occurrence);
         }
 
         // A long press raises it on a phone, as a right-click does on a desktop; the tap itself now

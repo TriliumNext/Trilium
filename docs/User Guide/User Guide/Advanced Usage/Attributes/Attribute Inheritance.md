@@ -9,6 +9,14 @@ To make an attribute inheritable, simply use the visual editor for <a class="re
 
 As an example, the `archived` label can be set to be inheritable, allowing you to hide a whole subtree of notes from searches and other dialogs by applying this label at the top level.
 
+```mermaid
+flowchart TD
+    parent["Projects<br>#archived (inheritable)"] --> child["2024<br>inherits #archived"]
+    child --> grandchild["Old project<br>inherits #archived"]
+```
+
+If the label has [translations](Labels.md), the child notes also use them. This works even if the translations themselves are not inheritable.
+
 Standard inheritance forces all the notes that are children (and sub-children) of a note to have that particular label or relation. If there is a need to have some notes not inherit one of the labels, then _copying inheritance_ or _template inheritance_ needs to be used instead.
 
 ## Copying Inheritance
@@ -17,7 +25,13 @@ Copying inheritance differs from standard inheritance by using a `child:` prefix
 
 If a parent note has the label `#child:exampleAttribute`, all newly created child notes (one level deep) will inherit the `#exampleAttribute` label. This can be useful for setting default properties for notes in a specific section.
 
-Similarly, for relations use `~child:myRelation`.
+```mermaid
+flowchart TD
+    parent["Books<br>#child:exampleAttribute"] -->|"new child note"| child["New note<br>gets #exampleAttribute"]
+    child -->|"new child note"| grandchild["New note<br>gets nothing"]
+```
+
+Similarly, for relations use `~child:myRelation`. For the [translation](Labels.md) of a label, use its full name, such as `#child:locale:ro:myLabel`.
 
 Due to the way it's designed, copying inheritance cannot be used to cascade infinitely within a hierarchy. For that use case, consider using either standard inheritance or templates.
 

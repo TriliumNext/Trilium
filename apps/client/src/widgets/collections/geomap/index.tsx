@@ -16,10 +16,20 @@ import { fileAccept } from "../../../services/utils";
 import { logError } from "../../../services/ws";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import { FormListItem } from "../../react/FormList";
-import { useCollectionTreeDrag, useColorScheme, useEffectiveReadOnly, useNoteBlob, useNoteContext, useNoteLabel, useNoteLabelBoolean, useNoteLabelByName, useNoteProperty, useNoteRelation, useSpacedUpdate, useTriliumEvent } from "../../react/hooks";
+import { useSpacedUpdate } from "../../react/hooks/dom";
+import { useTriliumEvent } from "../../react/hooks/events";
+import {
+    useNoteBlob, useNoteLabel, useNoteLabelBoolean, useNoteLabelByName, useNoteProperty,
+    useNoteRelation
+} from "../../react/hooks/note";
+import { useColorScheme } from "../../react/hooks/options";
+import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
+import { useCollectionTreeDrag } from "../../react/hooks/drag";
 import NoItems from "../../react/NoItems";
 import { ViewModeProps } from "../interface";
-import { createNewNote, createNoteForPlace, createShapeNote, importGpxTrack, moveMarker } from "./api";
+import {
+    createNewNote, createNoteForPlace, createShapeNote, importGpxTrack, moveMarker
+} from "./api";
 import Buildings from "./Buildings";
 import ContextMenus from "./ContextMenus";
 import { pointPlace } from "./coordinates";
@@ -39,11 +49,13 @@ import PlaceMarker from "./PlaceMarker";
 import PlacePanel from "./PlacePanel";
 import Pois from "./Pois";
 import ResultNavigator from "./ResultNavigator";
-import { NOTE_ZOOM, type SearchResult } from "./results";
+import type { SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
-import { geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent } from "./space";
+import {
+    geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
+} from "./space";
 import Tooltips from "./Tooltips";
 
 /**
@@ -96,7 +108,9 @@ type Placement =
     | { mode: "move"; noteId: string }
     | { mode: "draw"; tool: DrawTool };
 
-export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenNote }: ViewModeProps<MapData>) {
+export default function GeoView({
+    note, noteIds, viewConfig, saveConfig, onOpenNote, isReadOnly: forcedReadOnly
+}: ViewModeProps<MapData>) {
     const { noteContext } = useNoteContext();
     const [ placement, setPlacement ] = useState<Placement>();
     // Which marker the detail pane stands for. Held here rather than in the pane so that creating a
@@ -129,7 +143,7 @@ export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenN
     const [ hasScale ] = useNoteLabelBoolean(note, "map:scale");
     const [ hideLabels ] = useNoteLabelBoolean(note, "map:hideLabels");
     const [ clustered ] = useNoteLabelBoolean(note, "map:cluster");
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
     const [ notes, setNotes ] = useState<FNote[]>([]);
     const imageMap = useImageMap(note);
@@ -256,15 +270,18 @@ export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenN
             pickPlace(result.place);
         } else {
             // The pane aims the camera at the marker, so it is given the zoom to aim at as well.
-            selectNote({ noteId: result.noteId, zoom: NOTE_ZOOM });
+            selectNote({ noteId: result.noteId, zoom: space.noteZoom });
         }
-    }, [ pickPlace, selectNote ]);
+    }, [ space, pickPlace, selectNote ]);
 
     /** Takes the search off the map altogether: what it was standing on, and the rest it offered. */
     const clearSearch = useCallback(() => {
         setWalk(undefined);
         forgetPlace();
     }, [ forgetPlace ]);
+
+    // The positions of the results are only valid in the space they were found in.
+    useEffect(() => clearSearch(), [ space, clearSearch ]);
 
     /** Keeps the place the map stands on as a note of its own, which is what turns its pin into a
      *  marker; the pane then opens on the note as any other newly created one. */
@@ -466,12 +483,10 @@ export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenN
                 scale={hasScale && isGeo}
                 limits={image && imageLimits(image.space)}
             >
-                {/* Searching looks up places as well as the map's own notes, which an image has
-                    none of. */}
-                {isGeo && <SearchBox
+                <SearchBox
                     notes={notes}
                     onPickResult={(picked) => picked ? showResult(picked.results, picked.index) : clearSearch()}
-                />}
+                />
                 {walk && <ResultNavigator
                     results={walk.results} index={walk.index}
                     onStep={(index) => showResult(walk.results, index)}
@@ -754,6 +769,11 @@ function NoteGpxTrack({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabe
 
     useEffect(() => {
         if (!blob) return;
+        // A shared page has no API to open the file, so its blob carries the XML instead.
+        if (blob.content) {
+            setXmlString(blob.content);
+            return;
+        }
         server.get<string | Uint8Array>(`notes/${note.noteId}/open`, undefined, true).then(xmlResponse => {
             if (xmlResponse instanceof Uint8Array) {
                 setXmlString(new TextDecoder().decode(xmlResponse));

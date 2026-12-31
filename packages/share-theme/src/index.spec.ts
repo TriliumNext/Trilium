@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     whenActivated: vi.fn((callback: () => void) => callback()),
     setupMath: vi.fn(),
     setupMermaid: vi.fn(),
+    setupInPageLinks: vi.fn(),
     applyTableScroll: vi.fn(),
     applyStickyTableHeaders: vi.fn(),
     applyListItemAlignment: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("./page/speculation.js", () => ({
 }));
 vi.mock("./content/math.js", () => ({ default: mocks.setupMath }));
 vi.mock("./content/mermaid.js", () => ({ default: mocks.setupMermaid }));
+vi.mock("./content/in_page_links.js", () => ({ default: mocks.setupInPageLinks }));
 vi.mock("./content/app_view.js", () => ({ default: mocks.setupAppView }));
 vi.mock("./content/note_view.js", () => ({ default: "mountNoteView" }));
 vi.mock("./content/collection_view.js", () => ({ default: "mountCollection" }));
@@ -109,8 +111,12 @@ describe("share theme entry", () => {
         document.body.className = "type-text";
         document.body.innerHTML = `<div id="content" data-tab-title-placeholder="Tab"`
             + ` data-tab-previous-label="Back" data-tab-next-label="On">`
-            + `<blockquote><figure class="include-note"></figure></blockquote></div>`;
-        const panel = { scrollIntoView: vi.fn() };
+            + `<blockquote><figure class="include-note"></figure></blockquote>`
+            + `<details id="outer"><details id="inner"><h2 id="heading"></h2></details></details>`
+            + `</div>`;
+        const panel = document.getElementById("heading");
+        if (!panel) throw new Error("No heading");
+        panel.scrollIntoView = vi.fn();
         mocks.revealFragment.mockReturnValue(panel);
 
         document.dispatchEvent(new Event("DOMContentLoaded"));
@@ -118,6 +124,7 @@ describe("share theme entry", () => {
         const content = document.getElementById("content");
         expect(mocks.setupMermaid).toHaveBeenCalledOnce();
         expect(mocks.setupMath).toHaveBeenCalledOnce();
+        expect(mocks.setupInPageLinks).toHaveBeenCalledOnce();
         expect(mocks.enhanceLinkPreviews).toHaveBeenCalledWith(document.body);
         expect(mocks.applyTableScroll.mock.calls)
             .toEqual([ [ content ], [ content?.querySelector(".include-note") ] ]);
@@ -128,9 +135,42 @@ describe("share theme entry", () => {
             scrollLabels: { start: "Back", end: "On" }
         });
         expect(panel.scrollIntoView).toHaveBeenCalledOnce();
+        expect([ "outer", "inner" ].map((id) =>
+            (document.getElementById(id) as HTMLDetailsElement | null)?.open))
+            .toEqual([ true, true ]);
 
+        mocks.revealFragment.mockReturnValue(null);
+        window.dispatchEvent(new Event("hashchange"));
+        mocks.revealFragment.mockReturnValue(panel);
         window.dispatchEvent(new Event("hashchange"));
         expect(panel.scrollIntoView).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the picture of a drawing canvas centered in the box that crops it", () => {
+        let resize = () => {};
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: () => void) {
+                resize = callback;
+            }
+            observe() {}
+            disconnect() {}
+        });
+        document.body.className = "type-text";
+        document.body.innerHTML = `<div id="content"><section class="include-note">`
+            + `<div class="canvas-drawing-box" style="--canvas-drawing-natural-width:900px">`
+            + `<img class="canvas-drawing-picture" src="a.svg"></div></section></div>`;
+        const box = document.querySelector<HTMLElement>(".canvas-drawing-box");
+        expect(box).not.toBeNull();
+        const size = { scrollWidth: 900, clientWidth: 600 };
+        Object.defineProperty(box, "scrollWidth", { get: () => size.scrollWidth });
+        Object.defineProperty(box, "clientWidth", { get: () => size.clientWidth });
+
+        document.dispatchEvent(new Event("DOMContentLoaded"));
+        expect(box?.scrollLeft).toBe(150);
+
+        size.clientWidth = 700;
+        resize();
+        expect(box?.scrollLeft).toBe(100);
     });
 
     it("shows the linked blocks once the page is shown, after the tabs and diagrams", async () => {

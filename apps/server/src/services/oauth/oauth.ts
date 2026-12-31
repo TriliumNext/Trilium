@@ -1,31 +1,71 @@
 /**
- * Generic OAuth 2.0 client for public (no-secret) clients: authorization code with PKCE, plus the
- * device authorization grant (RFC 8628) for deployments where no redirect URI can be registered.
+ * Generic OAuth 2.0 client: authorization code with PKCE, plus the device authorization grant
+ * (RFC 8628) for deployments where no redirect URI can be registered, and refresh.
  *
  * Provider-agnostic: every call is parameterised by an {@link OAuthProviderConfig} (endpoints, client
- * id, scopes), so the same machinery serves any provider. The first consumer is the OneNote importer's
- * delegated Microsoft Graph access (see services/import/onenote/oauth.ts for its config), driven on the
- * web by the API route (device flow — a self-hosted server's domain cannot be pre-registered as a
- * redirect URI) and on desktop by a loopback redirect (see apps/desktop/.../loopback_oauth.ts).
+ * id, scopes), so the same machinery serves any provider. The consumers are the OneNote importer's
+ * delegated Microsoft Graph access (see services/import/onenote/oauth.ts for its config) and the
+ * sign-in of the email channels (services/notifications/email/oauth_tokens.ts).
  *
- * PKCE is mandatory because there is no client secret to authenticate the token request — the flow is
- * protected by the verifier/challenge pair, not by a shared secret. A public-client id is therefore not
+ * PKCE is mandatory, also for a client that has a secret. The ID of a public client is not
  * sensitive and may be shipped in the open.
+ *
+ * Every request has a timeout and a bound on the size of its answer. A failure is an
+ * {@link OAuthError}: its message can hold a text of the provider, its `code` holds none.
  */
 
 import { createHash, randomBytes } from "node:crypto";
+
+/** A request that sets no timeout of its own ends after this time. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+/** The size of an answer that a request reads by default. */
+const DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 export interface OAuthProviderConfig {
     /** The provider's authorization endpoint (where the user is sent to sign in). */
     authorizeEndpoint: string;
     /** The provider's token endpoint (where the code is exchanged and tokens are refreshed). */
     tokenEndpoint: string;
-    /** The provider's device authorization endpoint (where device codes are requested). */
-    deviceCodeEndpoint: string;
-    /** The public client id of the registered application. */
+    /** The provider's device authorization endpoint, for a provider that has one. */
+    deviceCodeEndpoint?: string;
+    /** The client id of the registered application. */
     clientId: string;
+    /** The secret of a client that the provider issued one, sent with every token request. */
+    clientSecret?: string;
     /** Space-separated scope list requested for the access token. */
     scopes: string;
+    /** Parameters of the authorization request beside the standard ones. */
+    authorizeParams?: Record<string, string>;
+}
+
+/** How a request reaches the provider. Each field has a default. */
+export interface OAuthRequestOptions {
+    /** Sends the request: the global `fetch` by default. */
+    fetch?: (url: string, init: RequestInit) => Promise<Response>;
+    /** 30 seconds by default. */
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    /** The size of an answer that is read before it is parsed: 1 MiB by default. */
+    maxResponseBytes?: number;
+}
+
+/**
+ * Why a request failed: no answer, aborted by its signal, an answer over its size, a refusal of
+ * the provider, an answer outside the protocol, or a device code that the user declined or that
+ * expired.
+ */
+export type OAuthErrorCode =
+    "network" | "aborted" | "too-large" | "refused" | "invalid-response" | "declined" | "expired";
+
+/** A failed request of the OAuth client. */
+export class OAuthError extends Error {
+
+    /** @param oauthError the `error` field of the provider's answer, such as `invalid_grant`. */
+    constructor(message: string, readonly code: OAuthErrorCode, readonly oauthError?: string) {
+        super(message);
+        this.name = "OAuthError";
+    }
+
 }
 
 export interface TokenResponse {
@@ -52,8 +92,12 @@ export interface DeviceCodeResponse {
 }
 
 export type DevicePollResult =
-    /** Not finished yet — poll again. `slowDown` asks the caller to widen its polling interval. */
-    | { status: "pending"; slowDown?: boolean }
+    /**
+     * Not finished yet: poll again. `slowDown` asks the caller to widen its polling interval.
+     * `error` is an OAuth error that the poll does not know, which RFC 8628 asks a client to
+     * stop at; the OneNote importer polls on.
+     */
+    | { status: "pending"; slowDown?: boolean; error?: string }
     | { status: "success"; tokens: TokenResponse };
 
 export interface Pkce {
@@ -73,10 +117,10 @@ export function generateState(): string {
 
 export function buildAuthorizationUrl(config: OAuthProviderConfig, { redirectUri, state, challenge }: { redirectUri: string; state: string; challenge: string }): string {
     const params = new URLSearchParams({
+        ...config.authorizeParams,
         client_id: config.clientId,
         response_type: "code",
         redirect_uri: redirectUri,
-        response_mode: "query",
         scope: config.scopes,
         state,
         code_challenge: challenge,
@@ -85,24 +129,32 @@ export function buildAuthorizationUrl(config: OAuthProviderConfig, { redirectUri
     return `${config.authorizeEndpoint}?${params.toString()}`;
 }
 
-export async function exchangeCodeForToken(config: OAuthProviderConfig, { code, verifier, redirectUri }: { code: string; verifier: string; redirectUri: string }): Promise<TokenResponse> {
+export async function exchangeCodeForToken(
+    config: OAuthProviderConfig,
+    { code, verifier, redirectUri }: { code: string; verifier: string; redirectUri: string },
+    options?: OAuthRequestOptions
+): Promise<TokenResponse> {
     return postToken(config, {
-        client_id: config.clientId,
+        ...clientCredentials(config),
         grant_type: "authorization_code",
         code,
         code_verifier: verifier,
         redirect_uri: redirectUri,
         scope: config.scopes
-    });
+    }, options);
 }
 
-export async function refreshAccessToken(config: OAuthProviderConfig, { refreshToken }: { refreshToken: string }): Promise<TokenResponse> {
+export async function refreshAccessToken(
+    config: OAuthProviderConfig,
+    { refreshToken }: { refreshToken: string },
+    options?: OAuthRequestOptions
+): Promise<TokenResponse> {
     return postToken(config, {
-        client_id: config.clientId,
+        ...clientCredentials(config),
         grant_type: "refresh_token",
         refresh_token: refreshToken,
         scope: config.scopes
-    });
+    }, options);
 }
 
 /**
@@ -111,13 +163,20 @@ export async function refreshAccessToken(config: OAuthProviderConfig, { refreshT
  * {@link pollDeviceToken}. No redirect URI is involved, which is the whole point — it works no matter
  * what host the application is served from.
  */
-export async function requestDeviceCode(config: OAuthProviderConfig): Promise<DeviceCodeResponse> {
+export async function requestDeviceCode(
+    config: OAuthProviderConfig,
+    options?: OAuthRequestOptions
+): Promise<DeviceCodeResponse> {
+    if (!config.deviceCodeEndpoint) {
+        throw new OAuthError("The provider has no device code endpoint.", "invalid-response");
+    }
     const { response, json } = await postForm<DeviceCodeResponse>(config.deviceCodeEndpoint, {
         client_id: config.clientId,
         scope: config.scopes
-    });
+    }, options);
     if (!response.ok || !json.device_code || !json.user_code) {
-        throw new Error(`OAuth device code request failed: ${errorDetail(response, json)}`);
+        throw new OAuthError(`OAuth device code request failed: ${errorDetail(response, json)}`,
+            response.ok ? "invalid-response" : "refused", getOAuthError(json));
     }
     return json as DeviceCodeResponse;
 }
@@ -130,18 +189,25 @@ export async function requestDeviceCode(config: OAuthProviderConfig): Promise<De
  * the device code is dead and the sign-in must restart. Everything else the caller can't recover from
  * a single failed poll — a network blip, a 5xx from the token endpoint, an unrecognised error — is
  * reported as `pending` so a transient hiccup does not abandon an otherwise valid sign-in; the device
- * code's own expiry bounds how long polling can continue.
+ * code's own expiry bounds how long polling can continue. An abort by the caller's signal throws.
  */
-export async function pollDeviceToken(config: OAuthProviderConfig, deviceCode: string): Promise<DevicePollResult> {
+export async function pollDeviceToken(
+    config: OAuthProviderConfig,
+    deviceCode: string,
+    options?: OAuthRequestOptions
+): Promise<DevicePollResult> {
     let response: Response;
     let json: Partial<TokenResponse> & OAuthErrorFields;
     try {
         ({ response, json } = await postForm<TokenResponse>(config.tokenEndpoint, {
-            client_id: config.clientId,
+            ...clientCredentials(config),
             grant_type: "urn:ietf:params:oauth:grant-type:device_code",
             device_code: deviceCode
-        }));
-    } catch {
+        }, options));
+    } catch (e) {
+        if (e instanceof OAuthError && e.code === "aborted") {
+            throw e;
+        }
         // Couldn't reach the token endpoint at all: transient, keep polling.
         return { status: "pending" };
     }
@@ -157,22 +223,41 @@ export async function pollDeviceToken(config: OAuthProviderConfig, deviceCode: s
         return { status: "pending" };
     }
     if (json.error === "authorization_declined" || json.error === "access_denied") {
-        throw new Error("The sign-in was declined.");
+        throw new OAuthError("The sign-in was declined.", "declined", json.error);
     }
     if (json.error === "expired_token") {
-        throw new Error("The sign-in code expired before the sign-in was completed. Please try again.");
+        throw new OAuthError(
+            "The sign-in code expired before the sign-in was completed. Please try again.",
+            "expired", json.error);
     }
-    // Anything else (5xx, a transient proxy error, an unrecognised code) is not a proven terminal
-    // outcome, so keep polling rather than discarding the sign-in on one bad response.
+    // An OAuth error that the provider gave in a client error, which RFC 8628 treats as terminal.
+    const oauthError = getOAuthError(json);
+    if (oauthError && response.status >= 400 && response.status < 500) {
+        return { status: "pending", error: oauthError };
+    }
+    // Anything else (5xx, a transient proxy error) is not a proven terminal outcome, so keep
+    // polling rather than discarding the sign-in on one bad response.
     return { status: "pending" };
 }
 
-async function postToken(config: OAuthProviderConfig, body: Record<string, string>): Promise<TokenResponse> {
-    const { response, json } = await postForm<TokenResponse>(config.tokenEndpoint, body);
-    if (!response.ok || !json.access_token) {
-        throw new Error(`OAuth token request failed: ${errorDetail(response, json)}`);
+async function postToken(
+    config: OAuthProviderConfig,
+    body: Record<string, string>,
+    options?: OAuthRequestOptions
+): Promise<TokenResponse> {
+    const { response, json } = await postForm<TokenResponse>(config.tokenEndpoint, body, options);
+    if (!response.ok || typeof json.access_token !== "string" || !json.access_token) {
+        throw new OAuthError(`OAuth token request failed: ${errorDetail(response, json)}`,
+            response.ok ? "invalid-response" : "refused", getOAuthError(json));
     }
     return json as TokenResponse;
+}
+
+/** The client ID, and the client secret where the client has one. */
+function clientCredentials(config: OAuthProviderConfig): Record<string, string> {
+    return config.clientSecret
+        ? { client_id: config.clientId, client_secret: config.clientSecret }
+        : { client_id: config.clientId };
 }
 
 interface OAuthErrorFields {
@@ -185,20 +270,71 @@ interface OAuthErrorFields {
  * inspect the OAuth `error` code (the device flow signals "keep polling" via an error response). The
  * endpoint may also return non-JSON (e.g. a reverse proxy's HTML 502 page); that surfaces as the HTTP
  * status rather than an opaque JSON SyntaxError.
+ *
+ * @throws OAuthError `network` without an answer in time, `aborted` when the caller's signal
+ *         aborts, `too-large` for an answer over its size.
  */
-async function postForm<T>(url: string, body: Record<string, string>): Promise<{ response: Response; json: Partial<T> & OAuthErrorFields }> {
-    const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams(body).toString()
-    });
-
-    const text = await response.text();
+async function postForm<T>(
+    url: string,
+    body: Record<string, string>,
+    options: OAuthRequestOptions = {}
+): Promise<{ response: Response; json: Partial<T> & OAuthErrorFields }> {
+    const { signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+    const send = options.fetch ?? ((target: string, init: RequestInit) => fetch(target, init));
+    const timeout = AbortSignal.timeout(timeoutMs);
+    let response: Response;
+    let text: string;
     try {
-        return { response, json: JSON.parse(text) };
+        response = await send(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams(body).toString(),
+            signal: signal ? AbortSignal.any([ signal, timeout ]) : timeout
+        });
+        text = await readText(response, options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES);
+    } catch (e) {
+        if (e instanceof OAuthError) {
+            throw e;
+        }
+        if (signal?.aborted) {
+            throw new OAuthError("The OAuth request was aborted.", "aborted");
+        }
+        throw new OAuthError(e instanceof Error ? e.message : String(e), "network");
+    }
+
+    try {
+        const json: unknown = JSON.parse(text);
+        const fields = typeof json === "object" && json !== null ? json : {};
+        return { response, json: fields as Partial<T> & OAuthErrorFields };
     } catch {
         return { response, json: {} };
     }
+}
+
+/** Reads the body of an answer up to `maxBytes`. */
+async function readText(response: Response, maxBytes: number): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) {
+        return "";
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+            return Buffer.concat(chunks).toString("utf-8");
+        }
+        size += value.byteLength;
+        if (size > maxBytes) {
+            void reader.cancel().catch(() => undefined);
+            throw new OAuthError("The answer of the OAuth provider is too large.", "too-large");
+        }
+        chunks.push(value);
+    }
+}
+
+function getOAuthError(json: OAuthErrorFields) {
+    return typeof json.error === "string" && json.error ? json.error : undefined;
 }
 
 function errorDetail(response: Response, json: OAuthErrorFields): string {

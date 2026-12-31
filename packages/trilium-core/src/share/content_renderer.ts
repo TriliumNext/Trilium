@@ -1,21 +1,26 @@
-import type { PreviewThemeSlot } from "@triliumnext/codemirror/src/code_preview.js";
+import type { CodePreviewOptions } from "@triliumnext/codemirror/src/code_preview.js";
 import {
-    CANVAS_ATTACHMENT_MIME, getAttachmentEmbedHref, getDrawingPictureTitle, getEmbedKey,
-    getNestedEmbedOptions, getNoteEmbedHref, isHttpUrl, isImageAttachmentRole, MIME_TYPE_AUTO,
-    type MimeType, normalizeMimeTypeForCKEditor, readLinkPreviewData, renderLinkEmbedHtml,
-    renderLinkMentionHtml, resolveContentEmbed, resolveEnabledMimeTypes, SHARE_CODE_PREVIEW_THEMES,
-    SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES, shouldSyntaxHighlight, sliceToBlockReference
+    attachmentIcon, BLOCK_ID_ATTRIBUTE, CANVAS_ATTACHMENT_MIME, CAPTIONED_CONTENT_EMBED_CLASS,
+    CONTENT_EMBED_KIND_ATTRIBUTE, encodeBlockParameter, getAttachmentEmbedHref,
+    getCodeBlockLanguage, getDrawingPictureTitle, getEmbedKey, getLinkPreviewPlayer,
+    getMimeTypeFromCKEditorLanguage, getNestedEmbedOptions, getNoteEmbedHref, getVideoAspectRatio,
+    isEmbedShownAsLink, isHttpUrl, isImageAttachmentRole, isMarkdownMime, type LinkPreviewPlayer,
+    MIME_TYPE_AUTO, type MimeType, normalizeEmbedBox, NOTE_TYPE_IMAGE_ATTACHMENTS,
+    readDrawingFrame, readLinkPreviewData, readMediaEmbedBox,
+    isHandwritingNote, renderLinkEmbedBoxHtml,
+    renderLinkMentionHtml, resolveBlockReference, resolveContentEmbed, resolveEnabledMimeTypes,
+    SHARE_CODE_PREVIEW_THEMES, SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES,
+    sliceToBlockReference, VIDEO_ASPECT_RATIO_PROPERTY
 } from "@triliumnext/commons";
 import { renderToHtml as renderMarkdownToHtml } from "@triliumnext/commons/src/lib/markdown_renderer.js";
 import { renderSpreadsheetToHtml } from "@triliumnext/commons/src/lib/spreadsheet/render_to_html.js";
-import { getLanguage, highlight, highlightAuto, syncMimeTypes } from "@triliumnext/highlightjs";
+import { detectLanguage, loadGrammars } from "@triliumnext/highlightjs";
 import {
     getChildLinks, getChildLinksLayout, getContentClasses, getHtmlSnippets, getLastUpdated, getNavigationTree, getPageHead, getPageLanguages,
     getPrevNextLinks, getShareLink, getSiteAncestorIds, getSiteLogo, getTableOfContents, hasActiveItem,
     type NavigationItem, type PageHeading, type ShareNote
 } from "@triliumnext/share-theme/model/page";
 import ejs from "ejs";
-import escapeHtml from "escape-html";
 import { t } from "i18next";
 import { HTMLElement, type Node as ParsedNode, Options, parse, TextNode } from "node-html-parser";
 
@@ -29,6 +34,7 @@ import { getLog } from "../services/log.js";
 import options from "../services/options.js";
 import * as sanitize from "../services/sanitizer.js";
 import * as task_states from "../services/task_states.js";
+import { decodeUtf8 } from "../services/utils/binary.js";
 import * as utils from "../services/utils/index.js";
 import { buildFrocaPayload, buildFrocaRows } from "./froca_payload.js";
 import { getShareProvider } from "./share_provider.js";
@@ -42,8 +48,6 @@ import shareRoot from "./share_root.js";
  * The URL prefix the share theme resolves built-in assets against, such as `assets/v1.2.3`.
  */
 export const assetUrlFragment = `assets/v${appInfo.appVersion}`;
-
-const PLAIN_TEXT_LANGUAGE = normalizeMimeTypeForCKEditor("text/plain");
 
 /**
  * The base a web view's rooted source is resolved against, to tell a path that stays on this site
@@ -87,18 +91,24 @@ function getSharedSubTreeRoot(note: SNote): Subroot {
         return { note };
     }
 
-    // every path leads to share root, but which one to choose?
-    // for the sake of simplicity, URLs are not note paths
-    const parentBranch = note.getParentBranches()[0];
+    // A URL is not a note path, so the first parent that leads to the share root is chosen.
+    return findSharedSubTreeRoot(note, new Set()) ?? { note };
+}
 
-    if (parentBranch.parentNoteId === shareRoot.SHARE_ROOT_NOTE_ID) {
-        return {
-            note,
-            branch: parentBranch
-        };
+/** `visited` holds the notes on the way, so that a note below itself does not end in a loop. */
+function findSharedSubTreeRoot(note: SNote, visited: Set<string>): Subroot | null {
+    visited.add(note.noteId);
+    for (const branch of note.getParentBranches()) {
+        if (branch.parentNoteId === shareRoot.SHARE_ROOT_NOTE_ID) {
+            return { note, branch };
+        }
+        const site = visited.has(branch.parentNoteId)
+            ? null : findSharedSubTreeRoot(branch.getParentNote(), visited);
+        if (site) {
+            return site;
+        }
     }
-
-    return getSharedSubTreeRoot(parentBranch.getParentNote());
+    return null;
 }
 
 export function renderNoteForExport(
@@ -137,9 +147,27 @@ export function renderNoteForExport(
         faviconUrl: `${basePath}favicon.ico`,
         ancestors,
         isStatic: true,
+        canAccessEmbed: buildExportAccess(becca.getNote(ancestors[0]) ?? note, getLink),
         exportHosting: getLink && { basePath, getLink },
         ...getIconPackArgs(iconPacks, (p) => `${basePath}assets/icon-pack-${p.prefix.toLowerCase()}.${iconPackService.MIME_TO_EXTENSION_MAPPINGS[p.fontMime]}`)
     });
+}
+
+/**
+ * Which notes an exported page takes content from. Anyone can read the page wherever it is put, so
+ * a note behind `#shareCredentials` is left out unless `root`, the root of the export, has the same
+ * credentials or the export holds the note itself.
+ */
+function buildExportAccess(root: BNote, getLink: ExportHosting["getLink"] | undefined) {
+    const getCredentials = (note: SNote | BNote) =>
+        (note instanceof BNote ? note.getLabels("shareCredentials") : note.getCredentials())
+            .map(({ value }) => value);
+    const known = new Set(getCredentials(root));
+    return (note: SNote | BNote) => {
+        const credentials = getCredentials(note);
+        return credentials.length === 0 || credentials.some((value) => known.has(value))
+            || !!getLink?.(note.noteId);
+    };
 }
 
 export function renderNoteContent(note: SNote, canAccessEmbed?: CanAccessEmbed) {
@@ -282,7 +310,7 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
         sanitizeUrl: sanitize.sanitizeUrl,
         iconPackPrefixes: renderArgs.iconPackSupportedPrefixes,
         getText: (child) => getExcerptSource(child as SNote | BNote),
-        // `canAccessEmbed` is only given with a shaca note, whose children are shaca notes too.
+        // On a shared page the children are shaca's; the export's check takes becca's notes too.
         canAccess: (child) => renderArgs.canAccessEmbed?.(child as SNote) !== false
     });
     const titleIcon = isFullHeight ? note.getIcon(renderArgs.iconPackSupportedPrefixes) : null;
@@ -330,12 +358,16 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
         const templateNote = templateId && shaca.getNote(templateId);
 
         // Make sure the note type is correct
-        if (templateNote && templateNote.type === "code" && templateNote.mime === "application/x-ejs") {
+        if (templateNote && shaca.canReadContent(templateNote)
+            && templateNote.type === "code" && templateNote.mime === "application/x-ejs") {
             // EJS caches the result of this so we don't need to pre-cache
             const includer = (path: string) => {
                 const childNote = templateNote.children.find((n) => path === n.title);
                 if (!childNote) throw new Error(`Unable to find child note: ${path}.`);
                 if (childNote.type !== "code" || childNote.mime !== "application/x-ejs") throw new Error("Incorrect child note type.");
+                if (!shaca.canReadContent(childNote)) {
+                    throw new Error(`Unable to read child note: ${path}.`);
+                }
 
                 const template = childNote.getContent();
                 if (typeof template !== "string") throw new Error("Invalid template content type.");
@@ -405,8 +437,13 @@ export function preparePageContent(
     const slugs = utils.slugifyHeadings(unnamed.map((element) => element.innerHTML),
         document.querySelectorAll("[id]").map((element) => element.id));
     let slugIndex = 0;
-    const headings = elements.map((element) => {
+    const headings = elements.flatMap((element) => {
         const slug = element.id || slugs[slugIndex++];
+        // A heading of an Expandable embed starts hidden, so it gets an ID for links but no entry.
+        if (element.closest(`.${EXPANDABLE_EMBED_CLASS}`)) {
+            element.setAttribute("id", slug);
+            return [];
+        }
         const text = element.text.replace(/\s+/g, " ").trim();
         const html = sanitize.sanitizeHtmlCustom(element.innerHTML, HEADING_FORMATTING)
             .replace(/\s+/g, " ").trim();
@@ -414,7 +451,7 @@ export function preparePageContent(
         const heading = { level: Number(element.tagName.slice(1)), text, html, slug, href };
         element.setAttribute("id", slug);
         element.insertAdjacentHTML("beforeend", `<a class="toc-anchor" href="${href}"`
-            + ` aria-label="${escapeHtml(options.headingLinkLabel)}">`
+            + ` aria-label="${utils.escapeHtml(options.headingLinkLabel)}">`
             + `<span class="tn-icon bx bx-link" aria-hidden="true"></span></a>`);
         return heading;
     });
@@ -496,8 +533,8 @@ const EXCERPT_SOURCE_LENGTH = 10_000;
 /**
  * Decides whether the caller is allowed to read a note that an embed pulls in. The share routes
  * pass their `shareCredentials` check here so that an embed cannot hand out a note the same
- * caller would be refused on a direct request. Omitted by the static export, whose caller is the
- * already-authenticated instance owner.
+ * caller would be refused on a direct request. The static export passes `buildExportAccess()`, as
+ * its pages are read without credentials.
  */
 export type CanAccessEmbed = (note: SNote) => boolean;
 
@@ -521,6 +558,8 @@ export interface ShareRenderOptions {
     embedsAsReferenceLinks?: boolean;
     /** Internal: note IDs already rendered on the current embed path, used as a recursion cycle guard. */
     seenNoteIds?: Set<string>;
+    /** Internal: the content of the notes the page links into, by note ID, read once a page. */
+    linkedContents?: Map<string, HTMLElement | null>;
     /** See {@link CanAccessEmbed}. When omitted, every embedded note is expanded. */
     canAccessEmbed?: CanAccessEmbed;
     /**
@@ -529,8 +568,8 @@ export interface ShareRenderOptions {
      */
     exportHosting?: ExportHosting;
     /**
-     * The blocks of a text note to render, a `block` link parameter. The rest of the note is left
-     * out, and a missing block renders as a broken reference.
+     * The blocks of a text note or a Markdown note to render, a `block` link parameter. The rest of
+     * the note is left out, and a missing block renders as a broken reference.
      */
     block?: string;
     /**
@@ -557,14 +596,16 @@ export function getContent(note: SNote | BNote, options: ShareRenderOptions = {}
 
     if (note.type === "text") {
         renderText(result, note, options);
-    } else if (note.type === "code" && note.mime === "text/x-markdown") {
-        renderMarkdown(result, note);
-    } else if (note.type === "code") {
+    } else if (note.type === "code" && isMarkdownMime(note.mime)) {
+        renderMarkdown(result, note, options);
+    } else if (note.type === "code" && !isHandwritingNote(note.type, note.mime)) {
         renderCode(result, note.mime, note, options.hasCodeLineNumbers);
     } else if (note.type === "mermaid") {
         renderMermaid(result, note);
         hostNoteView(result, note, options);
-    } else if ([ "image", "canvas", "mindMap" ].includes(note.type)) {
+    } else if ([ "image", "canvas", "mindMap" ].includes(note.type)
+        // A plugin note is shown as the picture its plugin saved of it, if the plugin draws one.
+        || (note.type === "plugin" && note.getAttachmentByTitle(NOTE_TYPE_IMAGE_ATTACHMENTS.plugin))) {
         renderImage(result, note);
         hostNoteView(result, note, options);
     } else if (note.type === "file") {
@@ -600,7 +641,7 @@ function renderIndex(result: Result) {
     for (const childNote of rootNote.getChildNotes()) {
         const link = getShareLink(childNote, sanitize.sanitizeUrl);
         const target = link.isExternal ? ` target="_blank" rel="noopener noreferrer"` : "";
-        result.content += `<li><a class="${childNote.type}" href="${escapeHtml(link.href)}"${target}>`
+        result.content += `<li><a class="${childNote.type}" href="${utils.escapeHtml(link.href)}"${target}>`
             + `${childNote.escapedTitle}</a></li>`;
     }
 
@@ -609,19 +650,36 @@ function renderIndex(result: Result) {
 
 function renderText(result: Result, note: SNote | BNote, options: ShareRenderOptions = {}) {
     if (typeof result.content !== "string") return;
-    const parseOpts: Partial<Options> = {
-        blockTextElements: {}
-    };
-    const document = parse(result.content || "", parseOpts);
+    renderRichContent(result, parse(result.content || "", PARSE_OPTIONS), note, options);
+}
+
+/** Parses the content of `<pre>` too, which holds the `<code>` of a code block. */
+const PARSE_OPTIONS: Partial<Options> = { blockTextElements: {} };
+
+/**
+ * Renders `document`, the parsed content of a text note or a rendered Markdown note, into
+ * `result`: the blocks of `options.block` alone, embeds, link previews, links and highlighted code.
+ */
+function renderRichContent(
+    result: Result, document: HTMLElement, note: SNote | BNote, options: ShareRenderOptions
+) {
     if (options.block !== undefined && !sliceToBlockReference(document, options.block)) {
-        const message = escapeHtml(t("content_renderer.broken-block-reference"));
+        const message = utils.escapeHtml(t("content_renderer.broken-block-reference"));
         result.content = `<p class="block-reference-broken">${message}</p>`;
         return;
     }
 
+    // The content of an embed of an unknown kind needs the renderer of its kind.
+    for (const embedEl of document.querySelectorAll(`section[${CONTENT_EMBED_KIND_ATTRIBUTE}]`)) {
+        replaceWithUnavailable(embedEl);
+    }
+
     // Link previews keep their metadata in `data-*` attributes and are drawn as the app draws
     // them. The share theme adds the click-to-play behavior of a video.
-    const previewOptions = { playVideoLabel: t("content_renderer.play-video") };
+    const previewOptions = {
+        playVideoLabel: t("content_renderer.play-video"),
+        playAudioLabel: t("content_renderer.play-audio")
+    };
     for (const mentionEl of document.querySelectorAll("span.link-mention")) {
         const data = readLinkPreviewData((name) => mentionEl.getAttribute(name));
         if (data) {
@@ -632,7 +690,13 @@ function renderText(result: Result, note: SNote | BNote, options: ShareRenderOpt
     for (const embedEl of document.querySelectorAll("section.link-embed")) {
         const data = readLinkPreviewData((name) => embedEl.getAttribute(name));
         if (data) {
-            embedEl.innerHTML = renderLinkEmbedHtml(data, previewOptions);
+            embedEl.innerHTML = renderLinkEmbedBoxHtml(
+                data, (name) => embedEl.getAttribute(name), previewOptions);
+            const player = getLinkPreviewPlayer(data);
+            if (player) {
+                setMediaBox(embedEl, player, getVideoAspectRatio(data));
+                moveBoxToCaptionedFigure(embedEl);
+            }
         }
     }
 
@@ -652,60 +716,97 @@ function renderText(result: Result, note: SNote | BNote, options: ShareRenderOpt
         embedsAsReferenceLinks: options.embedsAsReferenceLinks,
         expandNestedEmbeds: options.expandNestedEmbeds
     };
+    const linkedContents = options.linkedContents ?? new Map<string, HTMLElement | null>();
+    // The links of an embedded note, which `getContent()` processed with that note as their host.
+    const embeddedLinks = new Set<HTMLElement>();
     for (const embedEl of document.querySelectorAll(".include-note")) {
+        normalizeEmbedBox(embedEl);
         const embed = resolveContentEmbed((name) => embedEl.getAttribute(name), embedContext);
         if (!embed) continue;
 
         if (embed.kind === "attachment") {
             const attachment = getAttachment(embed.attachmentId);
             if (!attachment) {
-                embedEl.remove();
-            } else if (embed.asLink) {
-                const link = renderAttachmentLink(embed.attachmentId, attachment);
-                embedEl.replaceWith(...parse(link, parseOpts).childNodes);
+                replaceWithUnavailable(embedEl);
+            } else if (isEmbedShownAsLink(embed, getEmbedContentType(attachment))) {
+                const link = renderAttachmentLink(embed.attachmentId, attachment,
+                    getBlockIdAttribute(embedEl));
+                embedEl.replaceWith(...parse(link, PARSE_OPTIONS).childNodes);
             } else {
                 const html = renderAttachmentEmbed(embed.attachmentId, attachment, getNote);
-                replaceEmbedContent(embedEl, parse(html, parseOpts).childNodes);
+                const title = embed.boxSize === "expandable" ? {
+                    icon: `tn-icon ${attachmentIcon(attachment.role, attachment.mime)}`,
+                    text: attachment.title
+                } : null;
+                replaceEmbedContent(embedEl, parse(html, PARSE_OPTIONS).childNodes, title);
             }
             continue;
         }
 
         const embeddedNote = shaca.getNote(embed.noteId);
-        if (!embeddedNote) continue;
+        if (!embeddedNote) {
+            replaceWithUnavailable(embedEl);
+            continue;
+        }
 
         // An embed must not disclose what a direct request for the same note would refuse: a note
         // carrying `shareCredentials` the caller has not presented becomes a placeholder, and its
         // title is withheld too, since an embedded note need not appear in the visible share tree.
         if (options.canAccessEmbed && !options.canAccessEmbed(embeddedNote)) {
-            embedEl.replaceWith(...parse(`<p class="include-note-forbidden">${escapeHtml(t("content_renderer.included-note-requires-credentials"))}</p>`, parseOpts).childNodes);
+            const message = utils.escapeHtml(
+                t("content_renderer.included-note-requires-credentials"));
+            const placeholder = `<p class="include-note-forbidden"${getBlockIdAttribute(embedEl)}>`
+                + `${message}</p>`;
+            embedEl.replaceWith(...parse(placeholder, PARSE_OPTIONS).childNodes);
             continue;
         }
 
         // The link-processing passes below resolve the reference link to the shared note.
-        if (embed.asLink) {
-            const href = escapeHtml(getNoteEmbedHref(embed.noteId, embed.block));
-            const title = escapeHtml(embeddedNote.title);
-            const link = `<a class="reference-link" href="${href}">${title}</a>`;
-            embedEl.replaceWith(...parse(link, parseOpts).childNodes);
+        if (isEmbedShownAsLink(embed, getEmbedContentType(embeddedNote))) {
+            const href = utils.escapeHtml(getNoteEmbedHref(embed.noteId, embed.block));
+            const title = utils.escapeHtml(embeddedNote.title);
+            const blockId = getBlockIdAttribute(embedEl);
+            const link = `<a class="reference-link"${blockId} href="${href}">${title}</a>`;
+            embedEl.replaceWith(...parse(link, PARSE_OPTIONS).childNodes);
             continue;
         }
 
-        const lineNumbers = embedEl.getAttribute("data-code-line-numbers");
         const embeddedResult = getContent(embeddedNote, {
             ...getNestedEmbedOptions(embedContext, embed.block),
             canAccessEmbed: options.canAccessEmbed,
-            hasCodeLineNumbers: lineNumbers == null ? undefined : lineNumbers !== "false"
+            hasCodeLineNumbers: readFlag(embedEl, "data-code-line-numbers"),
+            linkedContents
         });
         if (typeof embeddedResult.content !== "string") continue;
 
-        replaceEmbedContent(embedEl, parse(embeddedResult.content, parseOpts).childNodes);
+        const embeddedContent = parse(embeddedResult.content, PARSE_OPTIONS);
+        for (const linkEl of embeddedContent.querySelectorAll("a")) {
+            embeddedLinks.add(linkEl);
+        }
+        const title = embed.boxSize === "expandable"
+            ? { icon: embeddedNote.getIcon(), text: embeddedNote.title }
+            : null;
+        replaceEmbedContent(embedEl, embeddedContent.childNodes, title);
     }
 
-    result.isEmpty = document.textContent?.trim().length === 0 && document.querySelectorAll("img").length === 0;
+    // A block with an ID and no text, such as a rule, is shown: a link or an excerpt points at it.
+    result.isEmpty = document.textContent?.trim().length === 0
+        && document.querySelectorAll(`img, video, audio, [${BLOCK_ID_ATTRIBUTE}]`).length === 0;
 
     if (!result.isEmpty) {
+        const host: ReferenceLinkHost = {
+            noteId: note.noteId,
+            content: document,
+            readLinkedContent: (linkedNote) =>
+                readLinkedContent(linkedNote, linkedContents, options.canAccessEmbed)
+        };
+
         // Process attachment links.
         for (const linkEl of document.querySelectorAll("a")) {
+            if (embeddedLinks.has(linkEl)) {
+                continue;
+            }
+
             const href = linkEl.getAttribute("href");
 
             // Preserve in-page anchors (footnotes, bookmarks): a link to a note starts with `#root`.
@@ -718,50 +819,145 @@ function renderText(result: Result, note: SNote | BNote, options: ShareRenderOpt
             }
 
             if (linkEl.classList.contains("reference-link")) {
-                cleanUpReferenceLinks(linkEl, href ?? "", getNote);
+                cleanUpReferenceLinks(linkEl, href ?? "", getNote, host);
             }
         }
 
-        // Apply syntax highlight.
-        for (const codeEl of document.querySelectorAll("pre code")) {
-            if (codeEl.classList.contains("language-mermaid")) {
-                // Mermaid is handled on client-side, we don't want to break it by adding syntax highlighting.
+        for (const codeEl of document.querySelectorAll("pre > code")) {
+            // The share theme draws the diagrams, and `renderCode()` renders an embedded code note.
+            if (codeEl.classList.contains("language-mermaid")
+                || codeEl.classList.contains("code-preview-content")) {
                 continue;
             }
-            // An embedded code note is already highlighted by `renderCode()`.
-            if (codeEl.classList.contains("code-preview-content")) {
-                continue;
-            }
-
-            highlightCodeBlock(codeEl);
+            // A Markdown note leaves a code block without a language plain, as its preview does.
+            renderCodeBlock(codeEl, note.type === "text");
         }
+    }
 
-        result.content = document.innerHTML;
+    result.content = document.innerHTML;
 
-        if (note.hasLabel("shareIndex")) {
-            renderIndex(result);
+    if (!result.isEmpty && note.hasLabel("shareIndex")) {
+        renderIndex(result);
+    }
+}
+
+/**
+ * Puts `content` in an embed, followed by the embed's caption, as the app does. With a `title`,
+ * the content goes in a closed `<details>` that shows the title, the share page's form of an
+ * Expandable embed; the caption after it shows under the title until the content is opened.
+ */
+function replaceEmbedContent(
+    embedEl: HTMLElement, content: ParsedNode[], title: { icon: string; text: string } | null
+) {
+    const caption = embedEl.childNodes.find((child) =>
+        child instanceof HTMLElement && child.tagName === "FIGCAPTION");
+    let shown = content;
+    if (title) {
+        const details = new HTMLElement("details", {}, `class="${EXPANDABLE_EMBED_CLASS}"`);
+        details.set_content([
+            ...parse(`<summary class="include-note-summary">`
+                + `<span class="tn-icon bx bx-chevron-right" aria-hidden="true"></span>`
+                + `<span class="${utils.escapeHtml(title.icon)}" aria-hidden="true"></span>`
+                + `${utils.escapeHtml(title.text)}</summary>`).childNodes,
+            ...content
+        ]);
+        shown = [ details ];
+    }
+    embedEl.set_content(caption ? [ ...shown, caption ] : shown);
+}
+
+/** The class of the `<details>` that holds the content of an Expandable embed. */
+const EXPANDABLE_EMBED_CLASS = "include-note-expandable";
+
+/**
+ * Replaces an embed that cannot show its content with a message that tells nothing about it: the
+ * page is public, and a note that is not shared counts as missing. The block ID stays, for links
+ * to the block.
+ */
+function replaceWithUnavailable(embedEl: HTMLElement) {
+    const message = utils.escapeHtml(t("content_renderer.content-not-available"));
+    const html = `<div class="include-note-unavailable"${getBlockIdAttribute(embedEl)}>`
+        + `${message}</div>`;
+    embedEl.replaceWith(...parse(html, PARSE_OPTIONS).childNodes);
+}
+
+/**
+ * The block ID of `element` as an attribute, with a leading space, for the element that replaces
+ * it, or `""`. Links to the block then find the replacement.
+ */
+function getBlockIdAttribute(element: HTMLElement) {
+    const blockId = element.getAttribute(BLOCK_ID_ATTRIBUTE);
+    return blockId ? ` ${BLOCK_ID_ATTRIBUTE}="${utils.escapeHtml(blockId)}"` : "";
+}
+
+/**
+ * Writes the box size and the shape of a video, or the box size of an audio file, on its section,
+ * which the share theme sizes it by, as `applyMediaEmbeds()` does for the app's read-only view. An
+ * older YouTube video is Full.
+ */
+function setMediaBox(section: HTMLElement, player: LinkPreviewPlayer, aspectRatio: number | null) {
+    const { boxSize } = readMediaEmbedBox((name) => section.getAttribute(name), player);
+    section.setAttribute("data-box-size", boxSize);
+    if (aspectRatio) {
+        addStyle(section, `${VIDEO_ASPECT_RATIO_PROPERTY}:${aspectRatio}`);
+    }
+}
+
+/** Adds `declaration`, such as `tab-size:4`, to the `style` attribute of `element`. */
+function addStyle(element: HTMLElement, declaration: string) {
+    const style = element.getAttribute("style")?.replace(/;\s*$/, "");
+    element.setAttribute("style", style ? `${style};${declaration}` : declaration);
+}
+
+/** The `data-*` flag `name` of `element`, or `undefined` without the attribute. */
+function readFlag(element: HTMLElement, name: string) {
+    const value = element.getAttribute(name);
+    return value === undefined ? undefined : value !== "false";
+}
+
+/** The attributes that size and place the box of an embed. */
+const EMBED_BOX_ATTRIBUTES = [ "style", "data-box-size", "data-position" ];
+
+/**
+ * Moves the box of `element`, an embed saved with a caption, onto the
+ * `<figure class="captioned-content-embed">` that holds both, which the share theme then places
+ * and sizes as it does the embed.
+ */
+function moveBoxToCaptionedFigure(element: HTMLElement) {
+    const figure = element.parentNode;
+    if (!figure?.classList.contains(CAPTIONED_CONTENT_EMBED_CLASS)) {
+        return;
+    }
+
+    for (const name of EMBED_BOX_ATTRIBUTES) {
+        const value = element.getAttribute(name);
+        if (value !== undefined) {
+            figure.setAttribute(name, value);
+            element.removeAttribute(name);
         }
     }
 }
 
-/** Puts `content` in an embed, followed by the embed's caption, as the app does. */
-function replaceEmbedContent(embedEl: HTMLElement, content: ParsedNode[]) {
-    const caption = embedEl.childNodes.find((child) =>
-        child instanceof HTMLElement && child.tagName === "FIGCAPTION");
-    embedEl.set_content(caption ? [ ...content, caption ] : content);
-}
-
 /**
- * What an embedded attachment shows: a picture as an image, a canvas drawing as the picture that
- * its note keeps of it, at the size of the picture, and anything else, or a drawing without a
- * picture, as the attachment link that `handleAttachmentLink` then resolves.
+ * What an embedded attachment shows: a picture as an image, a video or audio file as a player, a
+ * canvas drawing as the picture that its note keeps of it, in a box that the share theme sizes as
+ * the app sizes the drawing, and anything else, or a drawing without a picture, as the attachment
+ * link that `handleAttachmentLink` then resolves.
  */
 function renderAttachmentEmbed(
     attachmentId: string,
     attachment: BAttachment | SAttachment,
     getNote: GetNoteFunction
 ) {
-    const image = attachment.mime === CANVAS_ATTACHMENT_MIME
+    const player = attachment.role === "file"
+        ? renderMediaPlayer(`api/attachments/${attachmentId}/download`, attachment)
+        : null;
+    if (player) {
+        return player;
+    }
+
+    const isDrawing = attachment.mime === CANVAS_ATTACHMENT_MIME;
+    const image = isDrawing
         ? getNote(attachment.ownerId)?.getAttachmentByTitle(getDrawingPictureTitle(attachmentId))
         : attachment;
     if (!image?.attachmentId || !isImageAttachmentRole(image.role)) {
@@ -769,13 +965,54 @@ function renderAttachmentEmbed(
     }
 
     const src = `api/attachments/${image.attachmentId}/image/${encodeURIComponent(image.title)}`;
-    return `<img src="${src}" alt="${escapeHtml(attachment.title)}">`;
+    const alt = utils.escapeHtml(attachment.title);
+    const naturalWidth = isDrawing ? getDrawingNaturalWidth(attachment) : null;
+    if (naturalWidth === null) {
+        return `<img src="${src}" alt="${alt}">`;
+    }
+    const style = `--canvas-drawing-natural-width:${naturalWidth}px`;
+    return `<div class="canvas-drawing-box" style="${style}">`
+        + `<img class="canvas-drawing-picture" src="${src}" alt="${alt}"></div>`;
 }
 
-/** The reference link to an attachment, which `handleAttachmentLink` then resolves. */
-function renderAttachmentLink(attachmentId: string, attachment: BAttachment | SAttachment) {
-    const href = escapeHtml(getAttachmentEmbedHref(attachment.ownerId, attachmentId));
-    return `<a class="reference-link" href="${href}">${escapeHtml(attachment.title)}</a>`;
+/**
+ * The width on screen of the frame of the canvas drawing in `attachment`, in pixels, which its
+ * picture shows. `null` for a drawing saved without a frame, whose picture shows all of it.
+ */
+function getDrawingNaturalWidth(attachment: BAttachment | SAttachment) {
+    try {
+        const content = decodeUtf8(attachment.getContent() ?? "");
+        const frame = readDrawingFrame((JSON.parse(content) as { frame?: unknown }).frame);
+        return frame ? Math.round(frame.width * frame.scale * 100) / 100 : null;
+    } catch (e) {
+        const { attachmentId } = attachment;
+        getLog().error(`Cannot read the frame of the canvas drawing '${attachmentId}': ${e}`);
+        return null;
+    }
+}
+
+/**
+ * The kind of content that decides the box of an embed of `entity`: `audio` for an audio file,
+ * otherwise the type of a note or `file` for an attachment.
+ */
+function getEmbedContentType(entity: SNote | BNote | BAttachment | SAttachment): string {
+    const isFile = "type" in entity ? entity.type === "file" : entity.role === "file";
+    if (isFile && entity.mime?.startsWith("audio/")) {
+        return "audio";
+    }
+    return ("type" in entity ? entity.type : undefined) ?? "file";
+}
+
+/**
+ * The reference link to an attachment, which `handleAttachmentLink` then resolves, with the
+ * attributes `extraAttributes` written after its class.
+ */
+function renderAttachmentLink(
+    attachmentId: string, attachment: BAttachment | SAttachment, extraAttributes = ""
+) {
+    const href = utils.escapeHtml(getAttachmentEmbedHref(attachment.ownerId, attachmentId));
+    return `<a class="reference-link"${extraAttributes} href="${href}">`
+        + `${utils.escapeHtml(attachment.title)}</a>`;
 }
 
 function handleAttachmentLink(linkEl: HTMLElement, href: string, getNote: GetNoteFunction, getAttachment: (id: string) => BAttachment | SAttachment | null) {
@@ -790,7 +1027,7 @@ function handleAttachmentLink(linkEl: HTMLElement, href: string, getNote: GetNot
             linkEl.classList.add(`attachment-link`);
             linkEl.classList.add(`role-${attachment.role}`);
             linkEl.childNodes.length = 0;
-            linkEl.appendChild(new TextNode(attachment.title));
+            linkEl.appendChild(new TextNode(utils.escapeHtml(attachment.title)));
         } else {
             linkEl.removeAttribute("href");
             getLog().error(`Broken attachment link detected in shared note: unable to find attachment with ID ${attachmentId}`);
@@ -800,7 +1037,9 @@ function handleAttachmentLink(linkEl: HTMLElement, href: string, getNote: GetNot
         const linkedNote = getNote(noteId);
         if (linkedNote) {
             const link = getShareLink(linkedNote, sanitize.sanitizeUrl);
-            linkEl.setAttribute("href", link.href);
+            linkEl.setAttribute("href", link.isExternal
+                ? link.href
+                : `${link.href}${getShareLinkSuffix(href)}`);
             if (link.isExternal) {
                 linkEl.setAttribute("target", "_blank");
                 linkEl.setAttribute("rel", "noopener noreferrer");
@@ -814,152 +1053,282 @@ function handleAttachmentLink(linkEl: HTMLElement, href: string, getNote: GetNot
 }
 
 /**
+ * The query and fragment of the share link for `href`, a link to a note: the blocks the link points
+ * at, which the page scrolls to and flashes, and its bookmark as a fragment, which the share theme
+ * reveals.
+ */
+function getShareLinkSuffix(href: string) {
+    const params = new URLSearchParams(href.split("?")[1]);
+    const block = params.get("block");
+    const bookmark = params.get("bookmark");
+    return (block ? `?block=${encodeBlockParameter(block)}` : "")
+        + (bookmark ? `#${encodeURIComponent(bookmark)}` : "");
+}
+
+/**
  * Processes reference links to ensure that they are up to date. More specifically, reference links contain in their HTML source code the note title at the time of the linking. It can be changed in the mean-time or the note can become protected, which leaks information.
  *
  * @param linkEl the <a> element to process.
  * @param href the `href` stored in the note; `handleAttachmentLink()` rewrites the attribute.
  */
-function cleanUpReferenceLinks(linkEl: HTMLElement, href: string, getNote: GetNoteFunction) {
+/** The note whose `content` holds a reference link. */
+interface ReferenceLinkHost {
+    noteId: string;
+    content: HTMLElement;
+    /** The content of another note, as {@link readLinkedContent} reads it. */
+    readLinkedContent(note: SNote | BNote): HTMLElement | null;
+}
+
+function cleanUpReferenceLinks(
+    linkEl: HTMLElement, href: string, getNote: GetNoteFunction, host: ReferenceLinkHost
+) {
     // Note: this method is basically a reimplementation of getReferenceLinkTitleSync from the link service of the client.
 
     // Handle attachment reference links
     if (linkEl.classList.contains("attachment-link")) {
-        const title = linkEl.innerText;
+        const title = linkEl.text;
         linkEl.innerHTML = `<span><span class="tn-icon bx bx-download"></span>${utils.escapeHtml(title)}</span>`;
         return;
     }
 
     // `handleAttachmentLink()` removes the `href` of a link whose target is missing.
-    let noteId = "";
-    if (linkEl.hasAttribute("href")) {
-        noteId = href.startsWith("#") ? getNoteIdFromLink(href) : href.slice(href.lastIndexOf("/") + 1);
-    }
+    const noteId = linkEl.hasAttribute("href") ? getNoteIdFromLink(href) : "";
     const note = noteId ? getNote(noteId) : undefined;
     if (!note) {
         // If a note is not found, simply replace it with a text.
         linkEl.replaceWith(new TextNode(linkEl.innerText));
     } else if (note.isProtected) {
         linkEl.innerHTML = "[protected]";
+    } else if (note.noteId === host.noteId) {
+        // A link to a heading of the note it is in shows the text of the heading, as in the app.
+        const heading = getLinkedHeadingText(host.content, href);
+        linkEl.innerHTML = heading !== null
+            ? `<span>${utils.escapeHtml(heading)}</span>`
+            : getNoteLinkLabel(note, null);
     } else {
-        linkEl.innerHTML = `<span><span class="${escapeHtml(note.getIcon())}"></span>${utils.escapeHtml(note.title)}</span>`;
+        const content = getLinkedBlock(href) ? host.readLinkedContent(note) : null;
+        linkEl.innerHTML = getNoteLinkLabel(note, content && getLinkedHeadingText(content, href));
     }
 }
 
-/** Returns the ID of the note a link such as `#root/abc/def?viewMode=source` points to. */
-function getNoteIdFromLink(href: string) {
-    const [notePath] = href.split("?");
-    const notePathSegments = notePath.split("/");
-    return notePathSegments[notePathSegments.length - 1];
+/** The label of a reference link to `note`: its icon and its title, followed by `heading`. */
+function getNoteLinkLabel(note: SNote | BNote, heading: string | null) {
+    const icon = `<span class="${utils.escapeHtml(note.getIcon())}"></span>`;
+    const title = heading === null ? note.title : `${note.title} - ${heading}`;
+    return `<span>${icon}${utils.escapeHtml(title)}</span>`;
 }
 
 /**
- * Renders a markdown code note by converting the markdown source to HTML
- * using the shared {@link renderMarkdownToHtml} pipeline.
+ * The content of `note` for the labels of the links into it: the HTML of a text note, or a
+ * Markdown note rendered. `null` for a note of another type, and for a note that `canAccessEmbed`
+ * refuses. `cache` keeps the notes read for the page, by note ID.
  */
-function renderMarkdown(result: Result, note: SNote | BNote) {
-    if (typeof result.content !== "string" || !result.content?.trim()) {
+function readLinkedContent(
+    note: SNote | BNote,
+    cache: Map<string, HTMLElement | null>,
+    canAccessEmbed: CanAccessEmbed | undefined
+) {
+    const cached = cache.get(note.noteId);
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    // On a shared page the links lead to shaca's notes; the export's check takes becca's notes too.
+    const content = canAccessEmbed?.(note as SNote) === false ? null : readNoteContent(note);
+    let document: HTMLElement | null = null;
+    if (typeof content === "string" && note.type === "text") {
+        document = parse(content, PARSE_OPTIONS);
+    } else if (typeof content === "string" && note.type === "code" && isMarkdownMime(note.mime)) {
+        document = parse(renderMarkdownHtml(content, note.title), PARSE_OPTIONS);
+    }
+    cache.set(note.noteId, document);
+    return document;
+}
+
+/** The content of `note`, or `undefined` for a shared note whose content is missing. */
+function readNoteContent(note: SNote | BNote) {
+    return note instanceof BNote ? note.getContent() : note.getContent(true);
+}
+
+/**
+ * The text of the heading in `content` whose block `href` links to, or `null`. The labels of the
+ * block references in the heading are left out, and a heading without text reads as "Block", as
+ * in the app.
+ */
+function getLinkedHeadingText(content: HTMLElement, href: string) {
+    const block = getLinkedBlock(href);
+    if (!block) {
+        return null;
+    }
+
+    const { start, end } = resolveBlockReference<HTMLElement>(content, block);
+    if (!start || start !== end || !/^H[1-6]$/.test(start.tagName)) {
+        return null;
+    }
+
+    const heading = start.clone() as HTMLElement;
+    for (const link of heading.querySelectorAll(`a.reference-link[href*="block="]`)) {
+        link.remove();
+    }
+    return heading.textContent.replace(/\s+/g, " ").trim() || t("content_renderer.untitled-block");
+}
+
+/** The `block` parameter of `href`, a link to a note, or `null`. */
+function getLinkedBlock(href: string) {
+    return new URLSearchParams(href.split("?")[1]).get("block");
+}
+
+/**
+ * Returns the ID of the note that a link such as `#root/abc/def?viewMode=source` or
+ * `./def?block=x` points to, or `""` for a link to another site.
+ */
+function getNoteIdFromLink(href: string) {
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) {
+        return "";
+    }
+
+    // A note path has `#` only at its start; a relative link can end with a fragment.
+    const [ notePath ] = href.startsWith("#") ? href.split("?") : href.split(/[?#]/);
+    return notePath.slice(notePath.lastIndexOf("/") + 1);
+}
+
+/**
+ * Renders a Markdown note as a text note is rendered: its HTML from the shared
+ * {@link renderMarkdownToHtml} pipeline goes through {@link renderRichContent}.
+ */
+function renderMarkdown(result: Result, note: SNote | BNote, options: ShareRenderOptions) {
+    if (typeof result.content !== "string") {
         result.isEmpty = true;
         return;
     }
 
-    const html = renderMarkdownToHtml(result.content, note.title, {
-        sanitize: sanitize.sanitizeHtml,
-        wikiLink: { formatHref: (id) => `./${id}` }
-    });
-
-    // Apply syntax highlighting to code blocks, same as renderText.
-    const parseOpts: Partial<Options> = { blockTextElements: {} };
-    const document = parse(html, parseOpts);
-    for (const codeEl of document.querySelectorAll("pre code")) {
-        if (codeEl.classList.contains("language-mermaid")
-            || codeEl.classList.contains(`language-${MIME_TYPE_AUTO}`)) {
-            continue;
-        }
-
-        highlightCodeBlock(codeEl);
-    }
-
-    result.content = document.innerHTML;
+    const html = result.content.trim() ? renderMarkdownHtml(result.content, note.title) : "";
+    renderRichContent(result, parse(html, PARSE_OPTIONS), note, options);
 }
 
 /**
- * Highlights a `<pre><code>` block in place, in the language its `language-*` class names. A block
- * without one, or set to auto-detect, goes through `highlightAuto`. Plain text and a language that
- * {@link ensureShareHighlighting} did not register stay unhighlighted.
+ * The HTML of the Markdown `source` of a note titled `title`. A Wikilink becomes a link to a note
+ * path, which `handleAttachmentLink()` changes to the share link, as in a text note.
  */
-function highlightCodeBlock(codeEl: HTMLElement) {
-    const language = [ ...codeEl.classList.values() ]
-        .find((className) => className.startsWith("language-"))
-        ?.slice("language-".length) ?? MIME_TYPE_AUTO;
-    const isAuto = language === MIME_TYPE_AUTO;
-    if (language === PLAIN_TEXT_LANGUAGE || (!isAuto && !getLanguage(language))) {
-        return;
+function renderMarkdownHtml(source: string, title: string) {
+    return renderMarkdownToHtml(source, title, {
+        sanitize: sanitize.sanitizeHtml,
+        wikiLink: { formatHref: (id) => `#root/${id}` }
+    });
+}
+
+/**
+ * Shows the code block of `codeEl` as the app does, with the settings saved on its `<pre>` over
+ * those of the options, and in the themes of the share pages. The `<pre>` and the `<code>` keep
+ * their attributes, and code that no language colors keeps the links and icons in it, without line
+ * numbers. The block stays plain until `ensureShareHighlighting()` has loaded the renderer.
+ *
+ * @param isLanguageDetected whether a block that is saved without a language gets a detected one.
+ */
+function renderCodeBlock(codeEl: HTMLElement, isLanguageDetected: boolean) {
+    const pre = codeEl.parentNode;
+    if (!codePreviews || !pre) return;
+
+    const { renderCodePreview, themes, mimeTypes, languages } = codePreviews;
+    // Each read of `text` walks the subtree.
+    const code = codeEl.text;
+    const className = [ ...codeEl.classList.values() ]
+        .find((name) => name.startsWith("language-"));
+    const savedLanguage = getCodeBlockLanguage(className?.slice("language-".length));
+    const language = savedLanguage === MIME_TYPE_AUTO && isLanguageDetected
+        ? detectLanguage(code, mimeTypes)
+        : savedLanguage;
+    const mime = language && getMimeTypeFromCKEditorLanguage(language);
+    const previewLanguage = languages.get(mime || "") ?? null;
+    const keepsContent = !previewLanguage
+        && codeEl.querySelectorAll("*").some(({ tagName }) => tagName !== "BR");
+
+    const html = renderCodePreview(code, {
+        themes,
+        language: previewLanguage,
+        isWrapped: readFlag(pre, "data-code-wrap-lines")
+            ?? options.getOptionOrNull("codeBlockWordWrap") === "true",
+        hasLineNumbers: !keepsContent && (readFlag(pre, "data-code-line-numbers")
+            ?? options.getOptionOrNull("codeBlockLineNumbers") === "true")
+    });
+    const preview = parse(html, PARSE_OPTIONS).firstChild as HTMLElement;
+    const content = preview.firstChild as HTMLElement;
+
+    const { class: classes, style, ...themeAttributes } = preview.attributes;
+    for (const name of [ ...classes.split(" "), "code-block-preview" ]) {
+        pre.classList.add(name);
+    }
+    for (const [ name, value ] of Object.entries(themeAttributes)) {
+        pre.setAttribute(name, value);
+    }
+    addStyle(pre, style);
+    codeEl.classList.add("code-preview-content");
+    if (!keepsContent) {
+        codeEl.set_content(content.childNodes);
     }
 
-    // codeEl.text recursively traverses the node's subtree, so read it once.
-    const codeText = codeEl.text;
-    if (!shouldSyntaxHighlight(codeText)) {
-        return;
-    }
-
-    const highlightResult = isAuto ? highlightAuto(codeText) : highlight(codeText, { language });
-    if (highlightResult) {
-        codeEl.innerHTML = highlightResult.value;
-        codeEl.classList.add("hljs");
+    const tabWidth = Number(pre.getAttribute("data-code-tab-width")
+        || options.getOptionOrNull("codeBlockTabWidth"));
+    if (tabWidth > 0) {
+        addStyle(codeEl, `tab-size:${tabWidth}`);
     }
 }
 
 type CodePreviewModule = typeof import("@triliumnext/codemirror/src/code_preview.js");
 
-let registeredMimeTypesOption: string | null = null;
-let pendingRegistration: Promise<void> | null = null;
-/**
- * The renderer of code notes, the share themes and the enabled MIME types, once
- * `ensureShareHighlighting()` loads them.
- */
+let loadedMimeTypesOption: string | null = null;
+let pendingLoad: Promise<void> | null = null;
+/** What renders code, once `ensureShareHighlighting()` has loaded it. */
 let codePreviews: {
-    module: CodePreviewModule;
-    themes: PreviewThemeSlot[];
-    enabledMimes: Set<string>;
+    renderCodePreview: CodePreviewModule["renderCodePreview"];
+    themes: CodePreviewOptions["themes"];
+    /** The MIME types enabled in the options, which alone are colored or detected. */
+    mimeTypes: MimeType[];
+    /** The language that colors each of `mimeTypes`, or `null` for one that has none. */
+    languages: Map<string, CodePreviewOptions["language"]>;
 } | null = null;
 
 /**
- * Registers the highlight.js languages enabled in the `codeNotesMimeTypes` option and unregisters
- * the disabled ones, so `highlightAuto` considers only the enabled ones. Loads the CodeMirror
- * languages of the same MIME types for the code notes. The renderer is synchronous, so callers
+ * Loads what colors the code of the MIME types enabled in the `codeNotesMimeTypes` option, and
+ * what detects the language of a code block among them. The renderer is synchronous, so callers
  * await this before rendering a share page or a share-theme export.
  */
 export function ensureShareHighlighting(): Promise<void> {
     const optionValue = options.getOptionOrNull("codeNotesMimeTypes");
-    if (pendingRegistration && optionValue === registeredMimeTypesOption) {
-        return pendingRegistration;
+    if (pendingLoad && optionValue === loadedMimeTypesOption) {
+        return pendingLoad;
     }
 
-    registeredMimeTypesOption = optionValue;
-    pendingRegistration = Promise.resolve()
+    loadedMimeTypesOption = optionValue;
+    // One load after another, so that the last list is the one that stays.
+    const load: Promise<void> = (pendingLoad ?? Promise.resolve())
         .then(async () => {
-            const enabledMimes = optionValue ? JSON.parse(optionValue) : null;
-            const mimeTypes = resolveEnabledMimeTypes(enabledMimes);
-            await Promise.all([ syncMimeTypes(mimeTypes), loadCodePreviews(mimeTypes) ]);
+            const mimeTypes = resolveEnabledMimeTypes(optionValue ? JSON.parse(optionValue) : null)
+                .filter(({ enabled }) => enabled);
+            await Promise.all([ loadGrammars(mimeTypes), loadCodePreviews(mimeTypes) ]);
         })
         .catch((e: unknown) => {
-            getLog().error(`Unable to register the languages for syntax highlighting: ${e}`);
-            pendingRegistration = null;
+            getLog().error(`Unable to load the languages for syntax highlighting: ${e}`);
+            if (pendingLoad === load) {
+                pendingLoad = null;
+            }
         });
-    return pendingRegistration;
+    pendingLoad = load;
+    return load;
 }
 
-/** Loads the renderer of code notes, its themes and its languages for the enabled `mimeTypes`. */
+/** Loads the renderer of code, the themes of the share pages and the languages of `mimeTypes`. */
 async function loadCodePreviews(mimeTypes: MimeType[]) {
-    const module = await import("@triliumnext/codemirror/src/code_preview.js");
-    const enabledMimes = mimeTypes.filter(({ enabled }) => enabled).map(({ mime }) => mime);
-    const [ themes ] = await Promise.all([
+    const { loadPreviewLanguage, loadPreviewTheme, renderCodePreview } =
+        await import("@triliumnext/codemirror/src/code_preview.js");
+    const [ themes, languages ] = await Promise.all([
         Promise.all(SHARE_CODE_PREVIEW_THEMES.map(async ({ id, key }) => ({
-            theme: await module.loadPreviewTheme(id), key
+            theme: await loadPreviewTheme(id), key
         }))),
-        Promise.all(enabledMimes.map((mime) => module.loadPreviewLanguage(mime)))
+        Promise.all(mimeTypes.map(async ({ mime }) =>
+            [ mime, await loadPreviewLanguage(mime) ] as const))
     ]);
-    codePreviews = { module, themes, enabledMimes: new Set(enabledMimes) };
+    codePreviews = { renderCodePreview, themes, mimeTypes, languages: new Map(languages) };
 }
 
 /**
@@ -975,12 +1344,11 @@ export function renderCode(
     if (typeof result.content !== "string" || !result.content?.trim()) {
         result.isEmpty = true;
     } else if (codePreviews) {
-        const { module, themes, enabledMimes } = codePreviews;
-        const language = mime && enabledMimes.has(mime) && shouldSyntaxHighlight(result.content)
-            ? module.getLoadedPreviewLanguage(mime) ?? null
-            : null;
-        result.content = module.renderCodePreview(result.content, {
-            themes, language, isWrapped: isLineWrapped(note),
+        const { renderCodePreview, themes, languages } = codePreviews;
+        result.content = renderCodePreview(result.content, {
+            themes,
+            language: languages.get(mime || "") ?? null,
+            isWrapped: isLineWrapped(note),
             hasLineNumbers: hasLineNumbers
                 ?? options.getOptionOrNull("codeLineNumbersEnabled") !== "false"
         });
@@ -989,12 +1357,8 @@ export function renderCode(
         // When such a code note is embedded into a shared text note, renderText re-parses the
         // resulting HTML; with unescaped angle brackets (e.g. generics, comparisons, JSX) a large
         // code note would explode into a pathological node-html-parser tree and hang the event
-        // loop (#9717). The <code> wrapper and its `language-*` class additionally let renderText
-        // apply syntax highlighting, bounded by shouldSyntaxHighlight().
-        const languageClass = mime
-            ? ` class="language-${escapeHtml(normalizeMimeTypeForCKEditor(mime))}"`
-            : "";
-        result.content = `<pre><code${languageClass}>${escapeHtml(result.content)}</code></pre>`;
+        // loop (#9717).
+        result.content = `<pre><code>${utils.escapeHtml(result.content)}</code></pre>`;
     }
 }
 
@@ -1020,7 +1384,7 @@ function renderMermaid(result: Result, note: SNote | BNote) {
 <hr>
 <details>
     <summary>Chart source</summary>
-    <pre class="mermaid-note-source">${escapeHtml(result.content)}</pre>
+    <pre class="mermaid-note-source">${utils.escapeHtml(result.content)}</pre>
 </details>
 </div>`;
 }
@@ -1131,7 +1495,9 @@ const SHARED_OPTIONS = [
     "locale", "formattingLocale", "firstDayOfWeek",
     "codeNoteTheme", "codeNoteThemeLight", "codeNoteThemeDark", "codeNoteThemeMatchesApp",
     "codeLineWrapEnabled", "codeLineNumbersEnabled", "codeNoteTabWidth",
-    "codeNoteIndentWithTabs", "splitEditorOrientation"
+    "codeNoteIndentWithTabs", "splitEditorOrientation",
+    "codeBlockTheme", "codeBlockThemeLight", "codeBlockThemeDark", "codeBlockThemeMatchesApp",
+    "codeBlockWordWrap", "codeBlockLineNumbers", "codeBlockTabWidth"
 ] as const;
 
 function renderImage(result: Result, note: SNote | BNote) {
@@ -1139,12 +1505,38 @@ function renderImage(result: Result, note: SNote | BNote) {
 }
 
 function renderFile(note: SNote | BNote, result: Result) {
+    const player = renderMediaPlayer(`api/notes/${note.noteId}/view`, note);
     if (note.mime === "application/pdf") {
         result.content = `<iframe class="pdf-view" src="api/notes/${note.noteId}/view"></iframe>`;
         result.isFullHeight = true;
+    } else if (player) {
+        result.content = player;
     } else {
         result.content = `<button type="button" onclick="location.href='api/notes/${note.noteId}/download'">Download file</button>`;
     }
+}
+
+/**
+ * A native player for the video or audio file of `entity` at `src`, or `null` for a file of
+ * another type. Until the visitor presses play, the player reads only the file's metadata.
+ */
+function renderMediaPlayer(src: string, entity: { mime: string; title: string }) {
+    const tag = getMediaTag(entity.mime);
+    if (!tag) {
+        return null;
+    }
+
+    const label = utils.escapeHtml(entity.title);
+    const playsInline = tag === "video" ? " playsinline" : "";
+    return `<${tag} class="media-player" src="${src}" controls preload="metadata"${playsInline}`
+        + ` aria-label="${label}"></${tag}>`;
+}
+
+function getMediaTag(mime: string) {
+    if (mime.startsWith("video/")) {
+        return "video";
+    }
+    return mime.startsWith("audio/") ? "audio" : null;
 }
 
 function renderSpreadsheet(result: Result) {

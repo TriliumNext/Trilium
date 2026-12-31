@@ -10,13 +10,14 @@ export interface Locale {
     /** The value to pass to `--lang` for the Electron instance in order to set it as a locale. Not setting it will hide it from the list of supported locales. */
     electronLocale?: "en" | "de" | "es" | "fr" | "zh_CN" | "zh_TW" | "ro" | "af" | "am" | "ar" | "bg" | "bn" | "ca" | "cs" | "da" | "el" | "en_GB" | "es_419" | "et" | "fa" | "fi" | "fil" | "gu" | "he" | "hi" | "hr" | "hu" | "id" | "it" | "ja" | "kn" | "ko" | "lt" | "lv" | "ml" | "mr" | "ms" | "nb" | "nl" | "pl" | "pt_BR" | "pt_PT" | "ru" | "sk" | "sl" | "sr" | "sv" | "sw" | "ta" | "te" | "th" | "tr" | "uk" | "ur" | "vi";
     /** The Tesseract OCR language code for this locale (e.g. "eng", "fra", "deu"). See https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html */
-    tesseractCode?: "eng" | "deu" | "spa" | "fra" | "gle" | "ita" | "hin" | "ind" | "jpn" | "por" | "pol" | "ron" | "rus" | "chi_sim" | "chi_tra" | "ukr" | "ara" | "heb" | "kur" | "fas" | "kor" | "ces" | "uig" | "tur" | "vie";
+    tesseractCode?: "eng" | "deu" | "spa" | "fra" | "gle" | "ita" | "hin" | "ind" | "jpn" | "por" | "pol" | "ron" | "rus" | "chi_sim" | "chi_tra" | "ukr" | "ara" | "heb" | "kur" | "fas" | "kor" | "ces" | "dan" | "uig" | "tur" | "vie";
 }
 
 // When adding a new locale, prefer the version with hyphen instead of underscore.
 const UNSORTED_LOCALES = [
     { id: "cn", name: "简体中文", electronLocale: "zh_CN", tesseractCode: "chi_sim" },
     { id: "cs", name: "Čeština", electronLocale: "cs", tesseractCode: "ces" },
+    { id: "da", name: "Dansk", electronLocale: "da", tesseractCode: "dan" },
     { id: "de", name: "Deutsch", electronLocale: "de", tesseractCode: "deu" },
     { id: "en", name: "English (United States)", electronLocale: "en", tesseractCode: "eng" },
     { id: "en-GB", name: "English (United Kingdom)", electronLocale: "en_GB", tesseractCode: "eng" },
@@ -52,9 +53,7 @@ const UNSORTED_LOCALES = [
     },
 
     /*
-     * Right to left languages
-     *
-     * Currently they are only for setting the language of text notes.
+     * Right to left languages. Those marked `contentOnly` are only for the language of text notes.
      */
     { // Arabic
         id: "ar",
@@ -81,7 +80,7 @@ const UNSORTED_LOCALES = [
         id: "fa",
         name: "فارسی",
         rtl: true,
-        contentOnly: true,
+        electronLocale: "fa",
         tesseractCode: "fas"
     },
     { // Uyghur
@@ -171,6 +170,14 @@ export function toLanguageTag(localeId: string) {
         }
     }
     return "en";
+}
+
+/**
+ * Turns the locale id of a display language into a canonical BCP 47 tag. Trilium's `pt` is the
+ * Portuguese of Portugal, but `Intl` takes `pt` for the one of Brazil.
+ */
+export function toDisplayLanguageTag(localeId: string) {
+    return localeId === "pt" ? "pt-PT" : toLanguageTag(localeId);
 }
 
 /**

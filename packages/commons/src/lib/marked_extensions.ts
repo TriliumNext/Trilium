@@ -1,24 +1,128 @@
 import type { Token, TokenizerAndRendererExtension } from "marked";
 
+import { BLOCK_ID_ATTRIBUTE, BLOCK_MARKER_SOURCE, decodeBlockMarkerId } from "./block_reference.js";
 import { escapeHtml } from "./utils.js";
 
-export interface WikiLinkOptions {
-    /** Format the href for the link. Defaults to `/${noteId}` */
-    formatHref?: (noteId: string) => string;
+/** The attribute with which the block index finds the element of each block token. */
+export const SOURCE_BLOCK_ATTRIBUTE = "data-trilium-source-block";
+
+/** A token of a block marker, inline or alone on its line. */
+export interface BlockMarkerToken {
+    type: "blockMarker" | "blockMarkerLine";
+    raw: string;
+    /** The decoded value of the marker. */
+    value: string;
+    /** The block id, `null` when the value is not a valid one. */
+    id: string | null;
+}
+
+/** The fields that the block id pass sets on a block token. */
+export interface BlockIdFields {
+    blockId?: string;
+    /** The marker that gave the token its id. */
+    blockMarker?: BlockMarkerToken;
+    /** The position of the token in the block index, which only the index sets. */
+    blockIndex?: number;
 }
 
 /**
- * Creates a wiki-link extension for internal note links: [[noteId]]
+ * Creates the extensions for block markers: an inline marker, which marks the block that holds it,
+ * and a marker alone on its line, which marks the block after it. Both render nothing.
+ */
+export function createBlockMarkerExtensions(): TokenizerAndRendererExtension[] {
+    return [
+        {
+            name: "blockMarkerLine",
+            level: "block",
+
+            start(src: string) {
+                // Marked passes the source without its first character, so a line starts after a
+                // newline.
+                const match = MARKER_LINE_START.exec(src);
+                return match ? match.index + 1 : undefined;
+            },
+
+            tokenizer(src) {
+                const match = MARKER_LINE.exec(src);
+                return match ? createMarkerToken("blockMarkerLine", match) : undefined;
+            },
+
+            renderer: () => ""
+        },
+        {
+            name: "blockMarker",
+            level: "inline",
+
+            start(src: string) {
+                const index = src.search(MARKER_ANYWHERE);
+                return index < 0 ? undefined : index;
+            },
+
+            tokenizer(src) {
+                const match = MARKER_AT_START.exec(src);
+                return match ? createMarkerToken("blockMarker", match) : undefined;
+            },
+
+            renderer: () => ""
+        }
+    ];
+}
+
+/** The attributes of the element of a block token: its block id and its place in the index. */
+export function getBlockAttributes(token: object) {
+    const { blockId, blockIndex } = token as BlockIdFields;
+    let attributes = "";
+    if (blockId !== undefined) {
+        attributes += ` ${BLOCK_ID_ATTRIBUTE}="${escapeHtml(blockId)}"`;
+    }
+    if (blockIndex !== undefined) {
+        attributes += ` ${SOURCE_BLOCK_ATTRIBUTE}="${blockIndex}"`;
+    }
+    return attributes;
+}
+
+/** Whether the element of a block token carries a block id, or is indexed. */
+export function isReferencedBlock(token: object) {
+    const { blockId, blockIndex } = token as BlockIdFields;
+    return blockId !== undefined || blockIndex !== undefined;
+}
+
+function createMarkerToken(
+    type: BlockMarkerToken["type"],
+    match: RegExpExecArray
+): BlockMarkerToken {
+    const value = match[1] ?? match[2];
+    return { type, raw: match[0], value, id: decodeBlockMarkerId(value) };
+}
+
+const MARKER_AT_START = new RegExp(`^${BLOCK_MARKER_SOURCE}`, "i");
+const MARKER_ANYWHERE = new RegExp(BLOCK_MARKER_SOURCE, "i");
+const MARKER_LINE = new RegExp(String.raw`^ {0,3}${BLOCK_MARKER_SOURCE}[ \t]*(?:\n|$)`, "i");
+const MARKER_LINE_START =
+    new RegExp(String.raw`\n {0,3}${BLOCK_MARKER_SOURCE}[ \t]*(?=\n|$)`, "i");
+
+export interface WikiLinkOptions {
+    /**
+     * Formats the href of the link from its target: a note ID or a note path without its leading
+     * `root/`, followed by the query of the link, if any. Without it, the href is `/` and the target
+     * as written, which an import resolves as a file path (`[[journal/monday]]`).
+     */
+    formatHref?: (target: string) => string;
+}
+
+/**
+ * Creates a wiki-link extension for internal note links: `[[noteId]]`, or `[[root/parent/noteId]]`
+ * with the path of the note, each optionally followed by a query (`[[noteId?block=a1]]`).
  *
  * @example
  * // Server-side (for import)
- * createWikiLinkExtension() // uses default /${noteId}
+ * createWikiLinkExtension() // uses /${target}
  *
  * // Client-side (for navigation)
  * createWikiLinkExtension({ formatHref: (id) => `#root/${id}` })
  */
 export function createWikiLinkExtension(options: WikiLinkOptions = {}): TokenizerAndRendererExtension {
-    const formatHref = options.formatHref ?? ((id) => `/${id}`);
+    const { formatHref } = options;
 
     return {
         name: "wikiLink",
@@ -41,10 +145,29 @@ export function createWikiLinkExtension(options: WikiLinkOptions = {}): Tokenize
         },
 
         renderer(token) {
-            const noteId = token.href as string;
-            return `<a class="reference-link" href="${escapeHtml(formatHref(noteId))}">${escapeHtml(token.text as string)}</a>`;
+            const target = token.href as string;
+            const href = formatHref ? formatNotePathHref(target, formatHref) : `/${target}`;
+            return `<a class="reference-link" href="${escapeHtml(href)}">${escapeHtml(token.text as string)}</a>`;
         }
     };
+}
+
+/** Passes the target of a wiki-link to `formatHref` without the leading `root/` of its note path. */
+function formatNotePathHref(target: string, formatHref: (target: string) => string) {
+    const { notePath, query } = parseWikilinkTarget(target);
+    return formatHref(`${notePath}${query}`);
+}
+
+/**
+ * The parts of the target of a wiki-link (`root/parent/noteId?block=a1`): the note path without its
+ * leading `root/`, and the query with its `?`, or an empty string.
+ */
+function parseWikilinkTarget(target: string) {
+    const queryStart = target.indexOf("?");
+    const path = queryStart < 0 ? target : target.slice(0, queryStart);
+    const query = queryStart < 0 ? "" : target.slice(queryStart);
+    const notePath = path.startsWith("root/") ? path.slice("root/".length) : path;
+    return { notePath, query };
 }
 
 export interface TransclusionOptions {
@@ -258,7 +381,8 @@ export function createTabsExtensions(): TokenizerAndRendererExtension[] {
             },
 
             renderer(token) {
-                return `<div class="trilium-tabs">${this.parser.parse(token.tokens as Token[])}</div>`;
+                const panels = this.parser.parse(token.tokens as Token[]);
+                return `<div class="trilium-tabs"${getBlockAttributes(token)}>${panels}</div>`;
             }
         },
         {
@@ -266,8 +390,9 @@ export function createTabsExtensions(): TokenizerAndRendererExtension[] {
             renderer(token) {
                 const title = this.parser.parseInline(token.titleTokens as Token[]) || "&nbsp;";
                 const panel = this.parser.parse(token.tokens as Token[]).trim() || "<p>&nbsp;</p>";
-                return `<section class="trilium-tab"><p class="trilium-tab-title">${title}</p>` +
-                    `<div class="trilium-tab-panel">${panel}</div></section>`;
+                return `<section class="trilium-tab"${getBlockAttributes(token)}>`
+                    + `<p class="trilium-tab-title">${title}</p>`
+                    + `<div class="trilium-tab-panel">${panel}</div></section>`;
             }
         }
     ];

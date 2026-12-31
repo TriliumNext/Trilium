@@ -1,8 +1,11 @@
 
 
-import type { OptionNames, UserFont, UserTheme } from "@triliumnext/commons";
+import {
+    isPluginOptionName, type OptionNames, type UserFont, type UserTheme
+} from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
+import becca from "../../becca/becca.js";
 import attributeService from "../../services/attributes.js";
 import config from "../../services/config.js";
 import { changeLanguage } from "../../services/i18n.js";
@@ -10,8 +13,11 @@ import { getLog } from "../../services/log.js";
 import optionService from "../../services/options.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
+import sqlInit from "../../services/sql_init.js";
 import syncOptions from "../../services/sync_options.js";
 import { ValidationError } from "../../errors.js";
+
+const BACKEND_SCRIPT_MIME = "application/javascript;env=backend";
 
 // options allowed to be updated directly in the Options dialog
 const ALLOWED_OPTIONS = new Set<OptionNames>([
@@ -30,6 +36,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "codeBlockThemeLight",
     "codeBlockThemeDark",
     "codeBlockWordWrap",
+    "codeBlockLineNumbers",
     "codeBlockTabWidth",
     "codeNoteTheme",
     "codeNoteThemeMatchesApp",
@@ -65,6 +72,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "codeNotesMimeTypesSortAlphabetically",
     "contentManagerSortOrder",
     "contentManagerViewMode",
+    "recentChangesGrouping",
+    "reminderListGrouping",
     "spellCheckEnabled",
     "spellCheckLanguageCode",
     "imageMaxWidthHeight",
@@ -74,12 +83,14 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "imagePngHandling",
     "imageConversionQuality",
     "leftPaneWidth",
+    "mobileLeftPaneWidth",
     "leftPaneVisible",
     "rightPaneWidth",
     "rightPaneCollapsedItems",
     "rightPaneSelectedTab",
-    "rightPaneNoteMapType",
     "rightPaneVisible",
+    "presentationSidebarVisible",
+    "canvasPropertiesVisible",
     "nativeTitleBarVisible",
     "headingStyle",
     "autoCollapseNoteTree",
@@ -92,9 +103,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "dailyBackupEnabled",
     "weeklyBackupEnabled",
     "monthlyBackupEnabled",
-    "customDbBackupDir",
     "backupEnableCompression",
-    "backupEnableEncryption",
+    "eInkMode",
     "motionEnabled",
     "shadowsEnabled",
     "smoothScrollEnabled",
@@ -106,6 +116,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "downloadImagesAutomatically",
     "highlightsList",
     "checkForUpdates",
+    "skippedSoftwareUpdateVersion",
     "disableTray",
     "closeToTray",
     "launchOnStartup",
@@ -121,6 +132,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "firstDayOfWeek",
     "firstWeekOfYear",
     "minDaysInFirstWeek",
+    "timePickerMinuteStep",
+    "mobileTimePickerMinuteStep",
     "languages",
     "textNoteEditorType",
     "textNoteEditorMultilineToolbar",
@@ -132,14 +145,34 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "textNoteCustomReplacements",
     "textNoteEmojiCompletionEnabled",
     "textNoteCompletionEnabled",
+    "textNoteCompletionLinkTargetsEnabled",
     "textNoteSlashCommandsEnabled",
     "mathFieldEnabled",
     "textNoteContentHintsEnabled",
+    "textNoteScrollRailHighlightsEnabled",
     "textNoteAutoLinkPreviewsEnabled",
+    "textNoteLinkTitleRetrievalEnabled",
+    "textNoteLinkDetailsRetrievalEnabled",
     "textNoteStickyTableHeadersEnabled",
+    "textNoteWordCountEnabled",
+    "textNoteWordCountUnit",
     "textNoteHtmlSupportEnabled",
+    "textNoteVimModeEnabled",
+    "handwritingFingerDrawing",
+    "handwritingTwoFingerUndo",
+    "handwritingPressureSensitivity",
+    "handwritingEraserMode",
+    "handwritingHand",
+    "handwritingInkSettings",
+    "handwritingColors",
+    "textNoteVimModeNoticeShown",
+    "textNoteVimInsertKeysEnabled",
+    "textNoteVimStartupCommands",
+    "vimModeHintsEnabled",
+    "vimModeHintStripShown",
     "clipboardImageEmbedEnabled",
     "layoutOrientation",
+    "noteTitleStyle",
     "backgroundEffects",
     "allowedHtmlTags",
     "cleanupToolOptions",
@@ -147,12 +180,18 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "searchEnableFuzzyMatching",
     "searchAutocompleteFuzzy",
     "searchResultsPageSize",
+    "canvasThinStroke",
     "redirectBareDomain",
     "showLoginInShareTheme",
     "splitEditorOrientation",
     "seenCallToActions",
     "experimentalFeatures",
-    "mfaMethod",
+    "notificationSoundEnabled",
+    "notificationDisabledCategories",
+    "notificationsSilent",
+    "systemNotifications",
+    "reminderTimeZone",
+    "reminderAllDayTime",
     // LLM options
     "aiEnabled",
     "llmProviders",
@@ -165,6 +204,14 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "ocrMinConfidence"
 ]);
 
+// Options the client reads but only the backend writes.
+const READ_ONLY_OPTIONS = new Set<OptionNames>([
+    // The desktop's main process stores it from its folder picker.
+    "customDbBackupDir",
+    // Written by `PUT /api/totp/method`, which asks for the password and a code.
+    "mfaMethod"
+]);
+
 // Options that contain secrets (API keys, tokens, etc.).
 // These can be written by the client but are never sent back in GET responses.
 const WRITE_ONLY_OPTIONS = new Set<string>([
@@ -172,7 +219,18 @@ const WRITE_ONLY_OPTIONS = new Set<string>([
     "anthropicApiKey"
 ]);
 
+/**
+ * Refuses the route on a database that has not been opened. During a first sync every request
+ * passes without a login, and writing a device option would make the database count as opened.
+ */
+function ensureDatabaseOpened() {
+    if (!sqlInit.isDbInitialized()) {
+        throw new ValidationError("Options are not available before the database opens.");
+    }
+}
+
 function getOptions() {
+    ensureDatabaseOpened();
     const optionMap = optionService.getOptionMap();
     const resultMap: Record<string, string> = {};
 
@@ -200,12 +258,11 @@ function getOptions() {
     const syncServerHost = syncOptions.isSyncSetup() ? syncOptions.getSyncServerHost() : null;
     resultMap["effectiveSyncServerHost"] = syncServerHost ? stripSyncCredentials(syncServerHost) : "";
     resultMap["syncServerHostOverridden"] = config.Sync.syncServerHost ? "true" : "false";
+    resultMap["isLastSyncUnfinished"] =
+        !syncServerHost && optionMap.syncIncomplete === "true" ? "true" : "false";
+    resultMap["isSecondFactorLegacy"] = optionMap.secondFactorState === "legacy" ? "true" : "false";
 
-    // Detect if the user has any backend scripts with #run labels (backendStartup, hourly, daily).
-    // Filter by MIME type since #run can also appear on frontend scripts.
-    const hasUserBackendScripts = attributeService.getNotesWithLabel("run")
-        .some((note) => note.mime === "application/javascript;env=backend");
-    resultMap["hasUserBackendScripts"] = hasUserBackendScripts ? "true" : "false";
+    resultMap["hasUserBackendScripts"] = hasUserBackendScripts() ? "true" : "false";
 
     // if database is read-only, disable editing in UI by setting 0 here
     if (config.General.readOnly) {
@@ -217,7 +274,24 @@ function getOptions() {
     return resultMap;
 }
 
+/**
+ * Whether a backend script has a `#run` label (`backendStartup`, `hourly`, `daily`), which can also
+ * be on frontend scripts. Before Becca loads the notes, the database tells, without the inherited
+ * labels, as `/bootstrap` can include the options that early.
+ */
+function hasUserBackendScripts() {
+    if (!becca.loaded) {
+        return !!getSql().getValue(/*sql*/`
+            SELECT 1 FROM attributes JOIN notes USING (noteId)
+            WHERE attributes.type = 'label' AND attributes.name = 'run' AND attributes.isDeleted = 0
+                AND notes.mime = ? AND notes.isDeleted = 0
+            LIMIT 1`, [ BACKEND_SCRIPT_MIME ]);
+    }
+    return attributeService.getNotesWithLabel("run").some((note) => note.mime === BACKEND_SCRIPT_MIME);
+}
+
 async function updateOption(req: Request<{ name: string; value: string }>) {
+    ensureDatabaseOpened();
     const { name, value } = req.params;
 
     if (!update(name, value)) {
@@ -230,6 +304,7 @@ async function updateOption(req: Request<{ name: string; value: string }>) {
 }
 
 async function updateOptions(req: Request) {
+    ensureDatabaseOpened();
     // The route is registered with asyncApiRoute (no automatic transaction wrapping) because the
     // synchronous sql.transactional() cannot await promises — the transaction would commit at the
     // first await and changeLanguage() would run outside it. Wrap the option-setting loop manually
@@ -254,11 +329,9 @@ function update(name: string, value: string) {
         return false;
     }
 
+    // Values are never logged: `llmProviders`, `syncServerHost` and `syncProxy` can carry secrets.
     if (name !== "openNoteContexts") {
-        const logValue = (WRITE_ONLY_OPTIONS as Set<string>).has(name)
-            ? "[redacted]"
-            : value;
-        getLog().info(`Updating option '${name}' to '${logValue}'`);
+        getLog().info(`Updating option '${name}'`);
     }
 
     optionService.setOption(name as OptionNames, value);
@@ -311,9 +384,14 @@ function getUserFonts() {
     return ret;
 }
 
-/** Check if an option can be read by the client (GET responses). */
+/**
+ * Check if an option can be read by the client (GET responses). The options of plugins never can,
+ * whatever their key: only the routes of plugin options read or write them.
+ */
 function isReadable(name: string) {
+    if (isPluginOptionName(name)) return false;
     return (ALLOWED_OPTIONS as Set<string>).has(name)
+        || (READ_ONLY_OPTIONS as Set<string>).has(name)
         || name.startsWith("keyboardShortcuts")
         || name.endsWith("Collapsed")
         || name.startsWith("hideArchivedNotes");
@@ -326,7 +404,7 @@ function stripSyncCredentials(host: string) {
 
 /** Check if an option can be written by the client (PUT requests). */
 function isAllowed(name: string) {
-    return isReadable(name)
+    return (isReadable(name) && !(READ_ONLY_OPTIONS as Set<string>).has(name))
         || (WRITE_ONLY_OPTIONS as Set<string>).has(name);
 }
 

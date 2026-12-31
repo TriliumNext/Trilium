@@ -117,7 +117,10 @@ export async function downloadPictureToAttachment(
     }
 }
 
-const imageUrlToAttachmentIdMapping: Record<string, string> = {};
+/** The attachment that holds the picture of a URL. */
+const attachmentIds = new Map<string, string>();
+/** The download of each URL asked for so far, settled ones included. */
+const downloads = new Map<string, Promise<void>>();
 
 async function downloadImage(noteId: string, imageUrl: string) {
     const unescapedUrl = unescapeHtml(imageUrl);
@@ -138,17 +141,18 @@ async function downloadImage(noteId: string, imageUrl: string) {
         const imageBuffer = new Uint8Array(await request.getImage(unescapedUrl));
 
         const parsedUrl = url.parse(unescapedUrl);
+        /* v8 ignore next -- an http(s) URL, checked above, always parses with a pathname */
         const title = basename(parsedUrl.pathname || "");
 
         // Given a context of its own, as the link rewrite below is: the download resumes long
         // after the request that started it has answered, and a write with no context around it
         // has nowhere to record its entity change.
-        const attachment = cls.getContext().init(
+        const attachment = cls.initWithoutComponent(
             () => imageService.saveImageToAttachment(noteId, imageBuffer, title, true, true)
         );
 
         if (attachment.attachmentId) {
-            imageUrlToAttachmentIdMapping[imageUrl] = attachment.attachmentId;
+            attachmentIds.set(imageUrl, attachment.attachmentId);
         } else {
             getLog().error(`Download of '${imageUrl}' for note '${noteId}' failed due to no attachment ID.`);
         }
@@ -158,9 +162,6 @@ async function downloadImage(noteId: string, imageUrl: string) {
         getLog().error(`Download of '${imageUrl}' for note '${noteId}' failed with error: ${e.message} ${e.stack}`);
     }
 }
-
-/** url => download promise */
-const downloadImagePromises: Record<string, Promise<void>> = {};
 
 /**
  * How far into an `<img>` tag to look for its `src`.
@@ -182,6 +183,8 @@ function replaceUrl(content: string, url: string, attachment: { attachmentId?: s
 export function downloadImages(noteId: string, content: string) {
     const imageRe = new RegExp(`<img[^>]{0,${MAX_ATTRIBUTES_BEFORE_SRC}}?\\ssrc=['"]([^'">]+)['"]`, "gi");
     let imageMatch;
+    /** The downloads that this content waits for, by URL. */
+    const awaited = new Map<string, Promise<void>>();
 
     while ((imageMatch = imageRe.exec(content))) {
         const url = imageMatch[1];
@@ -209,29 +212,31 @@ export function downloadImages(noteId: string, content: string) {
                 continue;
             }
 
-            if (url in imageUrlToAttachmentIdMapping) {
-                const attachment = becca.getAttachment(imageUrlToAttachmentIdMapping[url]);
+            const attachmentId = attachmentIds.get(url);
+            if (attachmentId) {
+                const attachment = becca.getAttachment(attachmentId);
 
                 if (!attachment) {
-                    delete imageUrlToAttachmentIdMapping[url];
+                    attachmentIds.delete(url);
                 } else {
                     content = replaceUrl(content, url, attachment);
                     continue;
                 }
             }
 
-            if (url in downloadImagePromises) {
-                // download is already in progress
-                continue;
-            }
-
             // this is done asynchronously, it would be too slow to wait for the download
             // given that save can be triggered very often
-            downloadImagePromises[url] = downloadImage(noteId, url);
+            const download = downloads.get(url) ?? downloadImage(noteId, url);
+            downloads.set(url, download);
+            awaited.set(url, download);
         }
     }
 
-    Promise.all(Object.values(downloadImagePromises)).then(() => {
+    if (awaited.size === 0) {
+        return content;
+    }
+
+    void Promise.all(awaited.values()).then(() => {
         setTimeout(() => {
             // the normal expected flow of the offline image saving is that users will paste the image(s)
             // which will get asynchronously downloaded, during that time they keep editing the note
@@ -241,9 +246,8 @@ export function downloadImages(noteId: string, content: string) {
             // are downloaded and the IMG references are not updated. For this occasion we have this code
             // which upon the download of all the images will update the note if the links have not been fixed before
 
-            cls.getContext().init(() => {
+            cls.initWithoutComponent(() => {
                 getSql().transactional(() => {
-                const imageNotes = becca.getNotes(Object.values(imageUrlToAttachmentIdMapping), true);
                     const log = getLog();
 
                 const origNote = becca.getNote(noteId);
@@ -261,11 +265,12 @@ export function downloadImages(noteId: string, content: string) {
                     return;
                 }
 
-                for (const url in imageUrlToAttachmentIdMapping) {
-                    const imageNote = imageNotes.find((note) => note.noteId === imageUrlToAttachmentIdMapping[url]);
+                    for (const url of awaited.keys()) {
+                        const attachmentId = attachmentIds.get(url);
+                        const attachment = attachmentId ? becca.getAttachment(attachmentId) : null;
 
-                    if (imageNote) {
-                        updatedContent = replaceUrl(updatedContent, url, imageNote);
+                        if (attachment) {
+                            updatedContent = replaceUrl(updatedContent, url, attachment);
                     }
                 }
 
@@ -340,7 +345,7 @@ export async function storeLinkPreviewPictures(note: BNote) {
     rewritten += content.slice(cursor);
 
     if (rewritten !== content) {
-        getSql().transactional(() => note.setContent(rewritten));
+        cls.initWithoutComponent(() => getSql().transactional(() => note.setContent(rewritten)));
     }
 }
 

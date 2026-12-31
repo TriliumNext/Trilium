@@ -8,8 +8,11 @@ import { isIOS } from "../../../services/utils";
 import {
     HideKeyboardAction, holdVisibleBottom, usePositioningOniOS
 } from "../../mobile_widgets/hide_keyboard_button";
-import { useIsNoteReadOnly, useNoteContext, useNoteProperty, useTriliumEvent } from "../../react/hooks";
-import { useNestedEditor } from "./editable_embed";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useBodyClass } from "../../react/hooks/dom";
+import { useNoteProperty } from "../../react/hooks/note";
+import { useIsNoteReadOnly, useNoteContext } from "../../react/hooks/note_context";
+import { useNestedEditor } from "./nested_editor";
 
 /**
  * Handles the editing toolbar for CKEditor in mobile mode. The toolbar acts as a floating bar, with two different mechanism:
@@ -21,16 +24,19 @@ export default function MobileEditorToolbar() {
     const outerRef = useRef<HTMLDivElement>(null);
     const islandRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const { note, noteContext, ntxId } = useNoteContext();
+    const { note, noteContext, ntxId, viewScope } = useNoteContext();
     const noteType = useNoteProperty(note, "type");
     const { isReadOnly } = useIsNoteReadOnly(note, noteContext);
-    const shouldDisplay = noteType === "text" && isReadOnly === false;
+    const shouldDisplay = noteType === "text" && viewScope?.viewMode === "default"
+        && isReadOnly === false;
     const [ dropdownActive, setDropdownActive ] = useState(false);
     const [ noteEditor, setNoteEditor ] = useState<CKTextEditor>();
     const nestedEditor = useNestedEditor(ntxId);
     const editor = nestedEditor?.ui.view.toolbar ? nestedEditor : noteEditor;
     const toolbarElement = useShownToolbarElement(editor);
     const isActive = useEditorsFocused(noteEditor, nestedEditor) || dropdownActive;
+    // The toolbar has its own hide-keyboard action; this class hides `HideKeyboardButton`.
+    useBodyClass("mobile-toolbar-active", shouldDisplay && isActive);
     // A press outside the menu closes it as it starts, so the X's click only brings the keyboard
     // back, focusing the text within the tap.
     const isPanelOpen = useIsKeyboardPanelOpen();
@@ -212,16 +218,16 @@ export function getShownToolbarIsland() {
 /**
  * Closes a menu of the toolbar as a tap on another item of {@link MOBILE_TOOLBAR_ROW} clicks, before
  * the item runs. The menu's `Popup` keeps it open on a press there, which can start a scroll; the
- * menu's own button, at `anchor`, toggles it in the editor.
+ * menu's own button, at `anchor`, toggles it in the editor. A context menu has no button.
  */
-export function useClosedByToolbarTap(anchor: HTMLElement, close: () => void) {
+export function useClosedByToolbarTap(anchor: HTMLElement | null, close: () => void) {
     const closeRef = useRef(close);
     closeRef.current = close;
 
     useLayoutEffect(() => {
         const onClick = (event: MouseEvent) => {
             const target = event.target;
-            if (!(target instanceof Element) || anchor.contains(target)) return;
+            if (!(target instanceof Element) || anchor?.contains(target)) return;
             if (!target.closest(MOBILE_TOOLBAR_ROW)) return;
             isClosingInClick = true;
             try {
@@ -288,11 +294,11 @@ function takeKeyboardPlace(isOwnHeight: boolean) {
 /**
  * Gives a closed panel's place back. When the text has the focus once the menu has closed, as
  * after an entry runs or the menu's own button closes it, the keyboard is on its way, so the
- * layout stays until `RootContainer` reports it up; laying out for no keyboard in between drops
- * the toolbar and brings the launcher bar back for some 250ms. A menu that a press closes, which
- * `Popup` does as the press starts, keeps the layout until the press's click: that click can open
- * the menu of another button of the toolbar, or focus the text, and the button must not move from
- * under it.
+ * layout stays until `trackVirtualKeyboard()` reports it up; laying out for no keyboard in between
+ * drops the toolbar and brings the launcher bar back for some 250ms. A menu that a press closes,
+ * which `Popup` does as the press starts, keeps the layout until the press's click: that click can
+ * open the menu of another button of the toolbar, or focus the text, and the button must not move
+ * from under it.
  */
 function handBackKeyboardPlace() {
     let isCancelled = false;

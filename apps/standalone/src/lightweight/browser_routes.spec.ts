@@ -1,8 +1,11 @@
-import { cls, consistency_checks, getConfig, getSql, note_service as noteService, routes, sql_init } from "@triliumnext/core";
+import {
+    becca, cls, consistency_checks, getConfig, getSql, hidden_subtree, note_service as noteService,
+    routes, sql_init
+} from "@triliumnext/core";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BrowserRouter } from "./browser_router.js";
-import { createConfiguredRouter, registerRoutes } from "./browser_routes.js";
+import { createConfiguredRouter, createEarlyBootstrapRouter, registerRoutes } from "./browser_routes.js";
 
 const decoder = new TextDecoder();
 
@@ -97,6 +100,38 @@ describe("registerRoutes (real wiring)", () => {
         expect(typeof data.triliumVersion).toBe("string");
     });
 
+    it("answers /bootstrap before the notes load, and what they add from another route", async () => {
+        const early = createEarlyBootstrapRouter();
+        if (!early) throw new Error("Expected an early router");
+        type Payload = Record<string, unknown> & { iconPacks: unknown[]; iconPackCss: string };
+        const get = async (from: BrowserRouter, path: string) => {
+            const { status, body } = await from.dispatch("GET", `http://localhost${path}`);
+            expect(status).toBe(200);
+            return parseJson(body) as Payload;
+        };
+
+        becca.loaded = false;
+        const items = await get(early, "/bootstrap?extraWindow=1").finally(() => {
+            becca.loaded = true;
+        });
+        const full = await get(router, "/bootstrap?extraWindow=1");
+        expect(items).toMatchObject({
+            areNotesLoading: true, iconPackGlyphCssUrl: "", isMainWindow: false,
+            theme: full.theme, currentLocale: full.currentLocale, options: full.options
+        });
+        expect(items.iconPacks.length).toBeGreaterThan(0);
+        // The characters of the built-in icons.
+        expect(items.iconPackCss).toContain(".bx-file");
+        expect(full).not.toHaveProperty("areNotesLoading");
+
+        const { iconPacks, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds } = full;
+        expect(await get(router, "/api/bootstrap/notes"))
+            .toEqual({ iconPacks, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds });
+
+        vi.spyOn(sql_init, "isDbInitialized").mockReturnValue(false);
+        expect(createEarlyBootstrapRouter()).toBeNull();
+    });
+
     it("marks a plain window as the main one, and `?extraWindow` as a detached one", async () => {
         const main = parseJson((await router.dispatch("GET", "http://localhost/bootstrap")).body) as Record<string, unknown>;
         expect(main.isMainWindow).toBe(true);
@@ -128,8 +163,39 @@ describe("registerRoutes (real wiring)", () => {
         });
 
         expect(res.status).toBe(200);
-        expect(parseJson(res.body)).toEqual({ uploaded: true });
+        expect(parseJson(res.body))
+            .toStrictEqual({ uploaded: true, blobId: becca.getNoteOrThrow(noteId).blobId });
         expect(text((await router.dispatch("GET", `http://localhost/api/notes/${noteId}/open`)).body)).toBe("uploaded");
+    });
+
+    // The custom sound as the service worker and the mobile bridge forward it: an upload stored by
+    // the format of its bytes, served with `nosniff`, and a refusal that keeps its status.
+    it("stores, serves and refuses the custom notification sound", async () => {
+        // The fixture predates `_resources`, which every start creates.
+        cls.init(() => hidden_subtree.checkHiddenSubtree(true));
+        const post = async (file: File) => {
+            const form = new FormData();
+            form.append("upload", file);
+            const encoded = new Response(form);
+            return router.dispatch("POST", "http://localhost/api/notifications/sound",
+                await encoded.arrayBuffer(),
+                { "content-type": encoded.headers.get("content-type") ?? "" });
+        };
+
+        const refused = await post(new File([ "<!doctype html>" ], "page.mp3",
+            { type: "audio/mpeg" }));
+        expect(refused.status).toBe(400);
+        expect(parseJson(refused.body)).toEqual({ code: "unsupported-format" });
+
+        const mp3 = Uint8Array.from([ 0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0 ]);
+        expect((await post(new File([ mp3 ], "page.html", { type: "text/html" }))).status)
+            .toBe(204);
+        const sound = await router.dispatch("GET", "http://localhost/api/notifications/sound");
+        expect(sound.status).toBe(200);
+        expect(sound.headers).toMatchObject({
+            "Content-Type": "audio/mpeg", "X-Content-Type-Options": "nosniff"
+        });
+        expect(new Uint8Array(sound.body ?? new ArrayBuffer(0))).toEqual(mp3);
     });
 
     // The whole standalone media path in one request: the core handler slices the note's content,
@@ -148,6 +214,39 @@ describe("registerRoutes (real wiring)", () => {
         expect(text(res.body)).toBe("2345");
         expect(res.headers["Content-Range"]).toBe("bytes 2-5/10");
         expect(res.headers["Accept-Ranges"]).toBe("bytes");
+    });
+
+    // The share routes load their subsystem on the first request, so only a dispatch proves the
+    // lazy import resolves and the reply reaches the router already formatted.
+    it("serves the share routes, adding the slash to a bare /share", async () => {
+        const bare = await router.dispatch("GET", "http://localhost/share");
+        expect(bare.status).toBe(302);
+        expect(bare.headers.location).toBe("../share/");
+
+        const missing = await router.dispatch("GET", "http://localhost/share/api/notes/noSuchNote", undefined, {
+            accept: "application/json"
+        });
+        expect(missing.status).toBe(404);
+        expect(missing.headers.location).toBeUndefined();
+    });
+
+    it("hands a share route the request's headers, which carry its credentials", async () => {
+        const noteId = cls.init(() => {
+            const note = noteService.createNewNote({
+                parentNoteId: "_share",
+                title: "Guarded",
+                type: "text",
+                content: "<p>guarded</p>"
+            }).note;
+            note.setLabel("shareCredentials", "user:secret");
+            return note.noteId;
+        });
+        const url = `http://localhost/share/api/notes/${noteId}`;
+
+        expect((await router.dispatch("GET", url)).status).toBe(401);
+        const allowed = await router.dispatch("GET", url, undefined, { authorization: `Basic ${btoa("user:secret")}` });
+        expect(allowed.status).toBe(200);
+        expect((parseJson(allowed.body) as { noteId: string }).noteId).toBe(noteId);
     });
 
     it("returns the setup payload when the database is not initialized", async () => {
@@ -182,6 +281,13 @@ describe("route wrapper branches (via controlled handlers)", () => {
                 res.set("A", "1").setHeader("B", "2").removeHeader("A").status(206).send("body");
             });
             route("get", "/t/r-sendstatus", [], (_req: unknown, res: MockRes) => { res.sendStatus(204); });
+            route("get", "/t/r-redirect", [], (_req: unknown, res: MockRes) => { res.redirect("../elsewhere"); });
+            route("get", "/t/r-problem", [], (_req: unknown, res: MockRes) => {
+                res.setHeader("content-type", "application/problem+json").json({ title: "nope" });
+            });
+            route("get", "/t/r-header", [], (req: { get(name: string): string | undefined }) => ({
+                header: req.get("X-Trilium-Test")
+            }));
             route("get", "/t/r-stream", [], (_req: unknown, res: MockRes) => { res.write("chunk1"); res.write("chunk2"); res.end(); });
             route("get", "/t/r-customrh", [], () => ({ x: 1 }), (_req: unknown, res: { setHeader(n: string, v: string): void; result: unknown }, result: unknown) => {
                 res.setHeader("X-Custom", "y");
@@ -210,6 +316,8 @@ describe("route wrapper branches (via controlled handlers)", () => {
         status(c: number): MockRes;
         send(b: unknown): MockRes;
         sendStatus(c: number): MockRes;
+        redirect(url: string): void;
+        json(b: unknown): MockRes;
         write(c: string): boolean;
         end(): MockRes;
     }
@@ -262,6 +370,21 @@ describe("route wrapper branches (via controlled handlers)", () => {
 
         expect((await router.dispatch("GET", "http://localhost/t/r-sendstatus")).status).toBe(204);
         expect(text((await router.dispatch("GET", "http://localhost/t/r-stream")).body)).toBe("chunk1chunk2");
+
+        const redirect = await router.dispatch("GET", "http://localhost/t/r-redirect");
+        expect(redirect.status).toBe(302);
+        expect(redirect.headers.Location).toBe("../elsewhere");
+
+        // A type the handler chose survives json(), whatever case it was written in.
+        const problem = await router.dispatch("GET", "http://localhost/t/r-problem");
+        expect(problem.headers).toEqual({ "content-type": "application/problem+json" });
+        expect(parseJson(problem.body)).toEqual({ title: "nope" });
+    });
+
+    it("reads request headers case-insensitively through req.get()", async () => {
+        const router = buildRouter();
+        const res = await router.dispatch("GET", "http://localhost/t/r-header", undefined, { "x-trilium-test": "42" });
+        expect(parseJson(res.body)).toEqual({ header: "42" });
     });
 
     it("invokes a custom result handler that sets a header", async () => {

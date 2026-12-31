@@ -1,7 +1,7 @@
 import "./MermaidDiagram.css";
 
 import type VanillaCodeMirror from "@triliumnext/codemirror";
-import { MERMAID_ATTACHMENT_MIME } from "@triliumnext/commons";
+import { MERMAID_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import fullscreenIcon from "boxicons/svg/regular/bx-fullscreen.svg?raw";
 import helpIcon from "boxicons/svg/regular/bx-help-circle.svg?raw";
 import zoomInIcon from "boxicons/svg/regular/bx-zoom-in.svg?raw";
@@ -13,10 +13,10 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { CommandNames } from "../../../components/app_context";
 import type { MenuItem } from "../../../menus/context_menu";
 import { t } from "../../../services/i18n";
-import { renderMermaidSvg } from "../../../services/mermaid";
+import { getMermaidTheme, renderMermaidSvg } from "../../../services/mermaid";
 import type { SourceEmbedProps } from "../../../services/source_embeds";
 import { isMobile, openInAppHelpFromUrl } from "../../../services/utils";
-import { useDebouncedValue } from "../../react/hooks";
+import { useDebouncedValue } from "../../react/hooks/dom";
 import OverlayControlGroup, { OverlayFullscreenButton } from "../../react/OverlayControlGroup";
 import { useZoomPanWheel } from "../../react/zoom_pan";
 import { useZoomPanKeyboard } from "../../react/zoom_pan_keyboard";
@@ -54,7 +54,7 @@ export default function MermaidDiagram({ content, editor }: SourceEmbedProps) {
     const rootRef = useRef<HTMLDivElement>(null);
     const [ previewEl, setPreviewEl ] = useState<HTMLDivElement | null>(null);
     const [ source, setSource ] = useState(content);
-    const { svg, error } = useMermaidRender(source);
+    const { svg, error } = useMermaidRender(source, rootRef);
 
     const zoom = useSvgZoom();
     const [ tools ] = useState(() => new MermaidDiagramTools(rootRef));
@@ -139,11 +139,15 @@ export default function MermaidDiagram({ content, editor }: SourceEmbedProps) {
 }
 
 /**
- * The SVG of the Mermaid `source`, rendered a moment after it stops changing. While the source
- * fails to render, `error` holds why and `svg` keeps the last diagram that rendered.
+ * The SVG of the Mermaid `source`, rendered a moment after it stops changing, in the
+ * `--mermaid-theme` that applies at `rootRef`. While the source fails to render, `error` holds why
+ * and `svg` keeps the last diagram that rendered.
  */
-function useMermaidRender(source: string) {
-    const { svg, error, render } = useSvgRender(renderMermaidSvg);
+function useMermaidRender(source: string, rootRef: RefObject<HTMLElement | null>) {
+    const renderSvg = useCallback((content: string) => (
+        renderMermaidSvg(content, rootRef.current ? getMermaidTheme(rootRef.current) : undefined)
+    ), []);
+    const { svg, error, render } = useSvgRender(renderSvg);
     const renderedSource = useDebouncedValue(source, RENDER_DELAY);
 
     useEffect(() => {
@@ -163,11 +167,10 @@ function useIsEmbedFullscreen(ref: RefObject<HTMLElement | null>) {
 
 /** The zoom and fullscreen of a Mermaid diagram, as buttons of the toolbar of its embed. */
 class MermaidDiagramTools implements ContentEmbedToolProvider {
-    readonly hiddenToolbarItems: readonly ContentEmbedToolbarItem[] = [
-        "contentEmbedBoxSizeDropdown", "toggleContentEmbedTitle", "convertEmbedToLink"
-    ];
+    readonly hiddenToolbarItems: readonly ContentEmbedToolbarItem[] = [ "contentEmbedBoxSizeDropdown" ];
     readonly hasEditableFlag = true;
     readonly hasDisplayModes = true;
+    readonly acceptsText = true;
     private zoom: SvgZoom | null = null;
     private isDiagramShown = true;
     private isSourceShown = false;

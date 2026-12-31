@@ -12,8 +12,9 @@ class SAttribute extends AbstractShacaEntity {
     private position: number;
     value: string;
     isInheritable: boolean;
+    private utcDateModified: string;
 
-    constructor([attributeId, noteId, type, name, value, isInheritable, position]: SAttributeRow) {
+    constructor([attributeId, noteId, type, name, value, isInheritable, position, utcDateModified]: SAttributeRow) {
         super();
 
         this.attributeId = attributeId;
@@ -23,9 +24,9 @@ class SAttribute extends AbstractShacaEntity {
         this.position = position;
         this.value = value;
         this.isInheritable = !!isInheritable;
+        this.utcDateModified = utcDateModified ?? "";
 
-        this.shaca.attributes[this.attributeId] = this;
-        this.shaca.notes[this.noteId].ownedAttributes.push(this);
+        this.shaca.notes[this.noteId].addOwnedAttribute(this);
 
         const targetNote = this.targetNote;
 
@@ -43,8 +44,8 @@ class SAttribute extends AbstractShacaEntity {
             }
         }
 
-        if (this.type === "label" && this.name === "shareAlias" && this.value.trim()) {
-            this.shaca.aliasToNote[this.value.trim()] = this.note;
+        if (this.type === "label" && this.name === "shareAlias") {
+            this.claimAlias(this.value.trim());
         }
 
         if (this.type === "label" && this.name === "shareRoot") {
@@ -54,6 +55,28 @@ class SAttribute extends AbstractShacaEntity {
         if (this.type === "label" && this.name === "shareIndex") {
             this.shaca.shareIndexEnabled = true;
         }
+    }
+
+    /**
+     * Takes `alias` for the note, unless it is the ID of a shared note or an older
+     * label has it.
+     */
+    private claimAlias(alias: string) {
+        if (!alias || Object.hasOwn(this.shaca.notes, alias)) {
+            return;
+        }
+
+        const holder = this.shaca.aliasLabels[alias];
+        if (!holder || this.isOlderThan(holder)) {
+            this.shaca.aliasLabels[alias] = this;
+            this.shaca.aliasToNote[alias] = this.note;
+        }
+    }
+
+    private isOlderThan(other: SAttribute) {
+        return this.utcDateModified === other.utcDateModified
+            ? this.attributeId < other.attributeId
+            : this.utcDateModified < other.utcDateModified;
     }
 
     get isAffectingSubtree() {

@@ -1,12 +1,16 @@
-import { password as passwordService, ValidationError } from "@triliumnext/core";
-import type { Request, Response } from 'express';
-import rateLimit from "express-rate-limit";
+import { ForbiddenError, password as passwordService, ValidationError } from "@triliumnext/core";
+import type { NextFunction, Request, Response } from 'express';
+import { rateLimit } from "express-rate-limit";
 
-import { verifyLoginCredentials } from "../services/auth.js";
+import { type LoginRefusal, verifyLoginCredentials } from "../services/auth.js";
+import { isInternalElectronRequest } from "../services/electron_request.js";
 import openIDEncryption from '../services/encryption/open_id_encryption.js';
 import { getLog } from "@triliumnext/core";
+import { markLoggedIn, markLoggedOut } from "../services/login_session.js";
 import openID from '../services/open_id.js';
 import totp from '../services/totp.js';
+import { isElectron } from "../services/utils.js";
+import { disconnectSession } from "./session_parser.js";
 
 function loginPage(req: Request, res: Response) {
     // The login screen is served by the SPA at the root now (driven by the bootstrap
@@ -25,6 +29,12 @@ function setPasswordPage(req: Request, res: Response) {
 }
 
 async function setPassword(req: Request, res: Response) {
+    // A desktop instance takes its first password only from the app (`/api/password/change`),
+    // so a client on the network cannot claim a knowledge base that has none.
+    if (isElectron && !isInternalElectronRequest(req)) {
+        throw new ForbiddenError("Set the password in the Trilium desktop app.");
+    }
+
     if (passwordService.isPasswordSet()) {
         throw new ValidationError("Password has been already set");
     }
@@ -41,41 +51,15 @@ async function setPassword(req: Request, res: Response) {
         throw new ValidationError("Password must be at least 4 characters long.");
     }
 
-    await passwordService.setPassword(password1);
+    // A refusal returns 400, which `loginRateLimiter` counts, since the route checks a password.
+    const result = await passwordService.setPassword(password1);
+    if (!result.success) {
+        throw new ValidationError(result.message);
+    }
 
     res.redirect("login");
 }
 
-/**
- * @swagger
- * /login:
- *   post:
- *     tags:
- *       - auth
- *     summary: Log in using password
- *     description: This will give you a Trilium session, which is required for some other API endpoints. `totpToken` is only required if the user configured TOTP authentication.
- *     operationId: login-normal
- *     externalDocs:
- *       description: HMAC calculation
- *       url: https://github.com/TriliumNext/Trilium/blob/v0.91.6/src/services/utils.ts#L62-L66
- *     requestBody:
- *       content:
- *         application/x-www-form-urlencoded:
- *           schema:
- *             type: object
- *             required:
- *               - password
- *             properties:
- *               password:
- *                 type: string
- *               totpToken:
- *                 type: string
- *     responses:
- *       '200':
- *         description: Successful operation
- *       '401':
- *         description: Password / TOTP mismatch
- */
 async function login(req: Request, res: Response) {
     if (openID.isOpenIDEnabled()) {
         void res.oidc.login({ returnTo: '/' });
@@ -85,9 +69,9 @@ async function login(req: Request, res: Response) {
     const submittedPassword = req.body.password;
     const submittedTotpToken = req.body.totpToken;
 
-    const failedFactor = await verifyLoginCredentials(submittedPassword, submittedTotpToken);
-    if (failedFactor) {
-        sendLoginError(req, res, failedFactor);
+    const refusal = await verifyLoginCredentials(submittedPassword, submittedTotpToken);
+    if (refusal) {
+        sendLoginError(req, res, refusal);
         return;
     }
 
@@ -106,7 +90,7 @@ async function login(req: Request, res: Response) {
             ssoEnabled: openID.isOpenIDEnabled()
         };
 
-        req.session.loggedIn = true;
+        markLoggedIn(req.session, "interactive");
         // The client submits via fetch (following this redirect, which applies the new
         // session cookie) and then navigates to the app. The 302 also keeps the login
         // rate limiter skipping successful attempts (it only counts >= 400 responses).
@@ -114,22 +98,20 @@ async function login(req: Request, res: Response) {
     });
 }
 
-function sendLoginError(req: Request, res: Response, errorType: 'password' | 'totp' = 'password') {
+function sendLoginError(req: Request, res: Response, { factor, reason, waitUntil }: LoginRefusal) {
     // note that logged IP address is usually meaningless since the traffic should come from a reverse proxy
-    if (totp.isTotpEnabled()) {
-        getLog().info(`WARNING: Wrong ${errorType} from ${req.ip}, rejecting.`);
-    } else {
-        getLog().info(`WARNING: Wrong password from ${req.ip}, rejecting.`);
-    }
+    getLog().warn(`Wrong ${factor} from ${req.ip}, rejecting.`);
 
     // The client submits via fetch; report the failed factor as JSON. The 401 keeps the
     // login rate limiter counting failed attempts (it skips successful, <400 responses).
-    res.status(401).json({ success: false, factor: errorType });
+    res.status(401).json({ success: false, factor, reason, waitUntil });
 }
 
 function logout(req: Request, res: Response) {
+    const endedSessionId = req.sessionID;
     req.session.regenerate(() => {
-        req.session.loggedIn = false;
+        markLoggedOut(req.session);
+        disconnectSession(endedSessionId, "logged out");
 
         if (openID.isOpenIDEnabled() && openIDEncryption.isSubjectIdentifierSaved() && res.oidc) {
             // oidc.logout() already issues the redirect (to the provider's end-session
@@ -145,8 +127,23 @@ function logout(req: Request, res: Response) {
 }
 
 /**
+ * Refuses a credential sent by the page of another site, which could otherwise sign the browser in to
+ * an account of its own choosing. There is no session yet to bind a CSRF token to. Clients other than
+ * browsers don't send the header.
+ */
+export function rejectOtherSites(req: Request, res: Response, next: NextFunction) {
+    const site = req.headers["sec-fetch-site"];
+    if (site === "same-site" || site === "cross-site") {
+        getLog().warn(`Refused ${req.path} from the page of another site.`);
+        res.status(403).json({ message: "This request must come from Trilium itself." });
+        return;
+    }
+    next();
+}
+
+/**
  * Caps password guessing per IP across every route that checks a credential: `/login`,
- * `/api/login/*`, `/api/setup/auth` and the ETAPI login.
+ * `/api/login/*`, `/api/password/change`, `/api/setup/auth` and the ETAPI login.
  *
  * `skipSuccessfulRequests` refunds the hit from a `res.on("finish")` handler, and
  * express-rate-limit decides what to refund with `requestWasSuccessful`, which defaults to

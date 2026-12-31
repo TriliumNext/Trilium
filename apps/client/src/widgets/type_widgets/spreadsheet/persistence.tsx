@@ -1,34 +1,20 @@
-import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
+import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { SHEET_DRAWING_RESOURCE } from "@triliumnext/commons/src/lib/spreadsheet/workbook_model";
-import { CommandType, FUniver, IDisposable, IWorkbookData, LocaleType } from "@univerjs/presets";
+import { CommandType, FUniver, IDisposable, IWorkbookData } from "@univerjs/presets";
 import { RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import NoteContext from "../../../components/note_context";
 import FNote from "../../../entities/fnote";
 import { uploadImageAttachment } from "../../../services/image_upload";
-import { randomString } from "../../../services/utils";
-import { SavedData, useEditorSpacedUpdate } from "../../react/hooks";
+import { SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
+import { useWorkbookDisplay } from "./loading";
 
-interface PersistedData {
-    version: number;
-    workbook: Parameters<FUniver["createWorkbook"]>[0];
-}
-
-interface SpreadsheetViewState {
-    activeSheetId?: string;
-    cursorRow?: number;
-    cursorCol?: number;
-    scrollRow?: number;
-    scrollCol?: number;
-}
-
-export default function usePersistence(note: FNote, noteContext: NoteContext | null | undefined, apiRef: RefObject<FUniver | undefined>, containerRef: RefObject<HTMLDivElement | null>) {
+export default function usePersistence(note: FNote, noteContext: NoteContext | null | undefined, apiRef: RefObject<FUniver | undefined>, containerRef: RefObject<HTMLDivElement | null>, readOnly: boolean) {
     const changeListener = useRef<IDisposable>(null);
-    const pendingContent = useRef<string | null>(null);
-    // Set when a value edit has been made whose formula recalculation hasn't been
-    // applied yet. getData() waits for that pending recalc before serializing, so a
-    // save can't persist pre-recalc (stale) formula results.
+    const initialCalculationListener = useRef<IDisposable>(null);
+    const needsInitialCalculation = useRef(false);
+    // getData() waits for pending formula results before saving.
     const recalcPending = useRef(false);
     // Maps an inserted image's base64 source to the attachment URL it was uploaded to, so each image
     // is uploaded once and reused across the repeated saves of one editing session. Reset on load.
@@ -37,140 +23,83 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
     // inserted images to attachments — existing notes are not migrated).
     const preexistingImageSources = useRef<Set<string>>(new Set());
 
-    function saveViewState(univerAPI: FUniver): SpreadsheetViewState {
-        const state: SpreadsheetViewState = {};
-        try {
-            const workbook = univerAPI.getActiveWorkbook();
-            if (!workbook) return state;
+    const display = useWorkbookDisplay(apiRef, containerRef, {
+        readOnly,
+        prepare(workbookData) {
+            initialCalculationListener.current?.dispose();
+            initialCalculationListener.current = null;
+            recalcPending.current = false;
+            needsInitialCalculation.current = needsFormulaRecalculation(workbookData);
+            // Snapshot the base64 images already in the loaded content so the save-time upload
+            // leaves them untouched (only newly inserted images become attachments), and start
+            // the per-session base64 -> attachment-URL map fresh for this workbook.
+            preexistingImageSources.current = collectBase64DrawingSources(workbookData);
+            uploadedImageUrls.current = new Map();
+        },
+        loaded(workbook) {
+            changeListener.current?.dispose();
+            changeListener.current = null;
+            if (!readOnly) {
+                changeListener.current = workbook.onCommandExecuted(command => {
+                    if (command.type !== CommandType.MUTATION) return;
 
-            const activeSheet = workbook.getActiveSheet();
-            state.activeSheetId = activeSheet?.getSheetId();
+                    // Wait for recalculation after value edits; result writes have no trigger.
+                    const params = (command as { params?: { trigger?: string } }).params;
+                    if (command.id === "sheet.mutation.set-range-values" && params?.trigger) {
+                        recalcPending.current = true;
+                    }
 
-            const currentCell = activeSheet?.getSelection()?.getCurrentCell();
-            if (currentCell) {
-                state.cursorRow = currentCell.actualRow;
-                state.cursorCol = currentCell.actualColumn;
+                    spacedUpdate.scheduleUpdate();
+                });
             }
 
-            const scrollState = activeSheet?.getScrollState?.();
-            if (scrollState) {
-                state.scrollRow = scrollState.sheetViewStartRow;
-                state.scrollCol = scrollState.sheetViewStartColumn;
-            }
-        } catch {
-            // Ignore errors when reading state from a workbook being disposed.
-        }
-        return state;
-    }
+            if (!needsInitialCalculation.current) return;
+            const univerAPI = apiRef.current;
+            if (!univerAPI) return;
 
-    function restoreViewState(workbook: ReturnType<FUniver["createWorkbook"]>, state: SpreadsheetViewState) {
-        try {
-            if (state.activeSheetId) {
-                const targetSheet = workbook.getSheetBySheetId(state.activeSheetId);
-                if (targetSheet) {
-                    workbook.setActiveSheet(targetSheet);
+            const calculate = () => {
+                if (univerAPI.getActiveWorkbook()?.getId() !== workbook.getId()) return;
+                if (!needsInitialCalculation.current) return;
+                needsInitialCalculation.current = false;
+                try {
+                    recalcPending.current = !readOnly;
+                    void Promise.resolve(univerAPI.getFormula().executeCalculation()).catch(error => {
+                        if (univerAPI.getActiveWorkbook()?.getId() === workbook.getId()) {
+                            recalcPending.current = false;
+                        }
+                        console.error("Failed to calculate spreadsheet formulas", error);
+                    });
+                } catch (error) {
+                    recalcPending.current = false;
+                    console.error("Failed to calculate spreadsheet formulas", error);
                 }
-            }
-            if (state.cursorRow !== undefined && state.cursorCol !== undefined) {
-                workbook.getActiveSheet().getRange(state.cursorRow, state.cursorCol).activate();
-            }
-            if (state.scrollRow !== undefined && state.scrollCol !== undefined) {
-                workbook.getActiveSheet().scrollToCell(state.scrollRow, state.scrollCol);
-            }
-        } catch {
-            // Ignore errors when restoring state (e.g. sheet no longer exists).
-        }
-    }
-
-    function applyContent(univerAPI: FUniver, newContent: string) {
-        const viewState = saveViewState(univerAPI);
-        const existingWorkbook = univerAPI.getActiveWorkbook();
-
-        let workbookData: Partial<IWorkbookData> = {};
-        if (newContent) {
-            try {
-                const parsedContent = JSON.parse(newContent) as unknown;
-                if (parsedContent && typeof parsedContent === "object" && "workbook" in parsedContent) {
-                    const persistedData = parsedContent as PersistedData;
-                    workbookData = persistedData.workbook;
-                }
-            } catch (e) {
-                console.error("Failed to parse spreadsheet content", e);
+            };
+            const { Rendered } = univerAPI.Enum.LifecycleStages;
+            if (univerAPI.getCurrentLifecycleStage() >= Rendered) {
+                calculate();
+            } else {
+                initialCalculationListener.current = univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, ({ stage }) => {
+                    if (stage < Rendered) return;
+                    initialCalculationListener.current?.dispose();
+                    initialCalculationListener.current = null;
+                    calculate();
+                });
             }
         }
-
-        // Snapshot the base64 images already in the loaded content so the save-time upload leaves them
-        // untouched (only newly inserted images become attachments), and start the per-session
-        // base64 -> attachment-URL map fresh for this workbook.
-        preexistingImageSources.current = collectBase64DrawingSources(workbookData);
-        uploadedImageUrls.current = new Map();
-
-        // Always assign a fresh unit id. The persisted id is reused verbatim, but the
-        // new workbook is created below BEFORE the old one is disposed, so a stale or
-        // shared id (e.g. a duplicated/cloned note, or this note's content being
-        // re-applied) would collide in Univer's unit registry and throw. The id is
-        // ephemeral — view state keys off the sheet id, not the workbook id.
-        workbookData.id = randomString();
-
-        // Pin the workbook locale to the only locale bundle the editor registers (see
-        // Spreadsheet.tsx). Univer's workbook model otherwise defaults a missing locale
-        // to "zhCN", which mismatches the English UI; pinning it here keeps new and
-        // loaded workbooks consistent and lets the persisted value be dropped on save.
-        workbookData.locale = LocaleType.EN_US;
-
-        // Create the new workbook BEFORE disposing the old one so the formula
-        // engine transitions cleanly without a gap where stale state could leak.
-        const workbook = univerAPI.createWorkbook(workbookData);
-
-        if (existingWorkbook) {
-            univerAPI.disposeUnit(existingWorkbook.getId());
-        }
-
-        restoreViewState(workbook, viewState);
-
-        if (changeListener.current) {
-            changeListener.current.dispose();
-        }
-        changeListener.current = workbook.onCommandExecuted(command => {
-            if (command.type !== CommandType.MUTATION) return;
-
-            // A value write triggered by a command (a user edit, paste, fill, …) will be
-            // followed by a formula recalc. Mark it so the next save waits for that recalc
-            // to be applied before serializing. Recalc *result* writes carry no trigger,
-            // so they don't re-arm this (the completion handler below clears it).
-            const params = (command as { params?: { trigger?: string } }).params;
-            if (command.id === "sheet.mutation.set-range-values" && params?.trigger) {
-                recalcPending.current = true;
-            }
-
-            spacedUpdate.scheduleUpdate();
-        });
-    }
-
-    function isContainerVisible() {
-        const el = containerRef.current;
-        if (!el) return false;
-        return el.offsetWidth > 0 && el.offsetHeight > 0;
-    }
+    });
 
     const spacedUpdate = useEditorSpacedUpdate({
         noteType: "spreadsheet",
         note,
         noteContext,
         async getData() {
+            if (readOnly) return undefined;
             const univerAPI = apiRef.current;
             if (!univerAPI) return undefined;
             const workbook = univerAPI.getActiveWorkbook();
             if (!workbook) return undefined;
 
-            // If a value edit's recalc hasn't been applied yet, wait for it before
-            // serializing — otherwise the save can persist stale (even garbage) formula
-            // results, since a save can be triggered by the edit mutation itself, ahead
-            // of Univer's debounced recalc. We wait for the *natural incremental* recalc
-            // (only the affected cells), not a forced full recalc, so this stays cheap on
-            // large sheets. onCalculationResultApplied resolves when results are written
-            // to the cells, falls through quickly if nothing computes, and has its own
-            // timeout, so it can't stall the save.
+            // Wait for incremental calculation results before serializing the workbook.
             if (recalcPending.current) {
                 try {
                     await univerAPI.getFormula?.()?.onCalculationResultApplied?.();
@@ -219,42 +148,14 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
             };
         },
         onContentChange(newContent) {
-            const univerAPI = apiRef.current;
-            if (!univerAPI) return undefined;
-
-            // Defer content application if the container is hidden (zero size),
-            // since the spreadsheet library cannot calculate layout in that state.
-            if (!isContainerVisible()) {
-                pendingContent.current = newContent;
-                return;
-            }
-
-            pendingContent.current = null;
-            applyContent(univerAPI, newContent);
+            display.show(newContent);
         },
     });
 
-    // Apply pending content once the container becomes visible (non-zero size).
-    useEffect(() => {
-        if (!containerRef.current) return;
-
-        const observer = new ResizeObserver(() => {
-            if (pendingContent.current === null || !isContainerVisible()) return;
-
-            const univerAPI = apiRef.current;
-            if (!univerAPI) return;
-
-            const content = pendingContent.current;
-            pendingContent.current = null;
-            applyContent(univerAPI, content);
-        });
-        observer.observe(containerRef.current);
-        return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally stable: applyContent/isContainerVisible use refs
-    }, [ containerRef ]);
-
     useEffect(() => {
         return () => {
+            initialCalculationListener.current?.dispose();
+            initialCalculationListener.current = null;
             if (changeListener.current) {
                 changeListener.current.dispose();
                 changeListener.current = null;
@@ -262,9 +163,7 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
         };
     }, []);
 
-    // Clear the pending flag as soon as a recalc's results are applied, so a debounced
-    // save that fires well after the recalc already settled serializes immediately
-    // instead of waiting on onCalculationResultApplied's idle timeout.
+    // Clear the pending flag when formula results are applied.
     useEffect(() => {
         const univerAPI = apiRef.current;
         if (!univerAPI) return;
@@ -313,11 +212,25 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
     return spacedUpdate;
 }
 
+/** Detect formulas without a cached value; zero, false and empty strings are cached values. */
+export function needsFormulaRecalculation(workbook: Partial<IWorkbookData>): boolean {
+    for (const sheet of Object.values(workbook.sheets ?? {})) {
+        for (const row of Object.values(sheet?.cellData ?? {})) {
+            for (const cell of Object.values(row ?? {})) {
+                if (!cell || typeof cell !== "object") continue;
+                if ((("f" in cell && cell.f) || ("si" in cell && cell.si))
+                    && (!("v" in cell) || cell.v === undefined)) return true;
+            }
+        }
+    }
+    return false;
+}
+
 /**
  * Trims fields from the workbook data that are dead weight in the saved payload:
  *
  * - The top-level workbook `id` and `locale` are both reassigned on every load (see
- *   `applyContent`), so the persisted values are never read — dropping them is lossless.
+ *   `useWorkbookDisplay()`), so the persisted values are never read — dropping them is lossless.
  * - Plugin resources whose `data` carries no information (empty string or "{}") are
  *   removed. Univer leaves an absent resource's plugin at its default (empty) state
  *   on load, which is identical to restoring these.

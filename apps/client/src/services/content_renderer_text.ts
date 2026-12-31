@@ -5,25 +5,29 @@ import { applyTableScroll } from "@triliumnext/ckeditor5/src/plugins/table_scrol
 import {
     applyStickyTableHeaders
 } from "@triliumnext/ckeditor5/src/plugins/table_sticky_header_read_only.js";
+import type { ContentEmbedContext } from "@triliumnext/commons";
 import {
-    BLOCK_ID_ATTRIBUTE, type ContentEmbedContext, getAttachmentEmbedHref, getEmbedKey,
-    getNestedEmbedOptions, getNoteEmbedHref, KATEX_MACROS, resolveContentEmbed,
-    sliceToBlockReference
-} from "@triliumnext/commons";
+    BLOCK_ID_ATTRIBUTE, sliceToBlockReference
+} from "@triliumnext/commons/src/lib/block_reference.js";
+import {
+    CAPTIONED_CONTENT_EMBED_CLASS, CONTENT_EMBED_KIND_ATTRIBUTE, getAttachmentEmbedHref,
+    getEmbedKey, getNestedEmbedOptions, getNoteEmbedHref, isEmbedShownAsLink, normalizeEmbedBox,
+    resolveContentEmbed
+} from "@triliumnext/commons/src/lib/content_embeds.js";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 
 import FAttachment from "../entities/fattachment.js";
 import FNote from "../entities/fnote.js";
 import { getContentEmbedFlag } from "../widgets/type_widgets/text/content_embed_tools.js";
-import { highlightBlockReference } from "./block_reference.js";
 import {
-    addContentDisposer, default as content_renderer, type RenderOptions
+    addContentDisposer, default as content_renderer, getContentType, type RenderOptions
 } from "./content_renderer.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import { applyNoteImageVersions, resolveContentImageUrls } from "./image_urls.js";
 import link from "./link.js";
 import { applyLinkEmbeds } from "./link_embed.js";
-import { getMermaidConfig, postprocessMermaidSvg } from "./mermaid.js";
+import { getMermaidConfig, getMermaidTheme, postprocessMermaidSvg } from "./mermaid.js";
 import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import { formatCodeBlocks } from "./syntax_highlight.js";
 import tree from "./tree.js";
@@ -59,7 +63,9 @@ export async function renderTextContent(
         addContentDisposer($content[0], applyTableScroll($content[0]));
         addContentDisposer($content[0], applyStickyTableHeaders($content[0]));
         // Runs before `postProcessRichContent()` renders embeds, so their blocks are not searched.
+        // `block_reference.ts` brings the block menus and clipboard, so only a highlight loads it.
         if (options.highlightBlock) {
+            const { highlightBlockReference } = await import("./block_reference.js");
             highlightBlockReference($content[0], options.highlightBlock);
         }
         $renderedContent.append($content);
@@ -73,35 +79,42 @@ export async function renderTextContent(
  * Apply the post-render passes that make CKEditor-compatible HTML fully
  * interactive: mark aligned list items, expand `<figure class="include-note">`,
  * render inline math and Mermaid diagrams, rewrite reference-link titles, and
- * highlight code blocks. Assumes the caller has already appended the HTML inside
+ * color code blocks. Assumes the caller has already appended the HTML inside
  * a `.ck-content` child of `$renderedContent`.
  */
 export async function postProcessRichContent(note: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {
+    const container = $renderedContent[0];
     const seenNoteIds = options.seenNoteIds ?? new Set<string>();
     seenNoteIds.add(getEmbedKey("noteId" in note ? note.noteId : note.attachmentId, options.block));
-    applyListItemAlignment($renderedContent[0]);
-    // Runs before the embeds render, as each embed draws its own diagrams.
-    await rewriteMermaidDiagramsInContainer($renderedContent[0] as HTMLDivElement);
-    await applyInlineMermaid($renderedContent[0] as HTMLDivElement);
+    const hostNoteId = note instanceof FNote ? note.noteId : undefined;
+    applyListItemAlignment(container);
+    const loadEmbedBoxes = hasEmbedBoxes(options)
+        ? (await import("../widgets/type_widgets/text/embed_boxes.js")).prepareEmbedBoxes(
+            container, { seenNoteIds, hostNoteId, isChanging: options.isChanging }, true)
+        : undefined;
+
+    // These run before the embeds render, as each embed draws its own diagrams and code blocks.
+    if (!loadEmbedBoxes) {
+        emptyUnknownEmbeds(container);
+        rewriteMermaidDiagramsInContainer(container);
+        await applyInlineMermaid(container, options.mermaidTheme);
+    }
+    await formatCodeBlocks(container, options.isChanging);
 
     if (options.noContentEmbeds) {
         $renderedContent.find(".include-note").remove();
-    } else {
-        await renderContentEmbeds($renderedContent[0], {
+    } else if (!loadEmbedBoxes) {
+        await renderContentEmbeds(container, {
             seenNoteIds,
             embedsAsReferenceLinks: options.embedsAsReferenceLinks,
             expandNestedEmbeds: options.expandNestedEmbeds
-        });
+        }, options.mermaidTheme);
     }
 
     if ($renderedContent.find("span.math-tex").length > 0) {
         // KaTeX is heavy, so the math service is only loaded when there are formulas to render.
-        const { renderMathInElement } = await import("./math.js");
-        // throwOnError: false makes KaTeX render invalid formulas as an inline red error
-        // (with the parse message as a tooltip) instead of throwing and leaving raw `$…$`
-        // text plus a console error — matching the editor's behavior.
-        // Spread KATEX_MACROS into a fresh object: KaTeX may mutate it (e.g. via `\gdef`).
-        renderMathInElement($renderedContent[0], { trust: true, throwOnError: false, macros: { ...KATEX_MACROS } });
+        const { renderFormulas } = await import("./math.js");
+        renderFormulas($renderedContent[0]);
     }
 
     const getNoteIdFromLink = (el: HTMLElement) => tree.getNoteIdFromUrl($(el).attr("href") || "");
@@ -109,20 +122,29 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
     const noteIdsToPrefetch = referenceLinks.map((i, el) => getNoteIdFromLink(el));
     await froca.getNotes(noteIdsToPrefetch);
 
-    const hostNoteId = note instanceof FNote ? note.noteId : undefined;
-    await Promise.all(referenceLinks.toArray().map(async (el) => {
-        const innerSpan = document.createElement("span");
-        await link.loadReferenceLinkTitle($(innerSpan), el.getAttribute("href"), hostNoteId,
-            el.textContent ?? undefined);
-        el.replaceChildren(innerSpan);
-    }));
+    await Promise.all(referenceLinks.toArray().map((el) => loadReferenceLink(el, hostNoteId)));
 
-    applyLinkEmbeds($renderedContent[0]);
-    await formatCodeBlocks($renderedContent);
+    applyLinkEmbeds(container);
 
     if (options.trim) {
         $renderedContent.find("style").not("svg style").remove();
     }
+
+    // Last, so that no pass above reaches into the content of the boxes.
+    await loadEmbedBoxes?.();
+}
+
+/** Whether rendered text shows its embeds in the read-only boxes that the editor shows them in. */
+function hasEmbedBoxes(options: RenderOptions) {
+    return !!options.embedBoxes && !options.noContentEmbeds;
+}
+
+/** Fills in the title, icon and color of `referenceLink`, a link in the content of `hostNoteId`. */
+export async function loadReferenceLink(referenceLink: HTMLElement, hostNoteId?: string) {
+    const innerSpan = document.createElement("span");
+    await link.loadReferenceLinkTitle($(innerSpan), referenceLink.getAttribute("href"), hostNoteId,
+        referenceLink.textContent ?? undefined);
+    referenceLink.replaceChildren(innerSpan);
 }
 
 /**
@@ -130,11 +152,16 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
  * with a reference link, as `resolveContentEmbed()` decides. The reference-link pass of
  * `postProcessRichContent()` then fills in each link's title, icon and color.
  */
-async function renderContentEmbeds(contentEl: HTMLElement, context: ContentEmbedContext) {
-    const embeds = [ ...contentEl.querySelectorAll(".include-note") ].map((embedEl) => ({
-        embedEl,
-        embed: resolveContentEmbed((name) => embedEl.getAttribute(name), context)
-    }));
+async function renderContentEmbeds(
+    contentEl: HTMLElement, context: ContentEmbedContext, mermaidTheme: MermaidTheme | undefined
+) {
+    const embeds = [ ...contentEl.querySelectorAll(".include-note") ].map((embedEl) => {
+        normalizeEmbedBox(embedEl);
+        return {
+            embedEl,
+            embed: resolveContentEmbed((name) => embedEl.getAttribute(name), context)
+        };
+    });
     const noteIds = embeds.flatMap(({ embed }) => embed?.kind === "note" ? [ embed.noteId ] : []);
     await froca.getNotes(noteIds);
 
@@ -145,12 +172,12 @@ async function renderContentEmbeds(contentEl: HTMLElement, context: ContentEmbed
             const attachment = await froca.getAttachment(embed.attachmentId, true);
             if (!attachment) continue;
 
-            if (embed.asLink) {
+            if (isEmbedShownAsLink(embed, getContentType(attachment))) {
                 const { ownerId, attachmentId } = attachment;
                 replaceWithReferenceLink(embedEl, getAttachmentEmbedHref(ownerId, attachmentId));
             } else {
                 const { $renderedContent } = await content_renderer.getRenderedContent(
-                    attachment, getEmbedCodeView(embedEl)
+                    attachment, { ...getEmbedCodeView(embedEl), mermaidTheme }
                 );
                 replaceEmbedContent(embedEl, $renderedContent.toArray());
             }
@@ -167,13 +194,49 @@ async function renderContentEmbeds(contentEl: HTMLElement, context: ContentEmbed
             console.warn(`Unable to embed ${embed.noteId} because it could not be found.`);
             continue;
         }
+        if (isEmbedShownAsLink(embed, getContentType(note))) {
+            replaceWithReferenceLink(embedEl, getNoteEmbedHref(embed.noteId, embed.block));
+            continue;
+        }
 
         const { $renderedContent } = await content_renderer.getRenderedContent(note, {
             ...getNestedEmbedOptions(context, embed.block),
-            hasCodeLineNumbers: getEmbedCodeView(embedEl).hasCodeLineNumbers
+            hasCodeLineNumbers: getEmbedCodeView(embedEl).hasCodeLineNumbers,
+            mermaidTheme
         });
         replaceEmbedContent(embedEl, $renderedContent.toArray());
     }
+}
+
+/** The attributes that the box of an embed of an unknown kind keeps from its section. */
+const UNKNOWN_EMBED_ATTRIBUTES = [
+    CONTENT_EMBED_KIND_ATTRIBUTE, "data-box-size", BLOCK_ID_ATTRIBUTE
+];
+
+/**
+ * Turns each embed of a kind that this version does not know into an empty `.include-note` box,
+ * and returns the boxes. The content of the section is dropped, as it needs the renderer of its
+ * kind, and so are its other attributes, as `data-note-id` makes the include passes load it.
+ */
+export function emptyUnknownEmbeds(container: Element) {
+    const boxes: HTMLElement[] = [];
+    const sections = container.querySelectorAll<HTMLElement>(
+        `section[${CONTENT_EMBED_KIND_ATTRIBUTE}]`);
+    for (const section of sections) {
+        // Inside an embed emptied before it.
+        if (!container.contains(section)) continue;
+
+        for (const name of section.getAttributeNames()) {
+            if (!UNKNOWN_EMBED_ATTRIBUTES.includes(name)) {
+                section.removeAttribute(name);
+            }
+        }
+        section.className = "include-note unknown-content-embed";
+        normalizeEmbedBox(section);
+        section.replaceChildren();
+        boxes.push(section);
+    }
+    return boxes;
 }
 
 /** How `embedEl` shows a code file or a code note, by its `data-code-*` attributes. */
@@ -193,24 +256,48 @@ function replaceEmbedContent(embedEl: Element, content: Node[]) {
     embedEl.replaceChildren(...content, ...(caption ? [ caption ] : []));
 }
 
-/** The caption of an embed, or `null` for a Tiny embed, which shows none. */
+/** The caption of an embed, or `null` without one. */
 export function getEmbedCaption(embedEl: Element) {
-    if (embedEl.getAttribute("data-box-size") === "tiny") {
-        return null;
-    }
-
     return embedEl.querySelector<HTMLElement>(":scope > figcaption");
 }
 
-function replaceWithReferenceLink(embedEl: Element, href: string) {
+/**
+ * Replaces `element`, the saved element of an embed, with `box`, its `.include-note` box. The
+ * `<figure class="captioned-content-embed">` that holds `element` with a caption is replaced
+ * too, and the caption moves into `box`.
+ */
+export function replaceWithEmbedBox(element: Element, box: HTMLElement) {
+    const figure = element.parentElement;
+    if (!figure?.matches(`figure.${CAPTIONED_CONTENT_EMBED_CLASS}`)) {
+        element.replaceWith(box);
+        return;
+    }
+
+    const caption = figure.querySelector(":scope > figcaption");
+    if (caption) {
+        box.append(caption);
+    }
+    figure.replaceWith(box);
+}
+
+/**
+ * Replaces `embedEl` with an empty reference link to `href`, and returns the link. The link keeps
+ * the block id of the embed, which is a block of the note around it.
+ */
+export function replaceWithReferenceLink(embedEl: Element, href: string) {
     const referenceLink = document.createElement("a");
     referenceLink.className = "reference-link";
     referenceLink.setAttribute("href", href);
+    const blockId = embedEl.getAttribute(BLOCK_ID_ATTRIBUTE);
+    if (blockId !== null) {
+        referenceLink.setAttribute(BLOCK_ID_ATTRIBUTE, blockId);
+    }
     embedEl.replaceWith(referenceLink);
+    return referenceLink;
 }
 
 /** Rewrite the code block from <pre><code> to <div> in order not to apply a codeblock style to it. */
-export async function rewriteMermaidDiagramsInContainer(container: HTMLDivElement) {
+export function rewriteMermaidDiagramsInContainer(container: HTMLElement) {
     const candidates = container.querySelectorAll("pre:has(code)");
     if (!candidates.length) return;
 
@@ -226,7 +313,7 @@ export async function rewriteMermaidDiagramsInContainer(container: HTMLDivElemen
         const div = document.createElement("div");
         div.classList.add("rendered-mermaid-diagram");
         div.textContent = code.textContent;
-        // A code block keeps its block ID on `<code>`, a Mermaid embed on `<pre>`.
+        // The block ID is on the `<code>`, or on the `<pre>` in embeds of earlier versions.
         const blockId = mermaidBlock.getAttribute(BLOCK_ID_ATTRIBUTE)
             ?? code.getAttribute(BLOCK_ID_ATTRIBUTE);
         if (blockId) {
@@ -255,7 +342,13 @@ const mermaidLastRenderedByPosition = new WeakMap<HTMLElement, string[]>();
 /** Monotonic id for mermaid.render(), which requires a unique element id per call. */
 let mermaidRenderId = 0;
 
-export async function applyInlineMermaid(container: HTMLDivElement) {
+/**
+ * Draws the Mermaid diagrams in `container`, in `theme` or else in the `--mermaid-theme` that
+ * applies at `container`.
+ */
+export async function applyInlineMermaid(
+    container: HTMLElement, theme = getMermaidTheme(container)
+) {
     const nodes = Array.from(container.querySelectorAll<HTMLElement>("div.rendered-mermaid-diagram"));
     if (!nodes.length) {
         mermaidLastRenderedByPosition.delete(container);
@@ -306,7 +399,7 @@ export async function applyInlineMermaid(container: HTMLDivElement) {
     }
 
     const mermaid = (await import("mermaid")).default;
-    mermaid.initialize({ ...getMermaidConfig(), startOnLoad: false });
+    mermaid.initialize({ ...getMermaidConfig(theme), startOnLoad: false });
 
     // Render each diagram to an SVG string via mermaid.render() — the same API the
     // editable note and standalone Mermaid widget use. mermaid.render() builds its

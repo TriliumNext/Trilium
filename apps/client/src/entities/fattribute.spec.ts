@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { Froca } from "../services/froca-interface.js";
-import FAttribute, { type AttributeType, type FAttributeRow } from "./fattribute.js";
+import FAttribute, {
+    type AttributeType, type FAttributeRow, isAutoLinkAttribute
+} from "./fattribute.js";
 
 describe("FAttribute", () => {
     it("getNote() returns the owning note from froca.notes", () => {
@@ -51,6 +53,19 @@ describe("FAttribute", () => {
 
         const unknownType = makeAttribute(froca, { type: "weird" as AttributeType, name: "foo", value: "" });
         expect(unknownType.isAutoLink).toBe(false);
+    });
+
+    it("isAutoLink hides the labels of the reminder code, and no label of a reminder", () => {
+        const kept = [ "reminder:state", "reminder:activated", "reminder:mark", "Reminder:State" ];
+        for (const name of kept) {
+            expect(isAutoLinkAttribute("label", name), name).toBe(true);
+        }
+        const defined = [
+            "reminder", "reminder:description", "notificationGroup", "disabled:reminder:state"
+        ];
+        for (const name of defined) {
+            expect(isAutoLinkAttribute("label", name), name).toBe(false);
+        }
     });
 
     it("toString getter returns a string containing the attributeId", () => {

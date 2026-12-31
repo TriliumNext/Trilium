@@ -12,10 +12,10 @@ const shownNote = vi.hoisted(() => ({
     listeners: new Set<() => void>(),
     parentComponent: null as import("../components/component").default | null
 }));
-vi.mock("./react/hooks", async (importOriginal) => {
+vi.mock("./react/hooks/note_context", async (importOriginal) => {
     const { useEffect, useState } = await import("preact/hooks");
     return {
-        ...(await importOriginal<typeof import("./react/hooks")>()),
+        ...(await importOriginal<typeof import("./react/hooks/note_context")>()),
         useNoteContext: () => {
             const [ note, setNote ] = useState(shownNote.current);
             useEffect(() => {
@@ -106,8 +106,11 @@ describe("SearchResult", () => {
 
         shownNote.current = searchNote;
         await mount();
-        expect(container.querySelectorAll(".search-result-card")).toHaveLength(2);
-        expect(post).toHaveBeenCalledWith("search-note/searchNote/result-details", expect.anything());
+        // The first test pays the cold import of the lazily loaded view, which can outlast `settle()`.
+        await vi.waitFor(() => {
+            expect(container.querySelectorAll(".search-result-card")).toHaveLength(2);
+            expect(post).toHaveBeenCalledWith("search-note/searchNote/result-details", expect.anything());
+        });
 
         await settle(() => {
             shownNote.current = resultNote;
@@ -153,6 +156,34 @@ describe("SearchResult", () => {
 
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.textContent).toContain("Result");
+    });
+
+    it("draws again for a search run in its own tab, or for its own note", async () => {
+        const savedSearch = buildNote({
+            id: "sharedEvents", title: "Search", type: "search", "#searchString": "#book",
+            "#viewType": "searchPreview"
+        });
+        const result = buildNote({ id: "sharedResult", title: "Result" });
+        window.glob.TRILIUM_SAFE_MODE = true;
+        shownNote.current = savedSearch;
+        await mount();
+        const isWaiting = () => !!container.querySelector(".no-items .bx-file-find");
+        expect(isWaiting()).toBe(true);
+
+        // The results arrive without an event, so only the events under test draw them.
+        savedSearch.searchResultsLoaded = true;
+        savedSearch.children = [ result.noteId ];
+        const send = (name: "searchRefreshed" | "notesReloaded", data: object) =>
+            settle(() => { void parent.handleEvent(name, data as never); });
+        await send("searchRefreshed", { ntxId: "ntx2" });
+        await send("notesReloaded", { noteIds: [ "sharedResult" ] });
+        expect(isWaiting()).toBe(true);
+        await send("searchRefreshed", { ntxId: "ntx1" });
+        expect(isWaiting()).toBe(false);
+
+        savedSearch.searchResultsLoaded = false;
+        await send("notesReloaded", { noteIds: [ "sharedResult", "sharedEvents" ] });
+        expect(isWaiting()).toBe(true);
     });
 
     it("reports an error from the saved search as a toast", async () => {

@@ -8,7 +8,7 @@ export default function buildHiddenSubtreeTemplates() {
         value: "false"
     };
 
-    const templates: HiddenSubtreeItem = {
+    const templates: HiddenSubtreeItem & { children: HiddenSubtreeItem[] } = {
         id: "_templates",
         title: t("hidden_subtree_templates.built-in-templates"),
         type: "book",
@@ -311,21 +311,10 @@ export default function buildHiddenSubtreeTemplates() {
                 ]
             },
             {
+                // Bare, but kept: slides made by earlier versions link to it with `~template`.
                 id: "_template_presentation_slide",
                 type: "text",
-                title: t("hidden_subtree_templates.presentation_slide"),
-                icon: "bx bx-rectangle",
-                attributes: [
-                    {
-                        name: "slide",
-                        type: "label"
-                    },
-                    {
-                        name: "label:slide:background",
-                        type: "label",
-                        value: `promoted,alias=${t("hidden_subtree_templates.background")},single,color`
-                    }
-                ]
+                title: t("hidden_subtree_templates.presentation_slide")
             },
             {
                 id: "_template_presentation",
@@ -347,9 +336,9 @@ export default function buildHiddenSubtreeTemplates() {
                         type: "label"
                     },
                     {
-                        name: "child:template",
-                        type: "relation",
-                        value: "_template_presentation_slide"
+                        // The slide sidebar lists the slides, so the tree would repeat them.
+                        name: "subtreeHidden",
+                        type: "label"
                     }
                 ],
                 children: [
@@ -357,27 +346,13 @@ export default function buildHiddenSubtreeTemplates() {
                         id: "_template_presentation_first",
                         type: "text",
                         title: t("hidden_subtree_templates.presentation_slide_first"),
-                        content: t("hidden_subtree_templates.presentation_slide_first"),
-                        attributes: [
-                            {
-                                name: "template",
-                                type: "relation",
-                                value: "_template_presentation_slide"
-                            }
-                        ]
+                        content: t("hidden_subtree_templates.presentation_slide_first")
                     },
                     {
                         id: "_template_presentation_second",
                         type: "text",
                         title: t("hidden_subtree_templates.presentation_slide_second"),
-                        content: t("hidden_subtree_templates.presentation_slide_second"),
-                        attributes: [
-                            {
-                                name: "template",
-                                type: "relation",
-                                value: "_template_presentation_slide"
-                            }
-                        ]
+                        content: t("hidden_subtree_templates.presentation_slide_second")
                     }
                 ]
             },
@@ -406,13 +381,43 @@ export default function buildHiddenSubtreeTemplates() {
                         type: "label"
                     }
                 ]
+            },
+            {
+                id: "_template_tasks",
+                type: "book",
+                title: t("hidden_subtree_templates.tasks"),
+                icon: "bx bx-task",
+                attributes: [
+                    {
+                        name: "template",
+                        type: "label"
+                    },
+                    {
+                        name: "collection",
+                        type: "label"
+                    },
+                    {
+                        name: "viewType",
+                        type: "label",
+                        value: "tasks"
+                    },
+                    {
+                        name: "beta",
+                        type: "label"
+                    },
+                    {
+                        // The list shows the tasks, so the tree would repeat them.
+                        name: "subtreeHidden",
+                        type: "label"
+                    }
+                ]
             }
         ]
     };
 
     // Enforce attributes.
     templates.enforceAttributes = true;
-    for (const template of templates.children ?? []) {
+    for (const template of templates.children) {
         template.enforceAttributes = true;
     }
 

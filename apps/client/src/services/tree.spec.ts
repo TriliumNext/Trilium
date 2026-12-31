@@ -25,6 +25,11 @@ vi.mock("./ws.js", () => {
     };
 });
 
+// Echoes the key and its options, so the tooltip spec can check what is interpolated.
+vi.mock("./i18n.js", () => ({
+    t: (key: string, options?: object) => `${key} ${JSON.stringify(options)}`
+}));
+
 import appContext from "../components/app_context.js";
 import { buildNote } from "../test/easy-froca.js";
 import froca from "./froca.js";
@@ -422,5 +427,19 @@ describe("resolveNotePathToSegments error/else branches", () => {
         // so the ternary returns the originally-resolved effectivePathSegments ([noteId]).
         const result = await treeService.resolveNotePathToSegments(note.noteId, "hoist-NOPE");
         expect(result).toEqual([note.noteId]);
+    });
+});
+
+describe("getCloneIndicatorTooltip", () => {
+    it("names the single other parent, or lists every parent with their count", () => {
+        const parents = [ "First", "Second", "Third" ].map((title) => buildNote({ title }));
+
+        const single = JSON.stringify({ parent: "Second" });
+        const several = JSON.stringify({ count: 3, parents: "First, Second, Third" });
+
+        expect(treeService.getCloneIndicatorTooltip(parents.slice(0, 2)))
+            .toBe(`note_tree.clone-indicator-tooltip-single ${single}`);
+        expect(treeService.getCloneIndicatorTooltip(parents))
+            .toBe(`note_tree.clone-indicator-tooltip ${several}`);
     });
 });

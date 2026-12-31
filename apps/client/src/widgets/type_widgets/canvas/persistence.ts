@@ -1,49 +1,91 @@
 import {
-    CaptureUpdateAction, exportToSvg, getSceneVersion, restoreElements
+    CaptureUpdateAction, exportToSvg, getCommonBounds, getSceneVersion, restoreElements,
+    restoreLibraryItems
 } from "@excalidraw/excalidraw";
-import { ExcalidrawElement, NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import {
+    ExcalidrawElement, ExcalidrawFreeDrawElement, NonDeletedExcalidrawElement
+} from "@excalidraw/excalidraw/element/types";
 import {
     AppState, BinaryFileData, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialDataState,
     ExcalidrawProps, LibraryItem
 } from "@excalidraw/excalidraw/types";
-import { deferred, type DeferredPromise, getDrawingPictureTitle } from "@triliumnext/commons";
+import type { DeferredPromise, DrawingFrame } from "@triliumnext/commons";
+import { getDrawingPictureTitle, readDrawingFrame } from "@triliumnext/commons/src/lib/notes.js";
+import { deferred } from "@triliumnext/commons/src/lib/utils.js";
 import { RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import NoteContext from "../../../components/note_context";
 import type FAttachment from "../../../entities/fattachment";
+import type FBlob from "../../../entities/fblob";
 import FNote from "../../../entities/fnote";
 import type { ContentEditor } from "../../../services/content_renderer";
 import froca from "../../../services/froca";
+import type { NoteSaver } from "../../../services/note_save";
+import options from "../../../services/options";
 import server from "../../../services/server";
-import {
-    SavedData, useEditorSpacedUpdate, useTriliumEvent, useWhenShown
-} from "../../react/hooks";
+import ws from "../../../services/ws";
+import { useTriliumEvent, useTriliumEvents } from "../../react/hooks/events";
+import { useWhenShown } from "../../react/hooks/dom";
+import { SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
+import { ParentComponent } from "../../react/react_utils";
+import { isInFullscreen } from "../text/content_embed_tools";
 import {
     type DrawingScene, getDrawingHistory, isInteracting, type SavedAppState, showDrawingScene
 } from "./drawing_history";
-import { type DrawingView, getBoundedView, getFittedView } from "./drawing_view";
+import {
+    applyDrawingView, type DrawingView, getBoundedView, getDrawingView, getFittedView, getFrame,
+    getFrameView, getFrameViewAt, getRootElements, isSameFrame, isSameView, takeAppliedView
+} from "./drawing_view";
 import {
     buildNewImageAttachments, CANVAS_EXPORT_TITLE, IMAGE_ROLE, loadImageAttachments, loadImageFiles
 } from "./image_attachments";
+import {
+    getItemContent, getItemTitle, getLibraryChange, getSavedLibrary, isLibrarySaved,
+    type LibraryChange, type SavedItem, type SavedLibrary
+} from "./library_items";
+import { getOwnItems, refreshNoteLibrary, showNoteLibrary } from "./LibraryFiles";
+import { schedulePicture, watchPictures } from "./picture_schedule";
 
-interface AttachmentMetadata {
-    title: string;
-    attachmentId: string;
+/** The library of a canvas as its attachments have it. */
+interface LoadedLibrary {
+    items: LibraryItem[];
+    saved: SavedLibrary;
+    /** Whether the content of each attachment was read. */
+    isComplete: boolean;
 }
 
 export interface CanvasContent {
     elements: ExcalidrawElement[];
     files: BinaryFileData[];
     appState: Partial<AppState>;
+    /** The part of a drawing that its box shows, as `parseContent()` reads it. */
+    frame?: DrawingFrame | null;
 }
 
 /** Subset of the app state that should be persisted whenever they change. This explicitly excludes transient state like the current selection or zoom level. */
 type ImportantAppState = Pick<AppState, "gridModeEnabled" | "viewBackgroundColor">;
 
-export default function useCanvasPersistence(note: FNote, noteContext: NoteContext | null | undefined, apiRef: RefObject<ExcalidrawImperativeAPI | null>, theme: AppState["theme"], isReadOnly: boolean): Partial<ExcalidrawProps> {
-    const libraryChanged = useRef(false);
+/** The part of a scene that its picture shows. */
+type PictureScene = Pick<DrawingScene, "elements" | "appState" | "frame">;
 
+/** A point of a pen stroke, relative to the stroke. */
+type StrokePoint = ExcalidrawFreeDrawElement["points"][number];
+
+/**
+ * How long the saves of a canvas note pause before its picture is drawn, in ms. Previews in the app
+ * show the picture.
+ */
+const NOTE_PICTURE_DELAY = 5000;
+/**
+ * How long the saves of a canvas drawing pause before its picture is drawn, in ms. Only shared
+ * pages show the picture.
+ */
+const DRAWING_PICTURE_DELAY = 30000;
+/** The space around the shapes in the picture of a drawing, in scene units. */
+const PICTURE_PADDING = 5;
+
+export default function useCanvasPersistence(note: FNote, noteContext: NoteContext | null | undefined, apiRef: RefObject<ExcalidrawImperativeAPI | null>, theme: AppState["theme"], isReadOnly: boolean): Partial<ExcalidrawProps> {
     /**
      * needed to ensure, that multipleOnChangeHandler calls do not trigger a save.
      * we compare the scene version as suggested in:
@@ -53,10 +95,21 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
      */
     const currentSceneVersion = useRef(0);
 
-    // these 2 variables are needed to compare the library state (all library items) after loading to the state when the library changed. So we can find attachments to be deleted.
-    //every libraryitem is saved on its own json file in the attachments of the note.
-    const libraryCache = useRef<LibraryItem[]>([]);
-    const attachmentMetadata = useRef<AttachmentMetadata[]>([]);
+    /**
+     * The library as it is saved. `null` while that of the note loads, as the editor still has the
+     * library of the last note.
+     */
+    const savedLibrary = useRef<SavedLibrary | null>(null);
+    /** Counts the loads of a library, of which an earlier one can end last. */
+    const libraryLoadId = useRef(0);
+    /** The library as Excalidraw last reported it, without the items of library files. */
+    const ownItems = useRef<LibraryItem[]>([]);
+    /** Whether the library has changed elsewhere since the canvas began to read it. */
+    const isLibraryStale = useRef(false);
+    /** Whether Excalidraw has the library, which it adds to its own one at the start. */
+    const isLibraryReady = useRef(false);
+    const saverRef = useRef<NoteSaver<SavedData>>(null);
+    const parentComponent = useContext(ParentComponent);
 
     // fileIds of images this session owns as attachments (loaded at start + uploaded this session).
     // Drives both skip-reupload and orphan cleanup: an owned fileId no longer on the canvas marks
@@ -92,6 +145,55 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
     // applied it. In that window the scene is still empty, so `onChange` must not interpret
     // it as "the user deleted everything" and schedule a save.
     const initialSceneAppliedRef = useRef(true);
+    const canSavePicture = !isReadOnly && !options.is("databaseReadonly");
+
+    function setLoadedLibrary({ items, saved, isComplete }: LoadedLibrary) {
+        ownItems.current = items;
+        savedLibrary.current = saved;
+        if (!isComplete) isLibraryStale.current = true;
+        saverRef.current?.forgetAttachments(note.noteId);
+    }
+
+    /** Shows what changed elsewhere, once the canvas has saved the changes of its own. */
+    async function refreshLibrary() {
+        if (!isLibraryStale.current) return;
+        // `froca` can have the attachments as they were before the last save of the canvas.
+        await ws.waitForMaxKnownEntityChangeId();
+
+        const [ api, lastLibrary ] = [ apiRef.current, savedLibrary.current ];
+        // A save of the last note can end after the next one is shown.
+        const isShown = activeNoteIdRef.current === note.noteId && isLibraryReady.current;
+        if (!api || !isShown || !isLibraryStale.current) return;
+        if (!lastLibrary || !isLibrarySaved(ownItems.current, lastLibrary)) return;
+
+        isLibraryStale.current = false;
+        const library = await loadLibrary(note);
+        if (!library.isComplete) {
+            // The next change of the library or of the note tries again.
+            isLibraryStale.current = true;
+            return;
+        }
+        void refreshNoteLibrary(api, (shownItems) => {
+            if (savedLibrary.current !== lastLibrary || !isLibrarySaved(shownItems, lastLibrary)) {
+                // The canvas has changed, saved or loaded its library since. `onLibraryChange`
+                // tries again, as Excalidraw reports each update.
+                isLibraryStale.current = true;
+                return null;
+            }
+            setLoadedLibrary(library);
+            return library.items;
+        });
+    }
+
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        const rows = loadResults.getAttachmentRows(parentComponent?.componentId);
+        const isLibraryChanged = rows.some(({ ownerId, role }) =>
+            ownerId === note.noteId && role === "canvasLibraryItem");
+        if (isLibraryChanged) {
+            isLibraryStale.current = true;
+            void refreshLibrary();
+        }
+    });
 
     async function loadInitialContent(newContent: string) {
         const runId = ++initialLoadRunRef.current;
@@ -109,7 +211,9 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
         }
 
         try {
-            const [ imageResult, libraryResult ] = await Promise.all([ loadImageAttachments(note), loadLibrary(note) ]);
+            isLibraryStale.current = false;
+            const [ imageResult, library ] =
+                await Promise.all([ loadImageAttachments(note), loadLibrary(note) ]);
             if (initialLoadRunRef.current !== runId) return; // superseded by a newer load
 
             for (const file of imageResult.files) {
@@ -117,8 +221,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
             }
             persistedImageFileIds.current = new Set(imageResult.metadata.map((m) => m.fileId));
 
-            libraryCache.current = libraryResult.libraryItems;
-            attachmentMetadata.current = libraryResult.metadata;
+            setLoadedLibrary(library);
 
             const expectedSceneVersion = getSceneVersion(elements);
             currentSceneVersion.current = expectedSceneVersion;
@@ -127,19 +230,24 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
 
             initialData.resolve({
                 elements,
-                appState: { ...content.appState, theme },
+                appState: { ...getNoteAppState(content), theme },
                 files,
-                libraryItems: libraryResult.libraryItems
+                libraryItems: ownItems.current
             });
+            if (canSavePicture) {
+                void refreshNotePicture(note, { elements, appState: content.appState }, files,
+                    () => currentSceneVersion.current === expectedSceneVersion);
+            }
         } catch (err) {
             console.error("Failed to prepare initial canvas data", err);
             if (initialLoadRunRef.current !== runId) return;
             initialDataResolvedRef.current = true;
             initialSceneAppliedRef.current = true;
+            setLoadedLibrary({ items: [], saved: new Map(), isComplete: false });
             // Resolve anyway so Excalidraw does not stay on its loading screen forever.
             initialData.resolve({
                 elements,
-                appState: { ...content.appState, theme },
+                appState: { ...getNoteAppState(content), theme },
                 files
             });
         }
@@ -150,8 +258,12 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
     const pendingContentRef = useRef<string | null>(null);
 
     function loadContent(api: ExcalidrawImperativeAPI, newContent: string) {
-        libraryCache.current = [];
-        attachmentMetadata.current = [];
+        // If only the drawing has changed elsewhere, the library stays, as it follows the changes
+        // of its attachments. Changes that are not saved go, as a draft has them.
+        const isSameNote = activeNoteIdRef.current === note.noteId;
+        const isLibraryKept = isSameNote && !!savedLibrary.current
+            && isLibrarySaved(ownItems.current, savedLibrary.current);
+        if (!isLibraryKept) savedLibrary.current = null;
         persistedImageFileIds.current = new Set();
 
         // The note this load run belongs to; async results below are ignored if it's superseded.
@@ -162,6 +274,11 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
 
         loadData(api, content, theme);
 
+        // Initialize tracking state after loading to prevent redundant updates from initial
+        // onChange events
+        currentSceneVersion.current = getSceneVersion(api.getSceneElements());
+        const loadedSceneVersion = currentSceneVersion.current;
+
         // Images live as attachments (titled with their fileId); fetch them, rebuild their
         // data URLs and inject them so elements referencing those fileIds render. Legacy notes
         // that still carry inline images in `content.files` were already loaded by loadData().
@@ -171,20 +288,29 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
                 api.addFiles(files);
             }
             persistedImageFileIds.current = new Set(metadata.map((m) => m.fileId));
+
+            if (canSavePicture) {
+                const allFiles: BinaryFiles = {};
+                for (const file of [ ...Object.values(content.files ?? {}), ...files ]) {
+                    allFiles[file.id] = file;
+                }
+                void refreshNotePicture(note, content, allFiles,
+                    () => currentSceneVersion.current === loadedSceneVersion);
+            }
         });
 
-        // Initialize tracking state after loading to prevent redundant updates from initial onChange events
-        currentSceneVersion.current = getSceneVersion(api.getSceneElements());
-
         // load the library state
-        loadLibrary(note).then(({ libraryItems, metadata }) => {
-            if (activeNoteIdRef.current !== loadedNoteId) return; // note switched mid-load
-            // Update the library and save to independent variables
-            api.updateLibrary({ libraryItems, merge: false });
-
-            // save state of library to compare it to the new state later.
-            libraryCache.current = libraryItems;
-            attachmentMetadata.current = metadata;
+        if (isLibraryKept) {
+            void refreshLibrary();
+            return;
+        }
+        const loadId = ++libraryLoadId.current;
+        // The page can still have to hear of the last save of this note.
+        isLibraryStale.current = isSameNote;
+        void loadLibrary(note).then((library) => {
+            if (libraryLoadId.current !== loadId) return; // superseded by a newer load
+            setLoadedLibrary(library);
+            void showNoteLibrary(api, ownItems.current);
         });
     }
 
@@ -198,6 +324,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
         note,
         noteContext,
         noteType: "canvas",
+        saverRef,
         onContentChange(newContent) {
             // The first content belongs to Excalidraw's mount initialization and must be
             // routed through `initialData` (see above), never through `updateScene`.
@@ -218,78 +345,64 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
         async getData() {
             const api = apiRef.current;
             if (!api) return;
-            const { content, svg, activeFiles } = await getData(api, appStateToCompare);
-            const attachments: SavedData["attachments"] = [{ role: IMAGE_ROLE, title: CANVAS_EXPORT_TITLE, mime: "image/svg+xml", content: svg, position: 0 }];
+            const elements = api.getSceneElements();
+            const appState = api.getAppState();
+            const files = api.getFiles();
+            appStateToCompare.current = getImportantAppState(appState);
+
+            // Images are persisted as attachments (keyed by fileId), not inline, so the content
+            // stays small. Elements keep their `fileId`; the bytes are reattached on load. Kept as
+            // an empty object for shape compatibility with loadData() and legacy content.
+            const content = buildSceneContent(elements, appState, {});
+            const attachments: SavedData["attachments"] = [];
 
             // Persist newly inserted images as attachments. `content` carries only the fileId
-            // references (see getData), so the bytes live here. Removed images are not deleted from
+            // references, so the bytes live here. Removed images are not deleted from
             // the client: the server's saveLinks/checkImageAttachments scans the saved scene JSON and
             // schedules now-unreferenced image attachments for erasure (same as the spreadsheet).
+            const activeFiles = getActiveFiles(elements, files);
             for (const attachment of buildNewImageAttachments(activeFiles, persistedImageFileIds.current)) {
                 attachments.push(attachment);
                 persistedImageFileIds.current.add(attachment.title);
             }
 
-            // libraryChanged is unset in dataSaved()
-            if (libraryChanged.current) {
-                // there's no separate method to get library items, so have to abuse this one
-                const libraryItems = await api.updateLibrary({
-                    libraryItems() {
-                        return [];
-                    },
-                    merge: true
-                });
-
-                // excalidraw saves the library as a own state. the items are saved to libraryItems. then we compare the library right now with a libraryitemcache. The cache is filled when we first load the Library into the note.
-                //We need the cache to delete old attachments later in the server.
-
-                const libraryItemsMissmatch = libraryCache.current.filter((obj1) => !libraryItems.some((obj2: LibraryItem) => obj1.id === obj2.id));
-
-                // before we saved the metadata of the attachments in a cache. the title of the attachment is a combination of libraryitem  ´s ID und it´s name.
-                // we compare the library items in the libraryitemmissmatch variable (this one saves all libraryitems that are different to the state right now. E.g. you delete 1 item, this item is saved as mismatch)
-                // then we combine its id and title and search the according attachmentID.
-
-                const matchingItems = attachmentMetadata.current.filter((meta) => {
-                    // Loop through the second array and check for a match
-                    return libraryItemsMissmatch.some((item) => {
-                        // Combine the `name` and `id` from the second array
-                        const combinedTitle = `${item.id}${item.name}`;
-                        return meta.title === combinedTitle;
-                    });
-                });
-
-                // we save the attachment ID`s in a variable and delete every attachmentID. Now the items that the user deleted will be deleted.
-                const attachmentIds = matchingItems.map((item) => item.attachmentId);
-
-                //delete old attachments that are no longer used
-                for (const item of attachmentIds) {
-                    await server.remove(`attachments/${item}`);
-                }
-
-                let position = 10;
-
-                // prepare data to save to server e.g. new library items.
-                for (const libraryItem of libraryItems) {
-                    attachments.push({
-                        role: "canvasLibraryItem",
-                        title: libraryItem.id + libraryItem.name,
-                        mime: "application/json",
-                        content: JSON.stringify(libraryItem),
-                        position
-                    });
-
-                    position += 10;
-                }
+            const lastLibrary = savedLibrary.current;
+            let libraryChange: LibraryChange | undefined;
+            if (lastLibrary && !isLibrarySaved(ownItems.current, lastLibrary)) {
+                libraryChange = getLibraryChange(ownItems.current, lastLibrary);
+                attachments.push(...libraryChange.rows);
+                savedLibrary.current = libraryChange.pending;
             }
 
-            return {
-                content: JSON.stringify(content),
-                attachments
-            };
+            const data = { content: JSON.stringify(content), attachments };
+            savedScenes.set(data, {
+                noteId: note.noteId, scene: content, files, libraryChange
+            });
+            return data;
         },
-        dataSaved() {
-            libraryChanged.current = false;
+        dataSaved(data) {
+            const saved = savedScenes.get(data);
+            if (saved) {
+                // By now, a later save can be on its way, or the library of the next note shown.
+                if (saved.libraryChange && savedLibrary.current === saved.libraryChange.pending) {
+                    savedLibrary.current = getSavedLibrary(saved.libraryChange,
+                        saverRef.current?.getAttachments(saved.noteId) ?? []);
+                }
+                void refreshLibrary();
+                scheduleNotePicture(saved.noteId, saved.scene, saved.files);
+            }
         }
+    });
+
+    // The open canvas exports its scene as it is, with the changes not saved yet.
+    useTriliumEvents([ "exportSvg", "exportPng" ], async ({ ntxId }, eventName) => {
+        const api = apiRef.current;
+        if (!api || ntxId !== noteContext?.ntxId) return;
+
+        const { downloadPicture } = await import("../../../menus/export_menu_items");
+        const scene = buildSceneContent(api.getSceneElements(), api.getAppState(), {});
+        await downloadPicture(note.title, () => renderCanvasExport(scene, api.getFiles()),
+            eventName === "exportSvg" ? "svg" : "png");
     });
 
     return {
@@ -304,7 +417,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
                 loadContentRef.current(api, pendingContent);
             }
         },
-        onChange: () => {
+        onChange: (_elements, appState) => {
             if (!apiRef.current || isReadOnly) return;
             const oldSceneVersion = currentSceneVersion.current;
             const newSceneVersion = getSceneVersion(apiRef.current.getSceneElements());
@@ -335,23 +448,22 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
 
             if (hasChanges) {
                 spacedUpdate.resetUpdateTimer();
-                spacedUpdate.scheduleUpdate();
-                currentSceneVersion.current = newSceneVersion;
+                // Excalidraw reports each move of a drag: the save waits until the pointer is up.
+                if (appState.cursorButton !== "down") {
+                    spacedUpdate.scheduleUpdate();
+                    currentSceneVersion.current = newSceneVersion;
+                }
             }
         },
-        onLibraryChange: (libraryItems) => {
-            if (!apiRef.current || isReadOnly) return;
+        onLibraryChange: (items) => {
+            const api = apiRef.current;
+            if (!api || isReadOnly || !savedLibrary.current) return;
 
-            // Check if library actually changed by comparing with cached state
-            const hasChanges =
-                libraryItems.length !== libraryCache.current.length ||
-                libraryItems.some(item => {
-                    const cachedItem = libraryCache.current.find(cached => cached.id === item.id);
-                    return !cachedItem || cachedItem.name !== item.name;
-                });
-
-            if (hasChanges) {
-                libraryChanged.current = true;
+            ownItems.current = getOwnItems(api, items);
+            isLibraryReady.current = true;
+            if (isLibrarySaved(ownItems.current, savedLibrary.current)) {
+                void refreshLibrary();
+            } else {
                 spacedUpdate.resetUpdateTimer();
                 spacedUpdate.scheduleUpdate();
             }
@@ -362,6 +474,8 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
 interface DrawingPersistenceOptions {
     /** The view to open the drawing at, instead of the saved one. */
     initialView?: DrawingView | null;
+    /** The tool to open the drawing with, instead of the selection tool. */
+    initialTool?: AppState["activeTool"];
     /** Called once Excalidraw shows the loaded scene. */
     onSceneShown?: () => void;
     /**
@@ -369,6 +483,29 @@ interface DrawingPersistenceOptions {
      * save made elsewhere shows once it is shown.
      */
     rootRef?: RefObject<HTMLElement | null>;
+    /** Called with the view of the box as it changes, outside fullscreen. */
+    onViewChange?: (view: DrawingView) => void;
+    /**
+     * Whether Excalidraw fills the frame box, which shows the frame whole at the width it has, so
+     * that a change of the width changes the zoom.
+     */
+    isFrameBox?: boolean;
+    /** The frame as the box last saved it, which replaces the one read from the drawing. */
+    frame?: DrawingFrame | null;
+    /** Whether the user is resizing the box, which keeps the view as the size changes. */
+    isResizing?: () => boolean;
+    /** Whether a move by the user changes the frame; `false` while the box crops the frame. */
+    canReframe?: () => boolean;
+    /** Called with the frame as it is read, taken from the view, or moved by the user. */
+    onFrameChange?: (frame: DrawingFrame) => void;
+    /** Called once the drawing shows at the view of its box, which has a size, or is empty. */
+    onViewReady?: () => void;
+}
+
+/** The size of the box in pixels. */
+interface BoxSize {
+    width: number;
+    height: number;
 }
 
 /**
@@ -380,8 +517,12 @@ export function useCanvasDrawingPersistence(
     editor: ContentEditor | undefined,
     apiRef: RefObject<ExcalidrawImperativeAPI | null>,
     theme: AppState["theme"],
-    { initialView, onSceneShown, rootRef }: DrawingPersistenceOptions = {}
+    options: DrawingPersistenceOptions = {}
 ): Partial<ExcalidrawProps> {
+    const {
+        initialView, initialTool, onSceneShown, rootRef, onViewChange, isFrameBox, frame,
+        isResizing, canReframe, onFrameChange, onViewReady
+    } = options;
     const currentSceneVersion = useRef(0);
     /** The saved part of the app state, read from the editor at the first change. */
     const appStateToCompare = useRef<ImportantAppState | null>(null);
@@ -392,6 +533,16 @@ export function useCanvasDrawingPersistence(
     /** Whether the loaded scene shows nothing, known once it loads. */
     const isLoadedSceneEmptyRef = useRef(false);
     const isSceneShownRef = useRef(false);
+    /** The view of the box and its size in pixels, which fullscreen leaves alone. */
+    const boxRef = useRef<(BoxSize & { view: DrawingView }) | null>(null);
+    /** The frame that the drawing saves: read from it, else taken from the view and the box. */
+    const frameRef = useRef<DrawingFrame | null>(null);
+    /** The last width that Excalidraw reported. */
+    const boxWidthRef = useRef(0);
+    const isViewReadyRef = useRef(false);
+    useEffect(() => {
+        if (frame) frameRef.current = frame;
+    }, [ frame ]);
 
     const [ initialData ] = useState(async (): Promise<ExcalidrawInitialDataState> => {
         const unsavedContent = editor?.getUnsavedContent();
@@ -406,14 +557,23 @@ export function useCanvasDrawingPersistence(
         currentSceneVersion.current = getSceneVersion(elements);
         initialSceneAppliedRef.current = currentSceneVersion.current === 0;
         isLoadedSceneEmptyRef.current = !elements.some((element) => !element.isDeleted);
-        isFitPendingRef.current = !initialView && !content.appState?.zoom
+        frameRef.current = content.frame ?? null;
+        const savedView = content.frame ? getFrameView(content.frame) : null;
+        isFitPendingRef.current = !initialView && !savedView && !content.appState?.zoom
             && !isLoadedSceneEmptyRef.current;
+        // With unsaved changes, their save schedules the picture.
+        if (editor?.canEdit() && unsavedContent === undefined && !isLoadedSceneEmptyRef.current) {
+            const loadedVersion = currentSceneVersion.current;
+            void refreshDrawingPicture(attachment, blobContent, loaded.files,
+                () => currentSceneVersion.current === loadedVersion);
+        }
 
         return {
             elements,
             // A drawing shows the background of the note unless one is picked for it.
             appState: {
-                viewBackgroundColor: "transparent", ...content.appState, ...initialView, theme
+                viewBackgroundColor: "transparent", ...content.appState, ...savedView,
+                ...initialView, theme, ...(initialTool ? { activeTool: initialTool } : {})
             },
             files: loaded.files
         };
@@ -467,6 +627,7 @@ export function useCanvasDrawingPersistence(
         if (isUserChanging()) return;
 
         const content = parseContent(savedContent, attachment);
+        adoptSavedFrame(api, content.frame ?? null);
         const elements = restoreLoadedElements(content.elements);
         const appState: ImportantAppState = {
             gridModeEnabled: content.appState?.gridModeEnabled ?? false,
@@ -500,13 +661,86 @@ export function useCanvasDrawingPersistence(
         appStateToCompare.current = appState;
     }
 
+    /**
+     * The view that fills the frame box with the frame once its width changed, as the layout
+     * changes it. `null` while the view fits, while the user resizes the box, or in fullscreen.
+     */
+    function getFrameBoxView(state: AppState, size: BoxSize | null) {
+        const current = frameRef.current;
+        if (!isFrameBox || !current || !size || size.width === boxWidthRef.current) return null;
+        boxWidthRef.current = size.width;
+        if (isResizing?.() || isInFullscreen(rootRef?.current ?? null)) return null;
+        const view = getFrameViewAt(current, size.width);
+        return isSameView(view, getDrawingView(state)) ? null : view;
+    }
+
+    /**
+     * Keeps `saved`, the frame that another view of the drawing saved, which the next save here
+     * carries, and shows it in a frame box outside fullscreen, as a move of Trilium's own.
+     */
+    function adoptSavedFrame(api: ExcalidrawImperativeAPI, saved: DrawingFrame | null) {
+        const current = frameRef.current;
+        if (!saved || (current && isSameFrame(saved, current))) return;
+        frameRef.current = saved;
+        onFrameChange?.(saved);
+        const width = boxRef.current?.width;
+        if (!isFrameBox || !width || isInFullscreen(rootRef?.current ?? null)) return;
+        applyDrawingView(api, getFrameViewAt(saved, width));
+    }
+
+    /**
+     * Reports the frame, read from the drawing or taken from `view` in a box of `size`, and the
+     * view as ready, once the drawing shows at it.
+     */
+    function readyFrame(view: DrawingView, size: BoxSize | null) {
+        if (isViewReadyRef.current) return;
+        isViewReadyRef.current = true;
+        if (size && !frameRef.current) {
+            frameRef.current = getFrame(view, size.width, size.height);
+        }
+        if (frameRef.current) onFrameChange?.(frameRef.current);
+        onViewReady?.();
+    }
+
+    /**
+     * Follows the view and the size of the box in `boxRef`, outside fullscreen and once the
+     * pointer is up, and tells whether the user moved the view, which moves the frame unless the
+     * box crops it.
+     */
+    function followBox(api: ExcalidrawImperativeAPI, state: AppState, size: BoxSize | null) {
+        if (isInFullscreen(rootRef?.current ?? null) || state.cursorButton === "down") return false;
+        const view = getDrawingView(state);
+        const isApplied = takeAppliedView(api, view);
+        const box = boxRef.current;
+        const boxSize = size ?? { width: box?.width ?? 0, height: box?.height ?? 0 };
+        if (box && isSameView(box.view, view)) {
+            boxRef.current = { ...box, ...boxSize };
+            return false;
+        }
+        boxRef.current = { view, ...boxSize };
+        onViewChange?.(view);
+        if (!box || isApplied || canReframe?.() === false) return false;
+        if (boxSize.width && boxSize.height) {
+            frameRef.current = getFrame(view, boxSize.width, boxSize.height);
+            onFrameChange?.(frameRef.current);
+        }
+        return true;
+    }
+
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        const isSaved = loadResults.getAttachmentRows().some((row) =>
+        // While no other Excalidraw of the text note shows the drawing, the saves of `editor` come
+        // from this one, which shows them already.
+        const isOnlyDrawing = !drawingMount || drawingMount.isOnlyDrawing();
+        const rows = loadResults.getAttachmentRows(isOnlyDrawing ? editor?.componentId : undefined);
+        const isSaved = rows.some((row) =>
             row.attachmentId === attachment.attachmentId && !row.isDeleted);
         if (isSaved) {
             void loadSavedDrawing();
         }
     });
+    // A save made elsewhere while changes waited shows once the user picks its version.
+    useEffect(() => editor?.subscribeVersionLoaded?.(() => void loadSavedDrawing()),
+        [ editor, attachment ]);
 
     return {
         initialData,
@@ -516,11 +750,14 @@ export function useCanvasDrawingPersistence(
         onChange: (elements, state) => {
             const api = apiRef.current;
             // Excalidraw reports its size only once the drawing is laid out in the note.
+            const size = state.width && state.height
+                ? { width: state.width, height: state.height }
+                : null;
             const fitted = isFitPendingRef.current
                 && getFittedView(elements, state.width, state.height);
             if (fitted) isFitPendingRef.current = false;
-            const view = fitted || getBoundedView(elements, state);
-            if (api && view) api.updateScene({ appState: view });
+            const view = fitted || getBoundedView(elements, state) || getFrameBoxView(state, size);
+            if (api && view) applyDrawingView(api, view);
             if (!api) return;
 
             const sceneVersion = getSceneVersion(api.getSceneElements());
@@ -530,7 +767,7 @@ export function useCanvasDrawingPersistence(
                     read: () => readDrawing(attachment, editor),
                     write: (scene) => editor?.scheduleSave(
                         () => serializeDrawing(scene, referencedFileIds.current),
-                        (content) => saveDrawingPicture(attachment, content, scene.files)
+                        (content) => scheduleDrawingPicture(attachment, content, scene.files)
                     )
                 });
                 onSceneShown?.();
@@ -539,6 +776,10 @@ export function useCanvasDrawingPersistence(
                 && !isInteracting(api.getAppState())) {
                 void loadSavedDrawing();
             }
+            if (isSceneShownRef.current && (size || isLoadedSceneEmptyRef.current)) {
+                readyFrame(view ?? getDrawingView(state), size);
+            }
+            const isViewMoved = isSceneShownRef.current && followBox(api, state, size);
             if (!editor) return;
 
             if (!initialSceneAppliedRef.current) {
@@ -547,22 +788,34 @@ export function useCanvasDrawingPersistence(
             }
             drawingMount?.record();
 
+            // Each change postpones the save, as in a canvas note. Excalidraw reports each move of
+            // a drag, so the save waits until the pointer is up.
+            if (state.cursorButton === "down") {
+                if (sceneVersion !== currentSceneVersion.current) editor.postponeSave?.();
+                return;
+            }
+
             const appState = getImportantAppState(api.getAppState());
             const previousAppState = appStateToCompare.current;
             appStateToCompare.current = appState;
             const isAppStateChanged = !!previousAppState
                 && (previousAppState.gridModeEnabled !== appState.gridModeEnabled
                     || previousAppState.viewBackgroundColor !== appState.viewBackgroundColor);
-            if (sceneVersion === currentSceneVersion.current && !isAppStateChanged) return;
+            if (sceneVersion === currentSceneVersion.current && !isAppStateChanged
+                && !isViewMoved) {
+                return;
+            }
 
             currentSceneVersion.current = sceneVersion;
+            editor.postponeSave?.();
             editor.scheduleSave(
                 () => serializeDrawing({
                     elements: api.getSceneElements(),
-                    appState: api.getAppState(),
-                    files: api.getFiles()
+                    appState: { ...api.getAppState(), ...boxRef.current?.view },
+                    files: api.getFiles(),
+                    frame: frameRef.current
                 }, referencedFileIds.current),
-                (content) => saveDrawingPicture(attachment, content, api.getFiles())
+                (content) => scheduleDrawingPicture(attachment, content, api.getFiles())
             );
         }
     };
@@ -602,25 +855,75 @@ export async function loadDrawingFiles(
 }
 
 /**
- * The picture of the canvas drawing `scene` with the images `files`, as the list of attachments and
- * shared pages show it, or `null` for an empty drawing.
+ * The picture of the canvas drawing `scene` with the images `files`, as the list of attachments,
+ * print and shared pages show it, or `null` for an empty drawing. A drawing saved with a frame
+ * shows the frame, at its size on screen. With `background`, the picture is drawn on the
+ * scene's background color instead of a transparent one.
  */
 export async function exportDrawingPicture(
-    scene: CanvasContent,
+    scene: PictureScene,
     files: BinaryFiles,
-    isDark: boolean
+    isDark: boolean,
+    background = false
 ) {
     const elements = (scene.elements ?? []).filter((element) => !element.isDeleted);
     if (!elements.length) {
         return null;
     }
 
-    return exportToSvg({
+    const picture = await exportToSvg({
         elements,
-        appState: { ...scene.appState, exportBackground: true, exportWithDarkMode: isDark },
+        appState: { ...scene.appState, exportBackground: background, exportWithDarkMode: isDark },
         files,
-        exportPadding: 5
+        exportPadding: PICTURE_PADDING
     });
+    const frame = readDrawingFrame(scene.frame);
+    if (frame) {
+        framePicture(picture, elements, frame);
+    }
+    return picture;
+}
+
+/**
+ * The SVG a canvas note is exported as: `scene` on its background, in the light theme, as
+ * Excalidraw's own export draws it by default. `undefined` for an empty canvas.
+ */
+export async function renderCanvasExport(scene: PictureScene, files: BinaryFiles) {
+    return (await exportDrawingPicture(scene, files, false, true))?.outerHTML;
+}
+
+/** The SVG the canvas note `note` is exported as, drawn from its saved scene and images. */
+export async function renderSavedCanvasExport(note: FNote) {
+    const content = parseContent(await note.getContent() ?? "", note);
+    const { files } = await loadDrawingFiles(note, content);
+    return renderCanvasExport(content, files);
+}
+
+/**
+ * Crops `picture`, the export of `elements`, to `frame`, at the size of the frame on screen. The
+ * shapes outside the frame stay in the picture, outside its view.
+ */
+function framePicture(
+    picture: SVGSVGElement,
+    elements: readonly ExcalidrawElement[],
+    frame: DrawingFrame
+) {
+    const [ , , width, height ] = (picture.getAttribute("viewBox") ?? "").split(" ").map(Number);
+    if (!width || !height) return;
+
+    // The picture ends at the bottom right corner of the shapes, past the names of frames, which
+    // sit above the frames and widen the export at the top.
+    const [ , , maxX, maxY ] = getCommonBounds(getRootElements(elements));
+    const x = frame.x - (maxX + PICTURE_PADDING - width);
+    const y = frame.y - (maxY + PICTURE_PADDING - height);
+    picture.setAttribute("viewBox", `${round(x)} ${round(y)} ${frame.width} ${frame.height}`);
+    picture.setAttribute("width", `${round(frame.width * frame.scale)}`);
+    picture.setAttribute("height", `${round(frame.height * frame.scale)}`);
+}
+
+/** `value` to thousandths, as the frame is saved. */
+function round(value: number) {
+    return Number(value.toFixed(3));
 }
 
 /** The saved content that the latest picture of each canvas drawing comes from, by its ID. */
@@ -679,11 +982,7 @@ export async function saveDrawingPicture(
             false
         );
         if (picture) {
-            const style = picture.ownerDocument.createElementNS(picture.namespaceURI, "style");
-            style.textContent = SAVED_PICTURE_STYLE;
-            picture.classList.add(SAVED_PICTURE_CLASS);
-            picture.prepend(style);
-            markBitmaps(picture);
+            followColorScheme(picture);
         }
 
         await queuePictureWrite(attachmentId, async () => {
@@ -720,6 +1019,15 @@ async function queuePictureWrite(attachmentId: string, write: () => Promise<void
     }
 }
 
+/** Adds `SAVED_PICTURE_STYLE` to `picture`, so that it follows the color scheme of its page. */
+function followColorScheme(picture: SVGSVGElement) {
+    const style = picture.ownerDocument.createElementNS(picture.namespaceURI, "style");
+    style.textContent = SAVED_PICTURE_STYLE;
+    picture.classList.add(SAVED_PICTURE_CLASS);
+    picture.prepend(style);
+    markBitmaps(picture);
+}
+
 /**
  * Adds `BITMAP_CLASS` to the `<use>` elements of `picture` that place a bitmap. Excalidraw puts each
  * image in a `<symbol>`; an SVG image keeps its colors in the dark export.
@@ -747,7 +1055,37 @@ async function readDrawing(
     const content = parseContent(
         editor?.getUnsavedContent() ?? (await attachment.getBlob())?.content ?? "", attachment);
     const { files } = await loadDrawingFiles(attachment, content);
-    return { elements: content.elements ?? [], appState: content.appState ?? {}, files };
+    return {
+        elements: content.elements ?? [],
+        appState: content.appState ?? {},
+        files,
+        frame: content.frame ?? null
+    };
+}
+
+/**
+ * Saves `frame` as the part of the drawing in `attachment` that its box shows, with the content
+ * as it is, changes that wait for a save included.
+ */
+export async function saveDrawingFrame(
+    attachment: FAttachment,
+    editor: ContentEditor,
+    frame: DrawingFrame
+) {
+    const unsaved = editor.getUnsavedContent();
+    const saved = unsaved ?? (await attachment.getBlob())?.content ?? "";
+    // A change scheduled while the blob loads is newer than the blob.
+    const content = parseContent(unsaved ?? editor.getUnsavedContent() ?? saved, attachment);
+    const elements = (content.elements ?? []).filter(
+        (element): element is NonDeletedExcalidrawElement => !element.isDeleted);
+    const files: BinaryFiles = {};
+    for (const file of Object.values(content.files ?? {})) {
+        files[file.id] = file;
+    }
+    editor.scheduleSave(
+        () => JSON.stringify(buildSceneContent(elements, content.appState ?? {}, files, frame)),
+        (saved) => scheduleDrawingPicture(attachment, saved, files)
+    );
 }
 
 /**
@@ -761,7 +1099,7 @@ function serializeDrawing(scene: DrawingScene, referencedFileIds: ReadonlySet<st
     for (const fileId of referencedFileIds) {
         delete files[fileId];
     }
-    return JSON.stringify(buildSceneContent(elements, scene.appState, files));
+    return JSON.stringify(buildSceneContent(elements, scene.appState, files, scene.frame));
 }
 
 /**
@@ -793,6 +1131,7 @@ export function parseContent(newContent: string, entity: FNote | FAttachment): C
     if (newContent) {
         try {
             content = JSON.parse(newContent) as CanvasContent;
+            content.frame = readDrawingFrame(content.frame);
         } catch (err) {
             console.error(
                 "Error parsing content. Probably note.type changed. Starting with empty canvas",
@@ -804,57 +1143,167 @@ export function parseContent(newContent: string, entity: FNote | FAttachment): C
     return content;
 }
 
-async function getData(api: ExcalidrawImperativeAPI, appStateToCompare: RefObject<Partial<ImportantAppState> | null>) {
-    const elements = api.getSceneElements();
-    const appState = api.getAppState();
+/** The scene that each save of a canvas note sends, which its picture is drawn from. */
+const savedScenes = new WeakMap<
+    SavedData,
+    {
+        noteId: string; scene: PictureScene; files: BinaryFiles; libraryChange?: LibraryChange;
+    }
+>();
 
-    /**
-     * A file is not deleted, even though removed from canvas. Therefore, we only keep
-     * files that are referenced by an element. Maybe this will change with a new excalidraw version?
-     */
-    const files = api.getFiles();
-    // parallel svg export to combat bitrot and enable rendering image for note inclusion, preview, and share
-    const svg = await exportToSvg({
-        elements,
-        appState,
-        exportPadding: 5, // 5 px padding
-        files
-    });
-    const svgString = svg.outerHTML;
-
-    appStateToCompare.current = getImportantAppState(appState);
-
-    // Images are persisted as attachments (keyed by fileId), not inline, so the content stays
-    // small. Elements keep their `fileId`; the bytes are reattached on load. Kept as an empty
-    // object for shape compatibility with loadData() and legacy content.
-    const content = buildSceneContent(elements, appState, {});
-
-    return {
-        content,
-        svg: svgString,
-        activeFiles: getActiveFiles(elements, files)
-    };
+/** Schedules the picture of the canvas note `noteId`, drawn from `scene`, for a pause in saves. */
+function scheduleNotePicture(noteId: string, scene: PictureScene, files: BinaryFiles) {
+    schedulePicture(noteId, () => saveNotePicture(noteId, scene, files), NOTE_PICTURE_DELAY);
 }
 
-/** The scene as the content of a canvas note or of a canvas drawing stores it. */
+/** Saves the picture of the canvas note `noteId`, which previews and shared pages show. */
+async function saveNotePicture(noteId: string, scene: PictureScene, files: BinaryFiles) {
+    // A picture waits for a pause in saves, and the note can become a handwriting note meanwhile.
+    if (froca.getNoteFromCache(noteId)?.type !== "canvas") return;
+    try {
+        const picture = await exportDrawingPicture(scene, files, false);
+        if (picture) {
+            followColorScheme(picture);
+        }
+        await server.post(`notes/${noteId}/attachments?matchBy=title`, {
+            role: IMAGE_ROLE,
+            mime: "image/svg+xml",
+            title: CANVAS_EXPORT_TITLE,
+            content: picture?.outerHTML ?? EMPTY_PICTURE
+        });
+    } catch (e) {
+        console.error(`Could not save the picture of the canvas note '${noteId}'`, e);
+    }
+}
+
+/**
+ * Schedules a picture of `scene`, loaded from `note`, when the saved one is missing or older. None
+ * is scheduled once a change replaced the scene, as `isCurrent()` tells, or once a save scheduled a
+ * picture of its own.
+ */
+async function refreshNotePicture(
+    note: FNote,
+    scene: PictureScene,
+    files: BinaryFiles,
+    isCurrent: () => boolean
+) {
+    if (!(scene.elements ?? []).some((element) => !element.isDeleted)) return;
+    const isUnscheduled = watchPictures(note.noteId);
+    try {
+        const picture = await getPicture(note, CANVAS_EXPORT_TITLE);
+        const isOutdated = !picture
+            || picture.utcDateModified < (await note.getMetadata()).utcDateModified;
+        if (isOutdated && isCurrent() && isUnscheduled()) {
+            scheduleNotePicture(note.noteId, scene, files);
+        }
+    } catch (e) {
+        console.error(`Could not check the picture of the canvas note '${note.noteId}'`, e);
+    }
+}
+
+/** Schedules the picture of `drawing`, drawn from its saved `content`, for when its saves pause. */
+function scheduleDrawingPicture(drawing: FAttachment, content: string, files: BinaryFiles) {
+    schedulePicture(
+        drawing.attachmentId,
+        () => saveDrawingPicture(drawing, content, files),
+        DRAWING_PICTURE_DELAY
+    );
+}
+
+/**
+ * Schedules a picture of `drawing`, saved as `content`, when the saved one is missing or older.
+ * None is scheduled once a change replaced the content, as `isCurrent()` tells, or once a save from
+ * any view of the drawing scheduled a picture of its own.
+ */
+async function refreshDrawingPicture(
+    drawing: FAttachment,
+    content: string,
+    files: BinaryFiles,
+    isCurrent: () => boolean
+) {
+    const isUnscheduled = watchPictures(drawing.attachmentId);
+    try {
+        const owner = await froca.getNote(drawing.ownerId);
+        if (!owner) return;
+        const picture = await getPicture(owner, getDrawingPictureTitle(drawing.attachmentId));
+        const isOutdated = !picture || picture.utcDateModified < drawing.utcDateModified;
+        if (isOutdated && isCurrent() && isUnscheduled()) {
+            scheduleDrawingPicture(drawing, content, files);
+        }
+    } catch (e) {
+        const { attachmentId } = drawing;
+        console.error(`Could not check the picture of the canvas drawing '${attachmentId}'`, e);
+    }
+}
+
+/** The image attachment `title` of `owner`, the picture of a drawing, or `undefined`. */
+async function getPicture(owner: FNote, title: string) {
+    return (await owner.getAttachmentsByRole(IMAGE_ROLE))
+        .find((attachment) => attachment.title === title);
+}
+
+/**
+ * The scene as the content of a canvas note or of a canvas drawing stores it. A drawing with a
+ * `frame` saves the view of the frame, which older versions open at.
+ */
 function buildSceneContent(
     elements: readonly NonDeletedExcalidrawElement[],
     appState: Partial<SavedAppState>,
-    files: Record<string, BinaryFileData>
+    files: Record<string, BinaryFileData>,
+    frame?: DrawingFrame | null
 ) {
+    const view = frame ? getFrameView(frame) : appState;
     return {
         type: "excalidraw",
         version: 2,
-        elements,
+        elements: elements.map(roundStroke),
         files,
         appState: {
-            scrollX: appState.scrollX,
-            scrollY: appState.scrollY,
-            zoom: appState.zoom,
+            scrollX: view.scrollX,
+            scrollY: view.scrollY,
+            zoom: view.zoom,
             gridModeEnabled: appState.gridModeEnabled,
             viewBackgroundColor: appState.viewBackgroundColor
-        }
+        },
+        ...(frame ? { frame } : {})
     };
+}
+
+/** The saved copy of each pen stroke, with the version of the stroke that it copies. */
+const roundedStrokes = new WeakMap<ExcalidrawElement, {
+    version: number;
+    versionNonce: number;
+    stroke: ExcalidrawFreeDrawElement;
+}>();
+
+/**
+ * `element`, with the coordinates and the pressures of a pen stroke rounded to thousandths.
+ * Excalidraw keeps the full precision of the pointer events, which adds about half to the size of
+ * a handwritten scene. Excalidraw changes an element in place, so the copy is kept by version.
+ */
+export function roundStroke(element: ExcalidrawElement): ExcalidrawElement {
+    if (element.type !== "freedraw") return element;
+    const rounded = roundedStrokes.get(element);
+    if (rounded?.version === element.version && rounded.versionNonce === element.versionNonce) {
+        return rounded.stroke;
+    }
+
+    const round = (value: number) => Math.round(value * 1000) / 1000;
+    const stroke: ExcalidrawFreeDrawElement = {
+        ...element,
+        x: round(element.x),
+        y: round(element.y),
+        width: round(element.width),
+        height: round(element.height),
+        points: element.points.map(([ x, y ]) => [ round(x), round(y) ] as StrokePoint),
+        pressures: element.pressures.map(round),
+        // Excalidraw clears it when it loads a scene.
+        lastCommittedPoint: null
+    };
+    roundedStrokes.set(element, {
+        version: element.version, versionNonce: element.versionNonce, stroke
+    });
+    return stroke;
 }
 
 /** The files that an element of the scene uses. */
@@ -877,8 +1326,7 @@ function getImportantAppState(appState: ImportantAppState): ImportantAppState {
 
 function loadData(api: ExcalidrawImperativeAPI, content: CanvasContent, theme: AppState["theme"]) {
     const { elements, files } = content;
-    const appState: Partial<AppState> = content.appState ?? {};
-    appState.theme = theme;
+    const appState: Partial<AppState> = { ...getNoteAppState(content), theme };
 
     // files are expected in an array when loading. they are stored as a key-index object
     // see example for loading here:
@@ -904,26 +1352,49 @@ function loadData(api: ExcalidrawImperativeAPI, content: CanvasContent, theme: A
     api.history.clear();
 }
 
-async function loadLibrary(note: FNote) {
-    return Promise.all(
-        (await note.getAttachmentsByRole("canvasLibraryItem")).map(async (attachment) => {
-            const blob = await attachment.getBlob();
-            return {
-                blob, // Save the blob for libraryItems
-                metadata: {
-                    // metadata to use in the cache variables for comparing old library state and new one. We delete unnecessary items later, calling the server directly
-                    attachmentId: attachment.attachmentId,
-                    title: attachment.title
-                }
-            };
-        })
-    ).then((results) => {
-        // Extract libraryItems from the blobs
-        const libraryItems = results.map((result) => result?.blob?.getJsonContentSafely()).filter((item) => !!item) as LibraryItem[];
+/**
+ * The app state of the canvas note `content`, transparent without a saved background, as a
+ * drawing in a text note is: it shows the note through it, where Excalidraw's default white turns
+ * black in a dark theme. A canvas saved with a background keeps it.
+ */
+function getNoteAppState(content: CanvasContent): Partial<AppState> {
+    return { viewBackgroundColor: "transparent", ...content.appState };
+}
 
-        // Extract metadata for each attachment
-        const metadata = results.map((result) => result.metadata);
+/** The library that a canvas has saved, one item in each attachment. */
+async function loadLibrary(note: FNote): Promise<LoadedLibrary> {
+    const items: LibraryItem[] = [], saved = new Map<string, SavedItem>();
+    let isComplete = false;
+    try {
+        const attachments = (await note.getAttachmentsByRole("canvasLibraryItem"))
+            .toSorted((a, b) => (a.position ?? 0) - (b.position ?? 0));
+        const blobs = await Promise.all(attachments.map((attachment) => attachment.getBlob()));
+        for (const [ index, { attachmentId, title, position = 0 } ] of attachments.entries()) {
+            const blob = blobs[index], item = blob && readLibraryItem(blob, attachmentId);
+            if (!item) continue;
 
-        return { libraryItems, metadata };
-    });
+            // Devices that save an item while they are offline leave two attachments of a title.
+            if (saved.has(getItemTitle(item))) item.id = attachmentId;
+            const content = getItemContent(item);
+            const savedItem = { title, content, position, blobId: blob.blobId, attachmentId };
+            saved.set(getItemTitle(item), savedItem);
+            items.push(item);
+        }
+        isComplete = blobs.every((blob) => blob);
+    } catch (e) {
+        console.error(`Could not load the library of canvas '${note.noteId}'`, e);
+    }
+    // An attachment without its content can be one that the server does not have any more.
+    if (!isComplete) note.attachments = null;
+    return { items, saved, isComplete };
+}
+
+function readLibraryItem(blob: FBlob, attachmentId: string): LibraryItem | undefined {
+    try {
+        const data = blob.getJsonContentSafely() as LibraryItem | null;
+        // Items that an older version of Excalidraw saved can lack properties.
+        return data ? restoreLibraryItems([ data ], "unpublished")[0] : undefined;
+    } catch (e) {
+        console.error(`Could not read the library item '${attachmentId}'`, e);
+    }
 }

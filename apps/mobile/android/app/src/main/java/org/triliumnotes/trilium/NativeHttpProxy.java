@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Streaming same-origin HTTP proxy for the sync worker, served by {@code TriliumWebViewClient}.
@@ -36,6 +37,10 @@ import java.util.function.Consumer;
  *   <li>Upstream {@code Set-Cookie} is re-exposed as {@code x-trilium-set-cookie}, since
  *       fetch() cannot read it and the WebView's cookie store must not adopt sync-server
  *       session cookies for the app origin.</li>
+ *   <li>{@code GET /_trilium_native_http/check?url=<encoded>} — tells whether Android blocks the
+ *       target, for the requests that do not go through the proxy.</li>
+ *   <li>A target that Android blocks (see {@link LocalNetworkGuard}) answers 502 with
+ *       {@code x-trilium-network-blocked}, without a connection.</li>
  *   <li>Failures inside the proxy itself answer 502 with {@code x-trilium-proxy-error}.</li>
  * </ul>
  *
@@ -46,16 +51,19 @@ final class NativeHttpProxy {
     static final String PREFIX = "/_trilium_native_http/";
     static final String MARKER_HEADER = "x-trilium-native-http";
     static final String ERROR_HEADER = "x-trilium-proxy-error";
+    static final String BLOCKED_HEADER = "x-trilium-network-blocked";
     private static final String HEADER_TUNNEL_PREFIX = "x-trilium-h-";
 
     private final Consumer<String> warn;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
+    private final Predicate<URL> isBlocked;
 
-    NativeHttpProxy(Consumer<String> warn, int connectTimeoutMs, int readTimeoutMs) {
+    NativeHttpProxy(Consumer<String> warn, int connectTimeoutMs, int readTimeoutMs, Predicate<URL> isBlocked) {
         this.warn = warn;
         this.connectTimeoutMs = connectTimeoutMs;
         this.readTimeoutMs = readTimeoutMs;
+        this.isBlocked = isBlocked;
     }
 
     static boolean isProxyPath(String path) {
@@ -72,11 +80,20 @@ final class NativeHttpProxy {
         if ("ping".equals(action)) {
             return synthetic(200, "OK", "pong", null);
         }
-        if (!"fetch".equals(action)) {
+        boolean isCheck = "check".equals(action);
+        if (!isCheck && !"fetch".equals(action)) {
             return error("Unknown proxy action: " + action);
         }
 
         try {
+            if (target != null && !target.isEmpty() && isBlocked.test(new URL(target))) {
+                InterceptedResponse blocked = error("Android blocks the local network for this app");
+                blocked.headers.put(BLOCKED_HEADER, "1");
+                return blocked;
+            }
+            if (isCheck) {
+                return synthetic(200, "OK", "open", null);
+            }
             return proxy(method, target, requestHeaders);
         } catch (Exception e) {
             return error(e.getClass().getSimpleName() + ": " + e.getMessage());

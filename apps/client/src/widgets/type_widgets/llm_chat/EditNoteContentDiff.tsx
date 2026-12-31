@@ -4,7 +4,7 @@ import { diffLines as jsDiffLines } from "diff";
 
 import { t } from "../../../services/i18n.js";
 import { MARKDOWN_NOTE_TYPE_MIME } from "../../../services/note_types.js";
-import { useNote } from "../../react/hooks.js";
+import { useNote } from "../../react/hooks/note.js";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText.js";
 import { renderMarkdown } from "./chat_markdown.js";
 
@@ -75,7 +75,11 @@ function DiffHunk({ edit, markdown }: { edit: NoteContentEdit; markdown: boolean
             {diffBlocks(edit.oldText, edit.newText).map((block, idx) => (
                 <div key={idx} className={`llm-diff-block llm-diff-block-${block.type}`}>
                     {markdown
-                        ? <ReadOnlyTextContent html={renderMarkdown(block.text)} className="llm-chat-markdown" />
+                        ? <ReadOnlyTextContent
+                            html={renderMarkdown(block.text)}
+                            className="llm-chat-markdown"
+                            hasStaticCode
+                        />
                         : <div className="llm-diff-code">{block.text || " "}</div>}
                 </div>
             ))}

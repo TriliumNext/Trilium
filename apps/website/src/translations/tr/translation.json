@@ -4,50 +4,78 @@
         "desktop_title": "Masaüstü uygulamasını indirin (v{{version}})",
         "architecture": "Mimari:",
         "older_releases": "Eski sürümleri görüntüle",
-        "server_title": "Birden fazla cihazdan erişim için bir sunucu kurun"
+        "server_title": "Birden fazla cihazdan erişim için bir sunucu kurun",
+        "nightly_title": "Gecelik sürümü deneyin",
+        "nightly_all_downloads": "Tüm gecelik indirmeler",
+        "nightly_learn_more": "Gecelik sürümler hakkında",
+        "nightly_subtitle": "Ana daldan her gün derlenir; en yeni özellikler ve düzeltmeler yayımlanmadan önce gelir. Gecelik bir kurulum dosyası kararlı kurulumunuzun yerini alır ve aynı notları açar. Gecelik bir sürüm veritabanını değiştirirse, kararlı sürüme dönmek bir yedeği geri yüklemek anlamına gelir."
     },
     "hero_section": {
-        "title": "Düşüncelerinizi organize edin. Kişisel bilgi birikiminizi oluşturun.",
-        "subtitle": "Trilium, not tutma ve kişisel bir bilgi tabanını düzenleme için açık kaynaklı bir çözümdür. Bunu masaüstünü bilgisayarınızda kullanabilir veya kendi barındırdığınız sunucuyla senkronize ederek notlarınızı gittiğiniz her yerde yanınızda bulundurabilirsiniz.",
+        "title": "Kişisel bilgi tabanınızı büyütün.",
+        "subtitle": "Bildiğiniz her şeyi, ihtiyaç duyduğunuz kadar derin tek bir not ağacında tutun. Masaüstünüzde ve telefonunuzda yazın, çizin ve plan yapın; notlarınıza herhangi bir tarayıcıdan ulaşmak için kendi çalıştırdığınız bir sunucu üzerinden senkronize edin.",
         "get_started": "Başlayın",
         "github": "GitHub",
         "dockerhub": "Docker Hub",
-        "screenshot_alt": "Trilium Notes masaüstü uygulamasının ekran görüntüsü",
+        "screenshot_alt": "Not ağacının yanında açık bir metin notuyla Trilium Notes masaüstü uygulaması",
         "tagline_no_account": "Hesap gerektirmez",
         "tagline_license": "AGPL-3.0 lisanslı",
         "tagline_cross_platform": "Çevrimdışı çalışır"
     },
     "organization_benefits": {
-        "title": "Organizasyon",
+        "title": "Notlarınızı kendi bildiğiniz gibi düzenleyin",
         "note_structure_title": "Not yapısı",
         "note_structure_description": "Notlar hiyerarşik olarak düzenlenebilir. Her not 'alt notlar' içerebildiği için klasörlere ihtiyaç duyulmaz. Tek bir not, hiyerarşinin birden fazla noktasına eklenebilir.",
-        "attributes_description": "Notlar arasında ilişkiler kurun veya kolay kategorizasyon için etiketler ekleyin. Tablolarda ve panolarda kullanılabilen yapılandırılmış bilgileri eklemek için öne çıkan öznitelikleri kullanın.",
+        "attributes_description": "Notlar arasında ilişkiler kurun veya kolay kategorizasyon için etiketler ekleyin. Tablolarda ve panolarda kullanılabilen yapılandırılmış bilgileri girmek için öne çıkarılmış özellikleri kullanın.",
         "hoisting_description": "Kişisel ve iş notlarınızı bir çalışma alanı altında gruplandırarak kolayca ayırın; bu sayede not ağacınız yalnızca belirli bir not kümesini gösterecek şekilde odaklanacaktır.",
         "attributes_title": "Not etiketleri ve ilişkileri",
         "hoisting_title": "İş alanları ve yükseltme",
         "screenshot_alt": "Trilium'da hiyerarşik not ağacı"
     },
     "productivity_benefits": {
-        "title": "Üretkenlik ve güvenlik",
+        "title": "Her gün işe yarayan güçlü özellikler",
         "revisions_title": "Note düzenlemeleri",
         "revisions_content": "Notlar arka planda düzenli olarak kaydedilir ve revizyonlar aracılığıyla geçmişe göz atılabilir ya da istenmeyen değişiklikler geri alınabilir. Revizyonlar ayrıca isteğe bağlı olarak da oluşturulabilir.",
         "sync_title": "Senkronizasyon",
         "sync_content": "Notlarınızı birden fazla cihaz arasında kolayca senkronize etmek ve cep telefonunuzdan bir PWA kullanarak erişmek için kendi sunucunuzu (self-hosted) veya bir bulut örneğini (cloud instance) kullanın.",
         "protected_notes_title": "Korumalı notlar",
         "protected_notes_content": "Hassas kişisel verilerinizi, notları şifreleyerek ve şifre korumalı bir oturumla kilitleyerek güven altına alın.",
-        "search_title": "Gelişmiş arama",
-        "search_content": "Ya da notların içindeki metinleri arayabilir ve üst not veya derinlik filtrelerini kullanarak aramayı daraltabilirsiniz.",
+        "search_title": "Arama ve hızlı gezinme",
+        "search_content": "Bulanık eşleştirmeyle başlığına göre herhangi bir nota veya komuta atlayın ya da notlarınızda, OCR sayesinde görsellerin ve PDF'lerin içindeki metinler dahil, tam metin araması yapın.",
         "web_clipper_title": "Web clipper",
         "web_clipper_content": "Web sayfalarını (veya ekran görüntülerini) alın ve Web Clipper tarayıcı uzantısını kullanarak bunları doğrudan Trilium'a ekleyin.",
-        "auth_title": "Güvenli oturum açma"
+        "auth_title": "Güvenli oturum açma",
+        "auth_content": "Sunucu oturum açma işleminizi çok faktörlü kimlik doğrulamayla (TOTP) koruyun ya da OpenID Connect ile kimlik sağlayıcınız üzerinden oturum açın.",
+        "templates_title": "Şablonlar",
+        "templates_content": "Hazır yapısı, özellikleri ve içeriği olan yeniden kullanılabilir not şablonları tanımlayın, ardından tek tıkla bunlardan yeni notlar oluşturun.",
+        "share_title": "Notları web'de paylaşın",
+        "share_content": "Bir sunucunuz varsa, notlarınızın herhangi bir alt ağacını, herkesin hesap olmadan göz atabileceği herkese açık, salt okunur bir web sitesi olarak yayımlayın.",
+        "api_title": "REST API",
+        "api_content": "Trilium'un yerleşik REST API'siyle notlarınızı HTTP üzerinden programlı olarak okuyun, oluşturun ve güncelleyin; otomasyonlar ve üçüncü taraf bütünleştirmeler için idealdir."
     },
     "faq": {
-        "database_answer": "Tüm notlarınız, uygulama klasöründeki bir SQLite veritabanında saklanacaktır. Trilium'un düz metin dosyaları yerine bir veritabanı kullanmasının nedeni, hem performans hem de klonlar (ağaç yapısında aynı notun birden fazla yerde bulunması) gibi bazı özelliklerin uygulanmasının çok daha zor olmasıdır. Uygulama klasörünü bulmak için “Hakkında” penceresine gidin.",
+        "database_answer": "Tüm notlarınız bir uygulama klasöründeki SQLite veritabanında saklanır. Trilium iki nedenle düz metin dosyaları yerine veritabanı kullanır: başarım ve aynı notu ağaçta birden fazla yere yerleştirmek gibi bazı özelliklerin başka türlü uygulanmasının çok daha zor olması. Uygulama klasörünü bulmak için Hakkında penceresine gitmeniz yeterli.",
         "server_question": "Trilium'u kullanmak için bir sunucuya ihtiyacım var mı?",
-        "server_answer": "Hayır; sunucu, web tarayıcısı üzerinden erişime izin verir ve birden fazla cihazınız varsa senkronizasyonu yönetir. Başlamak için masaüstü uygulamasını indirip kullanmanız yeterlidir."
+        "server_answer": "Hayır; sunucu, web tarayıcısı üzerinden erişime izin verir ve birden fazla cihazınız varsa senkronizasyonu yönetir. Başlamak için masaüstü uygulamasını indirip kullanmanız yeterlidir.",
+        "title": "Sıkça Sorulan Sorular",
+        "mobile_question": "Mobil uygulama var mı?",
+        "mobile_answer": "Evet, Android'de: uygulama <0>Google Play</0>'de. Notlarınızın tam bir kopyasını telefonda tutar, çevrim dışı çalışır ve sunucunuzla eşitlenir. iOS için de yayınlamayı planlıyoruz. O zamana kadar diğer cihazlarda sunucunuzu bir web tarayıcısında açıp PWA olarak kurabilirsiniz.",
+        "database_question": "Veriler nerede saklanıyor?",
+        "scaling_question": "Uygulama çok sayıda notla ne kadar iyi ölçekleniyor?",
+        "scaling_answer": "Kullanıma bağlı olarak uygulama en az 100.000 notu sorunsuz işleyebilmelidir. Trilium bir dosya deposundan (örneğin NextCloud gibi) çok bir bilgi tabanı uygulaması olarak tasarlandığından, her biri 1 GB olan çok sayıda büyük dosya yüklenirken senkronizasyonun bazen başarısız olabileceğini unutmayın.",
+        "network_share_question": "Veritabanımı bir ağ sürücüsü üzerinden paylaşabilir miyim?",
+        "network_share_answer": "Hayır, bir SQLite veritabanını ağ sürücüsü üzerinden paylaşmak genellikle iyi bir fikir değildir. Bazen çalışabilse de, ağ üzerindeki kusurlu dosya kilitleri nedeniyle veritabanının bozulma olasılığı vardır.",
+        "security_question": "Verilerim nasıl korunuyor?",
+        "security_answer": "Varsayılan olarak notlar şifrelenmez ve doğrudan veritabanından okunabilir. Bir not şifreli olarak işaretlendiğinde AES-128-CBC ile şifrelenir.",
+        "free_question": "Trilium ücretsiz mi?",
+        "free_answer": "Evet, tamamen. Trilium, AGPL-3.0 lisansı altında ücretsiz ve açık kaynaklıdır; ücretli katmanları, hesapları veya ücret karşılığı açılan özellikleri yoktur. Onu dilediğiniz gibi kullanabilir, kendi sunucunuzda barındırabilir ve değiştirebilirsiniz.",
+        "cloud_question": "Barındırılan veya bulut sürümü var mı?",
+        "cloud_answer": "Henüz resmi bir sürüm yok, ancak gelecekte sunmak istediğimiz bir şey. Şimdilik Trilium kendi sunucunuzda barındırılır: masaüstü uygulamasını çalıştırın veya sunucuyu kendiniz barındırın. Bir sunucu yönetmek istemiyorsanız <0>PikaPods</0> gibi üçüncü taraf sağlayıcılar yönetilen Trilium barındırması sunar.",
+        "collaboration_question": "Birden fazla kişi aynı notlar üzerinde birlikte çalışabilir mi?",
+        "collaboration_answer": "Trilium tek kullanıcılı bir uygulama olarak tasarlanmıştır. Kendi notlarınızı tüm cihazlarınızda senkronize edebilir ve başkalarının görmesi için salt okunur notları web'de yayımlayabilirsiniz, ancak aynı notların gerçek zamanlı çok kullanıcılı düzenlenmesi desteklenmez.",
+        "more_questions": "Hâlâ sorunuz mu var? <0>Topluluğa sorun</0>"
     },
     "note_types": {
-        "title": "Bilgilerinizi sunmanın çeşitli yolları",
+        "title": "Her tür içerik için bir not türü",
         "text_title": "Metin notları",
         "text_description": "Notlar; tablolar, resimler, matematik ifadeleri ve sözdizimi vurgulamalı kod bloklarını destekleyen görsel (WYSIWYG) bir düzenleyiciyle düzenlenir. Markdown benzeri sözdizimini veya eğik çizgi komutlarını kullanarak metni hızla biçimlendirin.",
         "code_title": "Kod notları",
@@ -59,19 +87,50 @@
         "mermaid_title": "Denizkızı şemaları",
         "mermaid_description": "Denizkızı sözdizimini kullanarak akış şemaları, sınıf ve sıra şemaları, Gantt şemaları ve daha pek çok şema oluşturun.",
         "mindmap_title": "Zihin haritası",
-        "mindmap_description": "Düşüncelerinizi görsel olarak düzenleyin ya da bir beyin fırtınası yapın."
+        "mindmap_description": "Düşüncelerinizi görsel olarak düzenleyin ya da beyin fırtınası yapın.",
+        "subtitle": "Her şey bir paragrafa düzgünce sığmaz. Trilium, zengin metin ve koddan hesap tablolarına, diyagramlara, zihin haritalarına ve el yazısına kadar çeşitli not türleri sunar; böylece her fikri ona en uygun biçimde yakalayabilir ve bunları ağacınızda serbestçe karıştırabilirsiniz.",
+        "handwriting_title": "El yazısı",
+        "handwriting_description": "Kalem veya ekran kalemiyle; çizgili, kareli veya noktalı kâğıt üzerinde ya da sınırsız bir tuvalde, basınca duyarlı mürekkep, vurgulayıcı ve kendiliğinden düzelen şekillerle elle yazın. Bir PDF'nin sayfalarının üzerine yazın ve sayfalarınızı OneNote, RNote ve Xournal++'tan içe aktarın.",
+        "others_label": "Ve daha fazlası",
+        "notemap_title": "Not haritası",
+        "relationmap_title": "İlişki haritası",
+        "savedsearch_title": "Kayıtlı aramalar",
+        "rendernote_title": "İşleme notu",
+        "webview_title": "Web görünümleri",
+        "markdown_title": "Markdown",
+        "markdown_description": "Düz metni mi tercih ediyorsunuz? Notlarınızı doğrudan Markdown ile yazın; taşınabilir ve sürümlemesi kolay kalırlar, tablolar, kod blokları ve zengin biçimlendirme ise yan yana ön izlemede yine görüntülenir.",
+        "spreadsheet_title": "Hesap tablosu",
+        "spreadsheet_description": "Formüller, koşullu biçimlendirme, veri doğrulama, sıralama ve süzme özellikleriyle tablo verileri için tam özellikli bir hesap tablosu. Excel (.xlsx) ve CSV dosyalarını içe ve dışa aktarın."
     },
     "collections": {
-        "title": "Koleksiyonlar",
-        "calendar_title": "Takvim"
+        "title": "Notlarınızı her açıdan görün",
+        "calendar_title": "Takvim",
+        "subtitle": "Koleksiyonlar bir not grubuna amaca özel bir görünüm kazandırır. Aynı notları takvim, tablo, Kanban panosu, etkileşimli harita ve daha fazlası olarak görüntüleyin, ihtiyaçlarınız değiştikçe düzenler arasında geçiş yapın.",
+        "calendar_description": "Kişisel veya profesyonel etkinliklerinizi tüm gün ve çok günlük etkinlik desteğiyle bir takvimde düzenleyin. Hafta, ay ve yıl görünümleriyle etkinliklerinizi bir bakışta görün. Etkinlik eklemek veya sürüklemek kolaydır.",
+        "table_title": "Tablo",
+        "table_description": "Notlarla ilgili bilgileri metin, sayı, onay kutusu, tarih ve saat, bağlantı ve renk gibi çeşitli sütun türleri ve ilişki desteğiyle tablo yapısında görüntüleyin ve düzenleyin. İsterseniz notları tablonun içinde bir ağaç hiyerarşisiyle gösterin.",
+        "board_title": "Kanban Panosu",
+        "board_description": "Görevlerinizi veya proje durumunuzu bir Kanban panosunda düzenleyin; yeni ögeler ve sütunlar oluşturmak kolaydır, durumlarını ise pano üzerinde sürükleyerek değiştirebilirsiniz.",
+        "geomap_title": "Coğrafi harita",
+        "geomap_description": "Tatillerinizi planlayın veya ilgi çekici noktalarınızı özelleştirilebilir işaretçilerle doğrudan bir coğrafi haritada işaretleyin. Güzergâhları izlemek için kaydedilmiş GPX izlerini görüntüleyin.",
+        "presentation_title": "Sunum",
+        "presentation_description": "Bilgileri slaytlar halinde düzenleyin ve yumuşak geçişlerle tam ekran sunun. Slaytlar kolay paylaşım için PDF olarak da dışa aktarılabilir.",
+        "dashboard_title": "Kontrol paneli",
+        "dashboard_description": "Notlarınızı ızgara üzerinde sürüklenebilir, yeniden boyutlandırılabilir kutucuklar olarak düzenleyin. Notlar içeriklerini bir bakışta gösteren canlı widget'lara dönüşür; her şeyi tek bir yerde toplayan kişisel bir ana sayfa veya proje özeti oluşturmak için idealdir."
     },
     "header": {
         "documentation": "Dokümantasyon",
-        "support-us": "Destekle"
+        "support-us": "Destekle",
+        "get-started": "Başlayın",
+        "resources": "Kaynaklar",
+        "language": "Dil"
     },
     "resources": {
         "download": "İndir",
-        "website": "Website"
+        "website": "Website",
+        "title": "Kaynaklar",
+        "icon_packs": "Simge paketleri",
+        "icon_packs_intro": "Bir simge paketi kullanarak notlarınız için kullanılabilen simgelerin seçimini genişletin. Simge paketleri hakkında daha fazla bilgi için <DocumentationLink>resmi belgelere</DocumentationLink> bakın."
     },
     "section_nav": {
         "note_types": "Not türleri",
@@ -81,6 +140,164 @@
         "collections": "Koleksiyonlar",
         "scripting": "Betikleme",
         "ai_integration": "Yapay zeka",
-        "faq": "SSS"
+        "faq": "SSS",
+        "organization": "Organizasyon"
+    },
+    "import": {
+        "title": "Notlarınız asla kilitli kalmaz",
+        "subtitle": "Notlarınızı dilediğiniz gibi taşıyabilirsiniz. İstediğiniz zaman onları başka uygulamalardan getirin, açık biçimlerde dışarı alın ya da şık belgelere dönüştürün.",
+        "pillar_import_title": "İçe aktar",
+        "pillar_import_description": "Notlarınızı yapılarıyla birlikte başka uygulamalardan alın ya da standart Markdown, HTML ve OPML dosyalarını içe aktarın.",
+        "pillar_export_title": "Dışa aktar",
+        "pillar_export_description": "Herhangi bir notu veya ağacınızın tamamını istediğiniz zaman açık, taşınabilir bir biçimde dışarı alın:",
+        "pillar_export_markdown": "Taşınabilir düz metin için Markdown",
+        "pillar_export_html": "Bağımsız sayfalar için HTML",
+        "pillar_export_opml": "Ana hatlar için OPML",
+        "pillar_pdf_title": "PDF olarak yazdır",
+        "pillar_pdf_description": "Notlarınızı şık, kitap gibi bir PDF'ye dönüştürün:",
+        "pillar_pdf_single": "Tek bir not",
+        "pillar_pdf_subtree": "Sırası korunan bir alt ağacın tamamı",
+        "pillar_pdf_ready": "Yazdırmaya veya paylaşmaya hazır",
+        "sources_label": "Doğrudan içe aktarılabilen kaynaklar",
+        "onenote_title": "Microsoft OneNote",
+        "notion_title": "Notion",
+        "keep_title": "Google Keep",
+        "evernote_title": "Evernote",
+        "anytype_title": "Anytype",
+        "obsidian_title": "Obsidian"
+    },
+    "ai_integration": {
+        "title": "Kuralları sizin koyduğunuz yapay zekâ",
+        "subtitle": "İsteğe bağlı ve tamamen sizin koşullarınızla. Yapay zekâ özellikleri isteğe bağlıdır ve varsayılan olarak kapalıdır: siz etkinleştirip kendi sağlayıcınızı bağlamadıkça notlarınız hiçbir yere gönderilmez.",
+        "screenshot_alt": "Yerleşik araçlarla sizin adınıza not oluşturan Trilium yapay zekâ sohbeti",
+        "chat_title": "Notlarınızla sohbet edin",
+        "chat_description": "Kendi notlarınızın içeriğinden yararlanabilen yerleşik bir sohbette sorular sorun ve beyin fırtınası yapın.",
+        "tools_title": "Notlarınızla çalışan yapay zekâ",
+        "tools_description": "Bir asistanın yerleşik araçlar aracılığıyla sizin adınıza not aramasına, oluşturmasına ve güncellemesine izin verin.",
+        "providers_title": "Sizin sağlayıcınız, sizin anahtarlarınız",
+        "providers_description": "OpenAI, Anthropic veya Google'ı kendi API anahtarınızla bağlayın ya da Trilium'u kendi sunucunuzda barındırılan, OpenAI uyumlu bir modele yönlendirin. Notlarınızı MCP üzerinden harici asistanlara açın.",
+        "learn_more": "Daha fazla bilgi"
+    },
+    "scripting": {
+        "title": "Hayal edebiliyorsanız, betiğini de yazabilirsiniz",
+        "subtitle": "Trilium yalnızca not saklanan bir yer değil, programlanabilir. Uygulamada veya sunucuda çalışan JavaScript yazın, kendi arayüzünüzü oluşturun ve tek satırlık bir düzeltmeden tam bir özel uygulamaya kadar iş akışlarınızı otomatikleştirin.",
+        "screenshot_alt": "Betikle oluşturulmuş etkileşimli bir analog saat gösteren Trilium işleme notu",
+        "widgets_title": "Özel widget'lar",
+        "widgets_description": "Ön yüz JavaScript'i kullanarak Trilium arayüzüne kendi düğmelerinizi, panellerinizi ve başlatıcı widget'larınızı ekleyin.",
+        "backend_title": "Arka uç betikleri ve olaylar",
+        "backend_description": "Sunucu tarafı betikleri bir zamanlamayla ya da not oluşturma veya değiştirme gibi olaylara yanıt olarak çalıştırın.",
+        "render_title": "İşleme notları",
+        "render_description": "Burada gösterilen saat gibi, doğrudan bir notun içinde görüntülenen etkileşimli panolar ve mini uygulamalar oluşturun.",
+        "api_title": "Betik API'si",
+        "api_description": "Hem ön yüz hem de arka uç betiklerinin kullanabildiği; notlar, dallar, özellikler ve arama için türü belirli bir API."
+    },
+    "final_cta": {
+        "title": "Bilgi tabanınızı büyütmeye başlayın",
+        "description": "Her şeyi tek bir açık kaynak uygulamada düzenleyin: hiyerarşik notlar, güçlü arama ve sizin denetiminizdeki bir sunucuya senkronizasyon.",
+        "get_started": "Başlayın"
+    },
+    "components": {
+        "link_learn_more": "Daha fazla bilgi..."
+    },
+    "download_now": {
+        "text": "Hemen indirin ",
+        "platform_big": "{{platform}} için v{{version}}",
+        "platform_small": "{{platform}} için",
+        "linux_big": "Linux için v{{version}}",
+        "linux_small": "Linux için",
+        "more_platforms": "Diğer platformlar ve sunucu kurulumu"
+    },
+    "footer": {
+        "copyright_and_the": " ve ",
+        "copyright_community": "topluluk"
+    },
+    "social_buttons": {
+        "github": "GitHub",
+        "github_discussions": "GitHub Discussions",
+        "matrix": "Matrix",
+        "reddit": "Reddit"
+    },
+    "support_us": {
+        "title": "Bizi destekleyin",
+        "financial_donations_title": "Maddi bağışlar",
+        "financial_donations_description": "Trilium <Link>yüzlerce saatlik emekle</Link> geliştirilip bakımı yapılıyor. Desteğiniz onun açık kaynak kalmasını sağlar, özellikleri geliştirir ve barındırma gibi masrafları karşılar.",
+        "financial_donations_cta": "Uygulamanın ana geliştiricisini (<Link>eliandoran</Link>) şu yollarla desteklemeyi düşünebilirsiniz:",
+        "github_sponsors": "GitHub Sponsors",
+        "paypal": "PayPal",
+        "buy_me_a_coffee": "Buy Me A Coffee"
+    },
+    "contribute": {
+        "title": "Katkıda bulunmanın diğer yolları",
+        "way_translate": "Uygulamayı <Link>Weblate</Link> üzerinden ana dilinize çevirin.",
+        "way_community": "<Discussions>GitHub Discussions</Discussions> veya <Matrix>Matrix</Matrix> üzerinde toplulukla etkileşime geçin.",
+        "way_reports": "Hataları <Link>GitHub issues</Link> üzerinden bildirin.",
+        "way_document": "Belgelerdeki eksikleri bize bildirerek ya da rehberler, SSS veya öğreticiler yazarak belgeleri geliştirin.",
+        "way_market": "Duyurun: Trilium Notes'u arkadaşlarınızla ya da bloglarda ve sosyal medyada paylaşın."
+    },
+    "404": {
+        "title": "404: Bulunamadı",
+        "description": "Aradığınız sayfa bulunamadı. Silinmiş olabilir ya da adres yanlış olabilir."
+    },
+    "download_helper_desktop_windows": {
+        "title_x64": "Windows 64 bit",
+        "title_arm64": "ARM üzerinde Windows",
+        "description_x64": "Windows 10 ve 11 çalıştıran Intel veya AMD cihazlarla uyumludur.",
+        "description_arm64": "ARM cihazlarla uyumludur (örn. Qualcomm Snapdragon ile).",
+        "quick_start": "Winget ile kurmak için:",
+        "download_exe": "Kurulum Dosyasını İndir (.exe)",
+        "download_zip": "Taşınabilir (.zip)",
+        "download_scoop": "Scoop"
+    },
+    "download_helper_desktop_linux": {
+        "title_x64": "Linux 64 bit",
+        "title_arm64": "ARM üzerinde Linux",
+        "description_x64": "x86_64 mimarisiyle uyumlu, çoğu Linux dağıtımı için.",
+        "description_arm64": "aarch64 mimarisiyle uyumlu, ARM tabanlı Linux dağıtımları için.",
+        "quick_start": "Dağıtımınıza göre uygun bir paket biçimi seçin:",
+        "download_deb": ".deb",
+        "download_rpm": ".rpm",
+        "download_flathub": "Flathub",
+        "download_appimage": ".AppImage",
+        "download_zip": "Taşınabilir (.zip)",
+        "download_nixpkgs": "nixpkgs",
+        "download_aur": "AUR"
+    },
+    "download_helper_desktop_macos": {
+        "title_x64": "Intel için macOS",
+        "title_arm64": "Apple Silicon için macOS",
+        "description_x64": "macOS Ventura veya üzerini çalıştıran Intel tabanlı Mac'ler için.",
+        "description_arm64": "M1 ve M2 yongalı olanlar gibi Apple Silicon Mac'ler için.",
+        "quick_start": "Homebrew ile kurmak için:",
+        "download_dmg": "Kurulum Dosyasını İndir (.dmg)",
+        "download_homebrew_cask": "Homebrew Cask",
+        "download_zip": "Taşınabilir (.zip)"
+    },
+    "download_helper_server_docker": {
+        "title": "Docker ile kendi sunucunuzda",
+        "description": "Bir Docker kapsayıcısıyla Windows, Linux veya macOS üzerinde kolayca dağıtın.",
+        "download_dockerhub": "Docker Hub",
+        "download_ghcr": "ghcr.io"
+    },
+    "download_helper_server_linux": {
+        "title": "Linux üzerinde kendi sunucunuzda",
+        "description": "Trilium Notes'u çoğu dağıtımla uyumlu olarak kendi sunucunuzda veya VPS'inizde dağıtın.",
+        "download_tar_x64": "x64 (.tar.xz)",
+        "download_tar_arm64": "ARM (.tar.xz)",
+        "download_nixos": "NixOS modülü"
+    },
+    "download_helper_server_hosted": {
+        "title": "Ücretli barındırma",
+        "description": "Kolay erişim ve yönetim için ücretli bir hizmet olan PikaPods üzerinde barındırılan Trilium Notes. Trilium ekibiyle doğrudan bağlantılı değildir.",
+        "download_pikapod": "PikaPods üzerinde kur"
+    },
+    "download_helper_nightly": {
+        "desktop_description": "Bu bilgisayar için en son masaüstü sürümü. Diğerini almak için yukarıdaki mimari seçicisini kullanın.",
+        "download_flatpak": ".flatpak",
+        "android_title": "Android",
+        "android_description": "Mobil uygulama notlarınızın tam bir kopyasını telefonda tutar, çevrim dışı çalışır ve sunucunuzla senkronize olur.",
+        "download_apk": "APK'yı İndir (.apk)",
+        "server_title": "Sunucu",
+        "server_description": "Docker kalıbı veya Linux paketi olarak en son sunucu sürümü.",
+        "server_quick_start": "Docker ile çalıştırmak için:"
     }
 }

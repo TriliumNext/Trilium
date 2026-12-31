@@ -1,24 +1,18 @@
-// ck-find-result and ck-find-result_selected are the styles ck-editor
-// uses for highlighting matches, use the same one on CodeMirror
-// for consistency
-import type Mark from "mark.js";
-
-import { revealElement } from "../services/collapsible.js";
+import { revealElement } from "../services/bookmark_jump.js";
+import {
+    addHighlights, findRegExpRanges, findTermRanges, removeHighlights, scrollRangeIntoView,
+    WindowedHighlight
+} from "../services/highlight_matches.js";
 import utils from "../services/utils.js";
 import type FindWidget from "./find.js";
+import type { CloseGuard } from "./find.js";
 import MergedFind, {
-    type FindOptions, type FindTarget, getScrollingContainerTop, type HostFindTarget, toFindResult
+    type FindCheck, type FindOptions, type FindTarget, getScrollingContainerTop,
+    type HighlightOptions, type HostFindTarget, toFindResult
 } from "./merged_find";
-import { watchEmbedFindTargets } from "./type_widgets/text/content_embed_tools";
 
-const FIND_RESULT_SELECTED_CSS_CLASSNAME = "ck-find-result_selected";
-const FIND_RESULT_CSS_CLASSNAME = "ck-find-result";
-// Muted highlight for the non-seed tokens of a multi-token search (jump-to-match). Styled in the
-// FindWidget's style block. Deliberately distinct from FIND_RESULT_CSS_CLASSNAME so these marks are
-// not counted as primary matches and Enter/F3 keeps cycling only the seed.
-const FIND_RESULT_SECONDARY_CSS_CLASSNAME = "find-result-secondary";
 // The content of an embed searches itself, and its title row is not searched.
-const EMBED_EXCLUSION = [ ".include-note-wrapper", ".include-note-wrapper *" ];
+const EMBED_EXCLUSION = [ ".include-note-wrapper" ];
 
 /** "Search in note" in the rendered content of a note, such as a read-only text note. */
 export default class FindInHtml {
@@ -33,23 +27,37 @@ export default class FindInHtml {
         this.parent = parent;
     }
 
-    async performFind(searchTerm: string, matchCase: boolean, wholeWord: boolean) {
+    /** Searches, or returns `null` without a change once `check` fails after an await. */
+    async performFind(
+        searchTerm: string, matchCase: boolean, wholeWord: boolean, check: FindCheck = () => true
+    ) {
         const $content = await this.parent?.noteContext?.getContentElement();
+        if (!check()) return null;
         const content = $content?.[0];
         if (!content) {
             return toFindResult(0, null);
         }
 
         const find = this.getFind(content);
-        const totalFound = await find.find(searchTerm, { matchCase, wholeWord });
+        const totalFound = await find.find(searchTerm, { matchCase, wholeWord }, check);
+        if (!check()) return null;
         this.current = totalFound ? find.getStartMatch(getScrollingContainerTop(content)) : null;
         find.highlight(this.current);
         return toFindResult(totalFound, this.current);
     }
 
-    async findNext(_direction: -1 | 1, _currentFound: number, nextFound: number) {
+    /** Makes match `nextFound` the current one. Returns whether it did. */
+    async findNext(
+        _direction: number, _currentFound: number, nextFound: number, options?: HighlightOptions
+    ) {
         this.current = nextFound;
-        this.find?.highlight(nextFound);
+        this.find?.highlight(nextFound, options);
+        return true;
+    }
+
+    /** The targets of the matches, for the scroll rail. */
+    getMatchTargets(options: { isStale: boolean }) {
+        return this.find?.getMatchTargets(options) ?? [];
     }
 
     /**
@@ -64,7 +72,8 @@ export default class FindInHtml {
         await this.target?.highlightExtraTokens(tokens);
     }
 
-    async findBoxClosed(_totalFound: number, _currentFound: number) {
+    /** Removes the matches and the watchers. Rendered content takes no selection and no focus. */
+    async findBoxClosed(_guard?: CloseGuard) {
         this.stopWatching?.();
         this.stopWatching = null;
         this.find?.close(null);
@@ -81,26 +90,32 @@ export default class FindInHtml {
             this.find = new MergedFind(this.target);
         }
 
-        this.stopWatching ??= watchEmbedFindTargets(content, () => this.parent.invalidateResults());
+        this.stopWatching ??= this.find.watchEmbeds(content,
+            (reason) => this.parent.invalidateResults(reason));
         return this.find;
     }
 
 }
 
-/** Searches rendered content, which it cannot change, by marking up its matches. */
+/** Searches rendered content, which it cannot change, by highlighting the ranges of its matches. */
 export class HtmlFindTarget implements FindTarget {
 
-    private mark: Mark | null = null;
-    protected matches: HTMLElement[] = [];
-    /** The elements that wrap the matches and the extra tokens, which `unmark()` removes. */
-    private markElements: HTMLElement[] = [];
-    private current: HTMLElement | null = null;
+    protected matches: Range[] = [];
+    private current: Range | null = null;
+    private readonly drawnMatches: WindowedHighlight;
+    /**
+     * The extra tokens, in the muted style. They are not matches, so Enter and F3 keep cycling
+     * only {@link matches}.
+     */
+    private readonly drawnExtraTokens: WindowedHighlight;
 
     /** Searches `root`, apart from the elements that the `exclude` selectors match. */
-    constructor(readonly root: HTMLElement, private readonly exclude: string[] = []) {}
+    constructor(readonly root: HTMLElement, private readonly exclude: string[] = []) {
+        this.drawnMatches = new WindowedHighlight("find-result", root);
+        this.drawnExtraTokens = new WindowedHighlight("find-result-secondary", root);
+    }
 
     async find(term: string, { matchCase, wholeWord }: FindOptions) {
-        const mark = await this.getMark();
         this.unmark();
         if (!term) {
             return 0;
@@ -111,33 +126,42 @@ export class HtmlFindTarget implements FindTarget {
             wholeWordChar + utils.escapeRegExp(term) + wholeWordChar,
             matchCase ? "g" : "gi"
         );
-        await new Promise<void>((done) => mark.markRegExp(regExp, {
-            element: "span",
-            className: FIND_RESULT_CSS_CLASSNAME,
-            exclude: this.exclude,
-            each: (element) => this.addMarkElement(element, this.matches),
-            done: () => done()
-        }));
+        this.matches = findRegExpRanges(this.root, regExp, { exclude: this.exclude });
+        this.drawnMatches.add(this.matches);
         return this.matches.length;
     }
 
-    highlight(index: number | null) {
-        this.current?.classList.remove(FIND_RESULT_SELECTED_CSS_CLASSNAME);
+    highlight(index: number | null, options?: HighlightOptions) {
+        if (this.current) {
+            removeHighlights("find-result-selected", [ this.current ]);
+        }
         this.current = index === null ? null : this.matches[index] ?? null;
         if (!this.current) {
             return;
         }
 
         // Reveal matches inside collapsed <details> and inactive tabs, like native find-in-page.
-        // Must precede scrollIntoView so the target is laid out first (#10616).
-        revealElement(this.current, this.root);
-        this.current.scrollIntoView({ block: "center", inline: "center" });
-        this.current.classList.add(FIND_RESULT_SELECTED_CSS_CLASSNAME);
+        // Must precede scrolling so the target is laid out first (#10616).
+        const parent = this.current.startContainer.parentElement;
+        if (parent) {
+            revealElement(parent, this.root);
+        }
+        scrollRangeIntoView(this.current, options?.isInstant ? "instant" : undefined);
+        addHighlights("find-result-selected", [ this.current ]);
     }
 
     getFirstMatchBelow(top: number) {
         const index = this.matches.findIndex((match) => match.getBoundingClientRect().top >= top);
         return index >= 0 ? index : null;
+    }
+
+    /** The ranges of the matches. One whose content was written again names nothing. */
+    getMatchTargets() {
+        return [ ...this.matches ];
+    }
+
+    countMatches() {
+        return this.matches.length;
     }
 
     canReplace() {
@@ -154,76 +178,54 @@ export class HtmlFindTarget implements FindTarget {
 
     close() {
         this.unmark();
-        return false;
+        return null;
     }
 
     /**
      * Highlights `tokens` with the muted secondary style, which the primary matches keep
-     * cycling through. mark.js escapes each keyword, so a regex metacharacter cannot inject.
+     * cycling through. The tokens match literally, so a regex metacharacter cannot inject.
      */
     async highlightExtraTokens(tokens: string[]) {
-        const cleaned = tokens.filter((token) => token.length > 0);
-        if (!this.mark || cleaned.length === 0) {
-            return;
-        }
-
-        const { mark } = this;
-        await new Promise<void>((done) => mark.mark(cleaned, {
-            element: "span",
-            className: FIND_RESULT_SECONDARY_CSS_CLASSNAME,
-            separateWordSearch: false,
-            exclude: this.exclude,
-            each: (element) => this.addMarkElement(element),
-            done: () => done()
-        }));
-    }
-
-    private async getMark() {
-        this.mark ??= new (await import("mark.js")).default(this.root);
-        return this.mark;
-    }
-
-    private addMarkElement(element: Element, list?: HTMLElement[]) {
-        if (element instanceof HTMLElement) {
-            this.markElements.push(element);
-            list?.push(element);
-        }
+        this.drawnExtraTokens.add(findTermRanges(this.root, tokens, { exclude: this.exclude }));
     }
 
     /**
-     * Unwraps the elements of this target only. `Mark.unmark()` would remove the marks of every
-     * target in its root, such as those of the embeds in a note.
+     * Removes the ranges of this target only, not those of the other targets in its root, such as
+     * the embeds in a note.
      */
     private unmark() {
-        for (const element of this.markElements) {
-            const parent = element.parentNode;
-            if (!parent) continue;
-
-            element.replaceWith(...element.childNodes);
-            parent.normalize();
+        this.drawnMatches.clear();
+        this.drawnExtraTokens.clear();
+        if (this.current) {
+            removeHighlights("find-result-selected", [ this.current ]);
         }
-        this.markElements = [];
         this.matches = [];
         this.current = null;
     }
 
 }
 
-/** Searches the rendered content of a note, whose embeds search their own content. */
+/**
+ * Searches the rendered content of a note, or of an embed box, whose embeds search their own
+ * content.
+ */
 export class HtmlNoteFindTarget extends HtmlFindTarget implements HostFindTarget {
 
     constructor(root: HTMLElement) {
         super(root, EMBED_EXCLUSION);
     }
 
+    /** The embeds in the content that no other embed in it holds. */
     getEmbeds() {
-        return [ ...this.root.querySelectorAll<HTMLElement>(".include-note") ]
-            .filter((embed) => !embed.parentElement?.closest(".include-note"));
+        return [ ...this.root.querySelectorAll<HTMLElement>(".include-note") ].filter((embed) => {
+            const outer = embed.parentElement?.closest(".include-note");
+            return !outer || !this.root.contains(outer);
+        });
     }
 
     countMatchesBefore(embed: HTMLElement) {
         return this.matches.filter(
-            (match) => embed.compareDocumentPosition(match) & Node.DOCUMENT_POSITION_PRECEDING
+            (match) => embed.compareDocumentPosition(match.startContainer) & Node.DOCUMENT_POSITION_PRECEDING
         ).length;
     }
 

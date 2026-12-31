@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({
     isSupported: vi.fn()
 }));
 
-vi.mock("../react/hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../react/hooks")>()),
+vi.mock("../react/hooks/options", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../react/hooks/options")>()),
     useTriliumOptionBool: (name: string) => [
         (name === "transcriptionEnabled" && mocks.transcriptionEnabled)
             || (name === "transcriptionKeepRecordings" && mocks.keepRecordings),
@@ -334,12 +334,15 @@ describe("RecordMeetingButton", () => {
         expect(button()?.textContent).not.toContain("stop_with_issue");
         await report({ sourceIssues: { microphone: "no_audio", system: "silent" } });
         await report({ sourceIssues: { microphone: "silent", system: "silent" } });
+        await report({ sourceIssues: { microphone: "not_captured", system: "no_audio" } });
         const keys = mocks.showError.mock.calls.map(([ message ]) => String(message).split(" ")[0]);
         expect(keys).toEqual([
             "record_meeting.not_captured_system",
             "record_meeting.no_audio_microphone",
             "record_meeting.silent_system",
-            "record_meeting.silent_microphone"
+            "record_meeting.silent_microphone",
+            "record_meeting.not_captured_microphone",
+            "record_meeting.no_audio_system"
         ]);
         window.electronApi = undefined;
     });

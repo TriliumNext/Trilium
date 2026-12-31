@@ -1,6 +1,6 @@
 import "./other.css";
 
-import { SANITIZER_DEFAULT_ALLOWED_TAGS } from "@triliumnext/commons";
+import { SANITIZER_DEFAULT_ALLOWED_TAGS } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { useMemo, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -13,7 +13,9 @@ import { Card, CardSection, OptionCardSection } from "../../react/Card";
 import FormDropdownList from "../../react/FormDropdownList";
 import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
-import { useTriliumOption, useTriliumOptionBool, useTriliumOptionJson } from "../../react/hooks";
+import {
+    useTriliumOption, useTriliumOptionBool, useTriliumOptionJson
+} from "../../react/hooks/options";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 import TimeSelector from "./components/TimeSelector";
 
@@ -21,6 +23,7 @@ export default function OtherSettings() {
     return (
         <>
             <OptionsPageHeader />
+            <CanvasSettings />
             <SearchSettings />
             <SearchEngineSettings />
             <NoteErasureTimeout />
@@ -28,8 +31,23 @@ export default function OtherSettings() {
             <RevisionSettings />
             <HtmlImportTags />
             <ShareSettings />
-            <NetworkSettings />
         </>
+    );
+}
+
+function CanvasSettings() {
+    const [ isThinStroke, setThinStroke ] = useTriliumOptionBool("canvasThinStroke");
+
+    return (
+        <Card heading={t("note_types.canvas")}>
+            <OptionCardSection
+                name="canvas-thin-stroke"
+                label={t("canvas.thin_stroke")}
+                description={t("canvas.thin_stroke_description")}
+            >
+                <FormToggle currentValue={isThinStroke} onChange={setThinStroke} />
+            </OptionCardSection>
+        </Card>
     );
 }
 
@@ -362,22 +380,6 @@ function ShareSettings() {
                 description={t("share.show_login_link_description")}
             >
                 <FormToggle currentValue={showLogInShareTheme} onChange={setShowLogInShareTheme} />
-            </OptionCardSection>
-        </Card>
-    );
-}
-
-function NetworkSettings() {
-    const [ checkForUpdates, setCheckForUpdates ] = useTriliumOptionBool("checkForUpdates");
-
-    return (
-        <Card heading={t("network_connections.network_connections_title")}>
-            <OptionCardSection
-                name="check-for-updates"
-                label={t("network_connections.check_for_updates")}
-                description={t("network_connections.check_for_updates_description")}
-            >
-                <FormToggle currentValue={checkForUpdates} onChange={setCheckForUpdates} />
             </OptionCardSection>
         </Card>
     );

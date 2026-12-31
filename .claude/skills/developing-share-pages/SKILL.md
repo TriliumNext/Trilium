@@ -54,11 +54,12 @@ imports the model as `@triliumnext/share-theme/model/page`). The theme has no bu
 
 1. **Route** — `handlers.ts` resolves the note through shaca, checks `shareCredentials`, rejects
    protected notes, and calls `renderNoteContent(note, canAccessEmbed)`. A page route first awaits
-   `ensureShareHighlighting()` (the renderer is synchronous; language registration is not).
+   `ensureShareHighlighting()` (the renderer is synchronous; loading the languages is not).
 2. **Content** — `getContent(note, options)` renders by note type into `{ header, content, isEmpty }`.
    Text goes through `renderText()` (node-html-parser): include-note embeds via the commons
    resolver (`resolveContentEmbed`), link previews via commons markup, reference links, inline
-   links via `getShareLink()`, syntax highlighting bounded by `shouldSyntaxHighlight()`.
+   links via `getShareLink()`, code blocks as static CodeMirror previews (`renderCodeBlock()`).
+   Nothing is cached and the render blocks the server, so keep every pass over the code bounded.
 3. **Template values** — `renderNoteContentInternal()` builds the variables: the legacy ones
    (`note`, `content`, `subRoot`, `cssToLoad`, `jsToLoad`, `t`, `utils`, `ancestors`, …) plus the
    page model's (`head`, `snippets`, `logo`, `prevNext`, `navigation`, `childLinks`, `language`,
@@ -72,7 +73,8 @@ imports the model as `@triliumnext/share-theme/model/page`). The theme has no bu
    `scripts.js` then wires the expand buttons, search, ToC scroll tracking, theme switch, footer
    date, math, Mermaid, link previews and tabs. A `?block=` address loads the app's
    `block_reference_read_only.js` (and its CSS) on demand, which scrolls to the blocks and flashes
-   them as the app does; it searches `document.body`, so it does not rely on the theme's markup. `boot_script.ejs` runs inline in `<head>` before the
+   them as the app does; it searches `document.body`, so it does not rely on the theme's markup
+   (`developing-block-references` skill). `boot_script.ejs` runs inline in `<head>` before the
    first paint (theme class, collapsed panes, `window.glob`).
 
 The static export calls `renderNoteForExport()` with `isStatic: true`, which also expands embeds
@@ -200,6 +202,17 @@ User-facing share behavior is documented in `docs/User Guide/User Guide/Advanced
 (template variables). Update them in the same commit, then run the `writing-documentation`
 skill's `docs.mjs sync` and `check` **from the repository root** — a shell sitting inside
 `docs/User Guide` makes the sync fail halfway on Windows and delete hundreds of files.
+
+The static export is also a format that other programs read. The page _Static website_ of the ZIP export
+format guide describes its paths and files, what its pages contain, `search-index.json` and what an
+archive reveals. A change to what the export writes updates this page in the same PR, which is a
+mandatory acceptance criterion: see the
+[index of the guide](../managing-exporters/references/zip-export-format-guide.md).
+
+The `#share*` labels, and the branches that share a note, are in the database, whose format has a guide
+too: _Sharing_ on the page _Attribute reference_, and _Shared notes_ on the page _Built-in notes_. A new or
+changed label updates them in the same PR, with the version since which it applies. This is a mandatory
+acceptance criterion as well: see the [index of that guide](../evolving-the-data-model/references/database-format-guide.md).
 
 ## Compared with other publishers
 
