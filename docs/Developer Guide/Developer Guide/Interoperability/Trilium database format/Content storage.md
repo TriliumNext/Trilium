@@ -13,7 +13,7 @@ The content of notes, attachments and revisions is in the `blobs` table. Each ro
 | `blobId` | Text | The primary key, [computed from the content](#blob-ids) |
 | `content` | Text or binary | The content. It is [encrypted](Protected%20notes.md) when it belongs to a protected row. |
 | `textRepresentation` | Text or `NULL` | [Text that was extracted](#extracted-text) from a picture or a document |
-| `dateModified`, `utcDateModified` | Text | When the row was written. For the content of an [imported note](Notes%20and%20branches.md?bookmark=adding-a-note), Trilium writes the date of the last change of the note into `utcDateModified`, even if other notes already share the blob. |
+| `dateModified`, `utcDateModified` | Text | When the row was written, or when its [extracted text](#extracted-text) was. For the content of an [imported note](Notes%20and%20branches.md?bookmark=adding-a-note), Trilium writes the date of the last change of the note into `utcDateModified`, even if other notes already share the blob. |
 
 The content of a blob never changes, except for [two cases](#extracted-text) in which its bytes are written again. When the content of a note changes, the note gets another `blobId`, and the old blob stays only as long as another row needs it. Never write new content into an existing blob: other notes can share it, and other devices assume that a blob ID always means the same content.
 
@@ -66,7 +66,7 @@ Empty content under any other `blobId` means that the content is missing on this
 
 `NULL` usually means that Trilium never looked for text, and an empty string means that it found none. In a protected blob, the empty string is encrypted as well.
 
-The text isn't part of the blob ID, so writing it doesn't create a new blob. It is part of the [hash of the blob](Entity%20changes.md?bookmark=the-hash-of-a-blob), so the entity change must be written again. Only two other changes of a blob are allowed: writing [missing content](#empty-and-missing-content), and [encrypting again](Protected%20notes.md?bookmark=blob-ids-of-protected-content) the content that was encrypted before a reset of the password.
+The text isn't part of the blob ID, so writing it doesn't create a new blob. It is part of the [hash of the blob](Entity%20changes.md?bookmark=the-hash-of-a-blob), so the entity change must be written again. Write the current time into both dates of the blob and into the entity change, because of two versions of a blob, the one with the later date wins on the other devices. Trilium before v0.110.0 kept the dates, so two devices can have the same date for a blob with its text and without it. Only two other changes of a blob are allowed: writing [missing content](#empty-and-missing-content), and [encrypting again](Protected%20notes.md?bookmark=blob-ids-of-protected-content) the content that was encrypted before a reset of the password.
 
 ### Writing content
 

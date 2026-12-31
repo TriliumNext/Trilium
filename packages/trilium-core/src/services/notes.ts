@@ -574,12 +574,8 @@ function writeExtractedText(blobId: string | undefined, extractedText: string, i
         return;
     }
 
-    getSql().execute(
-        /*sql*/`UPDATE blobs SET textRepresentation = ? WHERE blobId = ?`,
-        [blobService.encryptTextRepresentation(extractedText, isProtected), blobId]
-    );
-
-    entityChangesService.putBlobEntityChange(blobId);
+    entityChangesService.putBlobTextRepresentation(
+        blobId, blobService.encryptTextRepresentation(extractedText, isProtected));
 }
 
 export function checkImageAttachments(note: BNote, content: string) {

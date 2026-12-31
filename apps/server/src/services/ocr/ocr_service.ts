@@ -249,12 +249,7 @@ class OCRService {
         try {
             const textRepresentation = blobService.encryptTextRepresentation(ocrResult.text, isProtected);
 
-            sql.execute(`
-                UPDATE blobs SET textRepresentation = ?
-                WHERE blobId = ?
-            `, [textRepresentation, blobId]);
-
-            entityChangesService.putBlobEntityChange(blobId);
+            entityChangesService.putBlobTextRepresentation(blobId, textRepresentation);
 
             getLog().info(`Stored OCR result for blob ${blobId}`);
         } catch (error) {

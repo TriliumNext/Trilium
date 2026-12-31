@@ -3,6 +3,7 @@ The other pages describe the database as Trilium v0.110.0 writes and reads it, w
 
 *   v250 (released in Trilium v0.110.0)
     *   Replaced the indexes on `isDeleted` of the tables `notes`, `branches`, `attributes` and `attachments` with indexes of the deleted rows only ([Indexes](Tables.md?bookmark=indexes), [Index selection in large documents](Reading%20a%20database.md?bookmark=index-selection-in-large-documents))
+    *   Writing the extracted text of a blob now updates `dateModified` and `utcDateModified` of the blob, and the date of its entity change ([Blobs](Content%20storage.md?bookmark=blobs), [Extracted text](Content%20storage.md?bookmark=extracted-text))
 *   v249 (released in Trilium v0.109.0)
     *   Baseline of these pages ([Versions](../Trilium%20database%20format.md?bookmark=versions))
 
