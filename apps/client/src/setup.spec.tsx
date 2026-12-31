@@ -1,3 +1,4 @@
+import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -653,6 +654,19 @@ describe("SyncFromServer", () => {
         await flushEffects();
         expect(errorOf(password)).toBe("setup.wrong-password");
         expect(errorOf(totp)).toBeUndefined();
+    });
+
+    it("explains that Android blocks the local network instead of showing the raw error", async () => {
+        mockRoutes({ "setup/status": {} });
+        serverMock.post.mockResolvedValue({ result: "failure", error: LOCAL_NETWORK_BLOCKED_ERROR });
+        const c = renderInto(<SyncFromServer setState={vi.fn()} />);
+        await flushEffects();
+        fillSyncForm(c);
+        await flushEffects();
+
+        c.querySelector<HTMLElement>("footer button")?.click();
+        await flushEffects();
+        expect(c.querySelector(".page-error-message")?.textContent).toBe("setup.local-network-blocked");
     });
 
     it("spins and disables the button while the server is contacted, until it can be tried again", async () => {
