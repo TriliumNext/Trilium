@@ -17,6 +17,7 @@
   "dependencies": {
     "dayjs": "1.11.23",
     "exceljs": "4.4.0",
+    "i18next": "27.2.13",
     "jszip": "3.10.2",
     "marked": "18.4.2",
     "marked-footnote": "1.4.0",

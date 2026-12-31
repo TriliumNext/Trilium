@@ -5699,7 +5699,8 @@ Script execution and automation
             "noteId": "string",
             "script": "string",
             "html": "string",
-            "css": "string"
+            "css": "string",
+            "translations": {}
         }
     ]
     ```
@@ -5722,7 +5723,8 @@ Script execution and automation
             "noteId": "string",
             "script": "string",
             "html": "string",
-            "css": "string"
+            "css": "string",
+            "translations": {}
         }
     ]
     ```
@@ -5754,6 +5756,7 @@ Script execution and automation
     | `script` | `string` |
     | `html` | `string` |
     | `css` | `string` |
+    | `translations` | `object`  <br>The files that the script names in `api.useCustomTranslations()`, by note ID and file name. Each is the content of the file, or an object whose `error` is the reason why the file is missing. A script that names no files has no such field. |
 
     </div>
     <div class="trilium-multicolumn-column">
@@ -5763,7 +5766,8 @@ Script execution and automation
         "noteId": "string",
         "script": "string",
         "html": "string",
-        "css": "string"
+        "css": "string",
+        "translations": {}
     }
     ```
 
@@ -5795,7 +5799,8 @@ Script execution and automation
             "noteId": "string",
             "script": "string",
             "html": "string",
-            "css": "string"
+            "css": "string",
+            "translations": {}
         }
     ]
     ```
@@ -9267,6 +9272,7 @@ The blocks can no longer be saved apart: the note was converted (`format`), or t
 | `script` | `string` |
 | `html` | `string` |
 | `css` | `string` |
+| `translations` | `object`  <br>The files that the script names in `api.useCustomTranslations()`, by note ID and file name. Each is the content of the file, or an object whose `error` is the reason why the file is missing. A script that names no files has no such field. |
 
 ### <a id="schema-AppInfo"></a>`AppInfo`
 

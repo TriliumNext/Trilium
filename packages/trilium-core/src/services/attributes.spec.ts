@@ -221,6 +221,15 @@ describe("attributes service", () => {
                     "reminder:trackOngoingProgress", "reminderNote"
                 ]);
         });
+
+        it("leaves out the translations of labels", () => {
+            expect(attributeService.completeAttributeNames(
+                [ "locale:ro:greeting", "greeting" ], "label", "greeting")).toEqual([ "greeting" ]);
+            // A color cannot have translations, so this is a label like any other.
+            expect(attributeService.completeAttributeNames(
+                [ "locale:ro:color", "locale:ro:greeting" ], "label", "locale:"))
+                .toEqual([ "locale:ro:color" ]);
+        });
     });
 
     describe("getAttributeNames (real DB + built-ins)", () => {

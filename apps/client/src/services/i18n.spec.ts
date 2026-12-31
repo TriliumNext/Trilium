@@ -21,8 +21,8 @@ vi.mock("./catalogue_requests", async (importOriginal) => ({
 }));
 
 const {
-    getAvailableLocales, getCurrentLanguage, getEnglishAnnotation, getLocaleById, initLocale,
-    translationsInitializedPromise
+    getAvailableLocales, getCurrentLanguage, getDisplayLocales, getEnglishAnnotation, getLocaleById,
+    initLocale, translationsInitializedPromise
 } = await import("./i18n");
 
 /** Resolve a dotted i18next key against a parsed catalog. */
@@ -298,6 +298,15 @@ describe("i18n", () => {
 
         it("returns the full LOCALES list", () => {
             expect(getAvailableLocales()).toBe(LOCALES);
+        });
+
+        it("tells the languages of the app from those of the content only", () => {
+            const ids = () => getDisplayLocales().map(({ id }) => id);
+            expect(ids()).toContain("ro");
+            expect(ids()).not.toContain("he");
+            expect(ids()).not.toContain("en_rtl");
+            setDevBuild(true);
+            expect(ids()).toContain("en_rtl");
         });
 
         it("annotates the names with their English equivalent in a development build", () => {

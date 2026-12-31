@@ -66,6 +66,7 @@
 /packages/commons/src/lib/i18n.ts
 /packages/commons/src/lib/keyboard_shortcut_display.ts
 /packages/commons/src/lib/link_embed.ts
+/packages/commons/src/lib/localized_labels.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
 /packages/commons/src/lib/notification_core_channels.ts

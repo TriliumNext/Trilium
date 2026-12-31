@@ -1,6 +1,7 @@
 import {
     CANVAS_LIBRARY_MIME, CANVAS_LIBRARY_QUERY, type NoteRow, type NoteType
 } from "@triliumnext/commons";
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import searchService from "./search.js";
 import BAttribute from "../../../becca/entities/battribute.js";
@@ -209,6 +210,27 @@ describe("Search", () => {
         const searchResults = searchService.findResultsWithQuery("austria #country", searchContext);
         expect(searchResults.length).toEqual(1);
         expect(findNoteByTitle(searchResults, "Austria")).toBeTruthy();
+    });
+
+    it("compares and orders by the default of a label, whatever the display language", () => {
+        rootNote
+            .child(note("Austria").label("capital", "Vienna").label("locale:ro:capital", "Alba"))
+            .child(note("Czech Republic").label("capital", "Prague"));
+        const search = (query: string) => searchService
+            .findResultsWithQuery(query, new SearchContext())
+            .map(({ noteId }) => becca.getNoteOrThrow(noteId).title);
+
+        const language = i18next.language;
+        i18next.language = "ro";
+        const results = [
+            "#capital=Vienna", "#capital=Alba", "#locale:ro:capital=Alba",
+            "#capital orderBy #capital"
+        ].map(search);
+        i18next.language = language;
+
+        expect(results).toEqual([
+            [ "Austria" ], [], [ "Austria" ], [ "Czech Republic", "Austria" ]
+        ]);
     });
 
     it("numeric label comparison fallback to string comparison", () => {

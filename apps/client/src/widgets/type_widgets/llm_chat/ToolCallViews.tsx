@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { Trans } from "react-i18next";
 
 import { isAutoLinkAttribute } from "../../../entities/fattribute.js";
-import { formatValue } from "../../../services/attribute_renderer.js";
+import { formatLabel } from "../../../services/attribute_renderer.js";
 import { t } from "../../../services/i18n.js";
 import { calculateHash } from "../../../services/link.js";
 import { findNoteTypeMapping } from "../../../services/note_types.js";
@@ -579,7 +579,7 @@ function AttributePill({ type, name, value, deleted }: NoteMetaAttribute & { del
             </span>
         );
     }
-    return <span className={className}>#{name}{value && `=${formatValue(value)}`}</span>;
+    return <span className={className}>{formatLabel(name, value)}</span>;
 }
 
 /**

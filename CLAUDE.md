@@ -208,6 +208,8 @@ Three inheritance mechanisms:
 
 Use `note.getOwnedAttribute()` for direct, `note.getAttribute()` for inherited.
 
+**Read a value that is compared, sorted or saved with `getLabel(name)?.value`, not `getLabelValue(name)`.** `getLabelValue()`, `getOwnedLabelValue()` and the hooks `useNoteLabel()` and `useNoteLabelByName()` return the translation for the display language if there is one (the label `locale:ro:greeting` for `greeting`). Only labels that the user names, and built-in ones marked `isLocalizable`, can have translations; for any other label, `getLabelValue()` is fine.
+
 ### Client-Side API Restrictions
 - **Do not use `crypto.randomUUID()`** or other Web Crypto APIs that require secure contexts - Trilium can run over HTTP, not just HTTPS
 - Use `randomString()` from `apps/client/src/services/utils.ts` for generating IDs instead
