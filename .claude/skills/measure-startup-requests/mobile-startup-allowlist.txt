@@ -169,6 +169,7 @@
 /src/services/link.ts
 /src/services/link_embed.ts
 /src/services/load_results.ts
+/src/services/local_network.ts
 /src/services/mermaid.ts
 /src/services/mime_types.ts
 /src/services/navigation_state.ts

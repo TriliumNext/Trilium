@@ -11,7 +11,7 @@ Trilium is available as an Android app on [Google Play](https://play.google.com/
 
 The APK of each version is also attached to its [GitHub release](https://github.com/TriliumNext/Trilium/releases/latest), for devices without Google Play.
 
-On Android 17 and later, the app requests local network access at startup so it can reach a self-hosted sync server on your local network. If you deny the prompt and later need LAN sync, enable local network access for Trilium Notes in Android's app permissions settings.
+On Android 17 and later, the app needs a permission to reach a self-hosted sync server on your local network. Android asks for it the first time you connect to such a server: when you set up sync, press the sync button or test the connection in the sync settings. If you deny the prompt and later need to sync over the local network, allow the _Nearby devices_ permission for Trilium Notes in the Android settings.
 
 ## Layout basics
 

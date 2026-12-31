@@ -246,6 +246,10 @@ body.setup {
                     top: calc(0.5em + var(--safe-area-inset-top, env(safe-area-inset-top)));
                     inset-inline-end: 0.5em;
                 }
+
+                .page-error-message button {
+                    position: static;
+                }
             }
         }
 

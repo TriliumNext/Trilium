@@ -4,16 +4,17 @@ import type {
     NetworkAddressesResponse, SetupSyncFromServerResponse, SetupTargetScreen
 } from "@triliumnext/commons";
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
-import {
-    LOCAL_NETWORK_BLOCKED_ERROR, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE
-} from "@triliumnext/commons/src/lib/shared_constants.js";
+import { MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE } from "@triliumnext/commons/src/lib/shared_constants.js";
 import clsx from "clsx";
-import { render } from "preact";
+import { type ComponentChildren, render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useTranslation } from "react-i18next";
 
 import logo from "./assets/icon-color.svg?url";
 import { getCurrentLanguage, initLocale, t } from "./services/i18n";
+import {
+    isLocalNetworkBlocked, openLocalNetworkSettings, requestLocalNetworkAccess, withLocalNetworkAccess
+} from "./services/local_network";
 import { syncNativeWindowWithTheme } from "./services/native_window";
 import server from "./services/server";
 import { onEffectiveThemeStyleChange } from "./services/theme";
@@ -512,7 +513,8 @@ export function SyncFailed({ setState }: { setState: (state: State) => void }) {
                     text={t("setup.button-retry")}
                     kind="primary"
                     icon="bx bx-refresh"
-                    onClick={() => {
+                    onClick={async () => {
+                        if (isLocalNetworkBlocked(message)) await requestLocalNetworkAccess();
                         // Fire-and-forget: the polling effect above notices the attempt
                         // starting (error cleared) and switches to the progress screen.
                         server.post("sync/now").catch(() => {});
@@ -526,10 +528,14 @@ export function SyncFailed({ setState }: { setState: (state: State) => void }) {
                     icon="bx bx-error-circle"
                     title={t("setup.sync-failed-admonition-title")}
                 >
-                    {/* Kept fully visible (not collapsed): bug reports are often just a
-                        screenshot of this screen, and the raw error is what matters. */}
-                    <pre>{message}</pre>
-                    <p>{t("setup.sync-failed-hint")}</p>
+                    {isLocalNetworkBlocked(message) ? <LocalNetworkBlocked /> : (
+                        <>
+                            {/* Kept fully visible (not collapsed): bug reports are often just a
+                                screenshot of this screen, and the raw error is what matters. */}
+                            <pre>{message}</pre>
+                            <p>{t("setup.sync-failed-hint")}</p>
+                        </>
+                    )}
                 </ExtendedAdmonition>
             )}
         </SetupPage>
@@ -650,7 +656,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
     const [ syncServerHost, setSyncServerHost ] = useState("");
     const [ password, setPassword ] = useState("");
     const [ syncProxy, setSyncProxy ] = useState("");
-    const [ error, setError ] = useState<string | null>(null);
+    const [ error, setError ] = useState<ComponentChildren>(null);
     const [ errorId, setErrorId ] = useState(0);
     const [ totpToken, setTotpToken ] = useState("");
     const totpRef = useRef<HTMLInputElement>(null);
@@ -675,7 +681,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
         });
     }, []);
 
-    function raiseError(message: string) {
+    function raiseError(message: ComponentChildren) {
         setError(message);
         setErrorId(id => id + 1);
     }
@@ -685,7 +691,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
         setError(null);
         setIsConnecting(true);
         try {
-            const resp = await server.post<SetupSyncFromServerResponse>("setup/sync-from-server", {
+            const request = {
                 syncServerHost: syncServerHost.trim().replace(/\/+$/, ""),
                 syncProxy: syncProxy.trim(),
                 password,
@@ -694,7 +700,11 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
                 // WASM/native heap during sync. The server sends stubs instead; other platforms
                 // send 0 (no limit).
                 syncMaxBlobContentSize: isMobileApp() ? MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE : 0
-            });
+            };
+            const resp = await withLocalNetworkAccess(
+                () => server.post<SetupSyncFromServerResponse>("setup/sync-from-server", request),
+                (response) => response.result === "failure" ? response.error : null
+            );
 
             if (resp.result === "success") {
                 setState("syncFromServerInProgress");
@@ -711,8 +721,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
 
             const factor = getRefusedFactor(resp.error);
             if (!factor) {
-                raiseError(resp.error.includes(LOCAL_NETWORK_BLOCKED_ERROR)
-                    ? t("setup.local-network-blocked") : resp.error);
+                raiseError(isLocalNetworkBlocked(resp.error) ? <LocalNetworkBlocked /> : resp.error);
                 return;
             }
 
@@ -804,6 +813,16 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
                 </Card>
             </form>
         </SetupPage>
+    );
+}
+
+/** Says which permission Android needs, with a button to the settings that have it. */
+function LocalNetworkBlocked() {
+    return (
+        <>
+            <p>{t("setup.local-network-blocked")}</p>
+            <Button text={t("setup.open-android-settings")} onClick={openLocalNetworkSettings} />
+        </>
     );
 }
 
