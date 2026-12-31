@@ -169,8 +169,6 @@ async function sync() {
                 await syncFinished(syncContext);
 
                 if (lastVerifiedState !== null && lastVerifiedState === getSyncState(syncContext.instanceId, syncContext.serverMaxEntityChangeId)) {
-                    getLog().info("Nothing changed since the last content check, skipping it.");
-
                     continueSync = false;
                 } else {
                     const check = await checkContentHash(syncContext, sectorAttempts);
@@ -386,6 +384,7 @@ async function pullChanges(syncContext: SyncContext) {
 async function pullChangeBatches(syncContext: SyncContext) {
     const log = getLog();
     const maxBlobContentSize = getMaxBlobContentSize();
+    let pulledCount = 0;
 
     // Each response is applied in its own transaction once the request for the next one is sent, so
     // the server prepares and sends it while this side runs the synchronous SQL. The request can't
@@ -472,10 +471,13 @@ async function pullChangeBatches(syncContext: SyncContext) {
             });
         }
 
+        pulledCount += changeCount;
         log.info(`Sync: pulled ${changeCount} changes in ${applyStart - fetchStart}ms and applied them in ${Date.now() - applyStart}ms, ${outstandingPullCount} outstanding pulls`);
     }
 
-    log.info("Finished pull");
+    if (pulledCount > 0) {
+        log.info("Finished pull");
+    }
 }
 
 /** When the sync server last answered 404 for a deferred blob, by `blobId`. */
@@ -779,8 +781,6 @@ async function pushChanges(syncContext: SyncContext) {
         const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? ORDER BY id LIMIT 1000", [lastSyncedPush]);
 
         if (entityChanges.length === 0) {
-            getLog().info("Nothing to push");
-
             break;
         }
 

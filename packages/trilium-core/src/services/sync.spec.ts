@@ -181,6 +181,16 @@ describe("sync service", () => {
         expect(urls.some((u) => u.includes("/api/sync/check"))).toBe(true);
     });
 
+    it("logs nothing on an idle run, including when its content check is skipped", async () => {
+        // Bring the fixture in line with the sync server first; the next run has nothing to do.
+        await expect(runSync()).resolves.toEqual({ success: true });
+        const info = vi.spyOn(getLog(), "info");
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(info).not.toHaveBeenCalled();
+    });
+
     it("applies each pulled chunk in its own transaction once the next one is requested", async () => {
         const platform = getPlatform();
         const wasStandalone = platform.isStandalone;

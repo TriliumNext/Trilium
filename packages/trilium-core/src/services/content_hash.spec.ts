@@ -4,6 +4,7 @@ import BNotificationPrivateText from "../becca/entities/bnotification_private_te
 import { getContext } from "./context.js";
 import contentHash from "./content_hash.js";
 import eraseService from "./erase.js";
+import { getLog } from "./log.js";
 import { getSql } from "./sql/index.js";
 import { hash } from "./utils/index.js";
 
@@ -120,12 +121,15 @@ describe("content_hash", () => {
 
     describe("checkContentHashes", () => {
         it("reports no failed checks when the supplied hashes match local hashes", () => {
+            const info = vi.spyOn(getLog(), "info");
             const failed = getContext().init(() => {
                 const local = contentHash.getEntityHashes();
                 return contentHash.checkContentHashes(local);
             });
 
             expect(failed).toEqual([]);
+            expect(info.mock.calls.some(([ message ]) => String(message).includes("PASSED"))).toBe(false);
+            info.mockRestore();
         });
 
         it("flags a sector whose remote hash differs from the local one", () => {
