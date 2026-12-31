@@ -1,6 +1,8 @@
 package org.triliumnotes.trilium;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import android.view.MotionEvent;
 
@@ -52,6 +54,30 @@ public class StylusButtonEraserTest {
 
         eraser.setPapers(Collections.emptyList());
         assertEquals(NONE, eraser.track(MotionEvent.ACTION_DOWN, 0, PEN, BUTTON, 200, 200));
+    }
+
+    @Test
+    public void erasesWhileThePenHoversOverThePaperWithTheButtonHeld() {
+        int move = MotionEvent.ACTION_HOVER_MOVE;
+        assertTrue(eraser.trackHover(MotionEvent.ACTION_HOVER_ENTER, PEN, BUTTON, 200, 200));
+        assertTrue(eraser.trackHover(move, PEN, BUTTON, 200, 200));
+        assertTrue(eraser.trackHover(move, PEN, MotionEvent.BUTTON_SECONDARY, 200, 200));
+        assertFalse(eraser.endsHoverErasing(move));
+        assertTrue(eraser.endsHoverErasing(MotionEvent.ACTION_HOVER_EXIT));
+        assertFalse(eraser.endsHoverErasing(MotionEvent.ACTION_HOVER_EXIT));
+
+        assertFalse(eraser.trackHover(move, PEN, 0, 200, 200));
+        assertFalse(eraser.trackHover(move, PEN, BUTTON, 99, 200));
+        assertFalse(eraser.trackHover(move, MotionEvent.TOOL_TYPE_MOUSE, BUTTON, 200, 200));
+        assertFalse(eraser.trackHover(MotionEvent.ACTION_BUTTON_PRESS, PEN, BUTTON, 200, 200));
+
+        // A hover whose button was let go has nothing to end.
+        assertTrue(eraser.trackHover(move, PEN, BUTTON, 200, 200));
+        assertFalse(eraser.trackHover(move, PEN, 0, 200, 200));
+        assertFalse(eraser.endsHoverErasing(MotionEvent.ACTION_HOVER_EXIT));
+
+        // Hovering does not start a stroke.
+        assertEquals(NONE, eraser.track(MotionEvent.ACTION_DOWN, 0, PEN, 0, 200, 200));
     }
 
     @Test

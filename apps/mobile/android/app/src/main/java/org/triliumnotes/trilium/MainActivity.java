@@ -63,6 +63,21 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** The page shows the eraser while the pen hovers with its side button held. */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        MotionEvent passedOn = stylusButton == null ? event : stylusButton.toHoveringEraser(event);
+        if (passedOn == event) return super.dispatchGenericMotionEvent(event);
+        try {
+            boolean handled = super.dispatchGenericMotionEvent(passedOn);
+            // The move that ends a hover comes before the exit, which the views still need.
+            return passedOn.getActionMasked() == event.getActionMasked()
+                    ? handled : super.dispatchGenericMotionEvent(event);
+        } finally {
+            passedOn.recycle();
+        }
+    }
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);

@@ -40,6 +40,7 @@ final class StylusButtonEraser {
     /** Set from the plugin's thread, read on the main thread. */
     private volatile List<Area> papers = Collections.emptyList();
     private int erasingPointer = NO_POINTER;
+    private boolean hoverErasing;
 
     void setPapers(List<Area> papers) {
         this.papers = papers;
@@ -68,6 +69,25 @@ final class StylusButtonEraser {
             default:
                 return erasingPointer;
         }
+    }
+
+    /**
+     * Returns whether a pen hovers over the paper with its side button held. Takes every generic
+     * motion event in order.
+     */
+    boolean trackHover(int actionMasked, int toolType, int buttonState, float x, float y) {
+        if (actionMasked != MotionEvent.ACTION_HOVER_ENTER
+                && actionMasked != MotionEvent.ACTION_HOVER_MOVE) return false;
+        hoverErasing = toolType == MotionEvent.TOOL_TYPE_STYLUS
+                && (buttonState & SIDE_BUTTON) != 0 && isOnPaper(x, y);
+        return hoverErasing;
+    }
+
+    /** Returns whether this event ends a hover that erased up to now, such as a pen moved away. */
+    boolean endsHoverErasing(int actionMasked) {
+        if (actionMasked != MotionEvent.ACTION_HOVER_EXIT || !hoverErasing) return false;
+        hoverErasing = false;
+        return true;
     }
 
     private int release() {

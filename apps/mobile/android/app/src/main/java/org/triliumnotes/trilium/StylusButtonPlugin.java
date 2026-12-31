@@ -49,17 +49,46 @@ public class StylusButtonPlugin extends Plugin {
      * an eraser. The caller recycles the copy.
      */
     MotionEvent toEraser(MotionEvent event) {
-        WebView webView = getBridge().getWebView();
-        int[] origin = new int[2];
-        webView.getLocationInWindow(origin);
+        int[] origin = getWebViewOrigin();
         int index = event.getActionIndex();
         int pointer = eraser.track(event.getActionMasked(), event.getPointerId(index),
                 event.getToolType(index), event.getButtonState(),
                 event.getX(index) - origin[0], event.getY(index) - origin[1]);
-        return pointer == StylusButtonEraser.NO_POINTER ? event : copyAsEraser(event, pointer);
+        return pointer == StylusButtonEraser.NO_POINTER ? event : copy(event, pointer,
+                event.getButtonState() & ~StylusButtonEraser.SIDE_BUTTON);
     }
 
-    private static MotionEvent copyAsEraser(MotionEvent event, int erasingPointer) {
+    /**
+     * Returns {@code event}, a generic motion event of the activity, or a copy where the side button
+     * of a hovering pen is the secondary one. Chromium reports the side button to the page as the
+     * primary button, and the secondary one as the barrel button, which the page shows the eraser
+     * for. Chromium does not pass on that a pen leaves, so the event that ends such a hover becomes a
+     * move without buttons, or the eraser would stay. The caller recycles the copy.
+     */
+    MotionEvent toHoveringEraser(MotionEvent event) {
+        int buttons = event.getButtonState();
+        if (eraser.endsHoverErasing(event.getActionMasked())) {
+            MotionEvent end = copy(event, StylusButtonEraser.NO_POINTER,
+                    buttons & ~StylusButtonEraser.SIDE_BUTTON);
+            end.setAction(MotionEvent.ACTION_HOVER_MOVE);
+            return end;
+        }
+        int[] origin = getWebViewOrigin();
+        if (!eraser.trackHover(event.getActionMasked(), event.getToolType(0), buttons,
+                event.getX() - origin[0], event.getY() - origin[1])) return event;
+        return copy(event, StylusButtonEraser.NO_POINTER,
+                (buttons & ~StylusButtonEraser.SIDE_BUTTON) | MotionEvent.BUTTON_SECONDARY);
+    }
+
+    private int[] getWebViewOrigin() {
+        WebView webView = getBridge().getWebView();
+        int[] origin = new int[2];
+        webView.getLocationInWindow(origin);
+        return origin;
+    }
+
+    /** Copies {@code event} with {@code buttonState}, and with {@code erasingPointer}, if any, as an eraser. */
+    private static MotionEvent copy(MotionEvent event, int erasingPointer, int buttonState) {
         int count = event.getPointerCount();
         MotionEvent.PointerProperties[] properties = new MotionEvent.PointerProperties[count];
         for (int i = 0; i < count; i++) {
@@ -75,7 +104,7 @@ public class StylusButtonPlugin extends Plugin {
         MotionEvent copy = MotionEvent.obtain(event.getDownTime(),
                 history > 0 ? event.getHistoricalEventTime(0) : event.getEventTime(),
                 event.getAction(), count, properties, getSample(event, 0),
-                event.getMetaState(), event.getButtonState() & ~StylusButtonEraser.SIDE_BUTTON,
+                event.getMetaState(), buttonState,
                 event.getXPrecision(), event.getYPrecision(), event.getDeviceId(),
                 event.getEdgeFlags(), event.getSource(), event.getFlags());
         for (int sample = 1; sample <= history; sample++) {
