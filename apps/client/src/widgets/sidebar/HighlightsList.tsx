@@ -341,10 +341,7 @@ function ReadOnlyTextHighlightsList() {
         ? snapshot.items
         : null;
 
-    // The page is written into the same element when the note changes, and nothing re-renders
-    // this list when that happens — coming back from a collection note, the element can still
-    // hold the previous page at the render that switches. Watch it, as the outline does,
-    // instead of reading it once during that render.
+    // Watch contentEl: the page element changes without re-rendering this list.
     useEffect(() => {
         if (!contentEl) return;
         const read = () => setSnapshot({

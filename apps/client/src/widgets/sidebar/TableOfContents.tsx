@@ -621,9 +621,7 @@ function ReadOnlyTextTableOfContents() {
         ? snapshot.items
         : null;
 
-    // The note as well as the element: the page is written into the same element when the
-    // note changes, so coming back to a note must read it again even if no mutation is
-    // left to observe by then.
+    // Depend on the note as well as contentEl, which is reused across notes.
     useEffect(() => {
         if (!contentEl) return;
         const read = () => setSnapshot({
