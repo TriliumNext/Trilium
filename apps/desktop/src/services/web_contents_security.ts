@@ -1,4 +1,4 @@
-import { WEBVIEW_SESSION_PARTITION } from "@triliumnext/commons";
+import { isHttpUrl, WEBVIEW_SESSION_PARTITION } from "@triliumnext/commons";
 import { getLog } from "@triliumnext/core";
 import electron from "electron";
 import url from "url";
@@ -59,6 +59,9 @@ export function setupWebContentsSecurity(options: WebContentsSecurityOptions) {
             // surfaces on `webPreferences` or only on the attach params, so
             // feed both into the check.
             const violations = hardenWebviewPreferences(webPreferences, params.partition);
+            if (!isHttpUrl(params.src)) {
+                violations.push(`source '${params.src}'`);
+            }
             if (violations.length > 0) {
                 attachEvent.preventDefault();
                 getLog().error(`Blocked <webview> attach requesting [${violations.join(", ")}] for src: ${params.src}`);

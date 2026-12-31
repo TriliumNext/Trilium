@@ -314,7 +314,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein) アプリケーションアイコンをデザイン。
 * [nriver](https://github.com/nriver) 国際化への取り組み。
 * [Thomas Frei](https://github.com/thfrei) Canvasへのオリジナルな取り組み。
-* [antoniotejada](https://github.com/nriver) オリジナルの構文ハイライトウィジェット。
 * [Tabler Icons](https://tabler.io/icons) システムトレイアイコン。
 *   インポートダイアログ内のアプリケーションアイコンは以下から取得されています:
     *   OneNote, Google Keep, Evernote には[Material Design

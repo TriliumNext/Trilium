@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
@@ -46,5 +46,20 @@ describe("CalendarWidget", () => {
         await vi.waitFor(() => expect(document.querySelector(".calendar-dropdown-stub")).toBeNull());
         await open();
         await vi.waitFor(() => expect(mocks.shownCounts.at(-1)).toBe(2));
+
+        // A press in the context menu keeps it open, and one beside both closes it.
+        await vi.waitFor(
+            () => expect(document.querySelector(".calendar-dropdown-stub")).not.toBeNull());
+        const menu = document.createElement("div");
+        menu.id = "context-menu-container";
+        document.body.append(menu);
+        onTestFinished(() => menu.remove());
+        const press = (target: HTMLElement) => act(async () => {
+            target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        });
+        await press(menu);
+        expect(document.querySelector(".calendar-dropdown-stub")).not.toBeNull();
+        await press(document.body);
+        expect(document.querySelector(".calendar-dropdown-stub")).toBeNull();
     });
 });

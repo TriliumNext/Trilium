@@ -195,6 +195,16 @@ describe("the addresses MCP is reachable on", () => {
         expect(urls()[0]).toMatch(/\/mcp$/);
     });
 
+    it("offers the address the desktop app is served on, not that of its window", async () => {
+        window.glob.httpBaseUrl = "http://127.0.0.1:37840";
+        try {
+            await openAndSettle();
+        } finally {
+            window.glob.httpBaseUrl = undefined;
+        }
+        expect(urls()[0]).toBe("http://127.0.0.1:37840/mcp");
+    });
+
     it("says so plainly when nothing outside this machine could reach it", async () => {
         await openAndSettle();
 

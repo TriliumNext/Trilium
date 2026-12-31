@@ -370,8 +370,6 @@ les liens décrits dans la section "Discuter avec nous" ci-dessus.
   l’internationalisation.
 * [Thomas Frei](https://github.com/thfrei) pour son travail original sur le
   Canvas.
-* [antoniotejada](https://github.com/nriver) pour le widget de coloration
-  syntaxique original.
 * [Tabler Icons](https://tabler.io/icons) pour les icônes de la barre d'état
   système.
 *   The application icons in the import dialog are from:

@@ -33,6 +33,8 @@ body.mobile.ios {
         --mobile-screen-corner-radius: 62px;
     }
 
+    --options-header-background-color: color-mix(in srgb, var(--grouped-card-background-color) 60%, var(--grouped-background-color));
+
     --mobile-toolbar-border: 0px;
     --mobile-toolbar-gap: 10px;
     --mobile-toolbar-radius: calc(var(--mobile-toolbar-height) / 2);
@@ -48,6 +50,20 @@ body.mobile.ios {
         background: var(--glass-background);
         backdrop-filter: var(--dropdown-backdrop-filter);
         box-shadow: var(--glass-shadow);
+    }
+
+    &:not(.eink) {
+        --overlay-button-background: var(--glass-background);
+        --overlay-button-backdrop-filter: var(--dropdown-backdrop-filter);
+        --overlay-button-shadow-color: var(--glass-edge-color);
+
+        /* The right and bottom borders are in OverlayControlGroup.css and OverlayToolbar.css. */
+        .tn-overlay-control-group,
+        .tn-overlay-toolbar {
+            border-top: 1px solid var(--overlay-button-shadow-color);
+            border-left: 1px solid var(--overlay-button-shadow-color);
+            box-shadow: var(--glass-button-drop-shadow);
+        }
     }
 
     .dropdown-menu {
@@ -104,7 +120,7 @@ body.mobile.ios {
         --modal-background-color: var(--grouped-background-color);
 
         .modal-header {
-            background-color: color-mix(in srgb, var(--grouped-card-background-color) 60%, var(--grouped-background-color));
+            background-color: var(--options-header-background-color);
         }
 
         .tn-card {
@@ -183,14 +199,18 @@ body.mobile.ios {
         );
         --mobile-bottom-bar-height: calc(var(--launcher-pane-horiz-size) + var(--mobile-bottom-offset));
         --mobile-backdrop-color: transparent;
+        /* `--status-bar-dimmed-color` must have the same amount of black. */
         --mobile-modal-backdrop-color: rgb(0 0 0 / 25%);
         /* Must equal the height of `.title-row` in style.css. */
         --mobile-title-row-height: 50px;
+        --status-bar-color: var(--main-background-color);
+        --status-bar-dimmed-color: color-mix(in srgb, var(--status-bar-color), black 25%);
 
         /* Safari tints its bars from the page's background and from `theme-color`, which
            `initThemeColor()` in appearance.ts copies from `#background-color-tracker`. */
         @media (max-width: 743px), (max-device-width: 599px), (max-device-height: 599px) {
             &.mobile-sidebar-open {
+                --status-bar-color: var(--grouped-background-color);
                 background-color: var(--grouped-background-color);
 
                 #root-widget {
@@ -200,6 +220,42 @@ body.mobile.ios {
                 #background-color-tracker {
                     color: var(--grouped-background-color) !important;
                 }
+            }
+
+            &:has(.modal.options-dialog.show) {
+                --status-bar-color: var(--options-header-background-color);
+                background-color: var(--options-header-background-color);
+
+                #background-color-tracker {
+                    color: var(--options-header-background-color) !important;
+                }
+            }
+
+            &:has(.modal.show > .modal-status-bar-tint) #background-color-tracker {
+                color: var(--status-bar-dimmed-color) !important;
+            }
+
+            /* WebKit keeps the color of the status bar under a backdrop that fills the screen, and
+               takes it from the background of this strip, which must be over 10px tall. The strip
+               paints nothing, as its content box is empty. */
+            .modal.show > .modal-status-bar-tint {
+                position: fixed;
+                top: 0;
+                inset-inline: 0;
+                z-index: 1;
+                height: 0;
+                padding-top: 12px;
+                background-color: var(--status-bar-dimmed-color);
+                background-clip: content-box;
+                pointer-events: none;
+            }
+
+            /* iOS colors the status bar after the sticky element at the top of the page, and looks
+               for it only when an element becomes sticky, so this waits for the slide-in. */
+            .modal.options-dialog.modal-shown > .modal-dialog > .modal-content > .modal-header,
+            .modal.options-dialog.modal-shown > .modal-dialog > .modal-content > .modal-main > .modal-header {
+                position: sticky;
+                top: 0;
             }
         }
 
@@ -236,6 +292,44 @@ body.mobile.ios {
                 > :last-child.dropdown-item,
                 > .form-list-row:last-child > .form-list-col:last-child > .dropdown-item {
                     border-end-end-radius: var(--mobile-menu-bottom-corner-radius);
+                }
+            }
+        }
+
+        :is(.tn-dropdown-portal.global-menu > .dropdown-menu, .dropdown-menu.mobile-bottom-menu).show {
+            --menu-background-color: var(--glass-grouped-background);
+            --card-background-color: var(--glass-card-background);
+
+            :is(.dropdown-item, .dropdown-custom-item):not(
+                :last-of-type, :has(+ .dropdown-divider, + li > .dropdown-header)
+            ) {
+                position: relative;
+                border-bottom: 0 !important;
+
+                /* Starts under the name: the item's padding, the 1.1em icon and the 0.5em gap. */
+                &::after {
+                    content: "";
+                    position: absolute;
+                    inset-block-end: 0;
+                    inset-inline: calc(var(--dropdown-menu-padding-horizontal) + 1.6em) 0;
+                    height: 1px;
+                    background: var(--main-border-color);
+                }
+            }
+
+            .dropdown-item.disabled {
+                opacity: 1;
+
+                > * {
+                    opacity: var(--menu-item-disabled-opacity);
+                }
+            }
+
+            h6 {
+                padding-bottom: 8px;
+
+                &::before {
+                    content: none;
                 }
             }
         }
@@ -297,7 +391,8 @@ body.mobile.ios {
         }
 
         /* WebKit tints the status bar from a fixed or sticky element at the top edge and blurs the
-           page under it otherwise. Neither parent scrolls, so `sticky` leaves the layout as is. */
+           page under it otherwise. Neither parent scrolls, so `sticky` leaves the layout as is.
+           With the `black-translucent` status bar style, WebKit blurs the page regardless. */
         .quick-search,
         .note-split:not(.options) > .title-row {
             position: sticky;
@@ -324,7 +419,7 @@ body.mobile.ios {
                 border-radius: 50%;
                 background: var(--glass-background);
                 backdrop-filter: var(--dropdown-backdrop-filter);
-                box-shadow: var(--glass-shadow);
+                box-shadow: var(--glass-button-shadow);
                 transition: scale 250ms cubic-bezier(0.3, 1.6, 0.5, 1);
 
                 &:active {
@@ -413,20 +508,21 @@ body.mobile.ios {
                     &:has(> button.icon-action, > .note-panel-header-slot:not([hidden], :empty)) {
                         padding-inline-start: 0;
                     }
+                }
 
-                    button.icon-action {
-                        --icon-button-size: 44px;
-                        --icon-button-icon-ratio: 0.55;
-                        --icon-button-color: var(--main-text-color);
-                        --icon-button-hover-color: var(--main-text-color);
-                        --icon-button-hover-background: var(--glass-background);
-                        flex-shrink: 0;
-                        margin-inline-end: 4px;
-                        border-radius: 50%;
-                        background: var(--glass-background);
-                        backdrop-filter: var(--dropdown-backdrop-filter);
-                        box-shadow: var(--glass-edge);
-                    }
+                .tn-master-detail-header button.icon-action,
+                &.modal-mobile-header > .modal-back-button {
+                    --icon-button-size: 44px;
+                    --icon-button-icon-ratio: 0.55;
+                    --icon-button-color: var(--main-text-color);
+                    --icon-button-hover-color: var(--main-text-color);
+                    --icon-button-hover-background: var(--glass-background);
+                    flex-shrink: 0;
+                    margin-inline-end: 4px;
+                    border-radius: 50%;
+                    background: var(--glass-background);
+                    backdrop-filter: var(--dropdown-backdrop-filter);
+                    box-shadow: var(--glass-edge);
                 }
 
                 :is(.btn-close, .help-button, .custom-title-bar-button) {

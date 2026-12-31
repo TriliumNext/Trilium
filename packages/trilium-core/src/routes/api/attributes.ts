@@ -1,4 +1,4 @@
-import { isReminderServiceLabel, UpdateAttributeResponse } from "@triliumnext/commons";
+import { type AttributeChange, isReminderServiceLabel, UpdateAttributeResponse } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
@@ -186,6 +186,37 @@ function updateNoteAttributes(req: Request<{ noteId: string }>) {
     }
 }
 
+/**
+ * Sets or removes the listed attributes of a note, in order, and leaves its others as they are.
+ * Every change is checked before the first one is written.
+ */
+function patchNoteAttributes(req: Request<{ noteId: string }>) {
+    const note = becca.getNoteOrThrow(req.params.noteId);
+    const changes: unknown = req.body;
+    if (!Array.isArray(changes)) {
+        throw new ValidationError("The attribute changes must be an array.");
+    }
+
+    const parsed = changes.map((change) => parseAttributeChange(change, note.noteId));
+    checkNamedAttributesRemain(parsed);
+    for (const { type, name, value, attributeId } of parsed) {
+        if (attributeId) {
+            // A `~runOnAttributeChange` script run for an earlier change can remove the attribute.
+            const attribute = becca.getAttribute(attributeId);
+            if (value === null) {
+                attribute?.markAsDeleted();
+            } else if (attribute && attribute.value !== value) {
+                attribute.value = value;
+                attribute.save();
+            }
+        } else if (value === null) {
+            note.removeAttribute(type, name);
+        } else {
+            note.setAttribute(type, name, value);
+        }
+    }
+}
+
 function getAttributeNames(req: Request) {
     const type = req.query.type;
     const query = req.query.query;
@@ -254,6 +285,7 @@ function deleteRelation(req: Request) {
 
 export default {
     updateNoteAttributes,
+    patchNoteAttributes,
     updateNoteAttribute,
     setNoteAttribute,
     addNoteAttribute,
@@ -264,6 +296,49 @@ export default {
     createRelation,
     deleteRelation
 };
+
+/**
+ * Reads an entry of `patchNoteAttributes()` for the note `noteId`, or throws a `ValidationError` for
+ * one it cannot write.
+ */
+function parseAttributeChange(change: Partial<AttributeChange> | null, noteId: string): AttributeChange {
+    const { type, name, value, attributeId } = change ?? {};
+    if (type !== "label" && type !== "relation") {
+        throw new ValidationError(`Invalid attribute type '${type}'.`);
+    }
+    if (typeof name !== "string" || !name.trim()) {
+        throw new ValidationError("An attribute change must have a name.");
+    }
+    if (value !== null && typeof value !== "string") {
+        throw new ValidationError(`The value of the attribute '${name}' must be a string or null.`);
+    }
+    checkWritable(name);
+    if (type === "relation" && value !== null && !becca.getNote(value)) {
+        throw new ValidationError(`The relation '${name}' targets the missing note '${value}'.`);
+    }
+    if (attributeId !== undefined) {
+        if (typeof attributeId !== "string") {
+            throw new ValidationError(`The ID of the attribute '${name}' must be a string.`);
+        }
+        const attribute = becca.getAttribute(attributeId);
+        if (attribute?.noteId !== noteId || attribute.type !== type || attribute.name !== name) {
+            throw new ValidationError(`The note '${noteId}' has no ${type} '${name}' with the ID '${attributeId}'.`);
+        }
+    }
+    return { type, name, value, attributeId };
+}
+
+/** Refuses a change that names, by its ID, an attribute that an earlier one of `changes` removes. */
+function checkNamedAttributesRemain(changes: AttributeChange[]) {
+    for (const [ index, { type, name, attributeId } ] of changes.entries()) {
+        const isRemoved = attributeId && changes.slice(0, index).some((earlier) =>
+            earlier.value === null && earlier.type === type && earlier.name === name
+            && (!earlier.attributeId || earlier.attributeId === attributeId));
+        if (isRemoved) {
+            throw new ValidationError(`The attribute '${attributeId}' is removed by an earlier change.`);
+        }
+    }
+}
 
 /** Refuses a label of the reminder service, which only the reminder code writes. */
 function checkWritable(name: unknown) {

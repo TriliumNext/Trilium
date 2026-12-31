@@ -368,7 +368,6 @@ liệu](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/
   ứng dụng.
 * [Nriver](https://github.com/nriver) vì công việc quốc tế hóa.
 * [Thomas Frei](https://github.com/thfrei) vì công việc ban đầu về Canvas.
-* [Antoniotejada](https://github.com/nriver) vì widget tô sáng cú pháp ban đầu.
 * [Tabler Icons](https://tabler.io/icons) vì các biểu tượng khay hệ thống.
 *   Các biểu tượng ứng dụng trong hộp thoại nhập có nguồn gốc từ:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) cho

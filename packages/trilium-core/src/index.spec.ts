@@ -46,6 +46,7 @@ describe("initializeCore", () => {
             initSchema: vi.spyOn(sqlInit, "initSchema").mockImplementation(() => {}),
             initImageProvider: vi.spyOn(imageProvider, "initImageProvider").mockImplementation(() => {}),
             initDemoArchive: vi.spyOn(sqlInit, "initDemoArchive").mockImplementation(() => {}),
+            initDatabaseOpenHook: vi.spyOn(sqlInit, "initDatabaseOpenHook").mockImplementation(() => {}),
             initMessaging: vi.spyOn(messaging, "initMessaging").mockImplementation(() => {}),
             initRequest: vi.spyOn(request, "initRequest").mockImplementation(() => {}),
             initKeyring: vi.spyOn(keyring, "initKeyring").mockImplementation(() => {})
@@ -77,6 +78,7 @@ describe("initializeCore", () => {
             config: {} as NonNullable<CoreParams["config"]>,
             setupPlatform: {} as NonNullable<CoreParams["setupPlatform"]>,
             getDemoArchive: async () => null,
+            onDatabaseOpen: async () => {},
             messaging: {} as NonNullable<CoreParams["messaging"]>,
             request: {} as NonNullable<CoreParams["request"]>,
             inAppHelp: {} as NonNullable<CoreParams["inAppHelp"]>,
@@ -89,6 +91,7 @@ describe("initializeCore", () => {
         expect(spies.initKeyring).toHaveBeenCalledWith(optional.keyring);
         expect(spies.initSetupPlatform).toHaveBeenCalledWith(optional.setupPlatform);
         expect(spies.initDemoArchive).toHaveBeenCalledWith(optional.getDemoArchive);
+        expect(spies.initDatabaseOpenHook).toHaveBeenCalledWith(optional.onDatabaseOpen);
         expect(spies.initMessaging).toHaveBeenCalledWith(optional.messaging);
         expect(spies.initRequest).toHaveBeenCalledWith(optional.request);
         expect(spies.initInAppHelp).toHaveBeenCalledWith(optional.inAppHelp);
@@ -106,7 +109,7 @@ describe("initializeCore", () => {
 
         for (const name of [
             "initConfig", "initSetupPlatform", "initDemoArchive", "initMessaging", "initRequest",
-            "initInAppHelp", "initKeyring"
+            "initInAppHelp", "initKeyring", "initDatabaseOpenHook"
         ]) {
             expect(spies[name], name).not.toHaveBeenCalled();
         }

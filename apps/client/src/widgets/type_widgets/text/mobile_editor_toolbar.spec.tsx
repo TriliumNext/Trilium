@@ -281,6 +281,19 @@ describe("useKeyboardPanel", () => {
         expect(isKeyboardPanelOpen()).toBe(false);
     });
 
+    it("gives the place back at once to a keyboard that is up already", async () => {
+        const { root, editable, host, Harness } = buildPanelFixture();
+        root.classList.add("virtual-keyboard-opened");
+        act(() => render(<Harness />, host));
+        expect(isKeyboardPanelOpen()).toBe(true);
+
+        await act(async () => {
+            render(null, host);
+            editable.focus();
+        });
+        expect(isKeyboardPanelOpen()).toBe(false);
+    });
+
     it("gives the place to the keyboard a tap on another toolbar button brings up", async () => {
         const { root, editable, host } = buildPanelFixture();
         const row = document.createElement("div");
@@ -370,6 +383,201 @@ describe("MobileEditorToolbar", () => {
         expect(noteMap?.classList.contains("hidden-ext")).toBe(true);
     });
 });
+
+describe("MobileEditorToolbar with an editor", () => {
+    afterEach(() => document.body.classList.remove("keyboard-panel-open"));
+
+    it("shows the toolbar of the editor of its own split only", async () => {
+        const { parent, row } = await mountToolbar();
+        const other = buildToolbarEditor();
+        const own = buildToolbarEditor();
+
+        act(() => void parent.handleEvent("textEditorRefreshed", {
+            ntxId: "other", editor: other.editor
+        }));
+        expect(row().childElementCount).toBe(0);
+
+        act(() => void parent.handleEvent("textEditorRefreshed", {
+            ntxId: "toolbar", editor: own.editor
+        }));
+        expect(row().firstElementChild).toBe(own.element);
+
+        // A rebuilt editor brings a toolbar of its own, which replaces the former one.
+        const rebuilt = buildToolbarEditor();
+        act(() => void parent.handleEvent("textEditorRefreshed", {
+            ntxId: "toolbar", editor: rebuilt.editor
+        }));
+        expect(row().firstElementChild).toBe(rebuilt.element);
+    });
+
+    it("marks the row while a dropdown of it is open", async () => {
+        const { parent, row } = await mountToolbar();
+        const { editor, element } = buildToolbarEditor();
+        const button = document.createElement("button");
+        element.append(button);
+        act(() => void parent.handleEvent("textEditorRefreshed", { ntxId: "toolbar", editor }));
+        const setExpanded = (value: string) => act(async () => {
+            button.setAttribute("aria-expanded", value);
+            button.ariaExpanded = value;
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+
+        await setExpanded("true");
+        expect(row().classList.contains("dropdown-active")).toBe(true);
+        await setExpanded("false");
+        expect(row().classList.contains("dropdown-active")).toBe(false);
+    });
+
+    it("shows the toolbar of a focused embedded editor, with its menus upwards", async () => {
+        const { parent, row } = await mountToolbar();
+        const own = buildToolbarEditor();
+        act(() => void parent.handleEvent("textEditorRefreshed", {
+            ntxId: "toolbar", editor: own.editor
+        }));
+        const split = document.createElement("div");
+        split.dataset.ntxId = "toolbar";
+        split.innerHTML = `<div class="ck-editor__editable"><div class="ck-editor__editable">`
+            + `</div></div>`;
+        document.body.append(split);
+        const [ host, nestedRoot ] = split.querySelectorAll(".ck-editor__editable");
+        const dropdown = fakeDropdown();
+        const nested = buildToolbarEditor({ items: [ dropdown.item ] });
+        Object.assign(nestedRoot, {
+            ckeditorInstance: Object.assign(nested.editor, { on: () => {}, off: () => {} })
+        });
+        const focus = (element: Element) => act(() => {
+            element.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        });
+
+        focus(nestedRoot);
+        expect(row().firstElementChild).toBe(nested.element);
+        dropdown.setOpen(true);
+        expect(dropdown.item.panelView.position).toBe("nw");
+
+        focus(host);
+        expect(row().firstElementChild).toBe(own.element);
+        split.remove();
+    });
+
+    it("empties the row for an editor whose only toolbar is not shown", async () => {
+        const { parent, row } = await mountToolbar();
+        const own = buildToolbarEditor();
+        const refresh = (editor: CKTextEditor) => act(() =>
+            void parent.handleEvent("textEditorRefreshed", { ntxId: "toolbar", editor }));
+        refresh(own.editor);
+        expect(row().childElementCount).toBe(1);
+
+        // A build without the plugins that swap toolbars, whose own toolbar is not rendered.
+        const bare = buildToolbarEditor();
+        Object.assign(bare.editor, { plugins: new Map() });
+        Object.assign(bare.editor.ui.view, { toolbar: { element: null, items: [] } });
+        refresh(bare.editor);
+        expect(row().childElementCount).toBe(0);
+    });
+
+    it("opens the dropdowns of every toolbar upwards, also after a refresh", async () => {
+        const { parent } = await mountToolbar();
+        const main = fakeDropdown();
+        const formatting = fakeDropdown();
+        const context = fakeDropdown();
+        const { editor, addContextItem } = buildToolbarEditor({
+            items: [ {}, main.item ], formattingItems: [ formatting.item ]
+        });
+        const refresh = () => act(() => void parent.handleEvent("textEditorRefreshed", {
+            ntxId: "toolbar", editor
+        }));
+        refresh();
+        refresh();
+        addContextItem(context.item);
+
+        for (const dropdown of [ main, formatting, context ]) {
+            expect(dropdown.listenerCount()).toBe(1);
+            dropdown.setOpen(false);
+            expect(dropdown.item.panelView.position).toBe("sw");
+            dropdown.setOpen(true);
+            expect(dropdown.item.panelView.position).toBe("nw");
+        }
+    });
+
+    it("focuses the text from its last button only while a menu is open", async () => {
+        const focusesFromLastButton = async () => {
+            const { parent, container } = await mountToolbar();
+            const { editor, focus } = buildToolbarEditor();
+            act(() => void parent.handleEvent("textEditorRefreshed", { ntxId: "toolbar", editor }));
+            const button = container.querySelector<HTMLElement>(".hide-keyboard-action button");
+            expect(button).not.toBeNull();
+            act(() => button?.click());
+            return focus.mock.calls.length > 0;
+        };
+        expect(await focusesFromLastButton()).toBe(false);
+        document.body.classList.add("keyboard-panel-open");
+        expect(await focusesFromLastButton()).toBe(true);
+    });
+});
+
+async function mountToolbar() {
+    const noteContext = new NoteContext("toolbar");
+    noteContext.noteId = buildNote({ title: "Itinerary", type: "text" }).noteId;
+    noteContext.viewScope = { viewMode: "default", isReadOnly: false };
+    const parent = new Component();
+    let container = document.createElement("div");
+    await act(async () => {
+        container = renderInto(
+            <ParentComponent.Provider value={parent}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <MobileEditorToolbar />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        );
+    });
+    const row = () => container.querySelector(".classic-toolbar-widget") ?? expect.unreachable();
+    return { parent, container, row };
+}
+
+/** An editor with its own toolbar, a `TextFormattingToolbar` and an empty `ContextToolbar`. */
+function buildToolbarEditor({ items = [], formattingItems = [] }: {
+    items?: object[], formattingItems?: object[]
+} = {}) {
+    const element = document.createElement("div");
+    const focus = vi.fn();
+    const onAdd: ((event: unknown, item: object) => void)[] = [];
+    const contextItems = {
+        on: (_event: string, listener: typeof onAdd[number]) => onAdd.push(listener)
+    };
+    const swapped = (toolbarItems: unknown) => ({
+        isActive: false, toolbarView: { items: toolbarItems }, on: () => {}, off: () => {}
+    });
+    const plugins = new Map([
+        [ "TextFormattingToolbar", swapped(formattingItems) ],
+        [ "ContextToolbar", swapped(contextItems) ]
+    ]);
+    const { editor } = buildEditor();
+    Object.assign(editor, { plugins, editing: { view: { focus } } });
+    Object.assign(editor.ui, { view: { toolbar: { element, items } } });
+    return {
+        editor, element, focus,
+        addContextItem(item: object) {
+            for (const listener of onAdd) listener({}, item);
+        }
+    };
+}
+
+function fakeDropdown() {
+    const listeners: (() => void)[] = [];
+    const item = {
+        isOpen: false,
+        panelView: { position: "sw" },
+        on: (_event: string, listener: () => void) => listeners.push(listener)
+    };
+    return {
+        item,
+        setOpen(isOpen: boolean) {
+            item.isOpen = isOpen;
+            for (const listener of listeners) listener();
+        },
+        listenerCount: () => listeners.length
+    };
+}
 
 describe("useShownToolbarElement", () => {
     it("shows the editor's toolbar, and the text formatting one while that is active", () => {

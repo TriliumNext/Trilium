@@ -6,8 +6,7 @@
 }
 
 .picker-input {
-    &.is-invalid > .picker-input-frame,
-    &.is-invalid.picker-input-mobile .picker-input-button {
+    &.is-invalid > .picker-input-frame {
         box-shadow: 0 0 0 1px var(--picker-input-error-color);
     }
 
@@ -27,9 +26,12 @@
         cursor: pointer;
     }
 
-    &.picker-input-mobile .picker-input-button {
-        width: 100%;
-        text-align: start;
+    .picker-input-frame .picker-input-clear {
+        align-self: center;
+
+        > button {
+            justify-content: center;
+        }
     }
 
     .picker-input-message {
@@ -37,4 +39,8 @@
         color: var(--picker-input-error-color);
         font-size: 0.875em;
     }
+}
+
+body.mobile .picker-input-frame > input {
+    caret-color: transparent;
 }

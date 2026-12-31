@@ -43,9 +43,14 @@ export default function UploadAttachmentsDialog() {
 
                 setIsUploading(true);
                 const filesCopy = Array.from(files);
-                await importService.uploadFiles("attachments", parentNoteId, filesCopy, { shrinkImages });
-                setIsUploading(false);
-                setShown(false);
+                try {
+                    await importService.uploadFiles("attachments", parentNoteId, filesCopy, { shrinkImages });
+                    setShown(false);
+                } catch {
+                    // `uploadFiles()` reports the failure in a toast.
+                } finally {
+                    setIsUploading(false);
+                }
             }}
             onHidden={() => {
                 setShown(false);

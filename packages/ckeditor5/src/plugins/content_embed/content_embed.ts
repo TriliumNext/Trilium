@@ -1,4 +1,5 @@
 import {
+	_WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE,
 	ButtonView,
 	Command,
 	ContextualBalloon,
@@ -58,7 +59,7 @@ import ContentEmbedMedia, {
 	getMediaPreview, getMediaShapeAttributes, getVideoDefaultWidth, isAudioEmbed, isMediaEmbed
 } from './media_embed.js';
 import './nested_editor_events.js';
-import UnknownContentEmbed from './unknown_embed.js';
+import UnknownContentEmbed, { isUnknownContentEmbed } from './unknown_embed.js';
 
 export const COMMAND_NAME = 'insertContentEmbed';
 export const BOX_SIZE_COMMAND_NAME = 'contentEmbedBoxSize';
@@ -708,6 +709,12 @@ class ContentEmbedEditing extends Plugin {
 					class: 'include-note-wrapper',
 					"data-cke-ignore-events": true
 				}, function( domDocument ) {
+					const shownWrapper = editor.plugins.get( ContentEmbedInlineSource )
+						.reuseWrapper( modelElement );
+					if ( shownWrapper ) {
+						return shownWrapper;
+					}
+
 					const domElement = this.toDomElement( domDocument );
 
 					showEmbeddedContent( editor, modelElement, domElement );
@@ -772,7 +779,7 @@ class ContentEmbedEditing extends Plugin {
 			// block `data-language`.
 			const markedAttributes = [
 				...FLAG_ATTRIBUTES, DISPLAY_MODE_ATTRIBUTE, ...CODE_VIEW_ATTRIBUTES,
-				[ 'language', 'data-language' ] as const
+				[ 'sourceLanguage', 'data-language' ] as const
 			];
 			for ( const [ attribute, dataAttribute ] of markedAttributes ) {
 				dispatcher.on( `attribute:${ attribute }:contentEmbed`, ( _evt, data, api ) => {
@@ -1258,8 +1265,8 @@ export class ContentEmbedDisplayModeCommand extends Command {
 }
 
 /**
- * The model attribute to set for `language`, a MIME type: `language` for an extended code block,
- * which always has one, otherwise `codeLanguage`, the language that a code file shows in.
+ * The model attribute to set for `language`, a MIME type: `sourceLanguage` for an extended code
+ * block, which always has one, otherwise `codeLanguage`, the language that a code file shows in.
  */
 function getLanguageAttribute(
 	editor: Editor, embed: ModelElement, language: string | null | undefined
@@ -1268,7 +1275,7 @@ function getLanguageAttribute(
 		return { codeLanguage: language };
 	}
 
-	return language ? { language: normalizeMimeTypeForCKEditor( language ) } : {};
+	return language ? { sourceLanguage: normalizeMimeTypeForCKEditor( language ) } : {};
 }
 
 /** Sets the flag of the selected embed when it is off, and removes it when it is on. */
@@ -1447,6 +1454,17 @@ export function isContentEmbed(
 }
 
 /**
+ * The selected embed, which a command that inserts would replace, or `null`. The commands insert
+ * beside it while the selection has the fake caret of `WidgetTypeAround`.
+ */
+export function getEmbedToReplace( editor: Editor ) {
+	const { selection } = editor.model.document;
+	const selected = selection.getSelectedElement();
+	const isEmbed = isContentEmbed( selected ) || isUnknownContentEmbed( selected );
+	return isEmbed && !selection.hasAttribute( TYPE_AROUND_ATTRIBUTE ) ? selected : null;
+}
+
+/**
  * Whether the title of `embed` can be hidden: an Expandable embed, and a Compact one that shows
  * a title only, always show it.
  */
@@ -1532,6 +1550,20 @@ function isEmbedEditableToggleable( editor: Editor, embed: ModelElement ) {
 	return !!getEmbedTools( editor, embed )?.hasEditableFlag;
 }
 
+/** Whether the content of `embed` is edited: it has an editable mode, which is on. */
+function isEmbedEditing( editor: Editor, embed: ModelElement ) {
+	return !!embed.getAttribute( 'editable' ) && isEmbedEditableToggleable( editor, embed );
+}
+
+/**
+ * Whether the content of `embed` shows an editor that takes inserted text, which its content type
+ * opts in to.
+ */
+export function isEmbedAcceptingText( editor: Editor, embed: ModelElement ) {
+	return !!getEmbedTools( editor, embed )?.acceptsText && isEmbedEditing( editor, embed )
+		&& getEmbedDisplayMode( editor, embed ) !== 'preview';
+}
+
 /** The box sizes that `embed` can take, or all of them without an embed. */
 export function getEmbedBoxSizes( embed: ModelElement | null ): readonly BoxSize[] {
 	if ( !embed ) {
@@ -1554,10 +1586,8 @@ function hasEmbedDisplayModes( editor: Editor, embed: ModelElement ) {
  * Content that cannot be edited has no Editable toggle, and shows the preview.
  */
 function getEmbedDisplayMode( editor: Editor, embed: ModelElement ): DisplayModeValue {
-	const isEditing = !!embed.getAttribute( 'editable' )
-		&& isEmbedEditableToggleable( editor, embed );
 	return toDisplayMode( embed.getAttribute( 'displayMode' ) )
-		?? ( isEditing ? 'split' : 'preview' );
+		?? ( isEmbedEditing( editor, embed ) ? 'split' : 'preview' );
 }
 
 /** `value` when it names a display mode, otherwise `null`. */
@@ -1684,7 +1714,7 @@ function addContentEmbeds(
  * it. An embed whose upload has not ended names nothing.
  */
 function getEmbeddedEntityAttributes( element: ModelElement ): Record<string, string> {
-	const language = element.getAttribute( 'language' ) as string | undefined;
+	const language = element.getAttribute( 'sourceLanguage' ) as string | undefined;
 	if ( language ) {
 		return { 'data-language': language };
 	}
@@ -1955,9 +1985,10 @@ function setEmbedBlock( editor: Editor, embed: ModelElement, wrapper: HTMLElemen
  * trigger the client-side render. The box size is passed explicitly because, at conversion time,
  * the updated `data-box-size` attribute may not yet be flushed to the DOM.
  *
- * On the initial insert the attribute converter runs before the widget has been rendered to the
- * DOM, so `mapViewToDom()` returns nothing and this is a no-op — the `UIElement` render callback
- * performs that first paint instead. It only does work on a subsequent, genuine box-size change.
+ * When an embed is inserted or moved, the attribute converter runs before the widget has been
+ * rendered to the DOM, so `mapViewToDom()` returns nothing and this does nothing: the `UIElement`
+ * render callback loads or keeps the content instead. It only does work on a subsequent, genuine
+ * box-size change.
  */
 function reloadEmbeddedContent( editor: Editor, viewElement: ViewElement, modelElement: ModelElement, boxSize: string ) {
 	const wrapperDom = getWrapperDom( editor, viewElement );
@@ -2196,11 +2227,6 @@ export interface ContentEmbedHost {
 	 * source, rendered by `loadInline()`.
 	 */
 	inlineLanguages: string[];
-	/**
-	 * Whether extended code blocks replace the code blocks of the editor: every `<pre><code>`
-	 * loads as one, and the `codeBlock` command makes one.
-	 */
-	isCodeBlockExtended: boolean;
 	/**
 	 * The language that `code` is written in, as a code block language, or `null` when it reads
 	 * as no language. The editor sets it on a code block saved as `MIME_TYPE_AUTO`.

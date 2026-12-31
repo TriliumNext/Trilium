@@ -1,0 +1,13 @@
+.calendar-recurrence-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+
+    > .calendar-recurrence-ends {
+        flex-shrink: 1;
+        min-width: 0;
+
+        > select {
+            min-width: 0;
+        }
+    }
+}

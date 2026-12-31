@@ -46,6 +46,12 @@ describe("SearchStringEditor", () => {
         expect(onChange).toHaveBeenCalledWith("#book #year = 1954");
     });
 
+    it("takes the focus as it opens only when asked to", async () => {
+        const props = { noteId: "search1", currentValue: "", onChange: () => {} };
+        expect((await mount(props)).editor.hasFocus).toBe(false);
+        expect((await mount({ ...props, autoFocus: true })).editor.hasFocus).toBe(true);
+    });
+
     it("leaves ArrowDown to the caret when no handler takes it", async () => {
         const { editor } = await mount({ noteId: "search1", currentValue: "#book\n#year", onChange: () => {} });
         editor.dispatch({ selection: { anchor: 0 } });
@@ -83,6 +89,7 @@ interface Props {
     noteId: string;
     currentValue: string;
     onChange: (value: string) => void;
+    autoFocus?: boolean;
 }
 
 /** Renders the editor and waits for the CodeMirror modules it imports on demand. */

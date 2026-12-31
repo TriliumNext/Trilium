@@ -3,6 +3,7 @@ import type { CKTextEditor } from "@triliumnext/ckeditor5";
 import appContext, { type CommandNames } from "../components/app_context.js";
 import { buildBlockReferenceMenuItems } from "../services/block_reference.js";
 import { copyHtml, copyTextWithToast } from "../services/clipboard_ext.js";
+import { getSelectionWithCode } from "../services/clipboard_image_embed.js";
 import { t } from "../services/i18n.js";
 import { getSearchEngine } from "../services/search_engine.js";
 import server from "../services/server.js";
@@ -254,12 +255,15 @@ export async function buildNoteContextMenuItems(
  * data-pipeline HTML (`getSelectedHtml()`) — clean stored markup without the editing-view
  * artifacts (`data-list-item-id`, collapsible handle/arrow spans, bogus-paragraph wrappers)
  * that cloning the live DOM range drags along. For any other selection (read-only notes,
- * dialogs, plain inputs) we fall back to cloning the DOM range.
+ * dialogs, plain inputs) we fall back to cloning the DOM range, with the code of its code blocks.
  */
 export async function getSelectedHtmlForMarkdown(): Promise<string> {
     const editor = await getTextEditorAtSelection();
     const selectedHtml = editor?.getSelectedHtml();
     if (selectedHtml) return selectedHtml;
+
+    const withCode = getSelectionWithCode();
+    if (withCode) return withCode.html;
 
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount) return "";
@@ -411,7 +415,8 @@ async function copySelection() {
     // The editor's own plain-text flavor first: over a multi-cell table selection the DOM
     // selection reads as the hidden fake-selection label, not as cell text.
     const editor = await getTextEditorAtSelection();
-    const plainText = (editor?.getSelectedPlainText() || window.getSelection()?.toString()) ?? "";
+    const plainText = editor?.getSelectedPlainText() || getSelectionWithCode()?.text
+        || window.getSelection()?.toString() || "";
     if (!html && !plainText) return;
 
     await copyHtml(html || utils.escapeHtml(plainText), plainText);

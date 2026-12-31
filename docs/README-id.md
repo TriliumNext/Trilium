@@ -366,8 +366,6 @@ melalui tautan yang dijelaskan pada bagian "Diskusi bersama kami" di atas.
 * [nriver](https://github.com/nriver) untuk kontribusinya dalam
   internasionalisasi.
 * [Thomas Frei](https://github.com/thfrei) atas karya awalnya pada Canvas.
-* [antoniotejada](https://github.com/nriver) atas widget syntax highlighting
-  asli.
 * [Tabler Icons](https://tabler.io/icons) untuk ikon system tray.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

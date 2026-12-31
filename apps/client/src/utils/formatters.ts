@@ -65,10 +65,19 @@ export function formatDuration(seconds: number, timeScale: number): string | nul
     }
 }
 
+/** Where a date is formatted: in the browser's zone without one. */
+export interface DateZoneOptions {
+    /** An IANA zone, such as the reminder zone, in which the instant is shown. */
+    timeZone?: string;
+}
+
 /**
  * Formats the given date and time to a string based on the current locale.
  */
-export function formatDateTime(date: string | Date | number | null | undefined, dateStyle: DateTimeStyle = "medium", timeStyle: DateTimeStyle = "medium") {
+export function formatDateTime(
+    date: string | Date | number | null | undefined, dateStyle: DateTimeStyle = "medium",
+    timeStyle: DateTimeStyle = "medium", { timeZone }: DateZoneOptions = {}
+) {
     if (!date) {
         return "";
     }
@@ -78,14 +87,17 @@ export function formatDateTime(date: string | Date | number | null | undefined, 
 
     if (timeStyle !== "none" && dateStyle !== "none") {
         // Format the date and time
-        return getDateTimeFormatter(locale, `${dateStyle}-${timeStyle}`, { dateStyle, timeStyle }).format(parsedDate);
+        return getDateTimeFormatter(locale, `${dateStyle}-${timeStyle}`,
+            { dateStyle, timeStyle, timeZone }).format(parsedDate);
     } else if (timeStyle === "none" && dateStyle !== "none") {
         // Format only the date. Equivalent to parsedDate.toLocaleDateString(locale, { dateStyle }):
         // an explicit dateStyle suppresses the year/month/day defaults that method would apply.
-        return getDateTimeFormatter(locale, `date-${dateStyle}`, { dateStyle }).format(parsedDate);
+        return getDateTimeFormatter(locale, `date-${dateStyle}`, { dateStyle, timeZone })
+            .format(parsedDate);
     } else if (dateStyle === "none" && timeStyle !== "none") {
         // Format only the time; likewise equivalent to parsedDate.toLocaleTimeString(locale, { timeStyle }).
-        return getDateTimeFormatter(locale, `time-${timeStyle}`, { timeStyle }).format(parsedDate);
+        return getDateTimeFormatter(locale, `time-${timeStyle}`, { timeStyle, timeZone })
+            .format(parsedDate);
     }
 
     throw new Error("Incorrect state.");
@@ -103,7 +115,10 @@ export function formatDateTime(date: string | Date | number | null | undefined, 
  *
  * @param withTime also renders the time, for values that carry one.
  */
-export function formatDateNumeric(date: string | Date | number | null | undefined, withTime = false) {
+export function formatDateNumeric(
+    date: string | Date | number | null | undefined, withTime = false,
+    { timeZone }: DateZoneOptions = {}
+) {
     if (!date) {
         return "";
     }
@@ -111,8 +126,8 @@ export function formatDateNumeric(date: string | Date | number | null | undefine
     const locale = getFormattingLocale();
     const parsedDate = parseDate(date);
     const variant = withTime ? "numeric-with-time" : "numeric";
-    return getDateTimeFormatter(locale, variant, getNumericOptions(locale, withTime))
-        .format(parsedDate);
+    return getDateTimeFormatter(locale, variant,
+        { ...getNumericOptions(locale, withTime), timeZone }).format(parsedDate);
 }
 
 /**
@@ -142,6 +157,70 @@ export function formatDayName(date: string) {
     return getDateTimeFormatter(getFormattingLocale(), "utc-date-full", {
         dateStyle: "full", timeZone: "UTC"
     }).format(Date.UTC(year, month - 1, day));
+}
+
+/** The short weekday of a day, `YYYY-MM-DD`, such as `Mon`. */
+export function formatWeekdayName(date: string) {
+    const [ year, month, day ] = date.split("-").map(Number);
+    return getDateTimeFormatter(getFormattingLocale(), "utc-weekday-short", {
+        weekday: "short", timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, day));
+}
+
+/**
+ * The short month and day of a day, `YYYY-MM-DD`, such as `Dec 28`, or with `withYear`
+ * `Dec 28, 2027`. The time of `YYYY-MM-DDTHH:mm` follows, as in `Dec 28, 2027, 02:30 PM`, the
+ * format of the dates in the stored text of a reminder's card.
+ */
+export function formatShortDate(date: string, withYear = false) {
+    const [ day, time ] = date.split("T");
+    const [ year, month, dayOfMonth ] = day.split("-").map(Number);
+    const [ hour, minute ] = (time ?? "00:00").split(":").map(Number);
+    const variant = `utc-short-date${withYear ? "-year" : ""}${time ? "-time" : ""}`;
+    return getDateTimeFormatter(getFormattingLocale(), variant, {
+        month: "short",
+        day: "numeric",
+        year: withYear ? "numeric" : undefined,
+        ...(time ? { hour: "2-digit", minute: "2-digit" } : {}),
+        timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, dayOfMonth, hour, minute));
+}
+
+/**
+ * A date with its short weekday, such as `Thu, Dec 3`, for `YYYY-MM-DD`, and with its time, such as
+ * `Thu, Dec 3, 9:00 AM`, for `YYYY-MM-DDTHH:mm`. The year shows when it is not the one of `today`,
+ * `YYYY-MM-DD`. It formats in UTC, as `formatDateText()` does.
+ */
+export function formatDateWithWeekday(date: string, today: string) {
+    const [ day, time ] = date.split("T");
+    const [ year, month, dayOfMonth ] = day.split("-").map(Number);
+    const [ hour, minute ] = (time ?? "00:00").split(":").map(Number);
+    const hasYear = !today.startsWith(day.slice(0, 5));
+    const locale = getFormattingLocale();
+    const variant = `utc-weekday-date${hasYear ? "-year" : ""}${time ? "-time" : ""}`;
+    return getDateTimeFormatter(locale, variant, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: hasYear ? "numeric" : undefined,
+        ...(time ? getTimeOptions(locale) : {}),
+        timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, dayOfMonth, hour, minute));
+}
+
+/** The name of a month, `YYYY-MM`, with its year, such as "December 2026". */
+export function formatMonthName(date: string) {
+    const [ year, month ] = date.split("-").map(Number);
+    return getDateTimeFormatter(getFormattingLocale(), "utc-month-year", {
+        month: "long", year: "numeric", timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1));
+}
+
+/** A year, `YYYY`, in the format of the formatting locale, such as "2026" or "2026年". */
+export function formatYearName(year: string) {
+    return getDateTimeFormatter(getFormattingLocale(), "utc-year", {
+        year: "numeric", timeZone: "UTC"
+    }).format(Date.UTC(Number(year), 0));
 }
 
 /**
@@ -200,7 +279,8 @@ export function getDayPeriodNames(): [ string, string ] {
  *
  * `variant` names the option set, and the locale is part of the key, so changing the formatting
  * locale starts filling fresh entries rather than serving stale ones. That bounds the map at the
- * selectable locales times the handful of variants the callers above ask for.
+ * selectable locales times the handful of variants the callers above ask for. A `timeZone` is part
+ * of the key too, and the callers pass at most the reminder zone and UTC.
  */
 const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
@@ -216,7 +296,7 @@ const dateTextSourceCache = new Map<string, DateTextSource>();
  * formatted date names the same day they do. The locale keeps its own digits, as Persian does.
  */
 function getDateTimeFormatter(locale: string, variant: string, formatOptions: Intl.DateTimeFormatOptions) {
-    const cacheKey = `${locale}|${variant}`;
+    const cacheKey = `${locale}|${variant}|${formatOptions.timeZone ?? ""}`;
 
     let formatter = dateTimeFormatterCache.get(cacheKey);
     if (!formatter) {

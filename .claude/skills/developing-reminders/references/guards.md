@@ -4,7 +4,7 @@ Two groups of labels are guarded, each by one predicate of `builtin_attributes.t
 
 | Group | Names | Predicate | Why |
 | --- | --- | --- | --- |
-| **Grant labels** | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
+| **Grant labels** | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `due` and its parameters (`due:notifyBeforeStart`, `due:priority`, `due:snooze`, `due:askForReschedule`, `due:description`), `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
 | **Service labels** | `reminder:state`, `reminder:activated`, `reminder:mark` | `isReminderServiceLabel()` | Only the reminder code writes them, under computed IDs. A forged state silences a reminder, a forged record hides an occurrence. |
 
 Both predicates read a name trimmed, in lower case and without its leading `child:` prefixes,
@@ -13,20 +13,25 @@ too. The grant checks of ETAPI, the imports and the LLM tools apply to labels on
 
 - **The grant labels are marked `isDangerous`** in `BUILTIN_ATTRIBUTES`, like code: Safe import
   disables them (`disabled:` prefix), and the LLM tool `set_attribute` saves them disabled.
-  `reminder`, `reminder:description` and `notificationGroup` have `hasUserValue`, so an
+  `reminder`, `due`, their descriptions and `notificationGroup` have `hasUserValue`, so an
   anonymized database (`anonymization.ts`) scrubs their values as it scrubs a user's own labels.
 - **`reminder:priority` is a grant label too**: a `high` priority keeps a toast on every device
-  until it is closed, and `reminder:notifyBeforeEnd` adds a notification, which the channels
-  forward like any card. A name added to
-  `REMINDER_GRANT_LABELS` is covered at every reader of the list (`isReminderGrantLabel()`,
-  `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the AI, `planEntryWrites()`,
-  `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`); the list takes only names of the
-  registry, which is why the alias keeps its entry until it goes.
+  until it is closed, and `reminder:notifyBeforeEnd` adds a notification, which the channels forward
+  like any card. The list is built from the class table (`grantLabels` of `classes.ts`), so a class
+  or a parameter that is added there is covered at every reader of the list
+  (`isReminderGrantLabel()`, `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the
+  AI, `planEntryWrites()`, `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`);
+  `builtin_attributes.spec.ts` asks for an entry of each name, which is why the alias keeps its
+  entry until it goes.
+- **`#taskState` and `#taskSeries` need no grant**: the one can only hold a notification back or let
+  a reminder of the note go on, and the other only names a key.
 - **The internal routes do not ask about grant labels.** A request of the client is the user's.
 - **A grant label behind `child:` stays allowed.** It is how a calendar gives its entries a
   reminder (`#child:reminder`), and Safe import disables it already.
 - **`template` and `inherit` relations need no grant.** Any writer can make a cycle of templates
-  of any size, which is why the walk has its own limits.
+  of any size, which is why the walk has its own limits. For the same reason, no built-in template
+  has a grant label: the `#due` of a new Task List is a label of the list, which the client writes as
+  the user (`getTemplateAttributes()` of `note_presets.ts`).
 
 ## The backstop
 
@@ -49,6 +54,7 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | --- | --- | --- |
 | `BAttribute.save()` | | Refuses without `REMINDER_WRITE` (the backstop) |
 | `updateNoteAttribute()`, `setNoteAttribute()`, `addNoteAttribute()`, `deleteNoteAttribute()`, `createRelation()`, `deleteRelation()` of `routes/api/attributes.ts` | | Refuse (`checkWritable()`), also a rename from or to such a name |
+| `markCard()` and `undoMark()` of `reminders/answers.ts`, over `label_writes.ts` | Written for the user: a plan can change a `#reminder` that repeats a due date with its task | Refuse a plan or an _Undo_ that names a label outside `TASK_STATE_LABELS` |
 | `updateNoteAttributes()`, the bulk save of the attribute editor | | Drops a submitted one, and keeps the stored ones out of its matching and its deletion pass |
 | `getAttributeNames()` (`services/attributes.ts`), `getValuesForAttribute()` | | Left out of the names; no values listed |
 | `createNewNote()` with `attributes`, `copyChildAttributes()` (`child:`), the duplicate of a note (`notes.ts`) | | Dropped |
@@ -59,7 +65,7 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | The ZIP export (`export/zip.ts`) | | Left out of the metadata |
 | ETAPI `POST`, `PATCH` and `DELETE` of an attribute (`apps/server/src/etapi/attributes.ts`) | 403 `PERMISSION_DENIED` without `notifications:write` | 400 `ATTRIBUTE_RESERVED_NAME` |
 | ETAPI `POST /etapi/notes/:noteId/import` | Saved `disabled:` for a token without `notifications:write` | Dropped |
-| The new date of a Dismiss, `writeNewStart()` of `answers.ts`, for the client's reschedule and ETAPI's `dismiss` with `start` | A calendar entry whose plan names one is refused as `date-unwritable` before any write; a shorthand rewrites only its own `#reminder` label, found by `shorthandAttributeId` | The same check refuses a plan that names one, before the backstop would throw |
+| The new date of a Dismiss, `writeNewStart()` of `answers.ts`, for the internal and the ETAPI `dismiss` with `start` | A calendar entry whose plan names one is refused as `date-unwritable` before any write; a shorthand rewrites only its own `#reminder` label, found by `shorthandAttributeId` | The same check refuses a plan that names one, before the backstop would throw |
 | `POST /api/sender/note`, `/api/sender/image` (`apps/server/src/routes/api/sender.ts`) | Saved `disabled:` for a token without `notifications:write` | Dropped |
 | LLM tools (`attribute_tools.ts`, `helpers.ts`), also served by `/mcp` | `set_attribute` adds the label disabled beside the active ones, which it leaves alone, and points to the reminder tools; `delete_attribute` refuses and names `delete_reminder` | Not listed by `get_attributes`; refused by `set_attribute` and `delete_attribute` |
 | The reminder tools (`reminder_tools.ts`), also served by `/mcp` | Written only through `createReminderEntry()`, `createEventReminder()`, `removeReminder()` and the answers, as `source: "program"`, with every check of the primitives; refused on a protected note | Never written: the primitives write none |

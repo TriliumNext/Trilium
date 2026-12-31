@@ -28,7 +28,9 @@ vi.mock("../../react/hooks/note.js", async (importOriginal) => ({
     useNote: (noteId: string) => mocks.notes[noteId]
 }));
 vi.mock("../text/ReadOnlyText.js", () => ({
-    ReadOnlyTextContent: ({ html }: { html: string }) => <div className="markdown-stub">{html}</div>
+    // The specs find the text only while its code blocks are static.
+    ReadOnlyTextContent: ({ html, hasStaticCode }: { html: string; hasStaticCode?: boolean }) =>
+        <div className={hasStaticCode ? "markdown-stub" : ""}>{html}</div>
 }));
 vi.mock("../../react/CodeBlock.js", () => ({
     default: ({ code, mimeType }: { code: string; mimeType?: string }) => <pre className="code-block-stub" data-mime={mimeType}>{code}</pre>
@@ -342,6 +344,31 @@ describe("ToolCallCard", () => {
         expect(card?.querySelector(".llm-chat-note-result-preview")?.textContent).toBe("Title Some text");
     });
 
+    it("keeps to the type of a note that has nothing else to tell", () => {
+        const empty = { totalCount: 0, results: [] };
+        const show = (extra: object) => renderCard([ {
+            id: "1", toolName: "get_note", input: { noteId: "n" },
+            result: JSON.stringify({
+                noteId: "n", title: "N", type: "launcher", mime: "", childNotes: empty,
+                attributes: empty, attachments: empty, ...extra
+            })
+        } ]).querySelector(".llm-chat-note-card");
+        const card = show({ contentPreview: null });
+        expect(card?.querySelector(".llm-chat-note-card-facts")?.textContent)
+            .toBe("note_types.launcher");
+        expect(card?.querySelector(".llm-chat-note-card-attributes")).toBeNull();
+        expect(card?.querySelector(".llm-chat-note-result-preview")).toBeNull();
+
+        // A type that this version does not know keeps its own name.
+        expect(show({ type: "hologram" })?.querySelector(".llm-chat-note-card-facts")?.textContent)
+            .toBe("hologram");
+
+        const cut = show({ contentPreview: 5, attributes: { totalCount: 2, results: [] } });
+        expect(cut?.querySelector(".llm-chat-note-card-attributes")?.textContent)
+            .toBe("llm_chat.subtree_more{\"count\":2}");
+        expect(cut?.querySelector(".llm-chat-note-result-preview")).toBeNull();
+    });
+
     it("previews the content a get_note_content call read, and keeps an empty note to a plain line", () => {
         const target = renderCard([
             {
@@ -370,10 +397,13 @@ describe("ToolCallCard", () => {
             call("2", "code", "const a = 1;", "application/javascript;env=frontend"),
             call("3", "canvas", "{\"elements\":[]}"),
             call("4", "webView", "https://triliumnotes.org"),
-            call("5", "search", "#book")
+            call("5", "search", "#book"),
+            call("6", "mermaid", "graph TD")
         ]);
         // Consecutive calls to one tool fold into a group, so the calls are the lines inside it.
-        const [ text, code, canvas, webView, search ] = [ ...target.querySelectorAll(".expandable-section-body > .llm-chat-tool-call") ];
+        const [ text, code, canvas, webView, search, mermaid ] = [
+            ...target.querySelectorAll(".expandable-section-body > .llm-chat-tool-call")
+        ];
 
         expect(text instanceof HTMLDetailsElement).toBe(true);
         expect(text?.querySelector(".llm-chat-written .markdown-stub")?.textContent).toContain("<strong>bold</strong>");
@@ -391,6 +421,53 @@ describe("ToolCallCard", () => {
         expect(url?.getAttribute("href")).toBe("https://triliumnotes.org");
 
         expect(search?.querySelector(".llm-chat-written .code-block-stub")?.textContent).toBe("#book");
+        const diagram = mermaid?.querySelector(".llm-chat-written .code-block-stub");
+        expect(diagram?.textContent).toBe("graph TD");
+        expect(diagram?.getAttribute("data-mime")).toBe("text/mermaid");
+    });
+
+    it("shows a call's arguments as they arrive, before anything is made of them", () => {
+        const target = renderCard([ {
+            id: "1", toolName: "create_note", inputStreaming: "{\"content\":\"# He",
+            input: { parentNoteId: "p", title: "T", type: "text", content: "# Heading" }
+        } ]);
+        const line = target.querySelector<HTMLDetailsElement>("details.llm-chat-tool-call");
+        expect(line?.open).toBe(true);
+        expect(line?.querySelector(".llm-chat-tool-call-streaming")?.textContent)
+            .toBe("{\"content\":\"# He");
+        expect(line?.querySelector(".llm-chat-written")).toBeNull();
+    });
+
+    it("flags a group of calls when one of them failed, linking the parent of a note not created",
+        () => {
+        const create = (id: string, result: object): ToolCall => ({
+            id, toolName: "create_note", input: { parentNoteId: "p", title: "T" },
+            result: JSON.stringify(result)
+        });
+        const group = (calls: ToolCall[]) =>
+            renderCard(calls).querySelector(".llm-chat-tool-call-group");
+        const fine = group([ create("1", { noteId: "a" }), create("2", { noteId: "b" }) ]);
+        expect(fine?.querySelector(".llm-chat-tool-call-count")?.textContent).toBe("×2");
+        expect(fine?.querySelector(".llm-chat-tool-call-error-badge")).toBeNull();
+
+        const failed = group([ create("1", { noteId: "a" }), create("2", { error: "No parent" }) ]);
+        expect(failed?.firstElementChild?.querySelector(".llm-chat-tool-call-error-badge"))
+            .not.toBeNull();
+        const line = failed?.querySelector(".llm-chat-tool-call-error");
+        const links = [ ...line?.querySelectorAll(".note-link-stub") ?? [] ];
+        expect(links.map((link) => link.textContent)).toEqual([ "p" ]);
+    });
+
+    it("sets a rewrite of a note apart from an edit of it by the icon", () => {
+        const tools = [
+            "set_note_content", "update_note_content", "edit_note_content", "get_note"
+        ];
+        const icons = tools.map((toolName) => {
+            const line = renderCard([ { id: "1", toolName, input: { noteId: "x" }, result: "{}" } ])
+                .querySelector(".expandable-line-header, summary");
+            return line?.firstElementChild?.className;
+        });
+        expect(icons).toEqual([ "bx bx-sync", "bx bx-sync", "bx bx-pencil", "bx bx-note" ]);
     });
 
     it("shows what set_note_content and append_to_note wrote, by the type of the note they wrote to", () => {
@@ -402,9 +479,11 @@ describe("ToolCallCard", () => {
         const target = renderCard([
             { id: "1", toolName: "set_note_content", input: { noteId: "t", content: "Some **bold**" } },
             { id: "2", toolName: "append_to_note", input: { noteId: "c", content: "print(1)" } },
-            { id: "3", toolName: "set_note_content", input: { noteId: "j", content: "{\"elements\":[]}" } }
+            { id: "3", toolName: "set_note_content", input: { noteId: "j", content: "{\"elements\":[]}" } },
+            { id: "4", toolName: "append_to_note", input: { noteId: "deleted", content: "text" } }
         ]);
-        const [ set, append, json ] = [ ...(target.querySelector(".llm-chat-tool-calls")?.children ?? []) ];
+        const [ set, append, json, deleted ] =
+            [ ...(target.querySelector(".llm-chat-tool-calls")?.children ?? []) ];
 
         expect(set?.querySelector(".llm-chat-written .markdown-stub")?.textContent).toContain("<strong>bold</strong>");
         expect(set?.querySelector(".llm-chat-written-appended")).toBeNull();
@@ -413,8 +492,11 @@ describe("ToolCallCard", () => {
         expect(codeBlock?.textContent).toBe("print(1)");
         expect(codeBlock?.getAttribute("data-mime")).toBe("text/x-python");
 
-        expect(json).not.toBeUndefined();
-        expect(json?.querySelector(".llm-chat-written")).toBeNull();
+        // Neither a canvas nor a note that is gone has a type to show the content by.
+        for (const call of [ json, deleted ]) {
+            expect(call).not.toBeUndefined();
+            expect(call?.querySelector(".llm-chat-written")).toBeNull();
+        }
     });
 
     it("previews an SVG a call wrote as an image, never as live markup", () => {
@@ -482,6 +564,19 @@ describe("ToolCallCard", () => {
         const codeRemoved = code?.querySelector(".llm-diff-block-remove");
         expect(codeRemoved?.querySelector(".llm-diff-code")?.textContent).toBe("y = 2");
         expect(codeRemoved?.querySelector(".markdown-stub")).toBeNull();
+        expect(target.querySelector(".llm-diff-edit-header")).toBeNull();
+    });
+
+    it("numbers the edits of one call, and gives an added blank line a height", () => {
+        const target = renderCard([ {
+            id: "1", toolName: "edit_note_content", input: { noteId: "unknown", edits: [
+                { oldText: "a", newText: "b" }, { oldText: "x\ny", newText: "x\n\ny" }
+            ] }
+        } ]);
+        expect([ ...target.querySelectorAll(".llm-diff-edit-header") ].map((el) => el.textContent))
+            .toEqual([ 1, 2 ].map((index) => `llm_chat.edit_index{"index":${index},"total":2}`));
+        const second = target.querySelectorAll(".llm-diff-edit")[1];
+        expect(second?.querySelector(".llm-diff-block-add .llm-diff-code")?.textContent).toBe(" ");
     });
 
     it("shows a call as failed from its { error } result even when the provider did not flag it", () => {
@@ -670,6 +765,14 @@ describe("ToolCallCard", () => {
         expect(icons.map(icon => [ ...icon.classList ].filter(c => c.startsWith("bx")).join(" "))).toEqual([ "bx bx-rocket", "bx bxs-rocket" ]);
         expect(line?.querySelector(".llm-chat-note-results-more")?.textContent)
             .toBe("llm_chat.search_notes_limited{\"count\":5,\"limit\":2}");
+
+        // Without a limit of its own, the call lists as many as the tool returned.
+        const unlimited = renderCard([ {
+            id: "1", toolName: "search_icons", input: { query: "rocket" },
+            result: JSON.stringify({ totalResults: 5, results: [ { iconClass: "bx bx-rocket" } ] })
+        } ]);
+        expect(unlimited.querySelector(".llm-chat-note-results-more")?.textContent)
+            .toBe("llm_chat.search_notes_limited{\"count\":5,\"limit\":1}");
     });
 
     it("names an attachment and its note, and previews the text read from one", () => {
@@ -715,7 +818,8 @@ describe("ToolCallCard", () => {
             id: "1",
             toolName: "get_help_toc",
             input: {},
-            result: JSON.stringify({ pageCount: 3, toc: "Getting started (_help_a)\n  Install (_help_b)\nNotes (_help_c)" })
+            result: JSON.stringify({ pageCount: 3, toc:
+                "Getting started (_help_a)\n  Install (_help_b)\n\nNotes (_help_c)" })
         } ]);
         const line = target.querySelector("details.llm-chat-tool-call");
         expect(line?.querySelector(".llm-chat-tool-call-result-count")?.textContent)

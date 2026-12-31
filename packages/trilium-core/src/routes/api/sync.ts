@@ -2,6 +2,7 @@ import { type EntityChange, type EntityChangeRecord, SyncTestResponse } from "@t
 import type { Request, Response } from "../../http_interface";
 import { t } from "i18next";
 
+import entity_constructor from "../../becca/entity_constructor.js";
 import consistencyChecksService from "../../services/consistency_checks.js";
 import contentHashService from "../../services/content_hash.js";
 import entityChangesService from "../../services/entity_changes.js";
@@ -482,6 +483,12 @@ function syncConverged(req: Request) {
 function queueSector(req: Request<{ entityName: string; sector: string }>) {
     const entityName = utils.sanitizeSqlIdentifier(req.params.entityName);
     const sector = utils.sanitizeSqlIdentifier(req.params.sector);
+
+    // The clients of this instance reload on a change of a kind they do not know.
+    if (!entity_constructor.isEntityName(entityName)) {
+        getLog().info(`Not queuing sector ${sector} of unknown entity '${entityName}'.`);
+        return;
+    }
 
     entityChangesService.addEntityChangesForSector(entityName, sector);
 }

@@ -3310,7 +3310,6 @@
     "deletion_badge_soon": "Yakında silinecek",
     "deletion_badge_tooltip": "Bu ek, notun içeriğinde bağlantılı olmadığı için otomatik olarak silinecektir. Korumak için ek bağlantısını içeriğe geri ekleyin veya eki bir nota dönüştürün.",
     "kind_and_size": "{{role}} · {{size}}",
-    "link_copied": "Ek başvurusu panoya kopyalandı.",
     "unrecognized_role": "Tanınmayan ek rolü '{{role}}'."
   },
   "attachment_roles": {

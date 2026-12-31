@@ -327,7 +327,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein)은 애플리케이션 아이콘을 디자인했습니다.
 * [nriver](https://github.com/nriver)는 국제화 작업에 기여했습니다.
 * [Thomas Frei](https://github.com/thfrei)는 캔버스의 초기 구현에 기여했습니다.
-* [antoniotejada](https://github.com/nriver)는 최초의 구문 강조 위젯을 만들었습니다.
 * [Tabler Icons](https://tabler.io/icons)는 시스템 트레이 아이콘을 제공합니다.
 *   가져오기 대화 상자에 사용된 애플리케이션 아이콘의 출처:
     *   OneNote, Google Keep, Evernote에는 [Material Design

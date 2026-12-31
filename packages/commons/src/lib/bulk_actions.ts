@@ -29,6 +29,8 @@ export type ActionHandlers = {
     deleteRevisions: {},
     deleteLabel: {
         labelName: string;
+        /** Leaves the translations of the label, as for a collection that empties a field. */
+        keepTranslations?: boolean;
     },
     deleteRelation: {
         relationName: string;

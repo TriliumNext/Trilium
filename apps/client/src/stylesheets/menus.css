@@ -251,3 +251,7 @@ body.desktop .dropdown-submenu > .dropdown-menu {
     min-width: max-content;
     max-width: 300px;
 }
+
+body.desktop .dropdown-submenu > .dropdown-menu.tn-picker-submenu {
+    max-width: none;
+}

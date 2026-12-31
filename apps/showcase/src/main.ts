@@ -30,7 +30,7 @@
  *       [--port 37991]
  *
  * With no target it builds the Play Store assets only. The demo document is a fresh one with the
- * demo content plus what `SEED` in `shared/scenes.ts` adds, on a dev server the build boots,
+ * demo content plus what `shared/seed.ts` adds, on a dev server the build boots,
  * unless --url points at a running one that has both and needs no login; `flathub` always boots
  * its own and then opens the document in the desktop app, and needs `gnome-shell`,
  * `dbus-run-session` and `gdbus` on the PATH; `hero` needs the `fonttools` command, with the

@@ -92,11 +92,12 @@ describe("searchCompletionAt", () => {
         expect(await titlesOf(complete("note.parents.title >"))).toContain(">");
         expect(await titlesOf(complete("note.labels.text ="))).toContain("=");
 
+        // A search function takes its value in parentheses, so no operator follows its name.
+        expect(complete("note.isEditedOn =")).toBeNull();
+        expect(complete("note.relations.labels.hasReminderFor >")).toBeNull();
         // The path is read as the parser reads it: a relation may be named `labels` or `relations`.
-        expect(await titlesOf(complete("note.reminder >"))).toEqual([ "=" ]);
-        expect(await titlesOf(complete("note.relations.labels.reminder >"))).toEqual([ "=" ]);
         expect(await titlesOf(complete("note.relations.relations.title >"))).toContain(">");
-        expect(await titlesOf(complete("note.labels.reminder >"))).toContain(">");
+        expect(await titlesOf(complete("note.labels.isEditedOn >"))).toContain(">");
     });
 
     it("offers path segments after a dot, anchored at the segment being typed", async () => {
@@ -111,11 +112,26 @@ describe("searchCompletionAt", () => {
         expect((await entryFor(root, "utcDateModified"))?.icon).toBe("bx bx-calendar");
         expect((await entryFor(root, "labelCount"))?.icon).toBe("bx bx-hash");
         expect((await entryFor(root, "relations"))?.icon).toBe("bx bx-transfer");
-        expect(await entryFor(root, "reminder")).toMatchObject({
-            icon: "bx bx-alarm", description: "search_completion.property_reminder"
+        // A search function completes with the bracket that opens its value.
+        expect(await entryFor(root, "isEditedOn")).toMatchObject({
+            icon: "bx bx-calendar-edit",
+            description: "search_completion.function_is_edited_on",
+            insert: "isEditedOn("
         });
+        expect(await entryFor(root, "hasReminderFor")).toMatchObject({
+            icon: "bx bx-alarm",
+            description: "search_completion.property_reminder",
+            insert: "hasReminderFor("
+        });
+        expect(await entryFor(root, "isDueOn")).toMatchObject({
+            icon: "bx bx-calendar-check",
+            description: "search_completion.function_is_due_on",
+            insert: "isDueOn("
+        });
+        expect((await entryFor(root, "title"))?.insert).toBe("title");
         const titles = await titlesOf(root);
-        expect(titles.indexOf("reminder")).toBe(titles.indexOf("text") + 1);
+        expect(titles.slice(titles.indexOf("text") + 1, titles.indexOf("parents")))
+            .toEqual([ "isEditedOn", "hasReminderFor", "isDueOn" ]);
 
         const partial = complete("#book AND note.date");
 
@@ -126,8 +142,8 @@ describe("searchCompletionAt", () => {
     it("walks a path through a relation and through a traversal", async () => {
         expect(await titlesOf(complete("~author."))).toContain("title");
         expect(await titlesOf(complete("note.parents."))).toContain("title");
-        expect(await titlesOf(complete("note.parents."))).toContain("reminder");
-        expect(await titlesOf(complete("~event."))).toContain("reminder");
+        expect(await titlesOf(complete("note.parents."))).toContain("isEditedOn");
+        expect(await titlesOf(complete("~event."))).toContain("hasReminderFor");
         expect(await titlesOf(complete("~author.relations.son."))).toContain("title");
     });
 
@@ -138,7 +154,8 @@ describe("searchCompletionAt", () => {
         const sortKey = await titlesOf(complete("#book orderBy note."));
         expect(sortKey).toEqual(expect.arrayContaining([ "title", "parents", "children", "labels", "relations" ]));
         for (const unsortable of [
-            "ancestors", "links", "backlinks", "content", "rawContent", "text", "reminder"
+            "ancestors", "links", "backlinks", "content", "rawContent", "text", "isEditedOn",
+            "hasReminderFor", "isDueOn"
         ]) {
             expect(sortKey).not.toContain(unsortable);
         }
@@ -263,16 +280,22 @@ describe("searchCompletionAt", () => {
                 { mime: "application/pdf", count: 12 },
                 { mime: "text/x-python", count: 3 },
                 { mime: "text/mermaid", count: 2 },
-                { mime: "image/png", count: 1 }
+                { mime: "image/png", count: 1 },
+                { mime: "text/x-haskell", count: 1 }
             ]);
 
             const mimes = complete("note.mime = ");
 
-            expect(await titlesOf(mimes)).toEqual([ "application/pdf", "text/x-python", "text/mermaid", "image/png" ]);
+            expect(await titlesOf(mimes)).toEqual([
+                "application/pdf", "text/x-python", "text/mermaid", "image/png", "text/x-haskell"
+            ]);
             expect(server.get).toHaveBeenCalledWith("search/note-mimes");
             // A code language is named and drawn as the language dropdown draws it, the rest as the
             // note tree draws a note of that type.
             expect(await entryFor(mimes, "text/x-python")).toMatchObject({ description: "Python", icon: "bx bxl-python" });
+            // A language without a logo is drawn as any code note.
+            expect(await entryFor(mimes, "text/x-haskell"))
+                .toMatchObject({ description: "Haskell", icon: "bx bx-code" });
             expect((await entryFor(mimes, "application/pdf"))?.icon).toBe("bx bxs-file-pdf");
             expect((await entryFor(mimes, "image/png"))?.icon).toBe("bx bx-image");
             expect((await entryFor(mimes, "text/mermaid"))?.icon).toBe("bx bx-selection");
@@ -315,86 +338,104 @@ describe("searchCompletionAt", () => {
         });
     });
 
-    describe("values along a path", () => {
-        it("offers the dates of a reminder's start, and of its end after an arrow", async () => {
+    describe("the values of a search function", () => {
+        it("offers the dates of the start of a range, and of its end after an arrow", async () => {
             await expectValues([
-                [ "note.reminder = to", start("to") ],
-                [ "note.reminder = ", start("") ],
-                [ "O'Connor note.reminder = to", start("to") ],
-                [ "=note.reminder = to", start("to") ],
-                [ "note.REMINDER = to", start("to") ],
-                [ "note.parents.reminder = to", start("to") ],
-                [ "#scope and\nnote.reminder = to", start("to") ],
-                [ "note.reminder = today -> to", end("to") ],
-                [ "note.reminder = today->to", end("to") ],
-                [ "note.reminder = today → to", end("to") ],
-                [ "note.reminder = today→to", end("to") ],
-                [ "note.reminder = today-7→to", end("to") ],
-                [ "note.reminder = today + 6→to", end("to") ],
-                [ "note.reminder = \"today\"→to", end("to") ],
-                [ "note.reminder = 2026-12-01 12:00 → 1", end("1") ],
-                [ "note.reminder = 2026-12-01->2026-12", end("2026-12") ],
-                [ "#x and note.reminder=TODAY→mo", end("mo") ],
-                [ "#scope and not(note.reminder = today→to", end("to") ],
-                [ "O'Connor note.reminder = today→to", end("to") ],
-                [ "(note.reminder = today→to", end("to") ],
-                [ "~event.reminder = today→to", end("to") ],
-                [ "note.relations.labels.reminder = today→to", end("to") ],
-                [ "#title = 'a' and note.reminder = today→to", end("to") ],
-                [ "note.title = x and note.reminder = today→to", end("to") ]
+                [ "note.hasReminderFor(to", start("to") ],
+                [ "note.hasReminderFor (to", start("to") ],
+                [ "O'Connor note.hasReminderFor(to", start("to") ],
+                [ "=note.hasReminderFor(to", start("to") ],
+                [ "note.HASREMINDERFOR(to", start("to") ],
+                [ "note.parents.hasReminderFor(to", start("to") ],
+                [ "#scope and\nnote.hasReminderFor(to", start("to") ],
+                [ "note.hasReminderFor(today -> to", end("to") ],
+                [ "note.hasReminderFor(today->to", end("to") ],
+                [ "note.hasReminderFor(today → to", end("to") ],
+                [ "note.hasReminderFor(today→to", end("to") ],
+                [ "note.hasReminderFor(today-7→to", end("to") ],
+                [ "note.hasReminderFor(today + 6→to", end("to") ],
+                [ "note.hasReminderFor(\"today\"→to", end("to") ],
+                [ "note.hasReminderFor(2026-12-01 12:00 → 1", end("1") ],
+                [ "note.hasReminderFor(2026-12-01->2026-12", end("2026-12") ],
+                [ "#x and note.hasReminderFor(TODAY→mo", end("mo") ],
+                [ "#scope and not(note.hasReminderFor(today→to", end("to") ],
+                [ "O'Connor note.hasReminderFor(today→to", end("to") ],
+                [ "(note.hasReminderFor(today→to", end("to") ],
+                [ "~event.hasReminderFor(today→to", end("to") ],
+                [ "note.relations.labels.hasReminderFor(today→to", end("to") ],
+                [ "#title = 'a' and note.hasReminderFor(today→to", end("to") ],
+                [ "note.title = x and note.hasReminderFor(today→to", end("to") ],
+                // The dates differ by function: past offsets for edits, future ones for reminders.
+                [ "note.isEditedOn(to", edits("to") ],
+                [ "~author.isEditedOn(today-6 -> to", editsEnd("to") ],
+                [ "note.hasReminderFor(today) and note.isEditedOn(to", edits("to") ]
             ]);
 
             // Each is inserted as written, so the parser reads it as a date.
-            const offered = await entriesOf(complete("note.reminder = to"));
-            expect(offered.every(({ insert, title, description, icon }) =>
-                insert === title && description && icon === "bx bx-calendar")).toBe(true);
+            for (const text of [ "note.hasReminderFor(to", "note.isEditedOn(to" ]) {
+                const offered = await entriesOf(complete(text));
+                expect(offered.every(({ insert, title, description, icon }) =>
+                    insert === title && description && icon === "bx bx-calendar"), text).toBe(true);
+            }
         });
 
-        it("opens the end right after an arrow, and the start after a space", async () => {
+        it("opens the start right after the bracket, and the end after an arrow", async () => {
             await expectValues([
-                [ "note.reminder = today→", end("") ],
-                [ "note.reminder = today->", end("") ],
-                [ "note.reminder = today -> ", end("") ]
+                [ "note.hasReminderFor(", start("") ],
+                [ "note.hasReminderFor( ", start("") ],
+                [ "note.isEditedOn(", edits("") ],
+                [ "note.hasReminderFor(today→", end("") ],
+                [ "note.hasReminderFor(today->", end("") ],
+                [ "note.hasReminderFor(today -> ", end("") ]
             ]);
-            // Right after `=` the operator can still grow, so the operators come first.
-            expect(complete("note.reminder =")).toMatchObject({ key: "operators" });
-            expect(await titlesOf(complete("note.reminder ="))).toEqual([ "=" ]);
+            // Nothing else is offered between the brackets, also on Ctrl+Space.
+            expect(complete("note.isEditedOn(today ", { explicit: true })).toBeNull();
+            expect(complete("note.isEditedOn(today =", { explicit: true })).toBeNull();
         });
 
         it("offers what the end of the path takes: a label's values, a property's or none",
             async () => {
                 await expectValues([
                     [ "note.relations.labels.type = te", types("te") ],
-                    [ "note.labels.reminder = today→to", label("reminder", "today→to") ],
+                    [ "note.labels.isEditedOn = today→to", label("isEditedOn", "today→to") ],
                     [ "note.labels.type = te", label("type", "te") ],
                     [ "~event.labels.type = te", label("type", "te") ],
                     [ "#reminder = to", label("reminder", "to") ],
                     [ "#x = \"note.type = te", label("x", "note.type = te") ],
-                    [ "#title = 'note.reminder = today→to",
-                        label("title", "note.reminder = today→to") ],
+                    [ "#title = 'note.isEditedOn(today→to",
+                        label("title", "note.isEditedOn(today→to") ],
                     [ "note.title = x and #genre = fic", label("genre", "fic") ],
                     [ "note.relations.labels = x", null ],
                     [ "~event = x", null ]
                 ]);
             });
 
-        it("offers none inside a quote, past the operand, or in the full-text part", async () => {
+        it("offers none inside a quote, past the value, or in the full-text part", async () => {
             await expectValues([
-                [ "note.reminder = \"today→to", null ],
-                [ "note.reminder = today→\"to", null ],
-                [ "note.reminder = \"to", null ],
-                [ "note.reminder = today→tomorrow and #x", null ],
-                [ "note.reminder = today→tomorrow an", null ],
+                [ "note.hasReminderFor(\"today→to", null ],
+                [ "note.hasReminderFor(today→\"to", null ],
+                [ "note.hasReminderFor(\"to", null ],
+                // Past the bracket that closes the value, and past a value that is complete.
+                [ "note.hasReminderFor(today→tomorrow) and #x", null ],
+                [ "note.hasReminderFor(today→tomorrow) an", null ],
+                [ "note.hasReminderFor(today→tomorrow an", null ],
+                [ "note.hasReminderFor(today to", null ],
                 // A range has one arrow and a start before it.
-                [ "note.reminder = today→today→to", null ],
-                [ "note.reminder = today -> today -> ", null ],
-                [ "note.reminder = ->", null ],
-                [ "note.reminder = → to", null ],
-                [ "note.reminder = today→ and", null ],
-                [ "note.reminder = today→to note.title", null ],
-                [ "note.reminder = today -> today+6 and note.title = x→y", null ],
-                [ "not(note.reminder = today→to", null ],
-                [ "NOT(note.reminder = today→to", null ],
+                [ "note.hasReminderFor(today→today→to", null ],
+                [ "note.hasReminderFor(today -> today -> ", null ],
+                [ "note.hasReminderFor(->", null ],
+                [ "note.hasReminderFor(→ to", null ],
+                // Each function takes one value.
+                [ "note.hasReminderFor(today, to", null ],
+                [ "note.hasReminderFor(today→today, to", null ],
+                // A bracket or a comparison in the value, and a name that is no function.
+                [ "note.hasReminderFor((to", null ],
+                [ "note.hasReminderFor(note.type = te", null ],
+                [ "note.title(to", null ],
+                [ "note.labels.isEditedOn(to", null ],
+                [ "note.hasReminderFor to", null ],
+                [ "not(note.hasReminderFor(today→to", null ],
+                [ "NOT(note.hasReminderFor(today→to", null ],
                 [ "not(note.type = te", null ],
                 [ "foo(note.type = te", null ],
                 // A `#label` operand, too, only in the expression part and outside a quote.
@@ -410,81 +451,83 @@ describe("searchCompletionAt", () => {
 
         it("offers none in a value of an earlier comparison, or after a longer word", async () => {
             await expectValues([
-                [ "note.title = \"note.reminder = today→to", null ],
-                [ "note.title = \"note.reminder = to", null ],
-                [ "note.title = \"a \\\" note.reminder = today→to", null ],
-                [ "note.title = \"x note.reminder = today→to", null ],
+                [ "note.title = \"note.hasReminderFor(today→to", null ],
+                [ "note.title = \"note.hasReminderFor(to", null ],
+                [ "note.title = \"a \\\" note.hasReminderFor(today→to", null ],
+                [ "note.title = \"x note.hasReminderFor(today→to", null ],
                 [ "note.title = \"#x = te", null ],
-                [ "denote.reminder = today→to", null ],
-                [ "denote.reminder = to", null ],
+                [ "denote.hasReminderFor(today→to", null ],
+                [ "denote.hasReminderFor(to", null ],
                 // A `=` before a path is the label's operator, and the path its value.
-                [ "#x =note.reminder = to", null ],
+                [ "#x =note.hasReminderFor(to", null ],
                 [ "denote.type = te", null ]
             ]);
         });
 
-        it("offers none after an operator that the path does not take", async () => {
+        it("offers none after an operator, which a function does not take", async () => {
             await expectValues([
-                [ "note.reminder != today→to", null ],
-                [ "note.reminder != to", null ],
-                [ "note.reminder =* to", null ],
-                [ "note.reminder >= today→to", null ],
-                [ "note.relations.labels.reminder != today→to", null ],
-                [ "note.labels.reminder != x", label("reminder", "x") ],
+                [ "note.isEditedOn = to", null ],
+                [ "note.isEditedOn = today→to", null ],
+                [ "note.hasReminderFor != to", null ],
+                [ "note.relations.labels.hasReminderFor >= today→to", null ],
+                [ "note.labels.isEditedOn != x", label("isEditedOn", "x") ],
                 [ "note.type =* te", types("te") ]
             ]);
         });
 
         it("offers none among the sort keys, reading a sort word as the parser does", async () => {
             await expectValues([
-                [ "#scope orderBy note.reminder = today→to", null ],
-                [ "#scope orderBy note.reminder = to", null ],
+                [ "#scope orderBy note.hasReminderFor(today→to", null ],
+                [ "#scope orderBy note.hasReminderFor(to", null ],
                 [ "#scope orderBy note.type = te", null ],
                 [ "#scope limit 5 note.type = te", null ],
-                [ "#x orderBy note.title, note.reminder = to", null ],
-                [ "#scope = ')' orderBy note.reminder = to", null ],
+                [ "#x orderBy note.title, note.hasReminderFor(to", null ],
+                [ "#scope = ')' orderBy note.hasReminderFor(to", null ],
                 // A value, a segment, a quoted word, a part of a name, or a word inside a group.
-                [ "#x = limit and note.reminder = today→to", end("to") ],
-                [ "note.labels.limit = x and note.reminder = today→to", end("to") ],
-                [ "note.labels. limit = x and note.reminder = today→to", end("to") ],
-                [ "#title = \"orderBy\" and note.reminder = today→to", end("to") ],
-                [ "#title = \"a orderBy b\" and note.reminder = today→to", end("to") ],
-                [ "#reorderBy and note.reminder = today→to", end("to") ],
-                [ "(#a orderBy #b) and note.reminder = today→to", end("to") ],
-                [ "#scope = '(' and note.reminder = to", start("to") ]
+                [ "#x = limit and note.hasReminderFor(today→to", end("to") ],
+                [ "note.labels.limit = x and note.hasReminderFor(today→to", end("to") ],
+                [ "note.labels. limit = x and note.hasReminderFor(today→to", end("to") ],
+                [ "#title = \"orderBy\" and note.hasReminderFor(today→to", end("to") ],
+                [ "#title = \"a orderBy b\" and note.hasReminderFor(today→to", end("to") ],
+                [ "#reorderBy and note.hasReminderFor(today→to", end("to") ],
+                [ "(#a orderBy #b) and note.hasReminderFor(today→to", end("to") ],
+                [ "#scope = '(' and note.hasReminderFor(to", start("to") ]
             ]);
             // The sort keys themselves are offered as before.
             expect(await titlesOf(complete("#scope orderBy note."))).toContain("title");
         });
 
-        it("reads the comparison on the whole query, which spans lines", async () => {
+        it("reads the call and the comparison on the whole query, which spans lines", async () => {
             // The expression part starts on the first line, so `not(` on the second one is no text.
-            const lines = "note.reminder = month\nand not(note.reminder = to";
-            const line = "and not(note.reminder = to";
+            const lines = "note.hasReminderFor(month)\nand not(note.hasReminderFor(to";
+            const line = "and not(note.hasReminderFor(to";
             expect(complete(line)).toBeNull();
-            expect(searchCompletionAt(line, false, lines))
-                .toMatchObject({ key: "property:reminder", from: line.length - 2, query: "to" });
-            // A comparison whose operand starts on the line after its path.
+            expect(searchCompletionAt(line, false, lines)).toMatchObject(
+                { key: "function:hasReminderFor", from: line.length - 2, query: "to" });
+            // A value on the line after the bracket, and an operand on the line after its path.
+            expect(searchCompletionAt("to", false, "note.isEditedOn(\nto"))
+                .toMatchObject({ key: "function:isEditedOn", from: 0, query: "to" });
             expect(searchCompletionAt("te", false, "note.type =\nte"))
                 .toMatchObject({ key: "property:type", from: 0, query: "te" });
             // A quoted value that started on an earlier line cannot be replaced from this one.
             expect(searchCompletionAt("b", false, "note.labels.x = \"a\nb")).toBeNull();
             // An open quote on an earlier line makes this one a quoted value too.
-            expect(searchCompletionAt("note.reminder = to", false, "#x = \"a\nnote.reminder = to"))
-                .toBeNull();
+            expect(searchCompletionAt(
+                "note.hasReminderFor(to", false, "#x = \"a\nnote.hasReminderFor(to"
+            )).toBeNull();
         });
 
-        it("keeps the values of the other properties, for the last comparison", async () => {
+        it("keeps the values of the properties, for the last comparison", async () => {
             await expectValues([
                 [ "note.type = te", types("te") ],
                 [ "note.type != te", types("te") ],
                 [ "not (note.type = te", types("te") ],
                 [ "note.dateCreated < 2020 note.type = te", types("te") ],
-                [ "note.reminder = today -> today+6 and note.type = te", types("te") ],
+                [ "note.hasReminderFor(today -> today+6) and note.type = te", types("te") ],
                 [ "note.title = a and note.dateCreated >= 20", dates("datecreated", "20") ],
                 [ "note.dateCreated > 2020 and note.dateModified > 20",
                     dates("datemodified", "20") ],
-                [ "note.reminder = today and note.dateCreated > 20", dates("datecreated", "20") ]
+                [ "note.isEditedOn(today) and note.dateCreated > 20", dates("datecreated", "20") ]
             ]);
         });
     });
@@ -529,6 +572,8 @@ const REMINDER_START = [
     "now", "today", "today+7", "today -> today+6", "month", "month+1", "year"
 ];
 const REMINDER_END = REMINDER_START.filter((title) => title !== "today -> today+6");
+const EDIT_START = [ "today", "today-1", "today-6 -> today", "month", "month-1", "year", "year-1" ];
+const EDIT_END = EDIT_START.filter((title) => title !== "today-6 -> today");
 const DATES = [ "now", "now-60", "today", "today-30", "month", "month-1", "year", "year-1" ];
 /** The values that the server stub returns for any label. */
 const LABEL_VALUES = [ "fiction", "science fiction" ];
@@ -536,12 +581,22 @@ const LABEL_VALUES = [ "fiction", "science fiction" ];
 /** A list of values: its key, the text that a pick replaces, and the titles of its entries. */
 type Values = { key: string; query: string; titles: string[] } | null;
 
+/** The dates of `note.hasReminderFor()`: the start of a range, then its end. */
 function start(query: string): Values {
-    return { key: "property:reminder", query, titles: REMINDER_START };
+    return { key: "function:hasReminderFor", query, titles: REMINDER_START };
 }
 
 function end(query: string): Values {
-    return { key: "property:reminder:end", query, titles: REMINDER_END };
+    return { key: "function:hasReminderFor:end", query, titles: REMINDER_END };
+}
+
+/** The dates of `note.isEditedOn()`: the start of a range, then its end. */
+function edits(query: string): Values {
+    return { key: "function:isEditedOn", query, titles: EDIT_START };
+}
+
+function editsEnd(query: string): Values {
+    return { key: "function:isEditedOn:end", query, titles: EDIT_END };
 }
 
 function label(name: string, query: string): Values {
@@ -567,7 +622,7 @@ async function expectValues(cases: [ string, Values ][]) {
 /** The list of values offered at the end of `text`, or `null` where another list or none is. */
 async function valuesAt(text: string) {
     const result = complete(text);
-    if (result?.kind !== "entries" || !/^(?:values|property):/.test(result.key)) {
+    if (result?.kind !== "entries" || !/^(?:values|property|function):/.test(result.key)) {
         return null;
     }
     const { key, from, query } = result;

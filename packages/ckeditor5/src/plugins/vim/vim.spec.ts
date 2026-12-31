@@ -46,6 +46,20 @@ function pressCtrl(target: Element, key: string): boolean {
     return event.defaultPrevented;
 }
 
+/** The callbacks of `change:status` that `plugin` refers to, also as a listener of itself. */
+function getStatusCallbacks(plugin: TriliumVim): unknown[] {
+    const listeningTo = Object.getOwnPropertySymbols(plugin)
+        .find((symbol) => symbol.description === "listeningTo") ?? "";
+    const events: Record<string, { callbacks: { callback: unknown }[] }> =
+        Reflect.get(plugin, "_events");
+    const listened: Record<string, { callbacks: Record<string, unknown[] | undefined> }> =
+        Reflect.get(plugin, listeningTo);
+    return [
+        ...events["change:status"].callbacks.map(({ callback }) => callback),
+        ...Object.values(listened).flatMap(({ callbacks }) => callbacks["change:status"] ?? [])
+    ];
+}
+
 function wait(milliseconds: number) {
     return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -582,6 +596,26 @@ describe("Vim mode", () => {
             plugin.on("change:status", () => modes.push(plugin.status.mode));
             plugin.destroy();
             expect(modes).toEqual([ null ]);
+        });
+
+        it("tells a watcher of each status until it stops, then keeps nothing of it", async () => {
+            const editor = await createVimEditor(paragraphs("[]a"));
+            const plugin = editor.plugins.get(TriliumVim);
+            const listener = vi.fn();
+            const watcher = vi.fn();
+            plugin.on("change:status", listener);
+            const stopWatching = plugin.watchStatus(watcher);
+            press(editor, "i");
+            expect(watcher).toHaveBeenCalled();
+            expect(getStatusCallbacks(plugin)).toContain(watcher);
+
+            stopWatching();
+            watcher.mockClear();
+            listener.mockClear();
+            press(editor, "<Esc>");
+            expect(listener).toHaveBeenCalled();
+            expect(watcher).not.toHaveBeenCalled();
+            expect(new Set(getStatusCallbacks(plugin))).toEqual(new Set([ listener ]));
         });
 
         it("starts in the mode of the last request", async () => {

@@ -1782,8 +1782,7 @@
     "print_report_collection_content_other": "تعذّر طباعة {{count}} ملاحظة في المجموعة لأنها غير مدعومة أو محمية."
   },
   "attachment_detail_2": {
-    "unrecognized_role": "دور المرفق '{{role}}'الغير معروف.",
-    "link_copied": "تم نسخ رابط المرفق إلى الحافظة."
+    "unrecognized_role": "دور المرفق '{{role}}'الغير معروف."
   },
   "title_bar_buttons": {
     "window-on-top": "ابقاء النافذة في الاعلى"

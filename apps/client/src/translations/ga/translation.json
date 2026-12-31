@@ -1963,7 +1963,6 @@
     "close": "Dún"
   },
   "attachment_detail_2": {
-    "link_copied": "Tagairt an cheangaltáin cóipeáilte chuig an ghearrthaisce.",
     "unrecognized_role": "Ról ceangail neamhaitheanta '{{role}}'.",
     "deletion_badge": "Scriosta i {{time}}",
     "deletion_badge_soon": "Scriosta go luath",

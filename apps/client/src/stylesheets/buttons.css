@@ -36,6 +36,10 @@
     opacity: .7;
 }
 
+.tn-dropdown-leading-icon {
+    margin-inline-end: 0.35em;
+}
+
 /* The mark is a child span rather than the button's `::before`, so the button grows to hold the
    arrow beside it. The `:not()` outranks the size of `.icon-action` in theme-next/buttons.css. */
 :root .icon-action.tn-dropdown-with-arrow:not(.global-menu-button) {

@@ -95,6 +95,7 @@ vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
 }));
 
 // The two status helpers this file's `.ts` sibling covers are deliberately left to it.
+import utils from "../../../services/utils";
 import { TotpSettings } from "./totp";
 
 let host: HTMLElement;
@@ -214,6 +215,59 @@ describe("TOTP once a secret is set", () => {
         expect(mocks.refresh).toHaveBeenCalled();
     });
 
+    it("shows the fresh batch once, to be copied or downloaded", async () => {
+        const copy = vi.spyOn(utils, "copyHtmlToClipboard").mockImplementation(() => {});
+        const downloads: (string | null)[][] = [];
+        const onLink = (event: MouseEvent) => {
+            if (!(event.target instanceof HTMLAnchorElement)) return;
+            event.preventDefault();
+            downloads.push([ event.target.download, event.target.getAttribute("href") ]);
+        };
+        document.addEventListener("click", onLink);
+        const modal = () => document.querySelector(".totp-recovery-modal");
+        await open({ set: true, isCodeAsked: true });
+        await act(async () => button("regenerate-recovery-keys-button")?.click());
+        await answerCredentials("the password", "123456");
+
+        expect([ ...modal()?.querySelectorAll(".totp-recovery-codes li") ?? [] ]
+            .map((code) => code.textContent)).toEqual([ "aaaa-bbbb", "cccc-dddd" ]);
+        const [ copyButton, downloadButton ] =
+            modal()?.querySelectorAll<HTMLElement>(".totp-recovery-actions button") ?? [];
+        await act(async () => copyButton.click());
+        expect(copy).toHaveBeenCalledExactlyOnceWith("aaaa-bbbb\ncccc-dddd");
+        expect(mocks.showMessage).toHaveBeenCalledExactlyOnceWith(
+            "multi_factor_authentication.totp_enroll_recovery_copied");
+        await act(async () => downloadButton.click());
+        document.removeEventListener("click", onLink);
+        // Only a `data:` link gets past the click handler of the application.
+        expect(downloads).toEqual([ [
+            "trilium-recovery-codes.txt",
+            "data:text/plain;charset=utf-8,aaaa-bbbb%0Acccc-dddd%0A"
+        ] ]);
+
+        await act(async () => modal()
+            ?.querySelector<HTMLElement>(".modal-footer button")?.click());
+        expect(modal()).toBeNull();
+        copy.mockRestore();
+    });
+
+    it("reports a batch or a status that the server refuses", async () => {
+        const error = "multi_factor_authentication.recovery_keys_error";
+        await open({ set: true, isCodeAsked: true });
+        expect(mocks.showError).not.toHaveBeenCalled();
+        mocks.withCredentials.mockResolvedValueOnce({ success: false, recoveryCodes: [] });
+        await act(async () => button("regenerate-recovery-keys-button")?.click());
+        await answerCredentials("the password", "123456");
+        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith(error);
+        expect(document.querySelector(".totp-recovery-modal")).toBeNull();
+
+        mocks.showError.mockClear();
+        mocks.get.mockResolvedValueOnce({ success: false });
+        await open({ set: true, isCodeAsked: true });
+        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith(error);
+        expect(dots()).toHaveLength(0);
+    });
+
     it("sends nothing when the credentials dialog is canceled", async () => {
         await open({ set: true, isCodeAsked: true });
         const cancel = () => document.querySelector<HTMLButtonElement>(
@@ -293,6 +347,30 @@ describe("enrolling in TOTP", () => {
         expect(mocks.post).not.toHaveBeenCalled();
     });
 
+    it("can be canceled on the first step, and starts over with nothing typed", async () => {
+        await startEnrolling();
+        await act(async () => {
+            const box = codeBox();
+            if (box) box.value = "123";
+            box?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(codeBox()?.value).toBe("123");
+        const [ cancel, verify ] = footerButtons();
+        expect(verify.disabled).toBe(false);
+        await act(async () => cancel.click());
+        expect(dialog()).toBeNull();
+        expect(mocks.post).not.toHaveBeenCalled();
+
+        await act(async () => button("totp-setup-button")?.click());
+        await act(async () => {});
+        expect(codeBox()?.value).toBe("");
+        // Without a code there is nothing to check.
+        expect(footerButtons()[1].disabled).toBe(true);
+        await act(async () => dialog()
+            ?.querySelector<HTMLFormElement>("form")?.requestSubmit());
+        expect(mocks.post).not.toHaveBeenCalled();
+    });
+
     it("keeps only digits, and no more of them than a code has", async () => {
         await startEnrolling();
 
@@ -334,10 +412,17 @@ describe("enrolling in TOTP", () => {
 
         const [ finish ] = footerButtons();
         expect(finish.disabled).toBe(true);
+        const submit = () => act(async () => {
+            dialog()?.querySelector<HTMLFormElement>("form")?.requestSubmit();
+        });
+        await submit();
+        expect(credentialsBoxes()).toHaveLength(0);
 
         const acknowledge = dialog()?.querySelector<HTMLInputElement>("input[type='checkbox']");
         await act(async () => void acknowledge?.click());
         expect(footerButtons()[0].disabled).toBe(false);
+        await submit();
+        expect(credentialsBoxes()).toHaveLength(1);
     });
 
     it("commits the secret and its codes together, in the one step that stores anything", async () => {

@@ -364,8 +364,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein) برای طراحی نماد برنامه.
 * [nriver](https://github.com/nriver) برای کارش روی بین‌المللی‌سازی.
 * [Thomas Frei](https://github.com/thfrei) برای کار اولیه‌اش روی بوم (Canvas).
-* [antoniotejada](https://github.com/nriver) برای ابزارک اولیهٔ برجسته‌سازی
-  نحوی.
 * [Tabler Icons](https://tabler.io/icons) برای نمادهای سینی سیستم.
 *   نمادهای برنامه در پنجرهٔ درون‌برد از این‌جاها هستند:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) برای

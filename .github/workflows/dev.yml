@@ -37,6 +37,7 @@ jobs:
       server: ${{ steps.filter.outputs.server }}
       standalone: ${{ steps.filter.outputs.standalone }}
       ckeditor5: ${{ steps.filter.outputs.ckeditor5 }}
+      docker: ${{ steps.filter.outputs.docker }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,6 +98,12 @@ jobs:
               - *workspace
               - 'packages/ckeditor5/**'
               - 'packages/commons/**'
+            docker:
+              - *workspace
+              - 'apps/client/**'
+              - 'apps/server/**'
+              - 'packages/**'
+              - 'scripts/**'
 
   test_dev:
     name: Test development
@@ -580,7 +587,7 @@ jobs:
           disable_search: true
           fail_ci_if_error: false
 
-  # Deliberately ungated: this validates that the client and server build and
+  # Not gated on the test jobs: this validates that the client and server build and
   # that the image assembles, none of which depends on a test outcome. Waiting
   # for the suites put ~4m of Docker work in series behind the slowest of them
   # for no signal. It now runs alongside them, so the workflow finishes with the
@@ -592,6 +599,8 @@ jobs:
   build_docker:
     name: Build Docker image
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     env:
       # Without the secret (fork pull requests), the job pulls from Docker Hub anonymously.
       HAS_DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}

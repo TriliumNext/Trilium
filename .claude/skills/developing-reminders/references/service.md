@@ -10,7 +10,7 @@ the pure `decide()` (`decide.ts`). The two notices and its two device records it
 | | `initReminders()` | `startReminders()` |
 | --- | --- | --- |
 | Called by | `initializeCore()`, on every host | `buildApp()` of the server (the desktop app goes through it) and `local-server-worker.ts` of standalone, after `startNotifications()` |
-| Does | fills the rules of `hooks.ts`, subscribes the sync wait and the event forwarding, registers the gate of `trilium:reminders` and `answerPress()` as its backend handler of actions | builds the one `ReminderService` of the app and calls `start()` |
+| Does | fills the rules of `hooks.ts`, subscribes the sync wait and the event forwarding, registers the gate of `trilium:reminders` and `answerPress()` as the backend handler of the actions of both classes (`REMINDER_HANDLERS`) | builds the one `ReminderService` of the app and calls `start()` |
 | Skipped | never | on a server set read-only (`[General] readOnly`), and at a second call |
 
 - **Where it runs.** In the process that opens the database: the server, the desktop app (through
@@ -50,6 +50,7 @@ entity goes stale.
 | `changedNotes` | the notes whose reminder status the slice can have changed; `finishSlice()` sends and empties it |
 | `deferred` | notes waiting for a sync, the first sync, the category, or a retry |
 | `paced` | notes whose writes wait for the pace, by due time |
+| `takenAwayBy` | per ID, the kind of the change that took the reminder away, while its withdrawal waits for the pace or a retry |
 | `limits` (`ReminderLimits`) | slots, reminders parked at the cap or at the store's limit, the pace |
 | `heldSince` | since when each card has been held without its reminder; saved in `reminderHeldSince` |
 | `erasedUpTo` | per ID, the latest time that the store refused as erased |
@@ -63,11 +64,12 @@ notes are read a second after the last mark (`MARK_QUIET_MS`).
 | Source | Marks | Reason |
 | --- | --- | --- |
 | `BAttribute.save()`, `markAsDeleted()` through `takeAttributeWrite(before, after)`; none for an attribute of a note being deleted, whose own event marks it | what both rows reach | `local` |
-| `ENTITY_CREATED`, `ENTITY_CHANGED`, `ENTITY_DELETED` of a branch or a note | what the row reaches; the note | `local` |
+| `ENTITY_CREATED`, `ENTITY_CHANGED`, `ENTITY_DELETED` of a branch or a note; none for a branch that was only expanded or collapsed (`isExpansion` of the event) | what the row reaches; the note | `local` |
 | The sync wait's `applied` event, both rows of each change that a batch applied | what both rows reach | `sync` |
 | `ENTITY_DELETE_SYNCED` of a note | the note | `sync` |
 | A change of `reminderTimeZone` or `reminderAllDayTime`, local or synced | every note that can have reminders | `option` |
-| `subscribeToChanges()` of the notification service: a committed change of notifications | the notes whose cards changed | `cards` |
+| `subscribeToChanges()` of the notification service: a committed change of notifications | the notes whose cards changed, without the card of the commit that runs (`committingId`), which `commit()` takes into the index itself | `cards` |
+| A change of a definition of a task state, or of the order of the definitions (`createSharedRowTest()`) | every note with a reminder and a `#taskState`, once between two slices (`markPausableNotes()`) | `local` or `sync` |
 
 - **What a row reaches** (`collectMarkedNotes()`): only a row that `isReminderReadRow()` names
   counts (a label that the service reads, a name that a `calendar:` label gives a date, a
@@ -100,12 +102,14 @@ A tick (`onTimer()`) runs inside `cls.init()`:
    the slice, until 15 ms of work are used (`SLICE_MS`).
 3. `finishSlice()` sends `reminder-status-changed` to the clients with the notes of the slice
    whose reminder came due (a candidate taken from the queue, raised or not) or whose commit
-   wrote, writes `reminderHeldSince` when it changed, raises or dismisses the cap notice, and logs
-   a build that ended. A read of every note also sends the notes whose current occurrence came due
-   at or after the horizon that the read began with (`BuildStats.horizonMs`): the limit kept them
-   out of the queue, so no `takeDue()` sent them. The message is not logged
-   (`UNLOGGED_MESSAGE_TYPES`).
-4. The timer is armed again: at once when notes are left, else for the earliest work.
+   wrote, writes `reminderHeldSince` when it changed, and logs a build that ended. A read of every
+   note also sends the notes whose current occurrence came due at or after the horizon that the
+   read began with (`BuildStats.horizonMs`): the limit kept them out of the queue, so no
+   `takeDue()` sent them. The message is not logged (`UNLOGGED_MESSAGE_TYPES`).
+4. `updateCapNotice()` raises or dismisses the cap notice. While notes are left to read or the
+   first sync is pending, it leaves the notice as it is: the reminders that wait are not all
+   counted then, and a device that starts would dismiss the notice that another one keeps.
+5. The timer is armed again: at once when notes are left, else for the earliest work.
 
 `runDue()` runs everything that is due without the timer, slice after slice. The harness and the
 specs call it.
@@ -132,8 +136,9 @@ specs call it.
 
 `readNote()` runs for one note:
 
-1. The marked reason becomes `removedBy`; a hold without the reminder can end when there is no
-   sync server or a sync converged for the note (`canEndUnresolved`).
+1. The marked reason becomes `removedBy`, and a withdrawal that waited for the pace or a retry
+   keeps its own (`takenAwayBy`), which only a `sync` mark outranks; a hold without the reminder
+   can end when there is no sync server or a sync converged for the note (`canEndUnresolved`).
 2. A note that waits for a sync (`isNoteWaiting()`) is deferred and read again when the wait ends;
    the commit still runs, and holds its cards.
 3. `readNoteReminders()` gives the definitions. The targets are every ID that a definition gives,
@@ -154,12 +159,13 @@ waited (a retry, a parked reminder, a late tick) reads the labels again first.
 
 | `decide()` finds | It writes |
 | --- | --- |
-| A current occurrence with no card of it or a later one, not erased, nothing blocking | `raise`: a `due` card, or a `return` at the end of a snooze |
+| A current occurrence with no card of it or a later one, not erased, nothing blocking | `raise`: a `due` card, or a `return` at the end of a snooze. After a newer generation of an earlier occurrence (`getEarliestRaise()`): a move can add a date that was due before the card of the date before it came back from a snooze. That card and its entry can be erased by then, so the `answered` of the state, or the end of a snooze whose card was the newest generation (`returnedMs`), gives the same time. A `return` takes the next whole second, since its time stands for `until` |
 | The newest generation is the withdrawn entry of that occurrence, and no answer covers it | `raise` of a `back` card one millisecond after the entry, with its line, its `at` and the strongest mark of the entry and of the mark labels |
 | A live card that the answer covers | `demote`; `erase` instead while the category is off |
+| A live card whose occurrence counts no more (`isCardRetired`), since its task is closed or its series moved on, and that no Dismiss covers | `erase` for a change made here or of an option, else held, as a card without its reminder. No entry and no mark label ([classes.md](classes.md)) |
+| The same for an occurrence that the series lacks (`isCardSkipped`): the rule's `exceptions` now skip its day, or it comes after the `lastOccurrence` | as a card without its reminder (below): `withdraw` for a change made here or of an option, else held, and withdrawn after an hour where a hold can end (`decideTakenAwayCard()`). Nothing is raised meanwhile: the card is newer than any occurrence before it |
 | A live card with a weaker mark than a mark label of its occurrence and line | `mark` |
 | A live card of a protected note without private text, in a protected session | `complete`: the card raised again with its private text |
-| A live card, not covered by the answer, of a day that the rule's `exceptions` now skip | as a card without its reminder (below): `withdraw` for a change made here or of an option, else held, and withdrawn after an hour where a hold can end (`decideTakenAwayCard()`). Nothing is raised meanwhile: the card is newer than any occurrence before it |
 
 A raise is blocked, in this order, by: the category being off (`category`), the note waiting for
 a sync (`sync`), the first sync after a start or a wake for an occurrence due over a minute ago
@@ -213,24 +219,32 @@ when its writes outnumber what is left (`pace`).
 
 `limits.ts` (design 7.6, first values):
 
-- **Slots**: 100 (`SLOT_CAP`), held by a reminder with a live card or a snooze whose return has
-  not come. A raise that needs a new slot while none is free parks at the cap, by due time, and
-  the cap notice shows while more wait there than slots are free. A stored card whose reminder is
-  found again takes its slot back even above the cap.
+- **Slots**: 100 (`SLOT_CAP`), held by a reminder with a live card or a snooze whose return has not
+  come, or is blocked (`holdsSnoozeSlot()`). A raise that needs a new slot while none is free parks
+  at the cap, by due time, and the cap notice shows while more wait there than slots are free. A
+  stored card whose reminder is found again and a snooze take their slot even above the cap, and
+  the return of a snooze never asks for one: parked at the cap, it would come after every reminder
+  that was due before it. `start()` counts the slots of the live cards and of the snoozes
+  (`countSlots()`) before it reads the first note, since that read raises what is overdue.
 - **The pace**: at most 20 raises a minute that the service starts by itself (`PACE_PER_MINUTE`),
-  entries and notices included; answers through the routes do not count. Notes whose writes need
-  no slot wait in `paced`, earliest due first, and are woken before those parked at the cap. A
-  raise counted ahead of now (the clock was set back) is dropped from the pace (`prunePace()`).
+  entries and notices included; answers through the routes do not count. It starts no more than the
+  minute budget of the producer has left either (`getRaisesLeft()`): the entries of those answers
+  draw from the 30 raises of that budget too, and a raise past it is a refusal that costs a
+  rollback. Notes whose writes need no slot wait in `paced`, earliest due first, and are woken
+  before those parked at the cap. A raise counted ahead of now (the clock was set back) is dropped
+  from the pace (`prunePace()`).
 - **The store's limit** (`NOTIFICATION_LIVE_LIMIT`, 1,000 stored notifications): a raise that
   needs a new row parks at the store, and is woken as rows free, as many as fit: when
   `subscribeToChanges()` reports a change, or when one of the service's own commits lowers the
-  count.
+  count. The cap notice shows then too, in one of the 20 rows (`NOTIFICATION_NOTICE_ROWS`) that
+  the store keeps past the limit for the notices of Trilium. The service keeps its cards out of
+  those rows, and raises no notice once they are full.
 
 ## Start, wake and the first sync
 
 - `start()` reads `reminderHeldSince` and `reminderAnnounced`, subscribes to the sync wait and to
-  the changes of notifications, indexes the cards, forgets the holds of cards erased while it was
-  stopped, and reads every note.
+  the changes of notifications, indexes the cards, counts the slots, forgets the holds of cards
+  erased while it was stopped, and reads every note.
 - `wake()` reads every note again. A tick calls it after a clock jump.
 - **With a sync server, overdue reminders wait for the first sync** after a start or a wake: a
   raise due more than a minute ago (`OVERDUE_MS`) waits until a run converges, 60 seconds at most

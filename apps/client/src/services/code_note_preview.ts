@@ -7,7 +7,9 @@ import {
 import type { OptionNames } from "@triliumnext/commons";
 
 import type FNote from "../entities/fnote.js";
-import { CODE_THEME_DEFAULT_PREFIX } from "../widgets/type_widgets/constants.js";
+import {
+    CODE_BLOCK_OPTIONS, CODE_NOTE_OPTIONS, CODE_THEME_DEFAULT_PREFIX, type CodeOptions
+} from "../widgets/type_widgets/constants.js";
 import options from "./options.js";
 
 interface ThemeChoice {
@@ -36,8 +38,9 @@ export interface CodePreviewLines {
 }
 
 /**
- * Renders `content` as CodeMirror shows it in a code note: in the colors of the code note themes,
- * with line numbers unless the option turns them off.
+ * Renders `content` as CodeMirror shows it in a code note, or in a code block with
+ * `CODE_BLOCK_OPTIONS` as `codeOptions`: in the colors of the themes in the options, with line
+ * numbers unless the option turns them off.
  *
  * @param note the note whose `#wrapLines` label sets the line wrapping, over the option.
  */
@@ -45,14 +48,15 @@ export async function renderCodeNotePreview(
     content: string,
     mime: string,
     note?: FNote | null,
-    lines: CodePreviewLines = {}
+    lines: CodePreviewLines = {},
+    codeOptions: CodeOptions = CODE_NOTE_OPTIONS
 ) {
     const [ themes, language ] = await Promise.all([
-        Promise.all(getThemeChoices().map(loadSlot)),
+        Promise.all(getThemeChoices(codeOptions).map(loadSlot)),
         loadPreviewLanguage(mime)
     ]);
-    const isWrapped = lines.isWrapped ?? isLineWrapped(note);
-    const hasLineNumbers = lines.hasLineNumbers ?? options.is("codeLineNumbersEnabled");
+    const isWrapped = lines.isWrapped ?? isLineWrapped(note, codeOptions);
+    const hasLineNumbers = lines.hasLineNumbers ?? options.is(codeOptions.lineNumbers);
     const cacheKey = [
         ...themes.map(({ theme, key }) => `${key}:${theme.id}`), mime, isWrapped, hasLineNumbers,
         content
@@ -70,28 +74,34 @@ export async function renderCodeNotePreview(
 }
 
 /**
- * Returns the CSS that colors the previews for a background that `isDark` tells, unscoped, for
- * previews in a shadow root, where the CSS of the page and its scopes do not reach: a presentation
- * slide, whose theme rather than the app sets how dark it is.
+ * Returns the CSS that colors the previews of code notes and of code blocks for a background that
+ * `isDark` tells, unscoped, for previews in a shadow root, where the CSS of the page and its scopes
+ * do not reach: a presentation slide, whose theme rather than the app sets how dark it is.
  */
 export async function getCodePreviewThemeCss(isDark: boolean) {
-    const choices = getThemeChoices();
-    const choice = choices.find(({ key }) => key === (isDark ? "d" : "l")) ?? choices[0];
-    return buildCodePreviewCss(await loadSlot(choice));
+    const stylesheets = await Promise.all([ CODE_NOTE_OPTIONS, CODE_BLOCK_OPTIONS ].map(
+        async (codeOptions) => {
+            const choices = getThemeChoices(codeOptions);
+            const choice = choices.find(({ key }) => key === (isDark ? "d" : "l")) ?? choices[0];
+            return buildCodePreviewCss(await loadSlot(choice));
+        }
+    ));
+    return [ ...new Set(stylesheets) ].join("\n");
 }
 
 /** The light and dark themes when they follow the app, else the one theme. Print is light. */
-function getThemeChoices(): ThemeChoice[] {
+function getThemeChoices(codeOptions: CodeOptions): ThemeChoice[] {
+    const { theme, themeMatchesApp, lightTheme, darkTheme } = codeOptions;
     if (glob.device === "print") {
-        return [ { option: "codeNoteThemeLight", key: "t" } ];
+        return [ { option: lightTheme, key: "t" } ];
     }
-    if (options.is("codeNoteThemeMatchesApp")) {
+    if (options.is(themeMatchesApp)) {
         return [
-            { option: "codeNoteThemeLight", key: "l", scope: ":where(body:not(.dark-theme))" },
-            { option: "codeNoteThemeDark", key: "d", scope: ":where(body.dark-theme)" }
+            { option: lightTheme, key: "l", scope: ":where(body:not(.dark-theme))" },
+            { option: darkTheme, key: "d", scope: ":where(body.dark-theme)" }
         ];
     }
-    return [ { option: "codeNoteTheme", key: "t" } ];
+    return [ { option: theme, key: "t" } ];
 }
 
 /** Loads the theme of `choice`, and adds its CSS to the page the first time. */
@@ -112,9 +122,9 @@ async function loadSlot({ option, key, scope }: ThemeChoice): Promise<PreviewThe
     return slot;
 }
 
-function isLineWrapped(note: FNote | null | undefined) {
+function isLineWrapped(note: FNote | null | undefined, codeOptions: CodeOptions) {
     const label = note?.getLabelValue("wrapLines");
-    return label == null ? options.is("codeLineWrapEnabled") : label !== "false";
+    return label == null ? options.is(codeOptions.wrapLines) : label !== "false";
 }
 
 /** Caches `html` under `key`, and drops the oldest previews that no longer fit the budget. */

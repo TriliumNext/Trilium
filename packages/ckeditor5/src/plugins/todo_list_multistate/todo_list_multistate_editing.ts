@@ -1,6 +1,7 @@
 import type { TaskStateDef } from "@triliumnext/commons";
 import {
-    DEFAULT_TASK_STATES, DONE_STATE_NAME, isAnchorState, NONE_STATE_NAME
+    DEFAULT_TASK_STATES, DONE_STATE_NAME, getActiveTaskStates as getOfferedTaskStates, getNextTaskState,
+    isAnchorState, NONE_STATE_NAME
 } from "@triliumnext/commons/src/lib/task_states.js";
 import { Command, getCode, ListEditing, MouseObserver, parseKeystroke, Plugin, TodoList, type Editor, type EventInfo, type ModelElement, type UpcastConversionApi, type UpcastConversionData, type UpcastElementEvent, type ViewDocumentKeyDownEvent, type ViewDocumentMouseDownEvent, type ViewElement } from "ckeditor5";
 
@@ -33,7 +34,7 @@ export function getConfiguredTaskStates(editor: Editor): TaskStateDef[] {
  * minus hidden ones. Hidden states still round-trip and keep their CSS.
  */
 export function getActiveTaskStates(editor: Editor): TaskStateDef[] {
-    return getConfiguredTaskStates(editor).filter((state) => !state.isHidden);
+    return getOfferedTaskStates(getConfiguredTaskStates(editor));
 }
 
 export default class TodoListMultistateEditing extends Plugin {
@@ -155,10 +156,7 @@ export default class TodoListMultistateEditing extends Plugin {
             if (!command?.isEnabled) {
                 return;
             }
-            const cycle = getActiveTaskStates(editor).map((state) => state.name);
-            const current = (command.value as string | null) ?? NONE_STATE_NAME;
-            const idx = cycle.indexOf(current);
-            const next = cycle[(idx + 1) % cycle.length];
+            const next = getNextTaskState(getConfiguredTaskStates(editor), command.value as string | null);
             editor.execute("setTaskState", {state: next});
             cancel();
         });

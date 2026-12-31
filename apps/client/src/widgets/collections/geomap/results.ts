@@ -16,7 +16,7 @@ export type SearchResult =
 /** The zoom level a place is shown at where the geocoder does not say how much ground it covers. */
 const PLACE_ZOOM = 12;
 
-/** The zoom level a note is shown at, closer in since it marks a spot rather than an area. */
+/** The zoom level a note of a world map is shown at, closer in since it marks a spot rather than an area. */
 export const NOTE_ZOOM = 15;
 
 /**
@@ -42,8 +42,10 @@ const FIT_PADDING = 60;
  *
  * A place asking for a zoom of its own is shown at it, which is how a point named by its
  * coordinates is shown as closely as it was meant rather than at the level a town is.
+ *
+ * @param noteZoom the zoom level a marker is shown at (see `MapSpace.noteZoom`).
  */
-export function frameResult(map: MapLibreGLMap, result: SearchResult) {
+export function frameResult(map: MapLibreGLMap, result: SearchResult, noteZoom: number) {
     if (result.kind === "place" && result.place.bounds) {
         map.fitBounds(result.place.bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM });
         return;
@@ -53,7 +55,7 @@ export function frameResult(map: MapLibreGLMap, result: SearchResult) {
         if (result.bounds) {
             map.fitBounds(result.bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM });
         } else if (result.center) {
-            map.flyTo({ center: result.center, zoom: NOTE_ZOOM });
+            map.flyTo({ center: result.center, zoom: noteZoom });
         }
         return;
     }

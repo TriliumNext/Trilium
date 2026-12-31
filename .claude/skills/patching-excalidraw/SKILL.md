@@ -123,6 +123,11 @@ on a branch.
      rewritten in `apps/client/vite-plugins.mts`;
    - desktop: the `enable-experimental-web-platform-features` switch (export) in
      `apps/desktop/src/main.ts` and the File System Access grant in `web_contents_security.ts`;
+   - the saved scene: if the release adds, renames or removes a field, or changes a default or how a shape
+     is drawn, update the page _Canvas_ of two guides in the same PR, which is a mandatory acceptance
+     criterion: the database format guide, with the new version of Excalidraw and the version of Trilium
+     since which the change applies ([index](../evolving-the-data-model/references/database-format-guide.md)),
+     and the ZIP export format guide ([index](../managing-exporters/references/zip-export-format-guide.md));
    - React: Excalidraw runs on `preact/compat`, so check that the release needs no React API that
      compat lacks.
 8. **Try the three editors** that share `CanvasEditor`: a canvas note, a drawing in a text note

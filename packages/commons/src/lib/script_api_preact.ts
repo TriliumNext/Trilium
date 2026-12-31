@@ -3,8 +3,8 @@
  * `import { … } from "trilium:preact"` (which the server rewrites to `api.preact`
  * at runtime).
  *
- * Single source of truth shared by the in-editor language service and the
- * `script-deployer`, mirroring `script_api.ts`. Following the same philosophy,
+ * Single source of truth for the in-editor language service, mirroring
+ * `script_api.ts`. Following the same philosophy,
  * the genuinely useful props (enums, flags, callbacks) are typed precisely while
  * references into the heavy client widget graph (editor instances, bootstrap
  * options, note view scopes, …) are loosened to `unknown`/`Record`.
@@ -138,12 +138,16 @@ interface DatePickerProps {
     value: string | undefined;
     /** Receives the date picked, as `YYYY-MM-DD`. */
     onChange(date: string): void;
-    /** Adds a Clear button, which calls this. */
+    /**
+     * Adds a No date button before the buttons of the days, which calls this. It is pressed while
+     * there is no `value`.
+     */
     onClear?(): void;
     /**
      * Whether a turn of the mouse wheel moves to the month before or after, and in the months
-     * view to the year before or after. Off by default, so that the wheel scrolls the page that
-     * the picker is on. Turn it on where the picker is shown in a popup, such as a dropdown.
+     * view to the year before or after, and scrolls the buttons of the days when they do not fit.
+     * Off by default, so that the wheel scrolls the page that the picker is on. Turn it on where
+     * the picker is shown in a popup, such as a dropdown.
      */
     enableScrollWheel?: boolean;
     /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
@@ -157,13 +161,14 @@ interface DatePickerProps {
     /** Receives the time picked, or `undefined` when the time is removed. */
     onTimeChange?(time: string | undefined): void;
     /**
-     * With `hasTime`, whether the columns always show. On by default. When off, the buttons have
-     * Add time, or with a time the columns and Remove time.
+     * With `hasTime`, whether every value has a time. On by default. When off, the hours and the
+     * minutes have a "--" entry for no time, the time is picked once both have a value, and a
+     * button after the columns clears it.
      */
     isTimeRequired?: boolean;
-    /** Adds a Done button, which calls this. */
+    /** Adds a round Done button with a check mark, which calls this. */
     onDone?(): void;
-    /** Adds a Cancel button, which calls this. */
+    /** Adds a round Cancel button with an X, which calls this. */
     onCancel?(): void;
     /**
      * The first value that the picker offers, as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. The days, the
@@ -662,6 +667,25 @@ interface TableProps {
     [option: string]: unknown;
 }
 export declare const Table: FunctionComponent<TableProps>;
+
+interface TransProps {
+    /** The `t()` of `api.useCustomTranslations()`. Without it, the key is one of Trilium's own. */
+    t?: (key: string, options?: Record<string, unknown>) => string;
+    i18nKey: string;
+    /**
+     * An element for each tag in the text: `{ Name: <strong /> }` for `<Name>Ada</Name>`. Start the
+     * names with a capital letter, as some names in lower case, such as `link`, do not work.
+     */
+    components?: Record<string, VNode>;
+    /** The values of the placeholders. */
+    values?: Record<string, unknown>;
+    count?: number;
+}
+/**
+ * Shows a text with elements in it, such as a link, whose place depends on the language. A tag in
+ * the text only names an element: its attributes are ignored.
+ */
+export declare const Trans: FunctionComponent<TransProps>;
 
 interface RightPanelWidgetProps {
     id: string;

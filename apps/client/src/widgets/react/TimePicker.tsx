@@ -1,23 +1,35 @@
 import "../launch_bar/CalendarWidget.css";
 import "./TimePicker.css";
 
-import { useRef } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { formatTime, getTimeValueLimits, isTimeValue, parseTime } from "../../utils/date_text";
 import CalendarTime, { focusTimeColumns } from "../launch_bar/CalendarTime";
-import PickerButtons, { type PickerButton } from "./PickerButtons";
+import PickerButtons, { type PickerPreset } from "./PickerButtons";
 
 export interface TimePickerProps {
-    /** The time shown, as `HH:mm`. Without it, the columns show `minTime`, or else midnight. */
+    /**
+     * The time shown, as `HH:mm`. Without it, the columns show `minTime`, or else midnight, and
+     * with `isTimeRequired` off "--".
+     */
     time: string | undefined;
-    /** Receives the time that a column moved to, as `HH:mm`, within the limits. */
-    onTimeChange(time: string): void;
-    /** Adds a Clear button, which calls this. */
+    /**
+     * Receives the time that a column moved to, as `HH:mm`, within the limits, or `undefined` when
+     * the time is cleared.
+     */
+    onTimeChange(time: string | undefined): void;
+    /**
+     * Whether the columns always show a time. On by default. Off: the hours and the minutes have a
+     * "--" entry for no time, the time is picked once both have a value, and a button after the
+     * columns clears it.
+     */
+    isTimeRequired?: boolean;
+    /** Adds a _No time_ button, which calls this. It is pressed while there is no `time`. */
     onClear?(): void;
-    /** Adds a Cancel button, which calls this. */
+    /** Adds a round Cancel button with an X, which calls this. */
     onCancel?(): void;
-    /** Adds a Done button, which calls this. */
+    /** Adds a round Done button with a check mark, which calls this. */
     onDone?(): void;
     /** The first time that the columns offer, as `HH:mm`. The times before it are disabled. */
     minTime?: string;
@@ -35,30 +47,41 @@ export interface TimePickerProps {
  * clock, above the buttons of the picker. Up on a button moves the focus to the hours.
  */
 export default function TimePicker({
-    time, onTimeChange, onClear, onCancel, onDone, minTime, maxTime, enableScrollWheel
+    time, onTimeChange, isTimeRequired, onClear, onCancel, onDone, minTime, maxTime,
+    enableScrollWheel
 }: TimePickerProps) {
     const rootRef = useRef<HTMLDivElement>(null);
+    /** Counts the presses of _No time_, each of which resets the columns. */
+    const [ clearCount, setClearCount ] = useState(0);
     const limits = getTimeValueLimits(minTime, maxTime);
-    const buttons: PickerButton[] = [];
-    if (onClear) buttons.push({ key: "clear", text: t("date_picker.clear"), onClick: onClear });
-    if (onCancel) buttons.push({ key: "cancel", text: t("common.cancel"), onClick: onCancel });
-    if (onDone) {
-        buttons.push({
-            key: "done", text: t("date_picker.done"), isPrimary: true, onClick: onDone
+    const minutes = time && isTimeValue(time) ? parseTime(time) : undefined;
+    const presets: PickerPreset[] = [];
+    if (onClear) {
+        presets.push({
+            key: "clear", text: t("date_picker.no_time"), isPressed: minutes === undefined,
+            onClick: () => {
+                setClearCount((count) => count + 1);
+                onClear();
+            }
         });
     }
 
     return (
         <div ref={rootRef} className="calendar-dropdown-widget time-picker">
             <CalendarTime
-                time={time && isTimeValue(time) ? parseTime(time) : limits.min}
-                onChange={(minutes) => onTimeChange(formatTime(minutes))}
+                time={minutes}
+                onChange={(next) => {
+                    onTimeChange(next === undefined ? undefined : formatTime(next));
+                }}
                 limits={limits}
+                isRequired={isTimeRequired}
                 enableScrollWheel={enableScrollWheel}
+                timeKey={String(clearCount)}
             />
-            {buttons.length > 0 && (
-                <PickerButtons buttons={buttons} onUp={() => focusTimeColumns(rootRef.current)} />
-            )}
+            <PickerButtons
+                presets={presets} onCancel={onCancel} onDone={onDone}
+                onUp={() => focusTimeColumns(rootRef.current)} enableScrollWheel={enableScrollWheel}
+            />
         </div>
     );
 }

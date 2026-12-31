@@ -366,8 +366,6 @@ uvedených v sekci „Diskuse s námi“ výše.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) za návrh ikony aplikace.
 * [nriver](https://github.com/nriver) za jeho práci na internacionalizaci.
 * [Thomas Frei](https://github.com/thfrei) za jeho původní práci na Plátně.
-* [antoniotejada](https://github.com/nriver) za původní widget pro zvýrazňování
-  syntaxe.
 * [Tabler Icons](https://tabler.io/icons) za ikony v systémové oblasti.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

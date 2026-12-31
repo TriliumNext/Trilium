@@ -20,6 +20,8 @@ const SYNC_CONVERGED = "SYNC_CONVERGED";
  * at once. `becca_loader.ts` subscribes to it, so that a writer does not import the loader.
  */
 const WRITE_ROLLED_BACK = "WRITE_ROLLED_BACK";
+/** `becca_loader.reload()` loaded Becca again, as a repair of the consistency checks does. */
+const BECCA_RELOADED = "BECCA_RELOADED";
 
 type EventType = string | string[];
 type EventListener = (data: any) => void;
@@ -86,5 +88,6 @@ export default {
     DB_INITIALIZED,
     KEYRING_INSTALLATION_CHANGED,
     SYNC_CONVERGED,
-    WRITE_ROLLED_BACK
+    WRITE_ROLLED_BACK,
+    BECCA_RELOADED
 };

@@ -5,6 +5,9 @@
 
 import { BootstrapDefinition } from '@triliumnext/commons';
 import { checkIntegrity, consistency_checks, entity_changes, getContext, getPlatform, getSharedBootstrapItems, getSql, isScriptingEnabled, type Request, type Response, routes, sql_init } from '@triliumnext/core';
+import {
+    canBootstrapWithoutNotes, getIconPackGlyphCss, getNoteBootstrapItems
+} from "@triliumnext/core/src/services/bootstrap_utils.js";
 import llmRoute from '@triliumnext/core/src/routes/api/llm.js';
 import type { ShareReply } from '@triliumnext/core/src/share/handlers.js';
 import { SHARE_ROUTE_PATHS, type ShareRoutePath } from '@triliumnext/core/src/share/route_paths.js';
@@ -353,6 +356,7 @@ export function registerRoutes(router: BrowserRouter): void {
         csrfMiddleware: noopMiddleware
     });
     apiRoute('get', '/bootstrap', bootstrapRoute);
+    apiRoute("get", "/api/bootstrap/notes", () => getNoteBootstrapItems("."));
 
     // Streaming a chat, in the only form this runtime can serve it: the request
     // starts the completion and returns, and the chunks arrive over the
@@ -401,6 +405,29 @@ export function registerRoutes(router: BrowserRouter): void {
     apiRoute("get", "/api/system-checks", () => ({ isCpuArchMismatch: false }));
 }
 
+/**
+ * Creates the router that answers `/bootstrap` before Becca loads the notes, or `null` if the
+ * answer needs them.
+ */
+export function createEarlyBootstrapRouter(): BrowserRouter | null {
+    if (!canBootstrapWithoutNotes()) {
+        return null;
+    }
+
+    const router = new BrowserRouter();
+    createRoute(router)("get", "/bootstrap", [], (req) => {
+        const definition = bootstrapRoute(req);
+        return {
+            ...definition,
+            areNotesLoading: true,
+            // `/api/icon-packs.css` cannot answer until the notes have loaded.
+            iconPackCss: `${definition.iconPackCss}\n${getIconPackGlyphCss()}`,
+            iconPackGlyphCssUrl: ""
+        } satisfies BootstrapDefinition;
+    }, apiResultHandler);
+    return router;
+}
+
 /** The request as `apiRoute` hands it over: the Express-like wrapper, not the raw {@link BrowserRequest}. */
 function bootstrapRoute(req: Request): BootstrapDefinition {
     const assetPath = ".";
@@ -439,6 +466,7 @@ function bootstrapRoute(req: Request): BootstrapDefinition {
     return {
         ...commonItems,
         csrfToken: "dummy-csrf-token",
+        options: routes.getClientOptions(),
         baseApiUrl: "../api/",
         platform: "web",
     };

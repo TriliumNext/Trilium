@@ -2441,7 +2441,6 @@
     "deletion_badge": "Đã xóa trong {{time}}",
     "deletion_badge_soon": "Sắp bị xóa",
     "deletion_badge_tooltip": "Tệp đính kèm này sẽ bị xóa tự động vì nó không được liên kết trong nội dung ghi chú. Để giữ lại, hãy thêm lại liên kết tệp đính kèm vào nội dung hoặc chuyển đổi tệp đính kèm thành một ghi chú.",
-    "link_copied": "Đã sao chép tham chiếu tệp đính kèm vào bộ nhớ tạm.",
     "unrecognized_role": "Vai trò tệp đính kèm không được công nhận '{{role}}'."
   },
   "editability_select": {

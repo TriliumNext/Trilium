@@ -43,6 +43,10 @@ export default class CompositeMessagingProvider implements MessagingProvider {
         this.ws.disconnectAllClients(reason);
     }
 
+    disconnectSessionClients(sessionId: string, reason: string): void {
+        this.ws.disconnectSessionClients(sessionId, reason);
+    }
+
     setClientMessageHandler(handler: ClientMessageHandler): void {
         this.ipc.setClientMessageHandler((id, message) => handler(`${IPC_PREFIX}${id}`, message));
         this.ws.setClientMessageHandler((id, message) => handler(`${WS_PREFIX}${id}`, message));

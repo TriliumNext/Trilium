@@ -15,6 +15,7 @@ import {
     NOTIFICATION_DISMISS_REASONS,
     NOTIFICATION_LIVE_LIMIT,
     NOTIFICATION_LIVE_LIMIT_FOR_OTHERS,
+    NOTIFICATION_NOTICE_ROWS,
     NOTIFICATION_PAGE_SIZE,
     type NotificationCategory,
     type NotificationClearResult,
@@ -402,6 +403,16 @@ export default class NotificationService {
     /** The budget that a raise of the producer exceeds now, as `create()` checks it, or `null`. */
     checkBudget(producer: NotificationProducer, { nowMs = Date.now() }: { nowMs?: number } = {}) {
         return this.budgets.check(getBudgetKey(producer), producer.kind === "built-in", nowMs);
+    }
+
+    /** How many raises the minute budget of the producer allows now. */
+    getBudgetLeft(producer: NotificationProducer, nowMs: number) {
+        return this.budgets.getLeft(getBudgetKey(producer), nowMs);
+    }
+
+    /** The milliseconds until the minute budget of the producer allows `count` raises. */
+    getBudgetWait(producer: NotificationProducer, nowMs: number, count: number) {
+        return this.budgets.getWait(getBudgetKey(producer), nowMs, count);
     }
 
     /**
@@ -1206,8 +1217,9 @@ export default class NotificationService {
 
     /** @throws NotificationError `full` while the instance stores the limit of the producer. */
     private checkAdmission(producer: NotificationProducer) {
+        // The reminder service stops its cards at `NOTIFICATION_LIVE_LIMIT` by itself.
         const limit = producer.kind === "built-in"
-            ? NOTIFICATION_LIVE_LIMIT
+            ? NOTIFICATION_LIVE_LIMIT + NOTIFICATION_NOTICE_ROWS
             : NOTIFICATION_LIVE_LIMIT_FOR_OTHERS;
         if (this.store.getStoredNotifications().length < limit) {
             return;
@@ -1508,11 +1520,18 @@ export class RaiseBudgets {
         }
     }
 
-    /** The milliseconds until a producer has a raise of its minute budget again. */
-    getWait(key: string, nowMs: number) {
-        const times = this.minuteDraws.get(key) ?? [];
-        const oldest = times[times.length - PRODUCER_MINUTE_BUDGET];
-        return oldest === undefined ? 0 : Math.max(0, oldest + MINUTE - nowMs);
+    /** How many raises of its minute budget a producer has left. */
+    getLeft(key: string, nowMs: number) {
+        const drawn = this.count(this.minuteDraws.get(key), nowMs - MINUTE);
+        return Math.max(0, PRODUCER_MINUTE_BUDGET - drawn);
+    }
+
+    /** The milliseconds until a producer has `count` raises of its minute budget again. */
+    getWait(key: string, nowMs: number, count = 1) {
+        const counted = (this.minuteDraws.get(key) ?? [])
+            .filter((timeMs) => timeMs > nowMs - MINUTE).sort((a, b) => a - b);
+        const oldest = counted[counted.length - PRODUCER_MINUTE_BUDGET + count - 1];
+        return oldest === undefined ? 0 : oldest + MINUTE - nowMs;
     }
 
     /** The producers that have raised their daily budget, by their `producer` value. */

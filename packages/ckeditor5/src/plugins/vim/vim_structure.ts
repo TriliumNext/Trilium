@@ -99,9 +99,9 @@ export function findStructuralBlock(
 /**
  * The lines of the text object `ap` or `ip` around line `line`, `count` structural blocks of it.
  * The innermost container around the line decides: a list item, a quote, an admonition, a cell, a
- * code block, a column, a content tab, an aside, a collapsible block, a widget, a heading with its
- * section for `ap`, or a paragraph. Collapsed content in the result is expanded first, as part of
- * the change when `isChange` is set.
+ * column, a content tab, an aside, a collapsible block, a widget, a heading with its section for
+ * `ap`, or a paragraph. Collapsed content in the result is expanded first, as part of the change
+ * when `isChange` is set.
  */
 export function findParagraphObject(
     cm: VimAdapter, line: number, count: number, isInner: boolean, isChange: boolean
@@ -204,9 +204,6 @@ export function getParagraphObjectKind(cm: VimAdapter, line: number): ParagraphO
     }
     if (element.hasAttribute("listItemId")) {
         return "listItem";
-    }
-    if (element.is("element", "codeBlock")) {
-        return "codeBlock";
     }
     if (element.is("element", "summary")) {
         return "collapsibleTitle";
@@ -418,9 +415,6 @@ function getContainerRange(element: ModelElement, isInner: boolean): ObjectRange
         const options = isInner ? {} : { higherIndent: true };
         const blocks = getAllListItemBlocks(element, options) as ModelElement[];
         return { start: blocks[0], end: blocks[blocks.length - 1], isTrailingLineTaken: false };
-    }
-    if (element.is("element", "codeBlock")) {
-        return { ...single, isTrailingLineTaken: true };
     }
     if (element.is("element", "summary")) {
         const details = element.parent as ModelElement;

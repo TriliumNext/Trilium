@@ -129,6 +129,12 @@ describe("uploadNodeImage", () => {
         expect(await uploadNodeImage("mapNote", file)).toBeNull();
         expect(vi.mocked(toast.showError).mock.calls[1][0]).toContain("Offline.");
 
+        // Without a reason, the message is the same as before it, less the reason.
+        vi.mocked(server.upload).mockRejectedValue("refused");
+        expect(await uploadNodeImage("mapNote", file)).toBeNull();
+        const [ , [ withReason ], [ withoutReason ] ] = vi.mocked(toast.showError).mock.calls;
+        expect(`${withoutReason} Offline.`).toBe(withReason);
+
         // A file that is no picture is refused as well, whatever the note made of it.
         stubDecoder(null);
         vi.mocked(server.upload).mockResolvedValue({ uploaded: true, url: "api/attachments/att1/image/photo.png" });
@@ -157,6 +163,22 @@ describe("loadImageData", () => {
         // written again at every pause in the editing.
         expect(await loadImageData("api/attachments/att1/image/a.png", 240)).toBe(data);
         expect(fetchPicture).toHaveBeenCalledTimes(1);
+    });
+
+    it("carries a picture as it came where it cannot be redrawn", async () => {
+        const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext");
+        vi.stubGlobal("fetch", vi.fn(async () =>
+            new Response(new Blob([ "bytes" ], { type: "image/svg+xml" }))));
+
+        for (const [ url, size ] of [
+            [ "broken.svg", null ],
+            [ "sizeless.svg", { width: 0, height: 0 } ],
+            [ "flat.svg", { width: 10, height: 0 } ]
+        ] as const) {
+            stubDecoder(size);
+            expect(await loadImageData(url, 240)).toBe(`data:image/svg+xml;base64,${btoa("bytes")}`);
+        }
+        expect(getContext).not.toHaveBeenCalled();
     });
 
     it("hands back nothing for a picture that cannot be fetched", async () => {

@@ -4,7 +4,7 @@ import type { Browser } from "playwright";
 import { pathToFileURL } from "url";
 
 import { fetchBezel } from "./bezels.ts";
-import { openApp, openNote, renderTemplate, settle } from "./browser.ts";
+import { openApp, openNote, renderTemplate, setClock, settle } from "./browser.ts";
 import { type BuildOptions, sceneFileName, templatesDir } from "./build.ts";
 import { findNoteId } from "./demo_server.ts";
 import type { Device, Scene, Store } from "./scenes.ts";
@@ -119,6 +119,7 @@ async function captureScene(browser: Browser, baseUrl: string, dir: string, devi
             style.setProperty("--safe-area-inset-bottom", `${bottom}px`);
         }, device.safeArea);
     }
+    if (scene.now) await setClock(page, scene.now);
     await openNote(page, noteId);
     await settle(page);
     await scene.prepare?.(page);

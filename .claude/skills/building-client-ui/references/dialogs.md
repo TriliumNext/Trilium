@@ -82,6 +82,8 @@ The full set is the `ModalProps` interface at the top of `Modal.tsx` (~28 props,
 | `keepInDom` | `boolean` | stay mounted in the DOM when hidden (transitions / hover-preview latency). |
 | `noFocus` | `boolean` | don't focus the modal after it shows. |
 | `isFullPageOnMobile` | `boolean` | full-page presentation on mobile. |
+| `hasMobileHeader` | `boolean` | on a phone: a full page that slides in from the inline-end side, under a header of a back button, the title and the `footer`'s buttons (no background, sized to their text). The help button, `customTitleBarButtons`, `header` and the footer are not shown there. Opt-in: enable it only for a dialog checked on a phone. The reminders dialog is the worked example. |
+| `onBack` | `() => void` | runs instead of closing on the mobile header's back button and the system back, for a dialog with an inner view to return to (the reminders form opened from the list). |
 | `modalRef` / `formRef` | `RefObject` | the underlying `<div>` / `<form>` (`formRef` only set with `onSubmit`). |
 | `bodyStyle` | `CSSProperties` | style on `.modal-body`. |
 | `ariaLabel` | `string` | accessible name for the dialog. |

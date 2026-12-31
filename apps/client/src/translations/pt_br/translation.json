@@ -771,7 +771,6 @@
     "close": "Fechar"
   },
   "attachment_detail_2": {
-    "link_copied": "Link do anexo copiado para a área de transferência.",
     "unrecognized_role": "Regra desconhecida de anexo '{{role}}'.",
     "deletion_badge": "Excluído em {{time}}",
     "deletion_badge_soon": "Excluído em breve",

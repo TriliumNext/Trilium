@@ -13,7 +13,7 @@ import {
     type NotificationPrivateTextRow,
     type NotificationRow
 } from "@triliumnext/commons";
-import { isLineText } from "@triliumnext/commons/src/lib/notification_rules.js";
+import { formatTimeKey, isLineText } from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import becca from "../../becca/becca.js";
 import BNotification from "../../becca/entities/bnotification.js";
@@ -27,7 +27,6 @@ import {
     checkNotificationRow,
     checkPrivateTextRow,
     classifyRaise,
-    formatTimeKey,
     formatUtcDateTime,
     getDefaultRaisedAtMs,
     getKeyRange,
@@ -38,6 +37,7 @@ import {
     getReferencedNoteId,
     getRewriteDateMs,
     getTimeOfNotificationId,
+    HISTORY_LIMIT,
     isDatedAhead,
     NotificationError,
     parseUtcDateTime,
@@ -185,19 +185,16 @@ export function getRevision(notification: BNotification) {
     ]));
 }
 
-/**
- * The earliest time of a stored or erased generation that is dated ahead at `nowMs`, or `null`.
- * The time keys are nine base-36 digits, so they sort as their times do.
- */
+/** The earliest time of a stored or erased generation that is dated ahead at `nowMs`, or `null`. */
 export function getEarliestTimeAhead(nowMs = Date.now()): number | null {
-    const storedTimes = getStoredNotifications().map(getTime)
-        .filter((timeMs) => isDatedAhead(timeMs, nowMs));
-    const erasedKey = getSql().getValue<string | null>(/*sql*/`
-        SELECT MIN(substr(entityId, 13)) FROM entity_changes
-        WHERE entityName = 'notifications' AND isErased = 1 AND substr(entityId, 13) > ?`,
-    [ formatTimeKey(nowMs + AHEAD_TOLERANCE_MS) ]);
-    const times = erasedKey ? [ ...storedTimes, parseInt(erasedKey, 36) ] : storedTimes;
-    return times.length === 0 ? null : Math.min(...times);
+    let earliestMs: number | null = null;
+    const times = [ ...getStoredNotifications().map(getTime), ...getErasedTimesAhead(nowMs) ];
+    for (const timeMs of times) {
+        if (isDatedAhead(timeMs, nowMs) && (earliestMs === null || timeMs < earliestMs)) {
+            earliestMs = timeMs;
+        }
+    }
+    return earliestMs;
 }
 
 export function transactional<T>(fn: () => T): T {
@@ -421,7 +418,12 @@ export function runHousekeeping(nowMs = Date.now()) {
 
 /** Erases the surplus of the history: see `pickTrimmed()`. */
 function trimHistory(nowMs: number) {
-    const entries = selectCurrentRows(getStoredNotifications(), getViewContext(nowMs))
+    const stored = getStoredNotifications();
+    // The current rows cost a query for each one, and only the standard ones are trimmed.
+    if (stored.filter(({ type }) => type === "standard").length <= HISTORY_LIMIT) {
+        return;
+    }
+    const entries = selectCurrentRows(stored, getViewContext(nowMs))
         .map((row) => ({
             notificationId: row.notificationId,
             type: row.type,
@@ -443,6 +445,42 @@ function deletePartsOfErased() {
     for (const notificationId of notificationIds) {
         becca.removeNotification(notificationId);
     }
+}
+
+/** What the last look at the erased generations found. */
+let erasedAhead: {
+    /** The map of Becca at that look, which a load of Becca replaces. */
+    source: Record<string, BNotification>;
+    /** The newest entity change that it read. */
+    changeId: number;
+    /** The earliest clock for which `times` holds every erased generation dated ahead. */
+    fromMs: number;
+    times: number[];
+} | null = null;
+
+/**
+ * The times of the erased generations that are dated ahead at `nowMs`, and of those that were up to
+ * an hour before it. They stay in memory, and a look reads the entity changes since the last one.
+ * It reads all of them after a load of Becca, and after the clock was set back by more than an
+ * hour, which puts passed times ahead again.
+ */
+function getErasedTimesAhead(nowMs: number): number[] {
+    const source = becca.notifications;
+    const changeId = getMaxEntityChangeId();
+    const last = erasedAhead?.source === source && erasedAhead.changeId <= changeId
+        && erasedAhead.fromMs <= nowMs ? erasedAhead : null;
+    const fromMs = Math.max(last?.fromMs ?? -Infinity, nowMs - AHEAD_TOLERANCE_MS);
+    let times = (last?.times ?? []).filter((timeMs) => isDatedAhead(timeMs, fromMs));
+    if (last?.changeId !== changeId) {
+        // The last nine characters of a key are its time in base 36, which sorts as the time does.
+        const added = getSql().getColumn<string>(/*sql*/`SELECT entityId FROM entity_changes
+            WHERE entityName = 'notifications' AND isErased = 1 AND id > ?
+                AND substr(entityId, 13) > ?`,
+        [ last?.changeId ?? 0, formatTimeKey(fromMs + AHEAD_TOLERANCE_MS) ]);
+        times = [ ...times, ...added.map(getTimeOfNotificationId) ];
+    }
+    erasedAhead = { source, changeId, fromMs, times };
+    return times;
 }
 
 /** Whether the note is marked as deleted or erased. A note that this database lacks is not. */
