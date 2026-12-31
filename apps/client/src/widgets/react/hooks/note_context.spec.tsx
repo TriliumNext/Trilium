@@ -432,6 +432,49 @@ describe("useIsNoteReadOnly", () => {
         await settle();
         expect(isReadOnly).toBe(true);
     });
+
+    it("keeps the answer for the note shown, whatever order the answers come in", async () => {
+        const first = buildNote({ title: "First" });
+        const second = buildNote({ title: "Second" });
+        let answerFirst: (readOnly: boolean) => void = () => {};
+        let calls = 0;
+        const noteContext = {
+            ntxId: "ntx1",
+            viewScope: { viewMode: "default" },
+            isReadOnly: () => (++calls === 1
+                ? new Promise<boolean>((resolve) => { answerFirst = resolve; })
+                : Promise.resolve(false))
+        } as unknown as NoteContext;
+        let shown = first;
+        let isReadOnly: boolean | undefined;
+        function Probe(_props: { run: number }) {
+            isReadOnly = useIsNoteReadOnly(shown, noteContext).isReadOnly;
+            return null;
+        }
+        const host = renderInto(null);
+        const parentComponent = new Component();
+        let run = 0;
+        const rerender = async () => {
+            run++;
+            await act(async () => {
+                render(
+                    <ParentComponent.Provider value={parentComponent}>
+                        <Probe run={run} />
+                    </ParentComponent.Provider>, host);
+            });
+            await settle();
+        };
+
+        await rerender();
+        shown = second;
+        await rerender();
+        expect(isReadOnly).toBe(false);
+
+        // The first note's check finishes only now, after the switch.
+        answerFirst(true);
+        await settle();
+        expect(isReadOnly).toBe(false);
+    });
 });
 
 describe("useEffectiveReadOnly", () => {
