@@ -100,6 +100,14 @@ describe("BAttachment (real DB)", () => {
             expect(clone.attachmentId).toBeUndefined();
         });
 
+        it("places a new attachment after the others of its owner", () => {
+            const note = createNote();
+            const [ first, second ] = getContext().init(() => [ "first", "second" ].map((title) =>
+                note.saveAttachment({ role: "file", mime: "text/plain", title, content: title })
+            ));
+            expect([ first.position, second.position ]).toEqual([ 10, 20 ]);
+        });
+
         it("getNote resolves the owning note through becca", () => {
             const note = createNote();
             const att = getContext().init(() =>
@@ -319,6 +327,23 @@ describe("BAttachment (real DB)", () => {
             expect(attachmentId ? becca.getAttachment(attachmentId) : null).toBeFalsy();
             // Parent content is unchanged (no image-url rewrite for a 'file' role).
             expect(unwrapStringOrBuffer(note.getContent())).toBe(parentContent);
+        });
+
+        it("leaves the content of a non-text owner untouched", () => {
+            const codeContent = "const ref = 'attachmentId=';";
+            const { note } = getContext().init(() => noteService.createNewNote({
+                parentNoteId: "root", title: "battachment-code-owner", content: codeContent, type: "code", mime: "application/javascript"
+            }));
+            const att = getContext().init(() =>
+                note.saveAttachment({ role: "file", mime: "text/plain", title: "code-att", content: "x" })
+            );
+            const setContent = vi.spyOn(note, "setContent");
+
+            const { note: created } = getContext().init(() => att.convertToNote());
+
+            expect(created.type).toBe("file");
+            expect(setContent).not.toHaveBeenCalled();
+            expect(note.getContent()).toBe(codeContent);
         });
 
         it("puts in a converted canvas drawing the images that it refers to", () => {

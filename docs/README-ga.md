@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![Urraitheoirí GitHub](https://img.shields.io/github/sponsors/eliandoran)
-![Pátrúin LiberaPay](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Tarraingtí Docker](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![Íoslódálacha GitHub (gach sócmhainn, gach
-eisiúint)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Stádas
-aistriúcháin](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![An eisiúint is
+déanaí](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![Íoslódálacha GitHub (gach sócmhainn, gach
+eisiúint)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Íoslódálacha
+Docker](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![Ceadúnas](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![Urraitheoirí
+GitHub](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![Patrúin
+LiberaPay](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -16,20 +20,22 @@ aistriúcháin](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https:
 [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) |
 [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md)
 | [Italian](./README-it.md) | [Japanese](./README-ja.md) |
-[Korean](./README-ko.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md)
-| [Russian](./README-ru.md) | [Spanish](./README-es.md) |
+[Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md)
+| [Romanian](./README-ro.md) | [Russian](./README-ru.md) |
+[Spanish](./README-es.md) | [Turkish](./README-tr.md) |
 [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md)
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Is feidhmchlár saor in aisce agus foinse oscailte, tras-ardán, ordlathach é
-Trilium Notes chun nótaí a thógáil le fócas ar bhunachair mhóra eolais
-phearsanta a thógáil.
+Is feidhmchlár saor in aisce agus foinse oscailte é Trilium Notes (a litrítear
+go mícheart uaireanta mar "Trillium Notes") chun nótaí a ghlacadh i struchtúr
+ordlathach; tá sé comhoiriúnach le hardáin éagsúla agus dírithe ar bhunachair
+eolais phearsanta mhóra a thógáil.
 
-An bhfuil tú ag lorg "Trillium Notes"? Is é "Trilium Notes" an litriú
-caighdeánach don tionscadal, le `l` amháin.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ Íoslódáil
 - [An leagan is déanaí](https://github.com/TriliumNext/Trilium/releases/latest)
@@ -37,6 +43,9 @@ caighdeánach don tionscadal, le `l` amháin.
 - [Tógáil oíche](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   leagan forbartha éagobhsaí, a nuashonraítear go laethúil leis na gnéithe agus
   na socruithe is déanaí.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 Doiciméadú
 
@@ -56,25 +65,47 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
 - [Treoracha Suiteála](https://docs.triliumnotes.org/user-guide/setup)
 - [Socrú
   Docker](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Uasghrádú
-  TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Trilium a
+  uasghrádú](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Coincheapa agus Gnéithe
   Bunúsacha](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [Patrúin de Bhunachar Eolais
-  Phearsanta](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 Gnéithe
 
-* Is féidir nótaí a shocrú i gcrann domhain treallach. Is féidir nóta aonair a
-  chur in áiteanna éagsúla sa chrann (féach
+* Is féidir nótaí a eagrú i gcrann atá chomh domhain agus is mian leat, agus is
+  féidir nóta amháin a chur in áiteanna éagsúla sa chrann (féach
   [clónáil](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Eagarthóir nótaí WYSIWYG saibhir lena n-áirítear táblaí, íomhánna agus
-  [matamaitic](https://docs.triliumnotes.org/user-guide/note-types/text) le
-  marcáil síos
-  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* Tacaíocht le haghaidh eagarthóireacht [nótaí le cód
-  foinse](https://docs.triliumnotes.org/user-guide/note-types/code), lena
-  n-áirítear aibhsiú comhréire
+* Eagarthóir téacs WYSIWYG cuimsitheach, ina bhfuil táblaí, íomhánna, ábhar
+  matamaiticiúil agus formáidiú uathoibríoch Markdown
+* Cineál nóta do gach saghas ábhair:
+  [cód](https://docs.triliumnotes.org/user-guide/note-types/code) le hairdhíriú
+  comhréire,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [scarbhileoga](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [léaráidí
+  Mermaid](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  líníochtaí
+  [chanbháis](https://docs.triliumnotes.org/user-guide/note-types/canvas)
+  bunaithe ar [Excalidraw](https://excalidraw.com/), [léarscáileanna
+  intinne](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [lámhscríbhneoireacht](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [léarscáileanna
+  caidrimh](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
+  agus [léarscáileanna
+  nótaí](https://docs.triliumnotes.org/user-guide/note-types/note-map), chomh
+  maith le comhaid a bhfuil [amharcán
+  PDF](https://docs.triliumnotes.org/user-guide/note-types/file/pdf) ionsuite
+  acu
+* Taispeánann
+  [bailiúcháin](https://docs.triliumnotes.org/user-guide/collections) grúpa
+  nótaí mar
+  [fhéilire](https://docs.triliumnotes.org/user-guide/collections/calendar),
+  [tábla](https://docs.triliumnotes.org/user-guide/collections/table), [chlár
+  Kanban](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
+  [léarscáil
+  gheografach](https://docs.triliumnotes.org/user-guide/collections/geomap) le
+  pionnaí suímh agus rianta GPX, nó mar [chur i
+  láthair](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Nascleanúint thapa agus éasca idir
   nótaí(https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   cuardach téacs iomlán agus [ardú
@@ -85,8 +116,12 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
   [tréithe](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
   a úsáid chun nótaí a eagrú, fiosrúcháin a dhéanamh agus [scriptiú]
   ardleibhéil(https://docs.triliumnotes.org/user-guide/scripts)
-* Tá an comhéadan úsáideora ar fáil i mBéarla, i nGearmáinis, i Spáinnis, i
-  bhFraincis, i Rómáinis, agus i Sínis (simplithe agus traidisiúnta)
+* [Cúntóir AI](https://docs.triliumnotes.org/user-guide/llm) roghnach a oibríonn
+  ar do nótaí i gcomhar leis an soláthraí de do rogha féin — lena n-áirítear
+  samhlacha a ritheann ar do chrua-earraí féin — chomh maith le [freastalaí
+  MCP](https://docs.triliumnotes.org/user-guide/llm/mcp) le haghaidh uirlisí AI
+  seachtracha
+* Comhéadan úsáideora a d’aistrigh an pobal go teangacha iomadúla
 * Díreach [Comhtháthú OpenID agus
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) le haghaidh
   logáil isteach níos sláine
@@ -100,18 +135,6 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
 * [Criptiú nótaí]
   láidir(https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
   le mionsonraí in aghaidh an nóta
-* Léaráidí sceitseála, bunaithe ar [Excalidraw](https://excalidraw.com/)
-  (tabhair faoi deara cineál "canbhás")
-* [Léarscáileanna
-  caidrimh](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
-  agus [léarscáileanna
-  nótaí/naisc](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-  chun nótaí agus a gcaidrimh a léirshamhlú
-* Léarscáileanna intinne, bunaithe ar [Mind
-  Elixir](https://docs.mind-elixir.com/)
-* [Léarscáileanna
-  geo](https://docs.triliumnotes.org/user-guide/collections/geomap) le bioráin
-  suímh agus rianta GPX
 * [Scriptiú](https://docs.triliumnotes.org/user-guide/scripts) - féach
   [Taispeántais
   Ardleibhéil](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
@@ -119,15 +142,19 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
   haghaidh uathoibrithe
 * Scálann go maith i dtéarmaí inúsáidteachta agus feidhmíochta araon os cionn
   100,000 nóta
-* Tadhall-optamaithe [comhéadan soghluaiste]
-  (https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) le haghaidh
-  fóin chliste agus táibléad
+* Feidhmchlár deisce, aip Android, agus [comhéadan
+  soghluaiste](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+  atá optamaithe le haghaidh scáileáin tadhaill, do ghutháin chliste agus
+  táibléid
 * Téama dorcha
   ionsuite(https://docs.triliumnotes.org/user-guide/concepts/themes), tacaíocht
   do théamaí úsáideora
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  agus [Iompórtáil & Easpórtáil
-  Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Iompórtáil](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  ó OneNote, Notion, Evernote, Google Keep, Obsidian agus eile, [iompórtáil agus
+  easpórtáil
+  Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  agus [priontáil agus easpórtáil go
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Gearrthóir
   Gréasáin](https://docs.triliumnotes.org/user-guide/setup/web-clipper) le
   haghaidh sábháil éasca ar ábhar gréasáin
@@ -136,33 +163,13 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
 * [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
   mar aon le Painéal Grafana.
 
-✨ Féach ar na hacmhainní/pobail tríú páirtí seo a leanas le haghaidh tuilleadh
-earraí gaolmhara le TriliumNext:
+✨ Féach ar na hacmhainní/pobail tríú páirtí seo a leanas chun teacht ar
+acmhainní úsáideacha eile a bhaineann le Trilium:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) le haghaidh
   téamaí, scripteanna, breiseáin agus tuilleadh ó thríú páirtithe.
 - [TriliumRocks!](https://trilium.rocks/) le haghaidh ranganna teagaisc,
   treoracha, agus i bhfad níos mó.
-
-## ❓Cén fáth TriliumNext?
-
-Bhronn forbróir bunaidh Trilium ([Zadam](https://github.com/zadam)) stórlann
-Trilium go fial ar an tionscadal pobail atá le fáil ag
-https://github.com/TriliumNext
-
-### ⬆️Ag dul ar imirce ó Zadam/Trilium?
-
-Níl aon chéimeanna imirce speisialta ann chun imirce ó shampla zadam/Trilium go
-sampla TriliumNext/Trilium. Níl le déanamh ach [TriliumNext/Trilium a
-shuiteáil](#-installation) mar is gnách agus úsáidfidh sé do bhunachar sonraí
-atá ann cheana féin.
-
-Tá leaganacha suas go dtí agus lena n-áirítear
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4)
-comhoiriúnach leis an leagan is déanaí de zadam/trilium de
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Méadaítear
-leaganacha sioncrónaithe aon leaganacha níos déanaí de TriliumNext/Trilium rud a
-chuireann cosc ar aistriú díreach.
 
 ## 💬 Pléigh linn
 
@@ -181,11 +188,18 @@ agat!
 
 ## 🏗 Suiteáil
 
-### Windows / MacOS
+### Windows / macOS
 
-Íoslódáil an scaoileadh dénártha do d'ardán ón [leathanach scaoileadh is
-déanaí](https://github.com/TriliumNext/Trilium/releases/latest), dízipeáil an
-pacáiste agus rith an comhad inrite `trilium`.
+Íoslódáil an suiteálaí do d’ardán ón [leathanach den eisiúint is
+déanaí](https://github.com/TriliumNext/Trilium/releases/latest): an comhad
+`.exe` do Windows, nó an comhad `.dmg` do macOS. Tá comhad `.zip` ar fáil don dá
+cheann, ar féidir é a rith gan suiteáil a dhéanamh.
+
+Tá Trilium ar fáil freisin trí
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) agus
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -195,12 +209,11 @@ dháilte.
 [![Stádas
 pacáistithe](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-Féadfaidh tú an scaoileadh dénártha do d'ardán a íoslódáil ón [leathanach
-scaoileadh is déanaí](https://github.com/TriliumNext/Trilium/releases/latest)
-freisin, an pacáiste a dhízipeáil agus an comhad inrite `trilium` a rith.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-Cuirtear TriliumNext ar fáil mar Flatpak freisin, ach níl sé foilsithe ar
-FlatHub go fóill.
+Tá pacáistí `.deb` agus `.rpm`, AppImage, agus comhad `.zip` — a ritheann gan gá
+le suiteáil — ar fáil ar an [leathanach don eisiúint is
+déanaí](https://github.com/TriliumNext/Trilium/releases/latest) freisin.
 
 ### Brabhsálaí (aon chóras oibriúcháin)
 
@@ -213,48 +226,64 @@ déanaí de Chrome agus Firefox.
 
 ### Soghluaiste
 
-Chun TriliumNext a úsáid ar ghléas soghluaiste, is féidir leat brabhsálaí
-gréasáin soghluaiste a úsáid chun rochtain a fháil ar chomhéadan soghluaiste
-suiteála freastalaí (féach thíos).
+Ar Android, suiteáil an aip oifigiúil ó [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+Coinníonn sí cóip iomlán de do nótaí ar an bhfeiste, oibríonn sí as líne, agus
+déanann sí sioncronú le freastalaí den leagan céanna (féach thíos). Tá an comhad
+APK ceangailte freisin le gach
+[eisiúint](https://github.com/TriliumNext/Trilium/releases/latest).
 
-Féach ar an eagrán https://github.com/TriliumNext/Trilium/issues/4962 le
-haghaidh tuilleadh eolais faoi thacaíocht d’aipeanna soghluaiste.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Is trádmharcanna de chuid Google LLC iad Google Play agus lógó Google
+Play.</sub>
 
-Más fearr leat aip dhúchasach Android, is féidir leat
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-a úsáid. Tuairiscigh fabhtanna agus gnéithe atá ar iarraidh ag [a
-stór](https://github.com/FliegendeWurst/TriliumDroid). Tabhair faoi deara: Is
-fearr nuashonruithe uathoibríocha a dhíchumasú ar do shuiteáil freastalaí (féach
-thíos) agus TriliumDroid in úsáid agat ós rud é go gcaithfidh an leagan
-sioncrónaithe a bheith mar an gcéanna idir Trilium agus TriliumDroid.
+Ar fheistí eile, bain úsáid as brabhsálaí gréasáin soghluaiste chun rochtain a
+fháil ar [chomhéadan
+soghluaiste](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+suiteáil freastalaí (féach thíos).
 
-#### Trilium Póca
+Tá na cliantanna móibíleacha tríú páirtí seo a leanas ar fáil freisin:
 
-Más mian leat aip dhúchasach Android lánghnéitheach, féach ar [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium). Ritheann sé sampla iomlán de
-Trilium ar do ghuthán, tacaíonn sé le húsáid iomlán as líne, agus ligeann sé
-duit sioncrónú le do fhreastalaí.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – aip dhúchasach Android neamhspleách
+  ([stór](https://github.com/FliegendeWurst/TriliumDroid)). Caithfidh an leagan
+  atá agat a bheith ar comhréir leis an leagan ar an bhfreastalaí; mar sin,
+  b’fhéidir gur fiú nuashonruithe uathoibríocha a dhíchumasú ar do fhreastalaí
+  fad is atá an aip in úsáid agat.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – ritheann sé cóip
+  iomlán de Trilium ar ghuthán Android, oibríonn sé as líne, agus déanann sé
+  sioncronú le do fhreastalaí.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – cliant iOS
+  foinse oscailte do fhreastalaí Trilium atá á óstáil agat féin; cuireann sé ar
+  do chumas gach cineál nóta a léamh agus a chur in eagar, agus coinníonn sé na
+  nótaí ar fáil fiú nuair nach bhfuil tú ar líne
+  ([stór](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Ag teacht ó zadam/trilium?
 
-Más mian leat aip dhúchasach iOS, is féidir leat
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249) a úsáid, cliant
-foinse oscailte chun do fhreastalaí Trilium / TriliumNext féinóstáilte. Ligeann
-sé duit do chrann nótaí a bhrabhsáil agus a eagrú, nótaí a chuardach ar an
-bhfreastalaí, gach cineál nótaí (téacs, cód, léarscáil intinne, scarbhileog,
-léarscáil gheo, chanbhás, srl.) a léamh agus a chur in eagar, agus coinníonn sé
-nótaí ar fáil agus in-eagarthóireacht as líne. Seo an
-[stór](https://github.com/StephenArg/Trinote) más spéis leat cur leis agus seo
-an freastalaí [discord](https://discord.com/invite/ghjJG56EUS) má tá aon
-aiseolas nó moltaí agat ar mhaith leat a phlé.
+Suiteáil Trilium mar is gnách: osclóidh sé do shonraí atá ann cheana agus
+uasghrádóidh sé an bunachar sonraí nuair a thosófar é den chéad uair. Is féidir
+le leaganacha suas go dtí
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) sioncronú
+a dhéanamh fós leis an scaoileadh deireanach ó zadam/trilium,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); ní féidir le
+leaganacha níos déanaí é sin a dhéanamh, mar sin déan an feidhmchlár deisce agus
+an freastalaí a uasghrádú le chéile. Féach [Trilium a
+Uasghrádú](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+Coinníonn leagan Flathub a chuid sonraí ina bhosca gainimh agus tosaíonn sé
+folamh; míníonn [Suiteáil
+Deisce](https://docs.triliumnotes.org/user-guide/setup/desktop) conas nótaí atá
+ann cheana a chóipeáil isteach ann.
 
 ### Freastalaí
 
-Chun TriliumNext a shuiteáil ar do fhreastalaí féin (lena n-áirítear trí Docker
-ó [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) lean [na doiciméid
-suiteála freastalaí](https://docs.triliumnotes.org/user-guide/setup/server).
+Chun Trilium a shuiteáil ar do fhreastalaí féin (trí Docker ó
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium) san áireamh), lean [na
+doiciméid suiteála
+freastalaí](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Cuir leis
@@ -353,14 +382,13 @@ Linn" thuas.
 
 ## 👏 Glaonna amach
 
-* [zadam](https://github.com/zadam) as an gcoincheap bunaidh agus cur i bhfeidhm
-  an fheidhmchláir.
+* [zadam](https://github.com/zadam) as an gcoincheap bunaidh agus as cur i
+  bhfeidhm an fheidhmchláir, agus as an tionscadal a thabhairt ar láimh don
+  phobal.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) as dearadh dheilbhín an
   fheidhmchláir.
 * [nriver](https://github.com/nriver) as a chuid oibre ar an idirnáisiúnú.
 * [Thomas Frei](https://github.com/thfrei) as a shaothar bunaidh ar an Chanbhás.
-* [antoniotejada](https://github.com/nriver) don ghiuirléid aibhsithe comhréire
-  bunaidh.
 * [Deilbhíní Tábla](https://tabler.io/icons) do na deilbhíní sa tráidire córais.
 *   Is as: na deilbhíní feidhmchláir sa dialóg allmhairithe:
     *   [Deilbhíní Dearaidh Ábhair](https://pictogrammers.com/library/mdi/) le
@@ -368,6 +396,9 @@ Linn" thuas.
     *   [Cló iontach](https://fontawesome.com/) le haghaidh Notion, Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) le haghaidh Aon
         Chineál.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        do Samsung Notes (fearann poiblí).
 *  Is as [Lobe Icons](https://lobehub.com/icons) atá deilbhíní an tsoláthraí
    LLM.
 
@@ -409,7 +440,7 @@ Smaoinigh ar thacaíocht a thabhairt don phríomhfhorbróir
 
 ## 🔑 Ceadúnas
 
-Cóipcheart 2017-2025 zadam, Elian Doran, agus rannpháirtithe eile
+Cóipcheart 2017-2026 zadam, Elian Doran, agus rannpháirtithe eile
 
 Is bogearraí saor in aisce an clár seo: is féidir leat é a athdháileadh agus/nó
 a mhodhnú faoi théarmaí Cheadúnas Poiblí Ginearálta GNU Affero mar atá foilsithe

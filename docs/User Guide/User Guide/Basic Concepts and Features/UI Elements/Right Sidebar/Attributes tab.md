@@ -29,6 +29,7 @@ Every item is structured as such:
 
 *   The icon of each item indicates whether it's a [label](../../../Advanced%20Usage/Attributes/Labels.md) (<span class="tn-icon bx bx-hash"></span>) or a [relation](../../../Advanced%20Usage/Attributes/Relations.md) (<span class="tn-icon bx bx-transfer"></span>, link to another note).
 *   The first text is the name of the label.
+    *   A translation of a label is listed below the label, with its language after the name.
 *   The value of the attribute is displayed after the name, if present.
     *   The value is shown in a graphical way: a relation's value is a clickable note link; a color label shows a color chip.
 
@@ -37,6 +38,7 @@ System attributes (that have a special meaning in Trilium) show a small <span cl
 Interaction:
 
 *   Clicking on the item (apart from the value and links) reveals a dedicated popup where the name, value and <a class="reference-link" href="../../../Advanced%20Usage/Attributes/Attribute%20Inheritance.md">Attribute Inheritance</a> can be defined.
+    *   For a label, the _Language_ list turns it into a translation of the label with the same name, or back into the default.
 *   The value of the attributes can be edited in-place:
     *   The input box follows the type defined in a corresponding label definition (date, color, dropdown, numbers), as well as for system attributes that have a specific type (e.g. `color`).
     *   For labels, clicking on the value edits its in-place.
@@ -45,6 +47,7 @@ Interaction:
     *   For checkbox attributes, clicking on the checkbox will toggle its state.
     *   For labels without a value, a value can be added by clicking on the _No value_ text which appears while the mouse is hovered on the item.
     *   For relations, there is a dedicated <span class="tn-icon bx bx-pencil"></span> button instead.
+*   To translate the value of a label, right-click the label, select _Add translation_ and then the language. The translation is typed in a new row below the label. For more information, see _Translations_ in <a class="reference-link" href="../../../Advanced%20Usage/Attributes/Labels.md">Labels</a>.
 *   An attribute can be deleted by pressing the <span class="tn-icon bx bx-trash"></span> button to its right, which only appears while hovered. A confirmation screen is displayed first to ensure the attribute is not accidentally deleted.
 
 Attributes can be added in two ways:
@@ -90,7 +93,7 @@ While attributes are selected, the toolbar shows:
 *   A <span class="tn-icon bx bx-copy"></span> button, which copies the selected attributes.
 *   A <span class="tn-icon bx bx-trash"></span> button, which deletes the selected attributes after a confirmation. It only appears if all the selected attributes belong to the current note, since inherited attributes can only be deleted from the note they come from.
 
-Right-clicking an attribute shows a menu with the same actions, as well as pasting. If the attribute is not part of the selection, the menu applies only to that attribute.
+Right-clicking an attribute shows a menu with the same actions, as well as pasting and adding a translation. If the attribute is not part of the selection, the menu applies only to that attribute.
 
 ## Copying and pasting attributes
 
@@ -114,10 +117,11 @@ When pasting, the attributes become owned attributes of the current note, even i
 
 ## Mobile
 
-The attributes can also be edited visually on mobile, but not as part of the sidebar. Go to <a class="reference-link" href="../Note%20menu.md">Note menu</a> and select _Attributes_, below _Backlinks_ and _Note paths_, which opens the attributes in a sheet at the bottom of the screen.
+On mobile, the attributes are the _Attributes_ tab of the note panel (see <a class="reference-link" href="../Right%20Sidebar.md">Right Sidebar</a>), which opens as a sheet at the bottom of the screen from the <span class="tn-icon bx bx-dock-bottom"></span> button beside the <a class="reference-link" href="../Note%20menu.md">Note menu</a>. Selecting _Attributes_ in the note menu, below _Backlinks_ and _Note paths_, opens the panel on that tab. Tapping an attribute opens it on a page of its own, with a <span class="tn-icon bx bx-chevron-left"></span> button to return to the list.
 
-On mobile, each section is displayed as a separate card:
+On mobile, the [toolbar](#toolbar) takes the place of the tab's name in the header of the sheet, and each section is displayed as a separate card:
 
-*   Attributes are added from the <span class="tn-icon bx bx-plus"></span> button in the toolbar, or from the <span class="tn-icon bx bx-plus"></span> button in the header of the _Definitions_ card.
+*   Attributes are added from the <span class="tn-icon bx bx-plus"></span> button in the header, or from the <span class="tn-icon bx bx-plus"></span> button above the _Definitions_ card.
 *   To select an attribute, press and hold it. Once an attribute is selected, tapping other attributes selects them as well.
-*   Copying, pasting and deleting work the same way as on desktop, from the toolbar.
+*   Copying, pasting and deleting work the same way as on desktop, from the header.
+*   To translate a label, add another label with the same name, type the translation as its value and select its _Language_.

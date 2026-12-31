@@ -1,7 +1,10 @@
 import "../attribute_widgets/attribute_kind.css";
 import "./AttributeList.css";
 
-import { promotedAttributeDefinitionParser } from "@triliumnext/commons";
+import {
+    getTranslationName, isLocalizableLabel
+} from "@triliumnext/commons/src/lib/localized_labels.js";
+import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 import clsx from "clsx";
 import { ComponentChildren, createPortal, HTMLAttributes } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -9,17 +12,22 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import FAttribute from "../../entities/fattribute";
 import FNote from "../../entities/fnote";
 import contextMenu, { MenuItem } from "../../menus/context_menu";
-import { copyAttributesToClipboard, getHeldAttributes, holdAttributes, mergePastedAttributes, readAttributes, writeAttributes } from "../../services/attribute_clipboard";
+import {
+    copyAttributesToClipboard, getHeldAttributes, holdAttributes, mergePastedAttributes,
+    readAttributes, writeAttributes
+} from "../../services/attribute_clipboard";
 import type { Attribute } from "../../services/attribute_parser";
 import attributes, { isBuiltinAttribute } from "../../services/attributes";
 import dialog from "../../services/dialog";
 import froca from "../../services/froca";
-import { t } from "../../services/i18n";
+import { getDisplayLocales, getLocaleById, t } from "../../services/i18n";
 import type { SidebarSectionId } from "../../services/in_app_help";
 import server from "../../services/server";
 import toast from "../../services/toast";
-import { getErrorMessage, isMobile } from "../../services/utils";
-import { AttributeDetail, AttributeDetailOpts, AttributeForm, AttrType, DEFINITION_TYPES, getAttrType } from "../attribute_widgets/attribute_detail";
+import { escapeHtml, getErrorMessage, isMobile } from "../../services/utils";
+import {
+    AttributeDetail, AttributeDetailOpts, AttributeForm, AttrType, DEFINITION_TYPES, getAttrType
+} from "../attribute_widgets/attribute_detail";
 import { attributeKindIcon, RELATION_DEFINITION_TYPE } from "../attribute_widgets/attribute_types";
 import { ColorChip, renderLabelValue } from "../attribute_widgets/label_value_display";
 import ActionButton from "../react/ActionButton";
@@ -27,16 +35,21 @@ import SimpleBadge from "../react/Badge";
 import Dropdown from "../react/Dropdown";
 import FormCheckbox from "../react/FormCheckbox";
 import { FormDropdownDivider, FormListHeader, FormListItem } from "../react/FormList";
-import { useActiveNoteContext, useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useActiveNoteContext } from "../react/hooks/tree";
 import Icon from "../react/Icon";
-import { DetailPane, MasterPane, useMasterDetail, useMasterDetailPage } from "../react/master_detail";
+import {
+    DetailPane, MasterPane, useMasterDetail, useMasterDetailPage
+} from "../react/master_detail";
 import NoItems from "../react/NoItems";
 import NoteLink from "../react/NoteLink";
 import { ParentComponent } from "../react/react_utils";
 import OptionsSection from "../type_widgets/options/components/OptionsSection";
 import AttributeCreationEditor from "./AttributeCreationEditor";
-import AttributeValueEditor, { resolveValueField } from "./AttributeValueEditor";
-import RightPanelWidget, { CollapsibleWidgets } from "./RightPanelWidget";
+import AttributeValueEditor, {
+    getTranslation, resolveValueField, TranslationBadge
+} from "./AttributeValueEditor";
+import RightPanelWidget, { CollapsibleWidgets, TabHeaderSlot } from "./RightPanelWidget";
 import SidebarHelp from "./SidebarHelp";
 
 /**
@@ -56,6 +69,7 @@ export default function AttributeList() {
     const { note } = useActiveNoteContext();
     const canEdit = !!note && note.isContentWritable;
     const { isMasterDetail } = useMasterDetail();
+    const headerSlot = useContext(TabHeaderSlot);
     const parentComponent = useContext(ParentComponent);
     const containerRef = useRef<HTMLDivElement>(null);
     const [ detail, setDetail ] = useState<AttributeDetailOpts | null>(null);
@@ -92,11 +106,13 @@ export default function AttributeList() {
         // change of note, and closing keeps what was typed into it — as a press outside does — rather
         // than dropping it. Which the list cannot do itself once it holds another note's attributes,
         // hence the hand-over. A creation left without a name is the one thing not kept: nameless, it
-        // is nothing yet, and the endpoint would refuse it for the whole list's sake.
+        // is nothing yet, and the endpoint would refuse it for the whole list's sake. The same goes
+        // for a new translation without a value.
         if ((detail?.isOwned || valueEdit || creating) && shownNoteId.current) {
             draftToFlush.current = {
                 noteId: shownNoteId.current,
-                attributes: owned.current.filter((attribute) => attribute.name)
+                attributes: owned.current
+                    .filter((attribute) => attribute.name && !isEmptyNewTranslation(attribute))
             };
         }
 
@@ -221,6 +237,23 @@ export default function AttributeList() {
         });
     }
 
+    /** Adds a translation of a label, in a row of its own that its value is typed into. */
+    function addTranslation(label: Attribute, localeId: string) {
+        commit();
+        commitValueEdit();
+        commitCreation();
+
+        const translation: Attribute = {
+            noteId: label.noteId,
+            type: "label",
+            name: getTranslationName(label.name, localeId),
+            value: "",
+            isInheritable: label.isInheritable
+        };
+        owned.current = [ ...owned.current, translation ];
+        setValueEdit({ attribute: translation, original: "" });
+    }
+
     /** Closes the form keeping its edits: a list of rows has no save step of its own. */
     function commit() {
         const isOwned = detail?.isOwned;
@@ -254,7 +287,7 @@ export default function AttributeList() {
     function commitValueEdit() {
         const changed = valueEdit && valueEdit.attribute.value !== valueEdit.original;
 
-        setValueEdit(null);
+        closeValueEdit();
         if (changed) {
             void save();
         }
@@ -265,7 +298,13 @@ export default function AttributeList() {
         if (valueEdit) {
             valueEdit.attribute.value = valueEdit.original;
         }
+        closeValueEdit();
+    }
+
+    /** Closes the in-place editor, and drops a new translation that got no value. */
+    function closeValueEdit() {
         setValueEdit(null);
+        owned.current = owned.current.filter((attribute) => !isEmptyNewTranslation(attribute));
     }
 
     /**
@@ -561,6 +600,9 @@ export default function AttributeList() {
         ];
 
         if (canEdit && picked.every((candidate) => owned.current.includes(candidate))) {
+            if (picked.length === 1) {
+                items.push(...translationMenuItems(picked[0]));
+            }
             items.push({ kind: "separator" });
             items.push({
                 title: t("attribute_list_panel.delete_selection", { count: picked.length }),
@@ -604,6 +646,29 @@ export default function AttributeList() {
             uiIcon: "bx bx-paste",
             handler: () => void applyPaste(heldAttributes)
         } ];
+    }
+
+    /** The languages that a label can be translated into and has no translation for yet. */
+    function translationMenuItems(label: Attribute): MenuItem<never>[] {
+        if (label.type !== "label" || !label.value || !isLocalizableLabel(label.name)) {
+            return [];
+        }
+
+        const names = new Set(owned.current.map((attribute) => attribute.name));
+        const locales = getDisplayLocales()
+            .filter(({ id }) => !names.has(getTranslationName(label.name, id)));
+        return locales.length === 0 ? [] : [
+            { kind: "separator" },
+            {
+                title: t("attribute_list_panel.add_translation"),
+                uiIcon: "bx bx-world",
+                filterable: true,
+                items: locales.map(({ id, name }) => ({
+                    title: escapeHtml(name),
+                    handler: () => addTranslation(label, id)
+                }))
+            }
+        ];
     }
 
     /** Deletes the rows picked out, confirmed once for the lot as a single row's press is for the one. */
@@ -814,7 +879,7 @@ export default function AttributeList() {
     // A card per run. With a single card, there is nothing to collapse it in favor of.
     const sectionList = (
         <CollapsibleWidgets.Provider value={runs.length > 1}>
-            {toolbar}
+            {toolbar && headerSlot ? createPortal(toolbar, headerSlot) : toolbar}
 
             {runs.map((run, index) => (
                 <AttributeSection
@@ -929,10 +994,11 @@ interface AttributeSectionProps {
 }
 
 /**
- * One card: a collapsible {@link RightPanelWidget} on desktop, and an {@link OptionsSection} on a
- * phone, which matches the settings pages.
+ * One card: a collapsible {@link RightPanelWidget} in the right pane (desktop and tablet), and an
+ * {@link OptionsSection} in the phone's note panel, which matches the settings pages.
  */
 function AttributeSection({ id, title, count, children, buttons, grow }: AttributeSectionProps) {
+    const { isMasterDetail } = useMasterDetail();
     const heading = (
         <>
             {title}
@@ -940,7 +1006,7 @@ function AttributeSection({ id, title, count, children, buttons, grow }: Attribu
         </>
     );
 
-    if (IS_MOBILE) {
+    if (isMasterDetail) {
         // On a phone the id is a class, since `OptionsSection` has no id.
         return (
             <OptionsSection className={id} title={heading} actions={buttons}>
@@ -1001,17 +1067,18 @@ interface AttributeRowListProps {
  */
 function AttributeRowList({ rows, note, activeAttribute, valueEditor, selection, selecting, readOnly, locked, alignValuesEnd, onOpen, onSelect, onShowMenu, onEditValue, onDelete }: AttributeRowListProps) {
     const canChange = !readOnly && !locked;
+    const { isMasterDetail } = useMasterDetail();
 
     function renderRows(group: AttributeEntry[]) {
         return (
-            // The rows are menu items on a phone (see AttributeRow), and the theme dresses a menu item
+            // The rows are menu items in the phone's note panel (see AttributeRow), and the theme dresses a menu item
             // through the menu around it — so the list stands in as that menu, the way the other lists
             // of menu items outside a dropdown do (`dropdown-menu static show`, as in the code-note
             // switcher). Static: it opens nowhere and is positioned by nothing.
             <ul class={clsx(
                 "attribute-rows",
                 alignValuesEnd && "align-values-end",
-                IS_MOBILE && "dropdown-menu tn-dropdown-menu static show"
+                isMasterDetail && "dropdown-menu tn-dropdown-menu static show"
             )}>
                 {group.map(({ attribute, isOwned, isSystem }, index) => (
                     <AttributeRow
@@ -1088,6 +1155,7 @@ interface AttributeRowProps {
 
 function AttributeRow({ attribute, note, active, valueEditor, isSystem, selected, selecting, showOwner, onOpen, onSelect, onShowMenu, onEditValue, onDelete }: AttributeRowProps) {
     const rowRef = useRef<HTMLLIElement>(null);
+    const { isMasterDetail } = useMasterDetail();
     // Set by a press held long enough to pick the row out, and read by the press's own release, which
     // would otherwise open the form behind the selection it just made.
     const heldDown = useRef(false);
@@ -1189,7 +1257,10 @@ function AttributeRow({ attribute, note, active, valueEditor, isSystem, selected
 
     const contents = (
         <>
-            <span class="attribute-name">{getDisplayName(attribute, attrType)}</span>
+            <span class="attribute-name">
+                {getTranslation(attribute)?.name ?? getDisplayName(attribute, attrType)}
+            </span>
+            <TranslationBadge attribute={attribute} />
 
             {/* Beside the name it qualifies — being inheritable is the attribute's standing, not part
                 of its value — which also leaves the values' trailing edge to the values alone. */}
@@ -1248,9 +1319,9 @@ function AttributeRow({ attribute, note, active, valueEditor, isSystem, selected
     return (
         <li
             ref={rowRef}
-            // On a phone the row is dressed as a menu item, as the rest of what the note's menu leads
-            // to is (see the note attributes modal).
-            class={clsx(rowClass, IS_MOBILE && "dropdown-item")}
+            // In the phone's note panel the row is dressed as a menu item, as the rest of what the
+            // note's menu leads to is.
+            class={clsx(rowClass, isMasterDetail && "dropdown-item")}
             onClickCapture={selectsWholeRow ? selectFromRow : undefined}
             onClick={open}
             // A phone raises `contextmenu` on a long press, which selects the row instead.
@@ -1514,8 +1585,16 @@ function isDefinition(attrType: AttributeKind) {
     return attrType === "label-definition" || attrType === "relation-definition";
 }
 
-/** Definitions are stored prefixed (`label:foo`), but the prefix is what the icon already says. */
+/**
+ * Definitions are stored prefixed (`label:foo`), but the prefix is what the icon already says. A
+ * translation has the name of its label, followed by the language.
+ */
 export function getDisplayName(attribute: Attribute, attrType: AttributeKind) {
+    const translation = getTranslation(attribute);
+    if (translation) {
+        return `${translation.name} (${getLocaleById(translation.localeId)?.name})`;
+    }
+
     return isDefinition(attrType)
         ? attribute.name.substring(attribute.name.indexOf(":") + 1)
         : attribute.name;
@@ -1787,14 +1866,32 @@ export function splitIntoSections(owned: Attribute[], inherited: Attribute[]): A
     const inheritedEntries = inherited.map((attribute) => toEntry(attribute, false));
 
     return {
-        owned: sortSystemLast(ownedEntries.filter((entry) => !isDefinitionEntry(entry))),
-        inherited: sortSystemLast(inheritedEntries.filter((entry) => !isDefinitionEntry(entry))),
+        owned: sortEntries(ownedEntries.filter((entry) => !isDefinitionEntry(entry))),
+        inherited: sortEntries(inheritedEntries.filter((entry) => !isDefinitionEntry(entry))),
         definitions: sortSystemLast([ ...ownedEntries, ...inheritedEntries ].filter(isDefinitionEntry))
     };
 }
 
 function toEntry(attribute: Attribute, isOwned: boolean): AttributeEntry {
-    return { attribute, isOwned, isSystem: isBuiltinAttribute(attribute.type, attribute.name) };
+    // A translation belongs to the group of its label.
+    const name = getTranslation(attribute)?.name ?? attribute.name;
+    return { attribute, isOwned, isSystem: isBuiltinAttribute(attribute.type, name) };
+}
+
+function sortEntries(entries: AttributeEntry[]) {
+    return sortSystemLast(sortTranslationsBelowLabels(entries));
+}
+
+/** Moves each translation below the label that it translates, if the list has that of its note. */
+function sortTranslationsBelowLabels(entries: AttributeEntry[]) {
+    const ranked = entries.map((entry, index) => {
+        const { noteId } = entry.attribute;
+        const name = getTranslation(entry.attribute)?.name;
+        const labelIndex = name === undefined ? -1 : entries.findIndex(({ attribute }) =>
+            attribute.type === "label" && attribute.name === name && attribute.noteId === noteId);
+        return { entry, rank: labelIndex < 0 ? index : labelIndex + 0.5 };
+    });
+    return ranked.toSorted((a, b) => a.rank - b.rank).map(({ entry }) => entry);
 }
 
 /**
@@ -1804,6 +1901,11 @@ function toEntry(attribute: Attribute, isOwned: boolean): AttributeEntry {
  */
 function sortSystemLast(entries: AttributeEntry[]) {
     return entries.toSorted((a, b) => Number(a.isSystem) - Number(b.isSystem));
+}
+
+/** Whether the attribute is a translation that was added in the panel and has no value yet. */
+function isEmptyNewTranslation(attribute: Attribute) {
+    return !attribute.attributeId && !attribute.value && !!getTranslation(attribute);
 }
 
 function collectOwned(note: FNote | null | undefined): Attribute[] {

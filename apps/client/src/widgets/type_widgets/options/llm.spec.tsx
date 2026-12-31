@@ -41,10 +41,10 @@ vi.mock("../../../services/i18n", () => ({
 }));
 
 // Each call keeps its own copy of the value, as the real hook does until `entitiesReloaded` arrives.
-vi.mock("../../react/hooks", async (importOriginal) => {
+vi.mock("../../react/hooks/options", async (importOriginal) => {
     const { useState } = await import("preact/hooks");
     return {
-        ...(await importOriginal<typeof import("../../react/hooks")>()),
+        ...(await importOriginal<typeof import("../../react/hooks/options")>()),
         useTriliumOption: (name: string) => {
             const [ value, setValue ] = useState(mocks.stored[name] ?? "");
             return [ value, (newValue: string) => {
@@ -193,6 +193,16 @@ describe("the addresses MCP is reachable on", () => {
 
         expect(groups()).toHaveLength(1);
         expect(urls()[0]).toMatch(/\/mcp$/);
+    });
+
+    it("offers the address the desktop app is served on, not that of its window", async () => {
+        window.glob.httpBaseUrl = "http://127.0.0.1:37840";
+        try {
+            await openAndSettle();
+        } finally {
+            window.glob.httpBaseUrl = undefined;
+        }
+        expect(urls()[0]).toBe("http://127.0.0.1:37840/mcp");
     });
 
     it("says so plainly when nothing outside this machine could reach it", async () => {

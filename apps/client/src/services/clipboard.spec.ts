@@ -19,8 +19,8 @@ import * as ws from "./ws.js";
 // Provide a no-op so looking up an unknown branch id doesn't blow up.
 (globalThis as any).logError = (globalThis as any).logError ?? (() => {});
 
-branchService.moveAfterBranch = vi.fn(async () => {}) as typeof branchService.moveAfterBranch;
-branchService.moveToParentNote = vi.fn(async () => {}) as typeof branchService.moveToParentNote;
+branchService.moveAfterBranch = vi.fn(async () => true) as typeof branchService.moveAfterBranch;
+branchService.moveToParentNote = vi.fn(async () => true) as typeof branchService.moveToParentNote;
 branchService.cloneNoteAfter = vi.fn(async () => {}) as typeof branchService.cloneNoteAfter;
 branchService.cloneNoteToBranch = vi.fn(async () => {}) as typeof branchService.cloneNoteToBranch;
 toastService.showMessage = vi.fn() as typeof toastService.showMessage;
@@ -117,6 +117,59 @@ describe("copy", () => {
         expect(await plainBlob.text()).toBe("Child link");
 
         expect(toastService.showMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("links each copied note by its whole note path", async () => {
+        buildNote({
+            id: "root", title: "root", children: [
+                { id: "grandparent", title: "Grandparent", children: [
+                    { id: "parentNote", title: "Parent", children: [ { id: "childNote", title: "Child" } ] }
+                ] }
+            ]
+        });
+        const childBranchId = froca.getNoteFromCache("parentNote")?.childToBranch.childNote;
+        expect(childBranchId).toBeDefined();
+        setClipboard(undefined);
+        vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+
+        await clipboard.copy([ childBranchId ?? "" ]);
+
+        expect(linkService.createLink).toHaveBeenCalledWith("root/grandparent/parentNote/childNote", { referenceLink: true });
+    });
+
+    it("writes links that also work in another application", async () => {
+        const { childBranchId } = buildParentWithChild();
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        const isElectron = vi.spyOn(utils, "isElectron");
+        const copiedHtml = () => copyHtmlToClipboard.mock.lastCall?.[0];
+        const useNoteLink = () => {
+            $link = $(`<span><a class="reference-link" href="#root/parent/child">Child link</a></span>`);
+        };
+
+        // In a browser, the address of the page.
+        useNoteLink();
+        isElectron.mockReturnValue(false);
+        await clipboard.copy([childBranchId]);
+        const pageLink = new URL("#root/parent/child", document.baseURI).href;
+        expect(pageLink).toMatch(/^https?:.*#root\/parent\/child$/);
+        expect(copiedHtml()).toBe(`<span><a class="reference-link" href="${pageLink}">Child link</a></span>`);
+
+        // In the desktop app, an app link, with the scheme of a development build in one.
+        useNoteLink();
+        isElectron.mockReturnValue(true);
+        await clipboard.copy([childBranchId]);
+        expect(copiedHtml()).toBe(`<span><a class="reference-link" href="trilium://notes/root/parent/child">Child link</a></span>`);
+
+        useNoteLink();
+        glob.isDev = true;
+        try {
+            await clipboard.copy([childBranchId]);
+        } finally {
+            glob.isDev = false;
+        }
+        expect(copiedHtml()).toBe(`<span><a class="reference-link" href="trilium-dev://notes/root/parent/child">Child link</a></span>`);
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(expect.any(String), "Child link");
     });
 
     it("falls back to the copy event when the asynchronous Clipboard API is unavailable", async () => {

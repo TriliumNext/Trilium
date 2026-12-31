@@ -9,24 +9,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // also how we reach `App`'s inline `onReady`/`onProgressChanged` callbacks.
 const h = vi.hoisted(() => ({
     getRenderedContent: vi.fn(),
-    noteListProps: null as any
+    printPluginNote: vi.fn(),
+    renderHandwritingPrint: vi.fn(),
+    noteListProps: null as any,
+    noteListParent: null as unknown
 }));
 
 vi.mock("./services/content_renderer", () => ({
     default: { getRenderedContent: h.getRenderedContent }
 }));
 
-vi.mock("./widgets/collections/NoteList", () => ({
-    useNoteViewType: () => "grid",
-    CustomNoteList: (props: any) => {
-        h.noteListProps = props;
-        return "NOTELIST";
-    }
+vi.mock("./plugins/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
+vi.mock("./widgets/type_widgets/handwriting/handwriting_print", () => ({
+    renderHandwritingPrint: h.renderHandwritingPrint
 }));
+
+vi.mock("./widgets/collections/NoteList", async () => {
+    const { useContext } = await import("preact/hooks");
+    const { ParentComponent } = await import("./widgets/react/react_utils");
+    return {
+        useNoteViewType: () => "grid",
+        CustomNoteList: (props: any) => {
+            h.noteListProps = props;
+            h.noteListParent = useContext(ParentComponent);
+            return "NOTELIST";
+        }
+    };
+});
 
 import Component from "./components/component";
 import { App, Error404, loadCustomCss, main, SingleNoteRenderer } from "./print";
 import froca from "./services/froca";
+import { trackPendingRender } from "./services/pending_renders";
 import { buildNote } from "./test/easy-froca";
 
 const containers: HTMLDivElement[] = [];
@@ -43,6 +57,8 @@ function makeImage(complete: boolean) {
     Object.defineProperty(img, "complete", { value: complete, configurable: true });
     return img;
 }
+
+const FONT_CSS = "html:root {--detail-font-family: Arial;}";
 
 const countPageStyles = () =>
     [...document.head.querySelectorAll("style")].filter((s) => (s.textContent ?? "").includes("@page")).length;
@@ -72,12 +88,13 @@ afterEach(() => {
     containers.length = 0;
     document.body.replaceChildren();
     document.head
-        .querySelectorAll('link[href="api/fonts"], link[href^="/api/notes/"]')
+        .querySelectorAll('style[data-font-stylesheet], link[href^="api/notes/"]')
         .forEach((n) => n.remove());
     [...document.head.querySelectorAll("style")]
         .filter((s) => (s.textContent ?? "").includes("@page"))
         .forEach((n) => n.remove());
     delete (window as any).electronApi;
+    delete window.glob.fontCss;
     window._noteReady = undefined;
     window.location.hash = "";
 });
@@ -131,12 +148,26 @@ describe("App", () => {
         const readyListener = vi.fn();
         window.addEventListener("note-ready", readyListener);
         const report = { type: "collection" as const, ignoredNoteIds: [] };
+        // The style of the collection loads first.
+        const style = buildNote({ id: "book-css", title: "Style", type: "code" });
+        if (note) note.getRelationTargets = async () => [ style ];
         await h.noteListProps.onReady(report);
+        expect(document.head.querySelector('link[href="api/notes/book-css/download"]'))
+            .not.toBeNull();
         expect(readyListener).toHaveBeenCalledTimes(1);
         expect(window._noteReady).toEqual(report);
         await h.noteListProps.onReady({ type: "collection", ignoredNoteIds: ["x"] });
         expect(readyListener).toHaveBeenCalledTimes(1);
         window.removeEventListener("note-ready", readyListener);
+    });
+
+    it("gives a collection a root component, for the hooks of its view", async () => {
+        buildNote({ id: "root", title: "root", children: [{ id: "app-book-parent", title: "Book", type: "book" }] });
+        const note = await froca.getNote("app-book-parent");
+        renderInto(<App note={note} noteId="app-book-parent" />);
+
+        await vi.waitFor(() => expect(h.noteListProps).toBeTruthy());
+        expect(h.noteListParent).toBeInstanceOf(Component);
     });
 
     it("renders CollectionRenderer for a search note, whose results print as a list", async () => {
@@ -166,6 +197,58 @@ describe("App", () => {
 
         window.removeEventListener("note-ready", readyListener);
         loadSearchNote.mockRestore();
+    });
+});
+
+describe("CollectionRenderer of a saved search", () => {
+    const report = vi.fn();
+    const onNoteReady = (e: Event) => report((e as CustomEvent).detail);
+
+    beforeEach(() => {
+        report.mockReset();
+        window.addEventListener("note-ready", onNoteReady);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        window.removeEventListener("note-ready", onNoteReady);
+        vi.restoreAllMocks();
+    });
+
+    it("reports a search that could not run", async () => {
+        const note = buildNote({ id: "search-offline", title: "Search", type: "search" });
+        const loadSearchNote = vi.spyOn(froca, "loadSearchNote");
+        const error = new Error("offline");
+        loadSearchNote.mockRejectedValueOnce(error);
+        renderInto(<App note={note} noteId="search-offline" />);
+        await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(
+            { type: "error", message: "offline", stack: error.stack }));
+
+        loadSearchNote.mockRejectedValueOnce("refused");
+        renderInto(<App note={note} noteId="search-offline" />);
+        await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith(
+            { type: "error", message: "refused", stack: undefined }));
+    });
+
+    it("reports nothing once it is unmounted", async () => {
+        const note = buildNote({ id: "search-gone", title: "Search", type: "search" });
+        const settle: { resolve: (result: { error: string }) => void, reject: () => void }[] = [];
+        vi.spyOn(froca, "loadSearchNote").mockImplementation(() =>
+            new Promise((resolve, reject) => {
+                settle.push({ resolve, reject: () => reject(new Error("offline")) });
+            }));
+        for (let index = 0; index < 2; index++) {
+            const container = renderInto(<App note={note} noteId="search-gone" />);
+            await vi.waitFor(() => expect(settle).toHaveLength(index + 1));
+            render(null, container);
+        }
+        renderInto(<App note={note} noteId="search-gone" />);
+        await vi.waitFor(() => expect(settle).toHaveLength(3));
+        settle[0].resolve({ error: "first" });
+        settle[1].reject();
+        settle[2].resolve({ error: "third" });
+        await vi.waitFor(() => expect(report).toHaveBeenCalled());
+        expect(report.mock.calls).toEqual([ [ { type: "error", message: "third" } ] ]);
     });
 });
 
@@ -211,6 +294,22 @@ describe("SingleNoteRenderer", () => {
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
     });
 
+    it("waits for what the content still draws once it is in the page", async () => {
+        const note = buildNote({ id: "chat", title: "Chat", type: "llmChat" });
+        const chat = document.createElement("div");
+        let finish = () => {};
+        trackPendingRender(chat, new Promise<void>((resolve) => { finish = resolve; }));
+        h.getRenderedContent.mockResolvedValueOnce({ $renderedContent: [ chat ] });
+        const onReady = vi.fn();
+        const container = renderInto(
+            <SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+        await vi.waitFor(() => expect(container.contains(chat)).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(onReady).not.toHaveBeenCalled();
+        finish();
+        await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
+    });
+
     it("gives a render note a root component for its JSX to mount under", async () => {
         const note = buildNote({ id: "render", title: "Render", type: "render" });
         const onReady = vi.fn();
@@ -228,6 +327,87 @@ describe("SingleNoteRenderer", () => {
         await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
         // Printing preserves full embed nesting via expandNestedEmbeds.
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
+    });
+
+    it("draws a handwriting note without its title, and reports the size of its first page", async () => {
+        const note = buildNote({
+            id: "ink", title: "Sketch", type: "code", mime: "application/vnd.triliumnotes.handwriting+json", content: "{}"
+        });
+        const print = async (pageSizes: { width: number, height: number }[]) => {
+            h.renderHandwritingPrint.mockImplementationOnce(async (_content: string, element: HTMLElement) => {
+                element.innerHTML = "<svg></svg>";
+                return { pageSizes };
+            });
+            const onReady = vi.fn();
+            const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+            await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+            return { container, report: onReady.mock.lastCall?.[0] };
+        };
+
+        // Electron prints on pages of the reported size; each page names its own in `@page`.
+        const drawn = await print([ { width: 400, height: 300 }, { width: 792, height: 1120 } ]);
+        expect(drawn.report).toEqual({ type: "single-note", pageSize: { width: 400, height: 300 } });
+        expect(h.renderHandwritingPrint).toHaveBeenLastCalledWith("{}", drawn.container.querySelector("main"));
+        expect(drawn.container.querySelector("main > svg")).not.toBeNull();
+        expect(drawn.container.querySelector("h1")).toBeNull();
+        expect(h.getRenderedContent).not.toHaveBeenCalled();
+
+        // An empty canvas prints on the chosen paper.
+        expect((await print([])).report).toEqual({ type: "single-note" });
+
+        // Other code notes keep their title.
+        const code = buildNote({ id: "js", title: "Script", type: "code", mime: "application/javascript" });
+        const onReady = vi.fn();
+        const container = renderInto(<SingleNoteRenderer note={code} onReady={onReady} onProgressChanged={() => {}} />);
+        await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+        expect(container.querySelector("h1")?.textContent).toBe("Script");
+        expect(h.renderHandwritingPrint).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets a plugin draw its note, shows the preview of a note without a printer, and reports a failed drawing", async () => {
+        const note = buildNote({ id: "sheet", title: "Sheet", type: "plugin", mime: "text/vnd.abc", content: "X:1" });
+        const print = async () => {
+            const onReady = vi.fn();
+            const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+            await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+            return { main: container.querySelector("main"), report: onReady.mock.lastCall?.[0] };
+        };
+
+        // The print script gets the content and the width of the paper, and its HTML is what prints.
+        h.printPluginNote.mockImplementation(async (_mime: string, content: string) => `<p class="sheet">drawn: ${content}</p>`);
+        const drawn = await print();
+        expect(h.printPluginNote).toHaveBeenCalledWith("text/vnd.abc", "X:1", expect.any(Number));
+        expect(drawn.main?.querySelector("p.sheet")?.textContent).toBe("drawn: X:1");
+        expect(drawn.report).toEqual({ type: "single-note" });
+        expect(h.getRenderedContent).not.toHaveBeenCalled();
+
+        h.printPluginNote.mockResolvedValue(undefined);
+        expect((await print()).report).toEqual({ type: "single-note" });
+        expect(h.getRenderedContent).toHaveBeenCalledTimes(1);
+
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        h.printPluginNote.mockRejectedValue(new Error("bad tune"));
+        expect((await print()).report).toMatchObject({ type: "error", message: "bad tune" });
+    });
+
+    it("reports nothing once it is unmounted, whether the render then succeeds or fails", async () => {
+        const settle: { resolve: () => void; reject: () => void }[] = [];
+        h.getRenderedContent.mockImplementation(() => new Promise((resolve, reject) => settle.push({
+            resolve: () => resolve({ $renderedContent: [] }),
+            reject: () => reject(new Error("render failed"))
+        })));
+        const onReady = vi.fn();
+        for (const id of [ "unmounted-ok", "unmounted-failed" ]) {
+            const note = buildNote({ id, title: id, type: "image" });
+            const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+            render(null, container);
+        }
+        await vi.waitFor(() => expect(settle).toHaveLength(2));
+
+        settle[0]?.resolve();
+        settle[1]?.reject();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(onReady).not.toHaveBeenCalled();
     });
 });
 
@@ -269,18 +449,52 @@ describe("main", () => {
         await expect(main()).resolves.toBeUndefined();
     });
 
-    it("injects @page margins (browser) plus the font link and renders the app", async () => {
+    it("injects @page margins (browser) plus the font options and renders the app", async () => {
         buildNote({ id: "main-note", title: "Main Note", type: "text" });
         window.location.hash = "main-note";
         document.title = "Trilium Notes";
+        window.glob.fontCss = FONT_CSS;
 
         await main();
 
         expect(countPageStyles()).toBeGreaterThan(0);
-        expect(document.head.querySelector('link[href="api/fonts"]')).toBeTruthy();
+        expect(document.head.querySelector("style[data-font-stylesheet]")?.textContent).toBe(FONT_CSS);
         const titles = [...document.body.querySelectorAll("h1")].map((el) => el.textContent);
         expect(titles).toContain("Main Note");
         expect(document.title).toBe("Main Note");
+    });
+
+    it("reports a note that could not be loaded, and shows which one", async () => {
+        vi.spyOn(console, "debug").mockImplementation(() => {});
+        vi.spyOn(froca, "getNote").mockResolvedValue(null);
+        const report = vi.fn();
+        const onNoteReady = (e: Event) => report((e as CustomEvent).detail);
+        window.addEventListener("note-ready", onNoteReady);
+        window.location.hash = "root/deleted-note";
+        document.title = "Trilium Notes";
+        try {
+            await main();
+        } finally {
+            window.removeEventListener("note-ready", onNoteReady);
+            vi.restoreAllMocks();
+        }
+        expect(report).toHaveBeenCalledExactlyOnceWith({
+            type: "error",
+            message: expect.stringContaining("deleted-note"),
+            stack: expect.any(String)
+        });
+        expect(document.body.querySelector("small")?.textContent).toBe("deleted-note");
+        expect(document.title).toBe("Trilium Notes");
+    });
+
+    it("logs the errors of the page, but not a delayed resize", () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const message = "ResizeObserver loop completed with undelivered notifications.";
+        window.dispatchEvent(new ErrorEvent("error", { message }));
+        expect(error).not.toHaveBeenCalled();
+        window.dispatchEvent(new ErrorEvent("error", { message: "Broken script" }));
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "Broken script");
+        error.mockRestore();
     });
 
     it("skips @page injection under Electron", async () => {

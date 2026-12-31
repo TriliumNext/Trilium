@@ -18,7 +18,7 @@ function register(router: Router) {
         }
 
         const searchParams = parseSearchParams(req);
-        const searchContext = new SearchContext(searchParams);
+        const searchContext = new SearchContext({ ...searchParams, excludeProtected: true });
 
         const searchResults = searchService.findResultsWithQuery(search, searchContext);
         const foundNotes = searchResults.map((sr) => becca.notes[sr.noteId]);
@@ -105,8 +105,7 @@ function register(router: Router) {
         // Validate MIME type for image notes (check both current and new type/mime)
         const effectiveType = req.body.type ?? note.type;
         const effectiveMime = req.body.mime ?? note.mime;
-        const normalizedEffectiveMime = typeof effectiveMime === "string" ? effectiveMime.toLowerCase() : effectiveMime;
-        if (effectiveType === "image" && normalizedEffectiveMime && !normalizedEffectiveMime.startsWith("image/")) {
+        if (effectiveType === "image" && typeof effectiveMime === "string" && effectiveMime && !effectiveMime.toLowerCase().startsWith("image/")) {
             throw new eu.EtapiError(400, "INVALID_MIME_FOR_IMAGE", `MIME type '${effectiveMime}' is not allowed for image notes. MIME must start with 'image/'.`);
         }
 
@@ -158,10 +157,11 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "NOTE_IS_PROTECTED", `Note '${req.params.noteId}' is protected and cannot be modified through ETAPI.`);
         }
 
+        const content = eu.getContentBody(req);
         noteService.saveRevisionIfNeeded(note);
-        note.setContent(req.body);
+        note.setContent(content);
 
-        void noteService.asyncPostProcessContent(note, req.body);
+        void noteService.asyncPostProcessContent(note, content);
 
         return res.sendStatus(204);
     });
@@ -197,7 +197,9 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "ZIP_FILE_REQUIRED", "The request body must be a ZIP file sent as 'application/zip' or 'application/octet-stream'.");
         }
 
-        const taskContext = new TaskContext("no-progress-reporting", "importNotes", null);
+        const taskContext = new TaskContext("no-progress-reporting", "importNotes", {
+            canSetReminders: eu.getAccess(res).permissions.has("notifications:write")
+        });
         zipImportService.importZip(taskContext, req.body, note).then((importedNote) => {
             res.status(201).json({
                 note: mappers.mapNoteToPojo(importedNote),
@@ -223,8 +225,7 @@ function parseSearchParams(req: Request) {
         ancestorNoteId: parseString(req.query["ancestorNoteId"]),
         ancestorDepth: parseString(req.query["ancestorDepth"]), // e.g. "eq5"
         orderBy: parseString(req.query["orderBy"]),
-        // TODO: Check why the order direction was provided as a number, but it's a string everywhere else.
-        orderDirection: parseOrderDirection(req.query, "orderDirection") as unknown as string,
+        orderDirection: parseOrderDirection(req.query, "orderDirection"),
         limit: parseInteger(req.query, "limit"),
         debug: parseBoolean(req.query, "debug")
     };
@@ -240,9 +241,11 @@ function parseSearchParams(req: Request) {
     return searchParams;
 }
 
-const SEARCH_PARAM_ERROR = "SEARCH_PARAM_VALIDATION_ERROR";
+export const SEARCH_PARAM_ERROR = "SEARCH_PARAM_VALIDATION_ERROR";
 
-function parseString(value: string | ParsedQs | (string | ParsedQs)[] | undefined): string | undefined {
+export function parseString(
+    value: string | ParsedQs | (string | ParsedQs)[] | undefined
+): string | undefined {
     if (typeof value === "string") {
         return value;
     }
@@ -250,7 +253,7 @@ function parseString(value: string | ParsedQs | (string | ParsedQs)[] | undefine
     return undefined;
 }
 
-function parseBoolean(obj: any, name: string) {
+export function parseBoolean(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }
@@ -262,21 +265,19 @@ function parseBoolean(obj: any, name: string) {
     return obj[name] === "true";
 }
 
-function parseOrderDirection(obj: any, name: string) {
+export function parseOrderDirection(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }
-
-    const integer = parseInt(obj[name]);
 
     if (!["asc", "desc"].includes(obj[name])) {
         throw new eu.EtapiError(400, SEARCH_PARAM_ERROR, `Cannot parse order direction value '${obj[name]}, allowed values are 'asc' and 'desc'.`);
     }
 
-    return integer;
+    return obj[name];
 }
 
-function parseInteger(obj: any, name: string) {
+export function parseInteger(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }

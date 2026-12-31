@@ -8,11 +8,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import type { MenuItem } from "../../menus/context_menu";
 import { isMobile, isNarrowLayout, onNarrowLayoutChange } from "../../services/utils";
-import { focusListItem } from "./FormList";
-import { useBodyClass, useTooltip, useUniqueName } from "./hooks";
-import { suspendModalFocusTraps } from "./modal_focustrap";
-import Menu from "./Menu";
-import Popup, { type PopupProps } from "./Popup";
+import type * as DropdownPopups from "./DropdownPopups";
+import { useBodyClass, useUniqueName } from "./hooks/dom";
+import { useTooltip } from "./hooks/tooltip";
+import type { PopupProps } from "./Popup";
 
 type DataAttributes = {
     [key: `data-${string}`]: string | number | boolean | undefined;
@@ -42,13 +41,48 @@ export interface DropdownProps extends Pick<HTMLAttributes<HTMLDivElement>, "id"
     /** If set to true, then the dropdown button will be considered an icon action (without normal border and sized for icons only). */
     iconAction?: boolean;
     noSelectButtonStyle?: boolean;
+    /**
+     * Leaves the look of the toggle to {@link buttonClassName} alone, without Bootstrap's `btn`, for a
+     * toggle on a surface that styles its own buttons, such as an `OverlayControlGroup`.
+     */
+    bareButton?: boolean;
     /** Disables the toggle, and closes the popup if it is open. */
     disabled?: boolean;
     text?: ComponentChildren;
+    /**
+     * The boxicons name of a mark drawn before {@link text} (`bx-trash`). On an {@link iconAction}
+     * toggle with a {@link menuArrow}, use it instead of a `bx` class in {@link buttonClassName},
+     * which draws the mark as the button's `::before` and leaves no room for the arrow.
+     */
+    icon?: string;
+    /**
+     * Puts a small down chevron after the toggle's content, for a toggle whose mark does not say by
+     * itself that it opens a menu.
+     */
+    menuArrow?: boolean;
     onShown?: () => void;
-    onHidden?: () => void;
+    /** Called once the popup has closed, with the reason. */
+    onHidden?: (reason: DropdownCloseReason) => void;
+    /**
+     * The element that the popup is placed beside, in place of the toggle, such as the frame of a
+     * field and its toggle. A press in it does not close the popup. It must contain the toggle, so
+     * that a press on the toggle does not close the popup before its click.
+     */
+    anchorRef?: RefObject<HTMLElement | null>;
+    /**
+     * Whether the popup's content can draw. While `false`, an open dropdown draws no popup, as for
+     * content whose module is still loading. Defaults to `true`.
+     */
+    ready?: boolean;
     /** The side of the toggle the popup prefers; it flips to the other near the viewport's edge. */
     placement?: Placement;
+    /** Draws an arrow from the popup to the toggle, or to `anchorRef`. Not on a bottom sheet. */
+    hasArrow?: boolean;
+    /**
+     * The gap, in pixels, between the toggle or `anchorRef` and the popup, or the tip of its arrow.
+     * 2 by default.
+     */
+    offset?: number;
     /**
      * What closes the popup besides Escape and the toggle: `true` a click inside and a press
      * outside, `"inside"` or `"outside"` that one alone, `false` neither. A row that stops its click
@@ -85,6 +119,23 @@ export interface DropdownPanelProps extends DropdownProps {
      * `::before` covers it whatever the content scrolls to.
      */
     scrollable?: boolean;
+    /**
+     * A press in an element this selector matches does not close the panel, for a surface that its
+     * content opens elsewhere in the page, such as the context menu of one of its rows.
+     */
+    keepOpenSelector?: string;
+    /**
+     * The `aria-haspopup` of the toggle: `"dialog"` for a popup that is a dialog. `"true"` by
+     * default.
+     */
+    hasPopup?: "true" | "dialog";
+    /**
+     * Whether an Escape closes the panel, asked for each key, as for one that the field beside the
+     * panel handles itself. Every Escape does by default.
+     */
+    escapeDismisses?(e: KeyboardEvent): boolean;
+    /** Called once the popup is placed and shown, when its content can first take the focus. */
+    onPlaced?(): void;
 }
 
 /** Opens and closes a dropdown from outside it, for a caller that decides when. */
@@ -94,8 +145,26 @@ export interface DropdownHandle {
     toggle(): void;
 }
 
+/**
+ * Why a dropdown closed: `"escape"` for Escape, the system's Back and `closeOpenPopups()`,
+ * `"outside"` for a press outside, `"inside"` for a click inside, `"toggle"` for the toggle, and
+ * `"handle"` for the {@link DropdownHandle} or for `disabled`. A {@link Dropdown} menu reports its
+ * own Escape as `"inside"`, and Back as `"outside"`.
+ */
+export type DropdownCloseReason = "escape" | "outside" | "inside" | "toggle" | "handle";
+
 /** The gap, in pixels, between the toggle and its popup, as Bootstrap's dropdowns kept. */
 const TOGGLE_GAP = 2;
+
+/**
+ * The `MenuItemRows` of `Menu.tsx`, for rows given as data among the children of a {@link Dropdown}.
+ * A dropdown draws its children only once its popups have loaded, so this keeps `Menu.tsx` out of
+ * the modules that a closed dropdown loads.
+ */
+export function DropdownMenuItemRows<T>({ items }: { items: MenuItem<T>[] }) {
+    const MenuItemRows = dropdownPopups?.MenuItemRows;
+    return MenuItemRows ? <MenuItemRows items={items} /> : null;
+}
 
 /**
  * A menu under a toggle: its rows are `FormListItem`s and the other `FormList` rows, which the
@@ -106,7 +175,7 @@ export default function Dropdown(props: DropdownProps) {
         <DropdownToggle
             {...props}
             hasPopup="menu"
-            popup={({ popupProps, className, bottomSheet, startAt, isWanted, dismiss, close }) => (
+            popup={({ popupProps, className, bottomSheet, startAt, isWanted, dismiss, close }, { Menu }) => (
                 <Menu
                     {...popupProps}
                     className={className}
@@ -132,15 +201,19 @@ export default function Dropdown(props: DropdownProps) {
 
 /**
  * A popup under a toggle for content other than a menu's rows, such as a picker, a form or a
- * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s.
+ * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s
+ * and its elements with `data-list-item`, except from an element that lists the keys in
+ * `data-menu-keys`, as a date grid does.
  */
-export function DropdownPanel({ scrollable, ...props }: DropdownPanelProps) {
+export function DropdownPanel({
+    scrollable, keepOpenSelector, hasPopup = "true", escapeDismisses, onPlaced, ...props
+}: DropdownPanelProps) {
     return (
         <DropdownToggle
             {...props}
-            hasPopup="true"
-            onToggleArrow={(popup, edge) => focusListItem(popup, edge)}
-            popup={({ popupProps, className, bottomSheet, startAt, dismiss }) => (
+            hasPopup={hasPopup}
+            onToggleArrow={(popup, edge, { focusListItem }) => focusListItem(popup, edge)}
+            popup={({ popupProps, className, bottomSheet, startAt, dismiss }, { PanelPopup }) => (
                 <PanelPopup
                     {...popupProps}
                     // Otherwise it grows with its content, as Bootstrap's dropdowns did.
@@ -149,7 +222,10 @@ export function DropdownPanel({ scrollable, ...props }: DropdownPanelProps) {
                     reveal
                     className={clsx("dropdown-menu show", className, bottomSheet && "mobile-bottom-menu")}
                     startAt={startAt}
+                    keepOpenSelector={keepOpenSelector}
+                    escapeDismisses={escapeDismisses}
                     onDismiss={dismiss}
+                    onPlaced={onPlaced}
                 >
                     {scrollable
                         ? <div className="tn-panel-scroll">{props.children}</div>
@@ -164,7 +240,8 @@ export function DropdownPanel({ scrollable, ...props }: DropdownPanelProps) {
 interface PopupSlot {
     /** Placement, portal, backdrop and click handling, for the `Popup` or `Menu`. */
     popupProps: Pick<PopupProps, "anchor" | "placement" | "offset" | "portalClassName" | "backdropClassName"
-        | "elementRef" | "style" | "aria-labelledby" | "onClick" | "placedByStylesheet">;
+        | "elementRef" | "style" | "aria-labelledby" | "onClick" | "placedByStylesheet"
+        | "hasArrow">;
     className: string;
     bottomSheet: boolean;
     /** The item to start at, for a popup a key on the toggle opened. */
@@ -172,6 +249,7 @@ interface PopupSlot {
     isWanted(): boolean;
     /** Closes it for a press outside or Escape, as `autoClose` allows. */
     dismiss(reason: "outside" | "escape"): void;
+    /** Closes it for a click inside, as on a row. */
     close(): void;
 }
 
@@ -179,11 +257,18 @@ interface PopupSlot {
  * The toggle both kinds of dropdown share: the button, its tooltip, the open state and its
  * callbacks, the handle, and the phone's cover. `popup` draws what opens under it.
  */
-function DropdownToggle({ id, className, buttonClassName, title, text, dropdownContainerStyle, dropdownContainerClassName, dropdownContainerRef: externalContainerRef, hideToggleArrow, iconAction, disabled, noSelectButtonStyle, onShown, onHidden, placement, autoClose = true, buttonProps, dropdownRef, titlePosition, titleOptions, mobileBackdrop: mobileBackdropProp, mobileBottomSheet, backdrop, hasPopup, onToggleArrow, popup }: Omit<DropdownProps, "children"> & {
-    hasPopup: "menu" | "true";
+function DropdownToggle({
+    id, className, buttonClassName, title, text, icon, menuArrow, dropdownContainerStyle,
+    dropdownContainerClassName, dropdownContainerRef: externalContainerRef, hideToggleArrow,
+    iconAction, disabled, noSelectButtonStyle, bareButton, onShown, onHidden, ready = true,
+    placement, autoClose = true, buttonProps, dropdownRef, titlePosition, titleOptions,
+    mobileBackdrop: mobileBackdropProp, mobileBottomSheet, backdrop, anchorRef, hasArrow, hasPopup,
+    offset = TOGGLE_GAP, onToggleArrow, popup
+}: Omit<DropdownProps, "children"> & {
+    hasPopup: "menu" | "true" | "dialog";
     /** Called for Up or Down on the toggle while the popup is up. */
-    onToggleArrow?(popup: HTMLElement, edge: "first" | "last"): void;
-    popup(slot: PopupSlot): ComponentChildren;
+    onToggleArrow?(popup: HTMLElement, edge: "first" | "last", popups: typeof DropdownPopups): void;
+    popup(slot: PopupSlot, popups: typeof DropdownPopups): ComponentChildren;
 }) {
     // The sheet is placed by the app's own rule and dims what is behind it, so it is asked for as
     // one thing and unpacked here. It follows the layout, as a tablet can turn while it is open.
@@ -226,13 +311,14 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
     const callbacks = useRef({ onShown, onHidden, hideTooltip });
     callbacks.current = { onShown, onHidden, hideTooltip };
     const restoreFocusTraps = useRef<(() => void) | null>(null);
-    const setOpen = useCallback((open: boolean) => {
+    /** Opens or closes the popup. `onHidden` receives `reason` when it closes. */
+    const setOpen = useCallback((open: boolean, reason: DropdownCloseReason) => {
         if (shownRef.current === open) return;
         shownRef.current = open;
         // A dialog's focus trap would pull focus out of a popup that stands outside the dialog. The
         // traps go before the render, since a bottom sheet takes focus in the effect that places it.
-        if (open) {
-            restoreFocusTraps.current = suspendModalFocusTraps();
+        if (open && dropdownPopups) {
+            restoreFocusTraps.current = dropdownPopups.suspendModalFocusTraps();
         }
         // Focus that the popup holds goes back to the toggle, as a native menu button's does; a
         // command that moved it elsewhere keeps it there.
@@ -247,7 +333,7 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
             callbacks.current.hideTooltip();
             callbacks.current.onShown?.();
         } else {
-            callbacks.current.onHidden?.();
+            callbacks.current.onHidden?.(reason);
         }
     }, []);
 
@@ -258,15 +344,15 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
     useLayoutEffect(() => {
         if (!dropdownRef) return;
         dropdownRef.current = {
-            show: () => setOpen(true),
-            hide: () => setOpen(false),
-            toggle: () => setOpen(!shownRef.current)
+            show: () => setOpen(true, "handle"),
+            hide: () => setOpen(false, "handle"),
+            toggle: () => setOpen(!shownRef.current, "handle")
         };
     }, [ dropdownRef ]);
 
     // A disabled toggle cannot be pressed to close its popup, so disabling it closes the popup.
     useLayoutEffect(() => {
-        if (disabled) setOpen(false);
+        if (disabled) setOpen(false, "handle");
     }, [ disabled ]);
 
     // The popup anchors to `triggerRef`, which is empty during the first render, so a dropdown shown
@@ -287,6 +373,25 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
 
     useEffect(() => () => restoreFocusTraps.current?.(), []);
 
+    // The popup draws once its module has loaded, which a toggle about to be pressed starts.
+    const [ , setPopupsLoaded ] = useState(false);
+    useEffect(() => {
+        if (!shown || dropdownPopups) return;
+        let cancelled = false;
+        void preloadDropdownPopups().then((popups) => {
+            if (cancelled) return;
+            // Before the popup draws, as `setOpen()` does once the popups have loaded.
+            if (shownRef.current && !restoreFocusTraps.current) {
+                restoreFocusTraps.current = popups.suspendModalFocusTraps();
+            }
+            setPopupsLoaded(true);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [ shown ]);
+    const preloadPopups = () => void preloadDropdownPopups();
+
     const ariaId = useUniqueName("button");
     const toggleId = id ?? ariaId;
 
@@ -296,19 +401,26 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
         const target = e.target as Element;
         // Neither the menu's own padding nor a field in it closes it.
         if (target === e.currentTarget || /input|select|option|textarea|form/i.test(target.tagName)) return;
-        setOpen(false);
+        setOpen(false, "inside");
     }
+
+    const anchor = anchorRef?.current ?? triggerRef.current;
 
     return (
         // `title` stands in only for the moment before the tooltip is wired: Bootstrap moves the
         // attribute into the tooltip and drops it, so the browser's own doesn't double up with ours.
         <div ref={containerRef} class={`dropdown ${className ?? ""}`} style={{ display: "flex" }} title={title}>
             <button
+                // A toggle that wears only its mark is named by its title, which the tooltip takes.
+                aria-label={icon && !text ? title : undefined}
                 {...buttonProps}
                 className={clsx(
-                    iconAction ? "icon-action" : "btn",
+                    iconAction ? "icon-action" : !bareButton && "btn",
+                    // `.icon-action` styles its disabled state by class, as `ActionButton` sets it.
+                    iconAction && disabled && "disabled",
                     !noSelectButtonStyle && "select-button",
                     buttonClassName,
+                    menuArrow && "tn-dropdown-with-arrow",
                     !hideToggleArrow && "dropdown-toggle",
                     shown && "show"
                 )}
@@ -318,9 +430,21 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
                 aria-expanded={shown}
                 id={toggleId}
                 disabled={disabled}
+                onPointerEnter={(e) => {
+                    buttonProps?.onPointerEnter?.(e);
+                    preloadPopups();
+                }}
+                onPointerDown={(e) => {
+                    buttonProps?.onPointerDown?.(e);
+                    preloadPopups();
+                }}
+                onFocus={(e) => {
+                    buttonProps?.onFocus?.(e);
+                    preloadPopups();
+                }}
                 onClick={(e) => {
                     buttonProps?.onClick?.(e);
-                    setOpen(!shownRef.current);
+                    setOpen(!shownRef.current, "toggle");
                 }}
                 // Up or Down on the toggle opens the popup at its first or last item.
                 onKeyDown={(e) => {
@@ -329,22 +453,30 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
                     e.preventDefault();
                     const edge = e.key === "ArrowDown" ? "first" : "last";
                     if (shown) {
-                        if (popupRef.current) onToggleArrow?.(popupRef.current, edge);
+                        if (popupRef.current && dropdownPopups) onToggleArrow?.(popupRef.current, edge, dropdownPopups);
                     } else {
                         setStartAt(edge);
-                        setOpen(true);
+                        setOpen(true, "toggle");
                     }
                 }}
             >
+                {icon && (
+                    <span
+                        className={clsx("bx", icon, !!text && "tn-dropdown-leading-icon")}
+                        aria-hidden="true"
+                    />
+                )}
                 {text}
+                {menuArrow && <span className="bx bx-chevron-down tn-dropdown-arrow" aria-hidden="true" />}
                 <span className="caret" />
             </button>
 
-            {shown && triggerRef.current && popup({
+            {shown && ready && anchor && dropdownPopups && popup({
                 popupProps: {
-                    anchor: triggerRef.current,
+                    anchor,
                     placement,
-                    offset: TOGGLE_GAP,
+                    offset,
+                    hasArrow,
                     // In a wrapper with the dropdown's classes, so CSS scoped under them still
                     // applies to the popup in the page's body. style.css stacks a portaled popup by
                     // `tn-dropdown-portal`, and its backdrop just under it.
@@ -362,47 +494,23 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
                 isWanted: () => shownRef.current,
                 dismiss: (reason) => {
                     if (reason === "outside" && (autoClose === "inside" || autoClose === false)) return;
-                    setOpen(false);
+                    setOpen(false, reason);
                 },
-                close: () => setOpen(false)
-            })}
+                close: () => setOpen(false, "inside")
+            }, dropdownPopups)}
         </div>
     );
 }
 
-/** A panel's popup, whose items Up and Down move between. */
-function PanelPopup({ startAt, elementRef, ...props }: PopupProps & { startAt: "first" | "last" | undefined }) {
-    const popupRef = useRef<HTMLDivElement | null>(null);
+/** The popups, which load once a toggle is about to be pressed or opens. */
+let dropdownPopups: typeof DropdownPopups | undefined;
+let dropdownPopupsLoad: Promise<typeof DropdownPopups> | undefined;
 
-    // Captured at the window, so Bootstrap's handler for keys in a `.dropdown-menu`, which finds
-    // no toggle beside a popup, never sees them.
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            const popup = popupRef.current;
-            const target = e.target as Element;
-            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-            if (!popup?.contains(target) || /input|textarea/i.test(target.tagName)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            focusListItem(popup, e.key === "ArrowDown" ? "next" : "previous", target);
-        };
-        window.addEventListener("keydown", onKeyDown, true);
-        return () => window.removeEventListener("keydown", onKeyDown, true);
-    }, []);
-
-    const setElement = useCallback((element: HTMLDivElement | null) => {
-        popupRef.current = element;
-        if (typeof elementRef === "function") elementRef(element);
-        else if (elementRef) elementRef.current = element;
-    }, [ elementRef ]);
-
-    return (
-        <Popup
-            {...props}
-            elementRef={setElement}
-            onPlaced={() => {
-                if (startAt && popupRef.current) focusListItem(popupRef.current, startAt);
-            }}
-        />
-    );
+/** Loads the popups ahead of the first dropdown that opens, which then draws its popup at once. */
+export function preloadDropdownPopups() {
+    dropdownPopupsLoad ??= import("./DropdownPopups").then((popups) => {
+        dropdownPopups = popups;
+        return popups;
+    });
+    return dropdownPopupsLoad;
 }

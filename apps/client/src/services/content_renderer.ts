@@ -1,17 +1,19 @@
 import "./content_renderer.css";
 
+import type { BoxSize, TextRepresentationResponse } from "@triliumnext/commons";
 import {
-    attachmentIcon,
-    getEditableBlockRun,
-    getFileContentType,
-    getMimeTypeFromFileName,
-    getNoteContentType,
-    isAcceptedImageMime,
-    isImageAttachmentRole,
-    isMarkdownMime,
-    type TextRepresentationResponse
-} from "@triliumnext/commons";
-import DOMPurify from "dompurify";
+    attachmentIcon, isImageAttachmentRole
+} from "@triliumnext/commons/src/lib/attachment_roles.js";
+import {
+    getEditableBlockRun, sliceToBlockReference
+} from "@triliumnext/commons/src/lib/block_reference.js";
+import { hasCompactContent } from "@triliumnext/commons/src/lib/content_embeds.js";
+import { isAcceptedImageMime } from "@triliumnext/commons/src/lib/image_mimes.js";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
+import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.js";
+import {
+    getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
+} from "@triliumnext/commons/src/lib/notes.js";
 import { h, type JSX, render } from "preact";
 
 import type Component from "../components/component.js";
@@ -21,8 +23,10 @@ import FNote from "../entities/fnote.js";
 import imageContextMenuService from "../menus/image_context_menu.js";
 import { t } from "../services/i18n.js";
 import { type MediaEnvironment, showsFileActions } from "../widgets/type_widgets/file/media_environment.js";
+import type { ClientTocBuild } from "../widgets/sidebar/CachedToCProvider.js";
+import type { PdfLinkTarget, PdfReading } from "../widgets/type_widgets/file/PdfViewer.js";
+import type { DocumentTarget } from "./bookmark_jump.js";
 import type { LlmChatContent, StoredMessage } from "../widgets/type_widgets/llm_chat/llm_chat_types.js";
-import type { BoxSize } from "../widgets/type_widgets/text/CKEditor.js";
 import type {
     ContentHistory, default as EmbedHistories
 } from "../widgets/type_widgets/text/embed_history.js";
@@ -32,14 +36,19 @@ import renderText, {
 } from "./content_renderer_text.js";
 import renderDoc from "./doc_renderer.js";
 import { getAttachmentImageUrl, getNoteImageUrl } from "./image_urls.js";
-import { renderOfficeToHtml } from "./office_renderer.js";
+import { getTocUrl } from "./link.js";
+import type { ChangeRecordHooks } from "./note_save.js";
+import {
+    OfficePreviewChangedError, OfficePreviewTooLargeError, renderOfficeToHtml
+} from "./office_renderer.js";
 import openService from "./open.js";
 import { waitForPendingRenders } from "./pending_renders.js";
 import protectedSessionService from "./protected_session.js";
 import protectedSessionHolder from "./protected_session_holder.js";
+import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import server from "./server.js";
 import { getSourceEmbedTypeByContentType } from "./source_embeds.js";
-import { getErrorMessage } from "./utils.js";
+import { getErrorMessage, loadOnce } from "./utils.js";
 
 let idCounter = 1;
 
@@ -52,17 +61,30 @@ export interface RenderOptions {
     noContentEmbeds?: boolean;
     /**
      * Keep expanding embeds recursively at every depth. Used for printing/export,
-     * which preserves full nesting. When false (the default for on-screen display), only the first
+     * which preserves full nesting. When false (the default for static previews), only the first
      * level of embedding is rendered and deeper embeds are replaced with a reference
-     * link (see {@link embedsAsReferenceLinks}).
+     * link (see {@link embedsAsReferenceLinks}). {@link embedBoxes} replaces both.
      */
     expandNestedEmbeds?: boolean;
     /**
      * Internal: render this note's own embeds as reference links instead of expanding
-     * them. Set when rendering a note that is itself already an embedded note in display mode, so that
-     * embedding stops after the first level.
+     * them. Set on the content of an embed that a static preview renders, so that embedding stops
+     * after the first level.
      */
     embedsAsReferenceLinks?: boolean;
+    /**
+     * Shows the embeds of rendered text in the read-only boxes that the editor shows them in, as
+     * `ReadOnlyText` does, rather than rendering their content in place. The boxes of embeds set
+     * it, so that each box shows the embeds of its content in boxes too, and an embed of a note in
+     * {@link seenNoteIds} links to it.
+     */
+    embedBoxes?: boolean;
+    /**
+     * Whether the content changes as it is typed, as the preview of a Markdown embed does. Its
+     * diagrams and media then show in place rather than in embed boxes, which would remount on
+     * every change.
+     */
+    isChanging?: boolean;
     /** If enabled, it will include archived notes when rendering children list. */
     includeArchivedNotes?: boolean;
     /** Set of note IDs that have already been seen during rendering to prevent infinite recursion. */
@@ -111,11 +133,31 @@ export interface RenderOptions {
      */
     mediaEnvironment?: "preview" | "embedded" | "native";
     /**
+     * The theme that Mermaid diagrams are drawn in, here and in the embeds of the content, over the
+     * `--mermaid-theme` of the page. A presentation passes the one that suits its slide theme.
+     */
+    mermaidTheme?: MermaidTheme;
+    /**
      * If enabled, PDFs render with the pdf.js toolbar (zoom, page navigation, print, download).
      * Off by default so that lightweight previews (attachment list, tooltips, embeds) stay bare;
      * the attachment full-detail view opts in. The viewer remains read-only either way.
      */
     pdfToolbar?: boolean;
+    /**
+     * Lets the viewer of a PDF attachment build its ToC cache where the server cannot read PDFs,
+     * as the viewer of a PDF note does.
+     */
+    buildsPdfToc?: boolean;
+    /** Receives the ToC build of the viewer of a PDF attachment, with `buildsPdfToc`. */
+    onTocBuild?(build: ClientTocBuild): void;
+    /** Receives where the viewer of a PDF reads, as it changes. */
+    onReadingChange?(reading: PdfReading): void;
+    /**
+     * Reports which blob of a PDF or an office document the content shows. With it, the content is
+     * of the blob the attachment has: a fetch that meets another blob reads the current one and
+     * renders it.
+     */
+    onDocumentState?(state: RenderedDocumentState): void;
     /**
      * Saves the changes that interactive content makes to an attachment, such as a canvas drawing.
      * Without it, that content is read-only.
@@ -126,6 +168,11 @@ export interface RenderOptions {
      * Without it, that content is read-only.
      */
     noteEditor?: NoteEditor;
+    /**
+     * Shows an interactive collection read-only, whatever its note allows, and without the
+     * controls that switch its view and set its options.
+     */
+    isCollectionReadOnly?: boolean;
     /** Keeps the undo steps of the content on the undo stack of the text note that shows it. */
     histories?: EmbedHistories;
     /** The component a JSX render note mounts under, by default the one of the closest `.component` element. */
@@ -156,6 +203,11 @@ export interface AttachmentEditor {
     postponeSave(): void;
     /** Reads the unsaved content of the attachment now, before its editor unmounts. */
     release(attachmentId: string): void;
+    /**
+     * Calls `listener` once the unsaved changes are dropped for the version of another writer,
+     * until the returned call.
+     */
+    subscribeVersionLoaded?(listener: () => void): () => void;
 }
 
 /** Saves the changes that rendered content makes to the notes it shows. */
@@ -166,15 +218,31 @@ export interface NoteEditor {
     getUnsavedContent(noteId: string): string | undefined;
     /**
      * Schedules a save of `note`. The save reads the content from `getContent`, and runs `onSaved`
-     * with it once it saves, unless a newer change waits by then.
+     * with it once it saves, unless a newer change waits by then. With `hooks`, the save brings
+     * the changes onto a version that another writer saved, where they allow it.
      */
-    scheduleSave(note: FNote, getContent: () => string, onSaved?: (content: string) => void): void;
+    scheduleSave(
+        note: FNote,
+        getContent: () => string,
+        onSaved?: (content: string) => void,
+        hooks?: ChangeRecordHooks
+    ): void;
     /** Reads the unsaved content of the note now, before its editor unmounts. */
     release(noteId: string): void;
     /** How the saving of the note goes, or `undefined` before its first change. */
     getSaveState(noteId: string): SaveState | undefined;
     /** Calls `listener` when the save state of a note changes, until the returned call. */
     subscribeSaveState(listener: () => void): () => void;
+    /**
+     * Takes the blob `blobId`, which holds `content`, as the version of the note `noteId` that the
+     * content shows: the next change to the note is based on it.
+     */
+    setLoadedVersion?(noteId: string, blobId: string, content: string): void;
+    /**
+     * Saves the changes to the note `noteId` now. Resolves to its content as saved, or `undefined`
+     * while changes wait.
+     */
+    saveNow?(noteId: string): Promise<string | undefined>;
 }
 
 
@@ -197,7 +265,7 @@ const PREVIEWED_TYPES = new Set([
     "book", "search", "text", "markdown", "code", "iconPack", "image", "canvas", "canvasDrawing",
     "mermaidDiagram",
     "mindMap", "spreadsheet", "office", "pdf", "audio", "video", "mermaid", "render", "doc",
-    "llmChat"
+    "llmChat", "handwriting"
 ]);
 
 /**
@@ -206,10 +274,38 @@ const PREVIEWED_TYPES = new Set([
  */
 const SELF_UPDATING_TYPES = new Set([ "canvasDrawing", "code", "markdown" ]);
 
-/** The box size a new embed of blocks of a note, an excerpt, starts with. */
-export const EXCERPT_BOX_SIZE: BoxSize = "full";
+/** A place inside rendered content that a link names: in a PDF, or in the preview of a document. */
+export interface ContentLinkTarget extends PdfLinkTarget, DocumentTarget {}
 
-export async function getRenderedContent(this: {} | { ctx: string }, entity: FNote | FAttachment, options: RenderOptions = {}) {
+/** How a link lands in rendered content. */
+export interface ContentLandingOptions {
+    /** Whether a preview without the target scrolls to its top, as a followed link does. */
+    isFallbackToTop?: boolean;
+}
+
+/** Which blob of a document rendered content shows, for {@link RenderOptions.onDocumentState}. */
+export type RenderedDocumentState =
+    | { status: "rendering" }
+    | { status: "shown"; blobId: string }
+    | { status: "unavailable" };
+
+/** How many times a document reads its current blob again after a load or a fetch failed. */
+const MAX_DOCUMENT_ROUNDS = 3;
+
+/** What {@link getRenderedContent} renders. */
+export interface RenderedContent {
+    $renderedContent: JQuery<HTMLElement>;
+    type: string;
+    /**
+     * Shows the rendered PDF or office preview at the place that a link names, once the content is
+     * in the document. Absent for content without such places.
+     */
+    showTarget?: (target: ContentLinkTarget, options?: ContentLandingOptions) => void;
+}
+
+export async function getRenderedContent(
+    this: {} | { ctx: string }, entity: FNote | FAttachment, options: RenderOptions = {}
+): Promise<RenderedContent> {
 
     options = Object.assign(
         {
@@ -228,7 +324,7 @@ export async function getRenderedContent(this: {} | { ctx: string }, entity: FNo
         // Render the live collection view (grid/table/board/calendar/map/presentation). The dashboard
         // view type is excluded: it's the only view that re-propagates `interactive` to its tiles, so
         // skipping it here is what keeps an embedded collection from recursing into itself.
-        await renderCollection(entity, $renderedContent);
+        await renderCollection(entity, $renderedContent, !!options.isCollectionReadOnly);
     } else if (type === "text" && options.interactive && options.noteEditor
         && entity instanceof FNote) {
         await renderEditableText(entity, $renderedContent, options);
@@ -246,7 +342,7 @@ export async function getRenderedContent(this: {} | { ctx: string }, entity: FNo
         await renderSourceEmbed(entity, type, $renderedContent, options);
     } else if (type === "image" && options.mediaEnvironment === "embedded") {
         await renderImageViewer(entity, $renderedContent);
-    } else if (["image", "canvas", "mermaid", "mindMap", "spreadsheet"].includes(type)) {
+    } else if (["image", "canvas", "mermaid", "mindMap", "spreadsheet", "handwriting"].includes(type)) {
         await renderImage(entity, $renderedContent, options);
     } else if (!options.tooltip && type === "office") {
         await renderOffice(entity, $renderedContent, options);
@@ -278,6 +374,8 @@ export async function getRenderedContent(this: {} | { ctx: string }, entity: FNo
         await renderWebView(entity, $renderedContent);
     } else if (type === "llmChat" && entity instanceof FNote) {
         await renderLlmChat(entity, $renderedContent, options);
+    } else if (type === "plugin" && entity instanceof FNote && await hasPluginPicture(entity)) {
+        await renderImage(entity, $renderedContent, options);
     } else if (entity instanceof FNote || entity instanceof FAttachment) {
         const icon = entity instanceof FNote
             ? entity.getIcon()
@@ -300,11 +398,7 @@ export async function getRenderedContent(this: {} | { ctx: string }, entity: FNo
                 .on("click", () => {
                     const webViewSrc = entity.getLabelValue("webViewSrc");
                     if (webViewSrc) {
-                        if (window.electronApi) {
-                            window.electronApi.shell.openExternal(webViewSrc);
-                        } else {
-                            window.open(webViewSrc, '_blank', 'noopener,noreferrer');
-                        }
+                        openService.openUrlExternally(webViewSrc);
                     }
                 });
             $footer.appendTo($renderedContent);
@@ -318,7 +412,8 @@ export async function getRenderedContent(this: {} | { ctx: string }, entity: FNo
 
     return {
         $renderedContent,
-        type
+        type,
+        showTarget: contentTargets.get($renderedContent[0])
     };
 }
 
@@ -358,7 +453,9 @@ async function renderEditableText(
 ) {
     const renderPreview = async (content: string, block = options.block) => {
         const $preview = $("<div>");
-        await renderTextContent(note, content, $preview, { ...options, block });
+        await renderTextContent(note, content, $preview, {
+            ...options, block, seenNoteIds: new Set(options.seenNoteIds)
+        });
         return $preview[0];
     };
     const [ blob, { default: TextEmbed } ] = await Promise.all([
@@ -370,18 +467,16 @@ async function renderEditableText(
     const canEditBlocks = !options.block || isEditableBlockRange(content, options.block);
 
     const $container = $('<div class="text-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(TextEmbed, {
-            note,
-            editor: canEditBlocks ? getContentEditor(note, options) : undefined,
-            content,
-            block: options.block,
-            preview,
-            renderPreview,
-            onBlockChange: options.onBlockChange
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(TextEmbed, {
+        note,
+        editor: canEditBlocks ? getContentEditor(note, options) : undefined,
+        content,
+        block: options.block,
+        preview,
+        renderPreview,
+        onBlockChange: options.onBlockChange
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -397,7 +492,8 @@ function isEditableBlockRange(content: string, block: string) {
  * the user sees in the Markdown note type's preview pane.
  */
 async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions) {
-    if (options.hasDisplayModes) {
+    // An excerpt of Markdown is never edited in place, so it shows only its blocks.
+    if (options.hasDisplayModes && options.block === undefined) {
         await renderMarkdownEmbed(note, $renderedContent, options);
         return;
     }
@@ -405,7 +501,7 @@ async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuer
     const blob = await note.getBlob();
     const source = blob?.content ?? "";
 
-    if (!source.trim()) {
+    if (!source.trim() && options.block === undefined) {
         if (note instanceof FNote && !options.noChildrenList) {
             await renderChildrenList($renderedContent, note, options.includeArchivedNotes ?? false);
         }
@@ -414,10 +510,22 @@ async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuer
 
     const { renderToHtml } = await CONTENT_RENDERERS.markdown();
     const html = renderToHtml(source, note.title, {
-        sanitize: (dirty) => DOMPurify.sanitize(dirty),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` }
     });
-    $renderedContent.append($('<div class="ck-content">').html(html));
+    const $content = $('<div class="ck-content">').html(html);
+    // Sliced before the embeds render, which hold the blocks of other notes.
+    if (options.block !== undefined && !sliceToBlockReference($content[0], options.block)) {
+        $renderedContent.append($("<p>")
+            .addClass("block-reference-broken")
+            .text(t("block_reference.broken")));
+        return;
+    }
+    if (options.highlightBlock) {
+        const { highlightBlockReference } = await import("./block_reference.js");
+        highlightBlockReference($content[0], options.highlightBlock);
+    }
+    $renderedContent.append($content);
     await postProcessRichContent(note, $renderedContent, options);
 }
 
@@ -436,17 +544,17 @@ async function renderMarkdownEmbed(
     const { default: MarkdownEmbed, renderMarkdownHtml } =
         await CONTENT_RENDERERS.editableMarkdown();
     const renderPreview = (source: string) =>
-        renderMarkdownPreview(entity, renderMarkdownHtml(source), options);
+        renderMarkdownPreview(entity, renderMarkdownHtml(source), {
+            ...options, isChanging: true, seenNoteIds: new Set(options.seenNoteIds)
+        });
     const preview = await renderPreview(content);
 
     const $container = $('<div class="markdown-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(
-            h(MarkdownEmbed, { entity, editor, content, preview, renderPreview }),
-            container
-        );
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(
+        h(MarkdownEmbed, { entity, editor, content, preview, renderPreview }),
+        container
+    );
     $renderedContent.append($container);
 }
 
@@ -490,12 +598,10 @@ async function renderIconPack(note: FNote, $renderedContent: JQuery<HTMLElement>
 
     const { IconPackPreview } = await CONTENT_RENDERERS.iconPack();
     const $container = $('<div class="icon-pack-rendered">');
-    const container = $container.get(0);
-    if (container) {
-        render(h(IconPackPreview, { note, content, interactive: false }), container);
-        // Mark the standalone Preact root so disposeInteractiveContent() can unmount the frame/effects.
-        container.setAttribute(INTERACTIVE_MOUNT_ATTR, "");
-    }
+    const container = $container[0];
+    render(h(IconPackPreview, { note, content, interactive: false }), container);
+    // Mark the standalone Preact root so disposeInteractiveContent() can unmount the frame/effects.
+    container.setAttribute(INTERACTIVE_MOUNT_ATTR, "");
     $renderedContent.append($container);
 }
 
@@ -526,12 +632,10 @@ async function renderCode(
 
     const { default: CodeEmbed } = await CONTENT_RENDERERS.editableCode();
     const $container = $('<div class="code-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(CodeEmbed, {
-            entity, editor, content, mime, codeLanguage, isCodeWrapped, hasCodeLineNumbers
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(CodeEmbed, {
+        entity, editor, content, mime, codeLanguage, isCodeWrapped, hasCodeLineNumbers
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -575,7 +679,12 @@ export interface ContentEditor {
     /** Whether the rendered content can change the note or attachment. */
     canEdit(): boolean;
     getUnsavedContent(): string | undefined;
-    scheduleSave(getContent: () => string, onSaved?: (content: string) => void): void;
+    /** As {@link NoteEditor.scheduleSave}; the editor of an attachment ignores `hooks`. */
+    scheduleSave(
+        getContent: () => string,
+        onSaved?: (content: string) => void,
+        hooks?: ChangeRecordHooks
+    ): void;
     /** Postpones the scheduled save by its interval, as `AttachmentEditor.postponeSave()` does. */
     postponeSave?(): void;
     release(): void;
@@ -588,6 +697,12 @@ export interface ContentEditor {
     subscribeSaveState?(listener: () => void): () => void;
     /** The undo history that the content shares with the text note that shows it. */
     history?: ContentHistory;
+    /** As {@link NoteEditor.setLoadedVersion}, for content that shows a note. */
+    setLoadedVersion?(blobId: string, content: string): void;
+    /** As {@link NoteEditor.saveNow}, for content that shows a note. */
+    saveNow?(): Promise<string | undefined>;
+    /** As {@link AttachmentEditor.subscribeVersionLoaded}, for content that shows an attachment. */
+    subscribeVersionLoaded?(listener: () => void): () => void;
 }
 
 /** `editor`, saving the changes to `attachment`. */
@@ -601,7 +716,8 @@ export function bindAttachmentEditor(
         getUnsavedContent: () => editor.getUnsavedContent(attachment.attachmentId),
         scheduleSave: (getContent, onSaved) => editor.scheduleSave(attachment, getContent, onSaved),
         postponeSave: () => editor.postponeSave(),
-        release: () => editor.release(attachment.attachmentId)
+        release: () => editor.release(attachment.attachmentId),
+        subscribeVersionLoaded: editor.subscribeVersionLoaded?.bind(editor)
     };
 }
 
@@ -624,14 +740,27 @@ function getContentEditor(
     return editor && EDITABLE_NOTE_TYPES.has(entity.type) ? {
         canEdit: () => editor.canEdit(entity),
         getUnsavedContent: () => editor.getUnsavedContent(entity.noteId),
-        scheduleSave: (getContent, onSaved) => editor.scheduleSave(entity, getContent, onSaved),
+        scheduleSave: (getContent, onSaved, hooks) =>
+            editor.scheduleSave(entity, getContent, onSaved, hooks),
         release: () => editor.release(entity.noteId),
         getSaveState: () => editor.getSaveState(entity.noteId),
         subscribeSaveState: (listener) => editor.subscribeSaveState(listener),
         history: options.histories?.get(entity.noteId, (text) => {
             editor.scheduleSave(entity, () => text);
-        })
+        }),
+        setLoadedVersion: (blobId, content) =>
+            editor.setLoadedVersion?.(entity.noteId, blobId, content),
+        saveNow: async () => await editor.saveNow?.(entity.noteId)
     } : undefined;
+}
+
+/** Whether a plugin note has the picture that its plugin drew of it, which only some plugin note types save. */
+async function hasPluginPicture(note: FNote) {
+    return (await note.getAttachments()).some(isPluginPicture);
+}
+
+function isPluginPicture(attachment: FAttachment) {
+    return attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin;
 }
 
 async function renderImage(entity: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {
@@ -665,16 +794,14 @@ async function renderImageViewer(
 ) {
     const ImageViewer = (await CONTENT_RENDERERS.image()).default;
     const $container = $('<div class="rendered-image-viewer">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(ImageViewer, {
-            src: getImageUrl(entity),
-            alt: entity.title,
-            environment: "embedded"
-        }), container);
-        // The viewer's <img> takes no pointer events, so the menu goes on its container.
-        imageContextMenuService.setupContextMenu($container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(ImageViewer, {
+        src: getImageUrl(entity),
+        alt: entity.title,
+        environment: "embedded"
+    }), container);
+    // The viewer's <img> takes no pointer events, so the menu goes on its container.
+    imageContextMenuService.setupContextMenu($container);
     $renderedContent.append($container);
 }
 
@@ -691,14 +818,12 @@ async function renderCanvasDrawing(
         await CONTENT_RENDERERS.file.canvasDrawing();
 
     if (options.interactive && entity instanceof FAttachment) {
-        const $container = $('<div class="canvas-drawing include-note-box-height">');
-        const container = $container.get(0);
-        if (container) {
-            await mountInteractiveWidget(h(CanvasDrawing, {
-                attachment: entity,
-                editor: getContentEditor(entity, options)
-            }), container);
-        }
+        const $container = $('<div class="canvas-drawing">');
+        const container = $container[0];
+        await mountInteractiveWidget(h(CanvasDrawing, {
+            attachment: entity,
+            editor: getContentEditor(entity, options)
+        }), container);
         $renderedContent.append($container);
         return;
     }
@@ -725,13 +850,14 @@ async function renderSourceEmbed(
     options: RenderOptions
 ) {
     const sourceType = getSourceEmbedTypeByContentType(type);
+    /* v8 ignore next -- `getRenderedContent()` calls this only for a source embed type */
     if (!sourceType) return;
 
     // A presentation slide, for one, takes the HTML as soon as this returns.
     if (!options.interactive) {
         const container = document.createElement("div");
         container.className = "source-embed";
-        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container);
+        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container, options);
         $renderedContent.append(container);
         return;
     }
@@ -744,12 +870,10 @@ async function renderSourceEmbed(
     const content = editor?.getUnsavedContent() ?? (await entity.getBlob())?.content ?? "";
 
     const $container = $('<div class="source-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(AttachmentSourceEmbed, {
-            entity, editor, content, component, containerRef: { current: container }
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(AttachmentSourceEmbed, {
+        entity, editor, content, component, containerRef: { current: container }
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -795,10 +919,8 @@ async function renderFile(entity: FNote | FAttachment, type: string, $renderedCo
 
     if (type === "pdf") {
         const $viewer = $(`<div style="height: 100%">`);
-        const { default: PdfViewer, getPdfUrl } = await CONTENT_RENDERERS.file.pdf();
-        const url = getPdfUrl(`${entityType}/${entityId}/open`);
-        render(h(PdfViewer, {pdfUrl: url, editable: false, toolbar: options.pdfToolbar ?? false}), $viewer.get(0)!);
-
+        const viewer = $viewer[0];
+        contentTargets.set($renderedContent[0], await mountPdfViewer(entity, viewer, options));
         $content.append($viewer);
 
 
@@ -830,14 +952,124 @@ async function renderFile(entity: FNote | FAttachment, type: string, $renderedCo
 }
 
 /**
+ * Mounts the viewer of the PDF `entity` in `viewer`, and returns what shows it at a link's place.
+ * With `options.onDocumentState`, each load requests the blob of the attachment, and a load that
+ * fails reads the current blob and loads that, as the viewer of a PDF note does.
+ */
+async function mountPdfViewer(
+    entity: FNote | FAttachment, viewer: HTMLElement, options: RenderOptions
+) {
+    const { default: PdfViewer, getPdfUrl, nextPdfLoadToken } = await CONTENT_RENDERERS.file.pdf();
+    const { entityType, entityId } = getEntityTypeAndId(entity);
+    const { onDocumentState } = options;
+    const tocDocument = options.buildsPdfToc && entity instanceof FAttachment ? {
+        tocUrl: getTocUrl("attachments", entity.attachmentId),
+        isProtected: !!entity.isProtected
+    } : undefined;
+    /** The blobs of the loads that failed in a row. */
+    const failedLoads: (string | undefined)[] = [];
+    let load = { token: nextPdfLoadToken(), blobId: entity.blobId };
+    let target: PdfLinkTarget | undefined;
+
+    function draw() {
+        const current = load;
+        const url = getPdfUrl(`${entityType}/${entityId}/open`);
+        // Rendering the same viewer again keeps its frame; a new URL navigates it.
+        render(h(PdfViewer, {
+            pdfUrl: onDocumentState && current.blobId ? `${url}?blobId=${current.blobId}` : url,
+            editable: false, toolbar: options.pdfToolbar ?? false, tocDocument, target,
+            loadToken: current.token,
+            onTocBuild: options.onTocBuild,
+            onReadingChange: options.onReadingChange,
+            onDocumentLoaded() {
+                if (current === load && current.blobId) {
+                    failedLoads.length = 0;
+                    onDocumentState?.({ status: "shown", blobId: current.blobId });
+                }
+            },
+            onDocumentError() {
+                void recover(current);
+            }
+        }), viewer);
+    }
+
+    async function recover(failedLoad: typeof load) {
+        if (failedLoad !== load || !onDocumentState) {
+            return;
+        }
+        const isRepeated = failedLoads.at(-1) === failedLoad.blobId;
+        failedLoads.push(failedLoad.blobId);
+        let blobId: string | null = null;
+        if (!isRepeated && failedLoads.length < MAX_DOCUMENT_ROUNDS) {
+            blobId = await readCurrentBlobId(entity).catch(() => null);
+        }
+        if (failedLoad !== load) {
+            return;
+        }
+        if (blobId) {
+            load = { token: nextPdfLoadToken(), blobId };
+            onDocumentState({ status: "rendering" });
+            draw();
+        } else {
+            onDocumentState({ status: "unavailable" });
+        }
+    }
+
+    draw();
+    // The viewer holds a target given before its document loads.
+    return ({ page, heading, annotation }: ContentLinkTarget) => {
+        target = { page, heading, annotation };
+        draw();
+    };
+}
+
+/** The current blob of `entity`, read from the server; `null` for a removed attachment. */
+async function readCurrentBlobId(entity: FNote | FAttachment) {
+    const { refreshBlobId } = await import("../widgets/type_widgets/file/toc_build.js");
+    return entity instanceof FAttachment
+        ? refreshBlobId({
+            kind: "attachment", attachmentId: entity.attachmentId, ownerId: entity.ownerId
+        })
+        : refreshBlobId({ kind: "note", noteId: entity.noteId });
+}
+
+/**
+ * The preview of the office document `entity`. With `options.onDocumentState`, of the blob that
+ * the entity has, read again after the server refused another, and the blob it is of.
+ */
+async function renderOfficePreviewOf(entity: FNote | FAttachment, options: RenderOptions) {
+    const { entityType, entityId } = getEntityTypeAndId(entity);
+    if (!options.onDocumentState) {
+        const preview = await renderOfficeToHtml(entityType, entityId, { trim: options.trim });
+        return { ...preview, blobId: undefined };
+    }
+
+    let blobId = entity.blobId;
+    for (let round = 1; ; round++) {
+        try {
+            const preview = await renderOfficeToHtml(
+                entityType, entityId, { trim: options.trim, blobId });
+            return { ...preview, blobId };
+        } catch (e) {
+            if (!(e instanceof OfficePreviewChangedError) || round >= MAX_DOCUMENT_ROUNDS) {
+                throw e;
+            }
+            const next = await readCurrentBlobId(entity);
+            if (!next) {
+                throw e;
+            }
+            blobId = next;
+        }
+    }
+}
+
+/**
  * Renders an inline preview of an office document (DOCX/XLSX/PPTX, ODT/ODS/ODP, RTF and
  * EPUB) by fetching the server-rendered HTML preview and sanitizing it. On failure it
  * falls back to a notice plus the usual download/open actions, so the file is never left
  * unreachable. `options.trim` asks for the corner of a workbook rather than all of it.
  */
 async function renderOffice(entity: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions) {
-    const { entityType, entityId } = getEntityTypeAndId(entity);
-
     // The scroll host is a separate, unpadded element (like the note view's .scrolling-container)
     // so the body's padding scrolls with the document instead of sitting on the scroller itself.
     const $content = $('<div class="office-preview">');
@@ -851,8 +1083,15 @@ async function renderOffice(entity: FNote | FAttachment, $renderedContent: JQuer
     try {
         // A note list asks for a trimmed render: a card shows a few rows, and a workbook that
         // fills one runs to megabytes the browser would parse and lay out to display none of.
-        const { css, html } = await renderOfficeToHtml(entityType, entityId, { trim: options.trim });
+        const { css, html, blobId } = await renderOfficePreviewOf(entity, options);
         $body.html(html);
+        const body = $body[0];
+        contentTargets.set($renderedContent[0], (target, landing) => void import(
+            "./bookmark_jump.js"
+        ).then(({ showDocumentTarget }) => showDocumentTarget(body, target, landing)));
+        if (blobId) {
+            options.onDocumentState?.({ status: "shown", blobId });
+        }
         if (css) {
             // Built as an element with its text set, never parsed as markup, so a cell's styling
             // cannot escape the rule it belongs to. It sits inside the preview body, so the
@@ -860,9 +1099,14 @@ async function renderOffice(entity: FNote | FAttachment, $renderedContent: JQuer
             $body.prepend($("<style>").text(css));
         }
     } catch (e) {
-        console.warn("Failed to render office document preview:", getErrorMessage(e));
+        const tooLarge = e instanceof OfficePreviewTooLargeError;
+        if (!tooLarge) {
+            console.warn("Failed to render office document preview:", getErrorMessage(e));
+        }
+        const message = tooLarge ? "content_renderer.office_too_large" : "content_renderer.office_render_error";
+        options.onDocumentState?.({ status: "unavailable" });
         $scroll.remove();
-        $content.prepend($("<div>").addClass("admonition caution").text(t("content_renderer.office_render_error")));
+        $content.prepend($("<div>").addClass("admonition caution").text(t(message)));
     }
 
     appendNoteFileActions($content, entity);
@@ -930,10 +1174,8 @@ function getEntityTypeAndId(entity: FNote | FAttachment): { entityType: "notes" 
 async function renderMedia(entity: FNote | FAttachment, environment: MediaEnvironment, $content: JQuery<HTMLElement>) {
     const MediaPreview = (await CONTENT_RENDERERS.file.media()).default;
     const $container = $('<div class="rendered-media">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(MediaPreview, { entity, environment }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(MediaPreview, { entity, environment }), container);
     $content.append($container);
 }
 
@@ -946,16 +1188,14 @@ async function renderMedia(entity: FNote | FAttachment, environment: MediaEnviro
 async function renderWebView(note: FNote, $renderedContent: JQuery<HTMLElement>) {
     const WebView = (await CONTENT_RENDERERS.webView()).default;
     const $container = $('<div class="note-detail-web-view">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(WebView, {
-            note,
-            ntxId: undefined,
-            viewScope: undefined,
-            parentComponent: undefined,
-            noteContext: undefined
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(WebView, {
+        note,
+        ntxId: undefined,
+        viewScope: undefined,
+        parentComponent: undefined,
+        noteContext: undefined
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -997,8 +1237,7 @@ async function renderLlmChat(note: FNote, $renderedContent: JQuery<HTMLElement>,
 
     const ChatPreview = (await CONTENT_RENDERERS.llmChat()).default;
     const $container = $('<div class="note-detail-llm-chat-preview">');
-    const container = $container.get(0);
-    if (!container) return;
+    const container = $container[0];
 
     if (options.tooltip) {
         messages = messages.slice(0, TOOLTIP_MAX_MESSAGES);
@@ -1030,28 +1269,41 @@ const INTERACTIVE_MOUNT_ATTR = "data-interactive-mount";
  * Wrapping it in a {@link ParentComponent} provider connected to {@link appContext} is what lets its
  * `useTriliumEvent` subscriptions actually receive events — a bare standalone Preact root has no
  * parent component in context, so otherwise e.g. an embedded collection never reacts to new notes.
+ *
+ * The widget gets a component of its own under appContext rather than appContext itself: the
+ * command handlers it registers (`useLegacyImperativeHandlers`, e.g. a table's "New row") are
+ * written onto its parent component, and `AppContext.triggerCommand` never looks there.
  */
 export async function mountInteractiveWidget(vnode: JSX.Element, container: HTMLElement) {
-    const [ { renderReactWidgetAtElement }, { default: appContext } ] = await Promise.all([
-        import("../widgets/react/react_utils"),
-        import("../components/app_context")
-    ]);
-    renderReactWidgetAtElement(appContext, vnode, container);
+    const [
+        { renderReactWidgetAtElement }, { default: appContext }, { default: Component }
+    ] = await loadWidgetModules();
+    const component = new Component();
+    appContext.child(component);
+    addContentDisposer(container, () => appContext.removeChild(component));
+    renderReactWidgetAtElement(component, vnode, container);
     // Mark the standalone Preact root so disposeInteractiveContent() can later unmount it.
     container.setAttribute(INTERACTIVE_MOUNT_ATTR, "");
 
     // The global [data-trigger-command] click delegate resolves its handler via
     // closest(".component").prop("component"). A standalone mount has no legacy widget setting that
     // prop (ReactWrappedWidget does it in the note detail), so point the rendered ".component"
-    // element(s) at appContext — an unhandled command there is converted into an event, reaching the
-    // widget's own useTriliumEvent subscription. Without it an embedded command button (e.g. the geo
-    // map "Add marker") throws "component is undefined".
+    // element(s) at the widget's component — a command it does not handle goes on to appContext,
+    // which converts it into an event, reaching the widget's own useTriliumEvent subscription.
+    // Without it an embedded command button (e.g. the geo map "Add marker") throws "component is
+    // undefined".
     for (const el of container.querySelectorAll<HTMLElement>(".component")) {
         if (!$(el).prop("component")) {
-            $(el).prop("component", appContext);
+            $(el).prop("component", component);
         }
     }
 }
+
+const loadWidgetModules = loadOnce(() => Promise.all([
+    import("../widgets/react/react_utils"),
+    import("../components/app_context"),
+    import("../components/component")
+]));
 
 /**
  * Unmounts any interactive widgets (web views, collections) that {@link getRenderedContent} mounted
@@ -1103,6 +1355,10 @@ export function addContentDisposer(element: HTMLElement, dispose: () => void) {
 const DISPOSER_ATTR = "data-content-disposer";
 
 const contentDisposers = new WeakMap<Element, (() => void)[]>();
+/** Shows rendered content at the place that a link names, by the rendered content. */
+const contentTargets = new WeakMap<
+    Element, (target: ContentLinkTarget, options?: ContentLandingOptions) => void
+>();
 
 /**
  * Mounts a collection — a book or a saved search — as the live {@link EmbeddedNoteList}, the same
@@ -1111,7 +1367,7 @@ const contentDisposers = new WeakMap<Element, (() => void)[]>();
  * {@link RenderOptions.interactive}; every other context keeps the static fallback. Loaded lazily so
  * the collection views (and their dependencies) are only pulled in when a collection is embedded.
  */
-async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElement>) {
+async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElement>, isReadOnly: boolean) {
     const [ { EmbeddedNoteList }, { default: froca } ] = await Promise.all([
         import("../widgets/collections/NoteList"),
         import("./froca.js")
@@ -1124,19 +1380,25 @@ async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElemen
     }
 
     const $container = $('<div class="rendered-collection">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(EmbeddedNoteList, {
-            note,
-            notePath: note.getBestNotePathString(),
-            ntxId: undefined,
-            media: "screen",
-            highlightedTokens: note.highlightedTokenInfos ?? note.highlightedTokens,
-            // Search results get text-representation (highlighted snippets); books don't.
-            showTextRepresentation: note.type === "search"
-        }), container);
-    }
+    const container = $container[0];
+    const list = h(EmbeddedNoteList, {
+        note,
+        notePath: note.getBestNotePathString(),
+        ntxId: undefined,
+        media: "screen",
+        highlightedTokens: note.highlightedTokenInfos ?? note.highlightedTokens,
+        // Search results get text-representation (highlighted snippets); books don't.
+        showTextRepresentation: note.type === "search",
+        isReadOnly
+    });
+    await mountInteractiveWidget(isReadOnly ? await withoutCollectionControls(list) : list, container);
     $renderedContent.append($container);
+}
+
+/** Wraps `list` so that its bar has neither the view type switcher nor the settings. */
+async function withoutCollectionControls(list: JSX.Element) {
+    const { CollectionControls } = await import("../widgets/note_bars/CollectionProperties.js");
+    return h(CollectionControls.Provider, { value: { viewTypeSwitcher: false, viewOptions: false } }, list);
 }
 
 /**
@@ -1147,18 +1409,39 @@ async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElemen
  */
 async function showRenderError($content: JQuery<HTMLElement>, error: unknown, noteId?: string) {
     const { default: RenderErrorCard } = await import("../widgets/react/RenderErrorCard.js");
-    const container = $content.empty().get(0);
-    if (container) {
-        render(h(RenderErrorCard, { error, noteId }), container);
-    }
+    const container = $content.empty()[0];
+    render(h(RenderErrorCard, { error, noteId }), container);
 }
 
 /**
- * The box size a new embed of `entity` starts with: `tiny` when the embed shows no preview of
- * it, `small` for audio, `full` for code and `medium` for the rest.
+ * The box size a new embed of `entity` starts with: Compact when the embed shows no preview of
+ * it and for audio, Full for code and the picture of a plugin note, and Resizable for the rest.
  */
 export function getEmbedBoxSize(entity: FNote | FAttachment): BoxSize {
     return getBoxSize(getContentType(entity), hasRenderedPreview(entity));
+}
+
+/** How a new embed starts: its box size, and whether its title row is hidden. */
+export interface EmbedBoxDefaults {
+    boxSize: BoxSize;
+    isTitleHidden: boolean;
+}
+
+/**
+ * How a new embed of `entity` starts. A Compact audio embed is a row of controls, which starts
+ * without its title row.
+ */
+export function getEmbedBoxDefaults(entity: FNote | FAttachment): EmbedBoxDefaults {
+    return getBoxDefaults(getContentType(entity), hasRenderedPreview(entity));
+}
+
+/** What the content type of `entity` decides about the box of its embed, for the text editor. */
+export function getEmbedContentInfo(entity: FNote | FAttachment) {
+    const type = getContentType(entity);
+    return {
+        defaultBoxSize: getBoxSize(type, hasRenderedPreview(entity)),
+        hasCompactContent: hasCompactContent(type)
+    };
 }
 
 /**
@@ -1167,22 +1450,37 @@ export function getEmbedBoxSize(entity: FNote | FAttachment): BoxSize {
  */
 export function hasRenderedPreview(entity: FNote | FAttachment) {
     const type = getContentType(entity);
-    return type === "webView"
-        ? entity instanceof FNote && entity.hasLabel("webViewSrc")
-        : PREVIEWED_TYPES.has(type);
+    if (type === "webView") return entity instanceof FNote && entity.hasLabel("webViewSrc");
+    if (type === "plugin") {
+        return entity instanceof FNote && !!entity.attachments?.some(isPluginPicture);
+    }
+    return PREVIEWED_TYPES.has(type);
 }
 
-/** The box size of a new embed of a file being uploaded, from the attachment it becomes. */
-export function getUploadBoxSize(mime: string, size?: number): BoxSize {
+/**
+ * Loads what the box defaults of `entity` read besides the note itself: the attachments of a
+ * plugin note, which hold the picture its plugin saved. Call it before `getEmbedBoxDefaults()`
+ * and the other box helpers, which only read the cache.
+ */
+export async function loadEmbedBoxInputs(entity: FNote | FAttachment) {
+    if (entity instanceof FNote && entity.type === "plugin") await entity.getAttachments();
+}
+
+/** How a new embed of a file being uploaded starts, from the attachment it becomes. */
+export function getUploadBoxDefaults(mime: string, size?: number): EmbedBoxDefaults {
     const type = isAcceptedImageMime(mime) ? "image" : getAttachedFileContentType(mime, size);
-    return getBoxSize(type, PREVIEWED_TYPES.has(type));
+    return getBoxDefaults(type, PREVIEWED_TYPES.has(type));
+}
+
+function getBoxDefaults(type: string, hasPreview: boolean): EmbedBoxDefaults {
+    const boxSize = getBoxSize(type, hasPreview);
+    return { boxSize, isTitleHidden: boxSize === "compact" && hasCompactContent(type) };
 }
 
 function getBoxSize(type: string, hasPreview: boolean): BoxSize {
-    if (!hasPreview) return "tiny";
-    if (type === "audio") return "small";
-    if (type === "code") return "full";
-    return "medium";
+    if (!hasPreview || hasCompactContent(type)) return "compact";
+    if (type === "code" || type === "plugin") return "full";
+    return "resizable";
 }
 
 /**
@@ -1208,7 +1506,7 @@ function getRenderingType(entity: FNote | FAttachment) {
 }
 
 /** The kind of content `entity` holds, from its note type or attachment role and its media type. */
-function getContentType(entity: FNote | FAttachment) {
+export function getContentType(entity: FNote | FAttachment) {
     if (entity instanceof FNote) {
         // Disabled icon packs (#disabled:iconPack, e.g. from a safe import) still preview.
         return getNoteContentType(entity.type, entity.mime, entity.hasLabelOrDisabled("iconPack"));

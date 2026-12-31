@@ -2,14 +2,24 @@
  * @license Copyright (c) 2003-2026, CKSource Holding sp. z o.o. All rights reserved.
  * For licensing, see LICENSE.md or https://ckeditor.com/legal/ckeditor-licensing-options
  */
+:root, :host {
+  --ck-content-inline-code-background-color: #c7c7c74d;
+}
+
 .ck-content code {
-  background-color: #c7c7c74d;
+  background-color: var(--ck-content-inline-code-background-color);
   border-radius: 2px;
   padding: .15em;
 }
 
+:root, :host {
+  --ck-content-block-quote-border-color: #dbe4f0;
+  --ck-content-block-quote-border-width: 5px;
+  --ck-content-block-quote-border-style: solid;
+}
+
 .ck-content blockquote {
-  border-left: 5px solid #dbe4f0;
+  border-left: var(--ck-content-block-quote-border-style) var(--ck-content-block-quote-border-width) var(--ck-content-block-quote-border-color);
   margin-left: 0;
   margin-right: 0;
   padding-left: 1.5em;
@@ -20,18 +30,27 @@
 
 .ck-content[dir="rtl"] blockquote {
   border-left: 0;
-  border-right: 5px solid #dbe4f0;
+  border-right: var(--ck-content-block-quote-border-style) var(--ck-content-block-quote-border-width) var(--ck-content-block-quote-border-color);
+}
+
+:root, :host {
+  --ck-content-code-block-text-color: #353535;
+  --ck-content-code-block-background: #f5f5f5;
+  --ck-content-code-block-border-color: #dce5f0;
+  --ck-content-code-block-border-width: 1px;
+  --ck-content-code-block-border-style: solid;
+  --ck-content-code-block-border-radius: 2px;
 }
 
 .ck-content pre {
-  color: #353535;
+  color: var(--ck-content-code-block-text-color);
+  background: var(--ck-content-code-block-background);
+  border: var(--ck-content-code-block-border-width) var(--ck-content-code-block-border-style) var(--ck-content-code-block-border-color);
+  border-radius: var(--ck-content-code-block-border-radius);
   text-align: left;
   tab-size: 4;
   white-space: pre-wrap;
   direction: ltr;
-  background: #f5f5f5;
-  border: 1px solid #dce5f0;
-  border-radius: 2px;
   min-width: 200px;
   margin: .9em 0;
   padding: 1em;
@@ -122,9 +141,13 @@
   background-color: #0000;
 }
 
+:root, :host {
+  --ck-content-horizontal-line-background: #dce5f0;
+}
+
 .ck-content hr {
+  background: var(--ck-content-horizontal-line-background);
   vertical-align: middle;
-  background: #dce5f0;
   border: 0;
   width: 100%;
   height: 4px;
@@ -144,8 +167,8 @@
   word-break: normal;
   overflow-wrap: anywhere;
   break-before: avoid;
-  color: var(--ck-content-color-image-caption-text);
-  background-color: var(--ck-content-color-image-caption-background);
+  color: var(--ck-content-image-caption-text-color, var(--ck-content-color-image-caption-text));
+  background-color: var(--ck-content-image-caption-background-color, var(--ck-content-color-image-caption-background));
   outline-offset: -1px;
   padding: .6em;
   font-size: .75em;
@@ -286,6 +309,10 @@
   --ck-content-list-marker-font-family: var(--ck-content-font-family);
   --ck-content-list-marker-font-size: var(--ck-content-font-size);
   --ck-content-todo-list-checkmark-size: 16px;
+  --ck-content-todo-list-checkmark-border-color: #333;
+  --ck-content-todo-list-checkmark-checked-background: #26ab33;
+  --ck-content-todo-list-checkmark-checked-border-color: #26ab33;
+  --ck-content-todo-list-checkmark-tick-border-color: #fff;
 }
 
 .ck-content li {
@@ -394,7 +421,7 @@
   &:before {
     box-sizing: border-box;
     content: "";
-    border: 1px solid #333;
+    border: 1px solid var(--ck-content-todo-list-checkmark-border-color);
     border-radius: 2px;
     width: 100%;
     height: 100%;
@@ -425,12 +452,12 @@
 
   &[checked] {
     &:before {
-      background: #26ab33;
-      border-color: #26ab33;
+      background: var(--ck-content-todo-list-checkmark-checked-background);
+      border-color: var(--ck-content-todo-list-checkmark-checked-border-color);
     }
 
     &:after {
-      border-color: #fff;
+      border-color: var(--ck-content-todo-list-checkmark-tick-border-color);
     }
   }
 }
@@ -517,8 +544,20 @@
 }
 
 .ck-content .mention {
-  background: var(--ck-content-color-mention-background);
-  color: var(--ck-content-color-mention-text);
+  background: var(--ck-content-mention-background, var(--ck-content-color-mention-background));
+  color: var(--ck-content-mention-text-color, var(--ck-content-color-mention-text));
+}
+
+:root, :host {
+  --ck-content-page-break-line-color: #c4c4c4;
+  --ck-content-page-break-line-width: 2px;
+  --ck-content-page-break-line-style: dashed;
+  --ck-content-page-break-label-border-color: #c4c4c4;
+  --ck-content-page-break-label-border-width: 1px;
+  --ck-content-page-break-label-border-style: solid;
+  --ck-content-page-break-label-text-color: #333;
+  --ck-content-page-break-label-background: #fff;
+  --ck-content-page-break-label-shadow-color: #00000026;
 }
 
 .ck-content .page-break {
@@ -531,7 +570,7 @@
 
   &:after {
     content: "";
-    border-bottom: 2px dashed #c4c4c4;
+    border-bottom: var(--ck-content-page-break-line-width) var(--ck-content-page-break-line-style) var(--ck-content-page-break-line-color);
     width: 100%;
     position: absolute;
   }
@@ -540,18 +579,18 @@
 .ck-content .page-break__label {
   z-index: 1;
   text-transform: uppercase;
-  color: #333;
+  border: var(--ck-content-page-break-label-border-width) var(--ck-content-page-break-label-border-style) var(--ck-content-page-break-label-border-color);
+  color: var(--ck-content-page-break-label-text-color);
+  background: var(--ck-content-page-break-label-background);
+  box-shadow: 2px 2px 1px var(--ck-content-page-break-label-shadow-color);
   -webkit-user-select: none;
   user-select: none;
-  background: #fff;
-  border: 1px solid #c4c4c4;
   border-radius: 2px;
   padding: .3em .6em;
   font-size: .75em;
   font-weight: bold;
   display: block;
   position: relative;
-  box-shadow: 2px 2px 1px #00000026;
 }
 
 @media print {
@@ -570,6 +609,13 @@
 
 :root, :host {
   --ck-content-table-style-spacing: 1.5em;
+  --ck-content-table-border-color: #b3b3b3;
+  --ck-content-table-border-width: 1px;
+  --ck-content-table-border-style: double;
+  --ck-content-table-header-background: #0000000d;
+  --ck-content-table-cell-border-color: #bfbfbf;
+  --ck-content-table-cell-border-width: 1px;
+  --ck-content-table-cell-border-style: solid;
   --ck-content-color-table-caption-background: #f7f7f7;
   --ck-content-color-table-caption-text: #333;
 }
@@ -603,12 +649,12 @@
   & table.table:not(.layout-table), & figure.table:not(.layout-table) > table {
     border-collapse: collapse;
     border-spacing: 0;
-    border: 1px double #b3b3b3;
+    border: var(--ck-content-table-border-width) var(--ck-content-table-border-style) var(--ck-content-table-border-color);
 
     & > thead, & > tfoot, & > tbody {
       & > tr {
         & > th {
-          background: #0000000d;
+          background: var(--ck-content-table-header-background);
           font-weight: bold;
         }
 
@@ -621,7 +667,7 @@
             margin-bottom: 0;
           }
 
-          border: 1px solid #bfbfbf;
+          border: var(--ck-content-table-cell-border-width) var(--ck-content-table-cell-border-style) var(--ck-content-table-cell-border-color);
           min-width: 2em;
           padding: .4em;
         }
@@ -688,8 +734,8 @@
   word-break: normal;
   overflow-wrap: anywhere;
   text-align: center;
-  color: var(--ck-content-color-table-caption-text);
-  background-color: var(--ck-content-color-table-caption-background);
+  color: var(--ck-content-table-caption-text-color, var(--ck-content-color-table-caption-text));
+  background-color: var(--ck-content-table-caption-background-color, var(--ck-content-color-table-caption-background));
   outline-offset: -1px;
   padding: .6em;
   font-size: .75em;
@@ -733,10 +779,14 @@
 }
 
 :where(:root) {
-    --multicolumn-layout-focus-border-color: var(--link-color, var(--ck-color-focus-border));
+    --multicolumn-layout-focus-border-color: var(--input-focus-outline-color,
+                                                 var(--ck-color-focus-border));
     --multicolumn-layout-stacked-background: var(--accented-background-color,
                                                  var(--ck-color-base-foreground));
+    --multicolumn-layout-stacked-dark-background: #00000038;
+    --multicolumn-layout-border-color: var(--main-border-color, var(--ck-color-base-border));
     --multicolumn-layout-border-radius: 8px;
+    --multicolumn-layout-border-width: 2px;
 }
 
 .ck-content .trilium-multicolumn-layout {
@@ -784,6 +834,10 @@
         column-gap: 12px;
         border-radius: var(--multicolumn-layout-border-radius);
 
+        & > .ck-widget__selection-handle {
+            margin-inline-start: var(--multicolumn-layout-border-radius);
+        }
+
         &.trilium-multicolumn-layout--focused {
             outline: var(--ck-widget-outline-thickness, 3px) solid
                      var(--multicolumn-layout-focus-border-color);
@@ -793,6 +847,15 @@
             border: 0;
             padding-inline: 1rem;
             box-shadow: none;
+        }
+
+        body.mobile & {
+            border: var(--multicolumn-layout-border-width) solid
+                    var(--multicolumn-layout-border-color);
+
+            & > .ck-widget__selection-handle {
+                top: calc(0px - var(--multicolumn-layout-border-width));
+            }
         }
     }
 }
@@ -805,5 +868,146 @@
     .ck-content .trilium-multicolumn-layout.ck-widget
         > .trilium-multicolumn-column:nth-child(even of .trilium-multicolumn-column) {
         background: var(--multicolumn-layout-stacked-background);
+
+        body.mobile.dark-theme & {
+            background: var(--multicolumn-layout-stacked-dark-background);
+        }
+    }
+
+    body.mobile .ck-content .trilium-multicolumn-layout.ck-widget
+        > .trilium-multicolumn-column:nth-last-child(1 of .trilium-multicolumn-column) {
+        border-end-start-radius: calc(var(--multicolumn-layout-border-radius)
+                                      - var(--multicolumn-layout-border-width));
+        border-end-end-radius: calc(var(--multicolumn-layout-border-radius)
+                                    - var(--multicolumn-layout-border-width));
+    }
+}
+
+:where(:root) {
+    --aside-margin-block: .5em;
+    --aside-wrap-gap: 2em;
+    --aside-border-radius: 8px;
+    --aside-padding: .5em 1em;
+    --aside-default-width: 22em;
+    --aside-markdown-default-width: max(33.3%, 250px);
+    --aside-font-size: .85em;
+}
+
+/* Markdown note content: `.markdown-preview` in the client, `.type-code` on a share page. */
+.markdown-preview,
+.ck-content.type-code {
+    --aside-default-width: var(--aside-markdown-default-width);
+}
+
+/* The distance from the top of a line of text to the top of its capitals, in the text's font. */
+@property --_aside-text-top {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
+.ck-content {
+    --_aside-text-top: calc((1lh - 1cap) / 2);
+}
+
+.ck-content aside:not(.admonition) {
+    --_aside-width: var(--aside-width, var(--aside-default-width));
+
+    clear: both;
+    margin: var(--aside-margin-block) auto;
+    border-radius: var(--aside-border-radius);
+    padding: var(--aside-padding);
+    box-sizing: border-box;
+    max-width: 100%;
+    width: var(--aside-width, auto);
+    font-size: var(--aside-font-size);
+    break-inside: avoid;
+
+    &[data-position="left"] {
+        margin-right: auto;
+        margin-left: 0;
+        width: var(--_aside-width);
+    }
+
+    &[data-position="right"] {
+        margin-right: 0;
+        margin-left: auto;
+        width: var(--_aside-width);
+    }
+
+    &:is([data-position="wrap-left"], [data-position="wrap-right"]) {
+        --_aside-wrap-gap: clamp(0px, 100% - var(--_aside-width), var(--aside-wrap-gap));
+
+        clear: none;
+        margin-top: var(--_aside-text-top);
+        width: var(--_aside-width);
+    }
+
+    &[data-position="wrap-left"] {
+        float: left;
+        margin-right: var(--_aside-wrap-gap);
+        margin-left: 0;
+    }
+
+    &[data-position="wrap-right"] {
+        float: right;
+        margin-right: 0;
+        margin-left: var(--_aside-wrap-gap);
+    }
+}
+
+.ck-content aside:not(.admonition),
+.ck-content aside:not(.admonition) > .aside-content {
+    > :first-child {
+        margin-top: 0;
+    }
+
+    > :last-child {
+        margin-bottom: 0;
+    }
+}
+
+.ck-content aside:not(.admonition).ck-widget {
+    padding: 0;
+
+    > .ck-widget__selection-handle {
+        margin-inline-start: var(--aside-border-radius);
+    }
+
+    > .aside-content {
+        box-shadow: none;
+        border: 0;
+        border-radius: inherit;
+        padding: var(--aside-padding);
+        background-color: transparent;
+    }
+
+    > .ck-widget__type-around > .ck-widget__type-around__button {
+        display: none;
+    }
+}
+
+.ck-content :is(h1, h2, h3, h4, h5, h6) {
+    display: flow-root;
+    min-width: min-content;
+}
+
+.ck-content pre {
+    display: flow-root;
+}
+
+.ck-content [data-position="wrap-left"] ~ :is(ul, ol):dir(ltr),
+.ck-content [data-position="wrap-right"] ~ :is(ul, ol):dir(rtl) {
+    display: flow-root;
+}
+
+body.mobile .ck-content aside:not(.admonition) {
+    float: none;
+    clear: both;
+    margin: var(--aside-margin-block) 0;
+    width: auto;
+
+    > .ck-widget__resize-handles > .ck-widget__resize-handle {
+        display: none;
     }
 }

@@ -1,10 +1,24 @@
-import { Modal as BootstrapModal } from "bootstrap";
+import type { Modal } from "bootstrap";
+
+/** Bootstrap's `Modal`, once a module that shows dialogs has loaded it: `Modal.tsx`, or else `dialog.ts`. */
+let BootstrapModal: typeof Modal | undefined;
+
+/** Hands over Bootstrap's `Modal`, which {@link suspendModalFocusTraps} reads the shown modals from. */
+export function setBootstrapModal(loadedModal: typeof Modal) {
+    BootstrapModal = loadedModal;
+}
+
+/** Bootstrap's `Modal`, or `undefined` while nothing has loaded it, when no dialog can be open. */
+export function getBootstrapModal() {
+    return BootstrapModal;
+}
 
 /** Bootstrap's private focus-trap, reachable via `Modal._focustrap` (see {@link suspendModalFocusTraps}). */
 interface BootstrapFocusTrap {
     activate(): void;
     deactivate(): void;
     _isActive: boolean;
+    _config: { autofocus: boolean; trapElement: HTMLElement };
 }
 
 /**
@@ -31,7 +45,7 @@ export function suspendModalFocusTraps(exceptElement?: HTMLElement | null): () =
     for (const modalElement of document.querySelectorAll<HTMLElement>(".modal.show")) {
         if (modalElement === exceptElement) continue;
 
-        const instance = BootstrapModal.getInstance(modalElement) as (BootstrapModal & { _focustrap?: BootstrapFocusTrap }) | null;
+        const instance = BootstrapModal?.getInstance(modalElement) as (Modal & { _focustrap?: BootstrapFocusTrap }) | null | undefined;
         const focustrap = instance?._focustrap;
         if (focustrap?._isActive) {
             focustrap.deactivate();
@@ -41,7 +55,17 @@ export function suspendModalFocusTraps(exceptElement?: HTMLElement | null): () =
 
     return () => {
         for (const focustrap of suspended) {
-            focustrap.activate();
+            reactivate(focustrap);
         }
     };
+}
+
+/** Turns a focus-trap on again, and leaves the focus where it is if its dialog has it. */
+function reactivate(focustrap: BootstrapFocusTrap) {
+    const config = focustrap._config;
+    const { autofocus } = config;
+    // With `autofocus`, `activate()` focuses the dialog itself.
+    config.autofocus = autofocus && !config.trapElement.contains(document.activeElement);
+    focustrap.activate();
+    config.autofocus = autofocus;
 }

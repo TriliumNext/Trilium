@@ -18,8 +18,10 @@ To display the revisions, press the <a class="reference-link" href="../UI%20Ele
     *   <span class="tn-icon bx bx-save"></span> Saving a new revision now.
     *   Checking the interval and limit for this note (see below).
     *   <span class="tn-icon bx bx-trash"></span> Deleting all the revisions of this note.
-*   For supported notes (text, code), changes are highlighted. This behavior can be toggled via the _Highlight changes_ at the top of the dialog.
+*   For supported notes (text, code, Mermaid diagrams), changes are highlighted. This behavior can be toggled via the _Highlight changes_ at the top of the dialog.
     *   The highlighted changes are relative to the **current state of the note**, not to the revision prior to this one.
+    *   A revision that differs too much from the current note is shown without highlighting, under a notice.
+*   Drawn notes (handwriting, canvas, mind maps and spreadsheets) show a picture of the revision instead.
 *   For any given revision, the buttons on the top-right allow operating on it:
     *   <span class="tn-icon bx bx-trash"></span> Deleting the revision.
     *   <span class="tn-icon bx bx-download"></span> Downloading the revision locally.
@@ -55,6 +57,7 @@ Additionally, revisions can also come from somewhere else, and this is indicated
 *   <span class="tn-icon bx bx-code-alt"></span> Generated externally, by <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a>.
 *   <span class="tn-icon bx bx-bot"></span> A modification created by <a class="reference-link" href="../../AI.md">AI</a>.
 *   <span class="tn-icon bx bx-history"></span> A revision is restored, causing the existing note content to be saved as a revision to prevent potential data loss.
+*   <span class="tn-icon bx bx-git-compare"></span> Your unsaved changes, kept because they could not be saved into the note (see _Changes made elsewhere_ below).
 
 #### Snapshot interval
 
@@ -69,3 +72,14 @@ The limit on the number of note snapshots can be configured in the Options → O
 The note limit will not take effect immediately; it will only apply when the note is modified.
 
 You can click the _Erase now_ button under _Erase excess revision snapshots_ to apply the changes immediately.
+
+## Changes made elsewhere
+
+If a note changes elsewhere while you edit it, for example in another window or on another device, Trilium asks which version to keep:
+
+*   _Keep this version_ saves your changes. The other version is kept as a revision.
+*   _Load the other version_ shows the other version. Your changes are kept as a revision.
+
+If the note keeps no revisions, the version you don't choose is discarded.
+
+Your changes are also kept as a revision if the note is converted to another type while you edit it, or if the blocks of an excerpt you edit are changed elsewhere and can no longer be edited apart. A revision that holds only the blocks of an excerpt cannot be restored, but you can copy it.

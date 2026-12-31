@@ -4,7 +4,8 @@
  * the stale-response guard (an older in-flight response must not clobber a newer one), and the
  * re-execution refetch triggered by `searchRefreshed` for the matching ntxId.
  */
-import { deferred, type SearchResultDetailsResponse } from "@triliumnext/commons";
+import type { SearchResultDetailsResponse } from "@triliumnext/commons";
+import { deferred } from "@triliumnext/commons/src/lib/utils.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,6 +117,29 @@ describe("useSearchResultDetails", () => {
 
         expect(observed?.detailsByNoteId.has("a")).toBe(false);
         expect(observed?.detailsByNoteId.get("b")?.noteTitle).toBe("Title b");
+    });
+
+    it("drops the details of a failed fetch, but not for the failure of an older one", async () => {
+        const first = deferred<SearchResultDetailsResponse>();
+        const post = vi.spyOn(server, "post")
+            .mockReturnValueOnce(first as unknown as Promise<unknown>)
+            .mockResolvedValueOnce(makeResponse([ "b" ]))
+            .mockRejectedValueOnce(new Error("offline"));
+        const note = buildNote({ title: "Search", type: "search" });
+
+        await renderHarness({ note, pageNoteIds: [ "a" ], ntxId: "ntx-1" });
+        await renderHarness({ note, pageNoteIds: [ "b" ], ntxId: "ntx-1" });
+        await act(async () => {
+            first.reject(new Error("offline"));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(observed?.detailsByNoteId.has("b")).toBe(true);
+
+        await renderHarness({ note, pageNoteIds: [ "c" ], ntxId: "ntx-1" });
+        await act(async () => {});
+        expect(post).toHaveBeenCalledTimes(3);
+        expect(observed?.detailsByNoteId.size).toBe(0);
+        expect(observed?.loading).toBe(false);
     });
 
     it("refetches when the search note re-executes for the matching ntxId", async () => {

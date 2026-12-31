@@ -97,6 +97,19 @@ function putBlobEntityChange(blobId: string) {
     } as EntityChange);
 }
 
+/**
+ * Stores the text extracted from a blob, already encrypted for a protected one, and records the change.
+ * The blob gets a new date, as sync takes the later of two copies whose hashes differ.
+ */
+function putBlobTextRepresentation(blobId: string, textRepresentation: string) {
+    getSql().execute(
+        /*sql*/`UPDATE blobs SET textRepresentation = ?, dateModified = ?, utcDateModified = ? WHERE blobId = ?`,
+        [textRepresentation, dateUtils.localNowDateTime(), dateUtils.utcNowDateTime(), blobId]
+    );
+
+    putBlobEntityChange(blobId);
+}
+
 function putNoteReorderingEntityChange(parentNoteId: string, componentId?: string) {
     putEntityChange({
         entityName: "note_reordering",
@@ -241,16 +254,27 @@ function fillAllEntityChanges() {
         fillEntityChanges("blobs", "blobId");
         fillEntityChanges("attributes", "attributeId");
         fillEntityChanges("etapi_tokens", "etapiTokenId");
+        fillEntityChanges("notifications", "notificationId");
+        fillEntityChanges("notification_marks", "markId");
+        fillEntityChanges("notification_private_texts", "notificationId");
+        fillEntityChanges("notification_channel_records", "recordId");
         fillEntityChanges("options", "name", "WHERE isSynced = 1");
     });
 }
 
+/** Reads the highest ID again, or `0` in a database without the table, as on the setup screen. */
 function recalculateMaxEntityChangeId() {
-    maxEntityChangeId = getSql().getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
+    const sql = getSql();
+    const hasTable = !!sql.getValue(/*sql*/`SELECT 1 FROM sqlite_master
+        WHERE type = 'table' AND name = 'entity_changes'`);
+    maxEntityChangeId = hasTable
+        ? sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes")
+        : 0;
 }
 
 export default {
     putBlobEntityChange,
+    putBlobTextRepresentation,
     putNoteReorderingEntityChange,
     putEntityChangeForOtherInstances,
     putEntityChangeWithForcedChange,

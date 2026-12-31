@@ -15,10 +15,10 @@ const state = vi.hoisted(() => ({
 // The stand-in holds the value in state and re-reads it when the store changes, as the real hook does
 // through `entitiesReloaded`: the cases below turn on the option moving underneath a mounted page,
 // which a stand-in only returning the current value could not reproduce.
-vi.mock("../../react/hooks", async (importOriginal) => {
+vi.mock("../../react/hooks/options", async (importOriginal) => {
     const { useEffect: onMount, useState: useLocal } = await import("preact/hooks");
     return {
-        ...(await importOriginal<typeof import("../../react/hooks")>()),
+        ...(await importOriginal<typeof import("../../react/hooks/options")>()),
         useTriliumOption: () => {
             const [ value, setValue ] = useLocal(state.stored);
             onMount(() => {
@@ -185,5 +185,27 @@ describe("CustomReplacements", () => {
             { from: "CT", to: "CherryTree" },
             { from: "TN", to: "Trilium No" }
         ]);
+    });
+});
+
+describe("leaving the pair with the pointer or Tab", () => {
+    const leave = (from: HTMLElement, to: HTMLElement | null) => act(() => void from
+        .dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to })));
+
+    it("takes a whole pair, but not while the focus only moves to the other box", () => {
+        const container = renderEditor();
+        const [ fromBox, toBox ] = draftBoxes(container);
+        type(fromBox, "TN");
+        leave(fromBox, document.body);
+        expect(state.writes).toEqual([]);
+        expect(fromBox.value).toBe("TN");
+
+        type(toBox, "Trilium Notes");
+        leave(toBox, fromBox);
+        expect(state.writes).toEqual([]);
+
+        leave(toBox, document.body);
+        expect(stored()).toEqual([ { from: "TN", to: "Trilium Notes" } ]);
+        expect(draftBoxes(container).map((box) => box.value)).toEqual([ "", "" ]);
     });
 });

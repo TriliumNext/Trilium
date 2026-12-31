@@ -9,7 +9,8 @@ import {
     Dispatch, StateUpdater, useCallback, useEffect, useMemo, useRef, useState
 } from "preact/hooks";
 
-import { type HighlightedTokenInfo, normalizeBoardGroupBy } from "@triliumnext/commons";
+import type { HighlightedTokenInfo } from "@triliumnext/commons";
+import { normalizeBoardGroupBy } from "@triliumnext/commons/src/lib/board_columns.js";
 
 import appContext from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
@@ -32,12 +33,18 @@ import {
 import type { SortContext } from "../sorting";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import { FormListItem } from "../../react/FormList";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useLingeringTrue, useTrackedElement } from "../../react/hooks/dom";
 import {
-    useContextualShortcutHints, useEffectiveReadOnly, useLingeringTrue, useNoteContext, useNoteLabel,
-    useNoteLabelBoolean, useNoteLabelInt, useNoteLabelWithDefault, useNoteTypeOptions,
-    useSetContextData, useTrackedElement, useTriliumEvent
-} from "../../react/hooks";
+    useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteLabelWithDefault
+} from "../../react/hooks/note";
+import {
+    useEffectiveReadOnly, useNoteContext, useSetContextData
+} from "../../react/hooks/note_context";
+import { useContextualShortcutHints } from "../../react/hooks/shortcuts";
+import { useNoteTypeOptions } from "../../react/hooks/note_types";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
+import { RAIL_EXIT_MS, RailStand, RailStandContext } from "../../react/OverlayRail";
 import { type TemplateChoiceConfig, useTemplateChoice } from "../../react/TemplateDropdown";
 import { ShortcutHintOverlayButton } from "../../shortcut_hints/shortcut_hint_button";
 import { onWheelHorizontalScroll } from "../../widget_utils";
@@ -45,7 +52,7 @@ import { useDragPan } from "../../react/drag_pan";
 import { FLIP_SETTLE_MS, useFlip } from "../../react/flip";
 import { SelectionContext, SelectionStore } from "../../react/selection";
 import { CollectionFilterInput, useCollectionFilter } from "../collection_filter";
-import { BoardRailContext, RAIL_EXIT_MS, RailStand, SelectionToolbar } from "./card_toolbar";
+import { SelectionToolbar } from "./card_toolbar";
 import BoardHeaderTools from "./selection_bar";
 import { ViewModeProps } from "../interface";
 import Api, { getPendingWrites, PendingColumnWrites, settleColumn } from "./api";
@@ -362,7 +369,7 @@ const READ_ONLY_BOARD_HINTS: ShortcutHintDefinition = [
  */
 export default function BoardView(props: ViewModeProps<BoardViewData>) {
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(props.note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(props.note, noteContext) || !!props.isReadOnly;
     const editing = useBoardEditing(!isReadOnly);
     const [ waitsForEditing ] = useState(!isReadOnly && editing === undefined);
     if (waitsForEditing && editing === undefined) {
@@ -916,8 +923,12 @@ function Board({
         // least once, or there is no container to notice the tab being shown and it stays empty.
         // Nothing is deferred where the active tab cannot be read, so an answer that has yet to
         // arrive leaves the board drawn rather than blank.
+        // Only a board in a tab is deferred. A detached context, such as the quick edit popup's,
+        // is never the active tab, and nothing shows it the way a tab switch does.
         const shownTab = appContext.tabManager?.getActiveMainContext();
-        if (byColumn && noteContext && shownTab && shownTab !== noteContext.getMainContext()) {
+        const ownTab = shownTab && noteContext?.getMainContext();
+        if (byColumn && ownTab && ownTab !== shownTab
+                && appContext.tabManager.mainNoteContexts.includes(ownTab)) {
             isStale.current = true;
             return;
         }
@@ -1468,7 +1479,7 @@ function Board({
                 <SelectionContext.Provider value={selection}>
                 <BoardOverlayHostContext.Provider value={containerRef}>
                 <BoardSelectionModeContext.Provider value={isSelecting}>
-                <BoardRailContext.Provider value={railStand}>
+                <RailStandContext.Provider value={railStand}>
                     {byColumn && columns && <div
                         ref={containerRef}
                         className={clsx("board-view-container", {
@@ -1629,7 +1640,7 @@ function Board({
                             }}
                         />
                     )}
-                </BoardRailContext.Provider>
+                </RailStandContext.Provider>
                 </BoardSelectionModeContext.Provider>
                 </BoardOverlayHostContext.Provider>
                 </SelectionContext.Provider>

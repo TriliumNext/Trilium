@@ -19,7 +19,7 @@ vi.mock("../../services/server", () => ({
 
 // Fully mocked: the real hooks module imports half the app (app_context, keyboard actions) at module
 // scope, and capturing the handler is what lets a test drive the entity-change path directly.
-vi.mock("../react/hooks", () => ({
+vi.mock("../react/hooks/events", () => ({
     useTriliumEvent: (_name: string, handler: (data: { loadResults: unknown }) => void) => {
         mocks.entitiesReloadedHandler = handler;
     }
@@ -112,5 +112,22 @@ describe("useNoteMetadata", () => {
         vi.advanceTimersByTime(10_000);
 
         expect(serverGet).toHaveBeenCalledWith(`notes/${note.noteId}/metadata`);
+    });
+
+    it("refreshes for a change of its own content only", async () => {
+        vi.useFakeTimers();
+        const note = buildNote({ title: "Saved" });
+        await renderProbe(note);
+        const requestsFor = async (reloadedNoteId: string) => {
+            serverGet.mockClear();
+            mocks.entitiesReloadedHandler?.({ loadResults: {
+                isNoteReloaded: () => false,
+                isNoteContentReloaded: (noteId: string) => noteId === reloadedNoteId
+            } });
+            await vi.advanceTimersByTimeAsync(10_000);
+            return serverGet.mock.calls.length;
+        };
+        expect(await requestsFor("another")).toBe(0);
+        expect(await requestsFor(note.noteId)).toBe(1);
     });
 });

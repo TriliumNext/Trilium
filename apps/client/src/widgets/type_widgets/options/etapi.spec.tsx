@@ -38,12 +38,17 @@ vi.mock("./components/OptionsPageHeader", () => ({
     default: ({ below }: { below?: preact.ComponentChildren }) => <div className="header-stub">{below}</div>
 }));
 
+import type { EventData } from "../../../components/app_context";
+import Component from "../../../components/component";
+import { ParentComponent } from "../../react/react_utils";
 import EtapiSettings from "./etapi";
 
 let host: HTMLElement;
+let component: Component;
 
 beforeEach(() => {
     mocks.tokens.current = [];
+    component = new Component();
     host = document.body.appendChild(document.createElement("div"));
 });
 
@@ -55,7 +60,11 @@ afterEach(() => {
 
 async function open() {
     await act(async () => {
-        render(<EtapiSettings />, host);
+        render(
+            <ParentComponent.Provider value={component}>
+                <EtapiSettings />
+            </ParentComponent.Provider>,
+            host);
     });
 }
 
@@ -111,6 +120,26 @@ describe("the ETAPI tokens once there are some", () => {
 
         await act(async () => rename.click());
         expect(mocks.patch).toHaveBeenCalledWith("etapi-tokens/def", { name: "A token" });
+
+        mocks.patch.mockClear();
+        mocks.prompt.mockResolvedValueOnce("  ");
+        await act(async () => rename.click());
+        expect(mocks.patch).not.toHaveBeenCalled();
+    });
+
+    it("lists a token made elsewhere once the tokens have changed", async () => {
+        await open();
+        mocks.tokens.current = mocks.tokens.current.slice(0, 1);
+        const reload = (hasEtapiTokenChanges: boolean) => act(async () => {
+            await component.handleEvent("entitiesReloaded", {
+                loadResults: { hasEtapiTokenChanges }
+            } as unknown as EventData<"entitiesReloaded">);
+        });
+
+        await reload(false);
+        expect(tokenRows()).toHaveLength(2);
+        await reload(true);
+        expect(tokenRows()).toHaveLength(1);
     });
 
     it("asks before deleting, and does nothing at all when the answer is no", async () => {

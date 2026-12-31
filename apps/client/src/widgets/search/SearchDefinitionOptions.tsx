@@ -1,3 +1,4 @@
+import type { FieldEditor } from "@triliumnext/codemirror/src/field_editor";
 import { AttributeType } from "@triliumnext/commons";
 import clsx from "clsx";
 import { ComponentChildren, RefObject, VNode } from "preact";
@@ -15,7 +16,9 @@ import { CardSection } from "../react/Card";
 import FormSelect from "../react/FormSelect";
 import FormTextBox from "../react/FormTextBox";
 import HelpRemoveButtons from "../react/HelpRemoveButtons";
-import { useNoteLabel, useNoteRelation, useTooltip } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useNoteLabel, useNoteRelation } from "../react/hooks/note";
+import { useTooltip } from "../react/hooks/tooltip";
 import Icon from "../react/Icon";
 import NoteAutocomplete from "../react/NoteAutocomplete";
 import SearchStringEditor from "./SearchStringEditor";
@@ -189,6 +192,14 @@ function SearchStringOption({ note, refreshResults, flushRef, error, ...restProp
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ note ]);
 
+    // Without focus, the editor takes the query that replaces this one when it arrives.
+    const editorRef = useRef<FieldEditor | undefined>(undefined);
+    useTriliumEvent("beforeSearchStringReplace", ({ noteId }) => {
+        if (noteId !== note.noteId) return;
+        spacedUpdate.discard(note.noteId);
+        editorRef.current?.contentDOM.blur();
+    });
+
     useEffect(() => {
         flushRef.current = () => spacedUpdate.updateNowIfNecessary();
         return () => {
@@ -224,6 +235,7 @@ function SearchStringOption({ note, refreshResults, flushRef, error, ...restProp
                 placeholder={t("search_string.placeholder")}
                 noteId={note.noteId}
                 currentValue={searchString ?? ""}
+                editorRef={editorRef}
                 onChange={text => {
                     currentValue.current = text;
                     spacedUpdate.scheduleUpdate();

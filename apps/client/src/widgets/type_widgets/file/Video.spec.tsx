@@ -10,6 +10,7 @@ const source: MediaSource = {
     id: "vid1",
     title: "Holiday",
     mime: "video/mp4",
+    kind: "video",
     streamUrl: "api/notes/vid1/open-partial?v=blobV",
     fullUrl: "api/notes/vid1/open?v=blobV"
 };
@@ -71,6 +72,8 @@ describe("VideoPreview", () => {
             await press("ArrowRight");
             expect(video.currentTime).toBe(100);
 
+            await press("ArrowLeft", { ctrlKey: true });
+            expect(video.currentTime).toBe(40);
             video.currentTime = 5;
             await press("ArrowLeft");
             expect(video.currentTime).toBe(0);

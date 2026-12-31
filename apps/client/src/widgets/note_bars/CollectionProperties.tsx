@@ -3,8 +3,8 @@ import "./CollectionProperties.css";
 import { SearchResultDetails, SearchResultDetailsResponse } from "@triliumnext/commons";
 import clsx from "clsx";
 import { t } from "i18next";
-import { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { ComponentChildren, createContext } from "preact";
+import { useContext, useRef, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
 import FNote from "../../entities/fnote";
@@ -12,31 +12,21 @@ import dialogService from "../../services/dialog";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { getErrorMessage, isShare } from "../../services/utils";
-import { resolveViewType, ViewTypeOptions } from "../collections/interface";
+import { ICON_MAPPINGS, resolveViewType, ViewTypeOptions } from "../collections/interface";
 import { searchTermsFor } from "../collections/search/SearchResultCard";
 import ActionButton from "../react/ActionButton";
 import { Card } from "../react/Card";
 import Dropdown from "../react/Dropdown";
 import { FormDropdownDivider, FormListItem } from "../react/FormList";
-import { useNoteContext, useNoteLabel, useNoteProperty, useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
+import { useNoteContext } from "../react/hooks/note_context";
 import Icon from "../react/Icon";
 import Modal from "../react/Modal";
 import {
     CheckBoxProperty, NumberProperty, PropertyHelp, ViewProperty, ViewPropertySection
 } from "../react/NotePropertyMenu";
 import { bookPropertiesConfig } from "./collection-properties-config";
-
-export const ICON_MAPPINGS: Record<ViewTypeOptions, string> = {
-    grid: "bx bxs-grid",
-    list: "bx bx-list-ul",
-    searchPreview: "bx bx-news",
-    calendar: "bx bx-calendar",
-    table: "bx bx-table",
-    geoMap: "bx bx-map-alt",
-    board: "bx bx-columns",
-    presentation: "bx bx-rectangle",
-    dashboard: "bx bxs-dashboard"
-};
 
 export const VIEW_TYPE_MAPPINGS: Record<ViewTypeOptions, string> = {
     grid: t("book_properties.grid"),
@@ -47,7 +37,8 @@ export const VIEW_TYPE_MAPPINGS: Record<ViewTypeOptions, string> = {
     geoMap: t("book_properties.geo-map"),
     board: t("book_properties.board"),
     presentation: t("book_properties.presentation"),
-    dashboard: t("book_properties.dashboard")
+    dashboard: t("book_properties.dashboard"),
+    tasks: t("book_properties.tasks")
 };
 
 const MAX_OPEN_TABS = 50;
@@ -75,6 +66,8 @@ export const MAX_NESTING_DEPTH_PROPERTY: NumberProperty & PropertyHelp = {
 
 interface CollectionPropertiesProps {
     note: FNote;
+    /** The view's controls on the left of the bar, after the view type switcher and the settings. */
+    leftChildren?: ComponentChildren;
     centerChildren?: ComponentChildren;
     rightChildren?: ComponentChildren;
     /** Entries appended below a divider at the end of the settings dropdown. */
@@ -82,18 +75,29 @@ interface CollectionPropertiesProps {
 }
 
 /**
+ * Which of its own controls {@link CollectionProperties} shows, for a collection embedded where its view
+ * type cannot change or its settings are out of place, such as on a presentation slide.
+ */
+export const CollectionControls = createContext({ viewTypeSwitcher: true, viewOptions: true });
+
+/**
  * The bar above a collection that switches its view, sets its options and holds the view's own
  * controls, such as a calendar's navigation. A shared page keeps only the view's own controls, as a
- * visitor cannot change the note, and has no bar for a view without any.
+ * visitor cannot change the note, and so does a collection whose `CollectionControls` are all off.
+ * Either has no bar for a view without controls of its own, apart from a saved search outside a
+ * shared page, whose bar opens its results.
  */
 export default function CollectionProperties(props: CollectionPropertiesProps) {
-    return isShare && !props.centerChildren && !props.rightChildren
-        ? null
-        : <CollectionPropertiesBar {...props} />;
+    const controls = useContext(CollectionControls);
+    const hasViewControls = !!(props.leftChildren || props.centerChildren || props.rightChildren);
+    const hasOwnControls = !isShare
+        && (controls.viewTypeSwitcher || controls.viewOptions || props.note.type === "search");
+    return hasViewControls || hasOwnControls ? <CollectionPropertiesBar {...props} /> : null;
 }
 
 function CollectionPropertiesBar({
     note,
+    leftChildren,
     centerChildren,
     rightChildren,
     optionsChildren
@@ -101,14 +105,20 @@ function CollectionPropertiesBar({
     const [ viewType, setViewType ] = useViewType(note);
     const noteType = useNoteProperty(note, "type");
     const [ isOpening, setIsOpening ] = useState(false);
+    const controls = useContext(CollectionControls);
 
     return ([ "book", "search" ].includes(noteType ?? "") &&
         <div className="collection-properties">
             <div className="left-container">
                 {!isShare && <>
-                    <ViewTypeSwitcher noteType={noteType} viewType={viewType} setViewType={setViewType} />
-                    <ViewOptions note={note} viewType={viewType} optionsChildren={optionsChildren} />
+                    {controls.viewTypeSwitcher && (
+                        <ViewTypeSwitcher noteType={noteType} viewType={viewType} setViewType={setViewType} />
+                    )}
+                    {controls.viewOptions && (
+                        <ViewOptions note={note} viewType={viewType} optionsChildren={optionsChildren} />
+                    )}
                 </>}
+                {leftChildren}
             </div>
             <div className="center-container">
                 {centerChildren}
@@ -213,7 +223,7 @@ function ViewTypeSwitcher({ noteType, viewType, setViewType }: {
             checked={viewType === key}
             checkable
             icon={ICON_MAPPINGS[key]}
-            badges={key === "dashboard" ? [{ text: t("note_types.beta-feature") }] : undefined}
+            badges={key === "dashboard" || key === "tasks" ? [{ text: t("note_types.beta-feature") }] : undefined}
         >{VIEW_TYPE_MAPPINGS[key]}</FormListItem>
     );
     // Keyboard shortcut
@@ -311,6 +321,7 @@ export function CollectionPropertiesDialog({ className, title, show, stackable, 
     return (
         <Modal
             className={clsx("collection-properties-dialog", className)}
+            portal
             title={title}
             size="lg"
             scrollable

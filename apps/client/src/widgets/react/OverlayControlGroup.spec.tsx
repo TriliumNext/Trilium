@@ -4,10 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The bootstrap tooltip needs real layout; capture what it would have been given instead.
 const { staticTooltipSpy } = vi.hoisted(() => ({ staticTooltipSpy: vi.fn() }));
-vi.mock("./hooks", () => ({ useStaticTooltip: staticTooltipSpy }));
+vi.mock("./hooks/tooltip", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./hooks/tooltip")>()),
+    useStaticTooltip: staticTooltipSpy
+}));
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 
-import OverlayControlGroup, { OverlayControlButton, OverlayFullscreenButton, ZoomControls } from "./OverlayControlGroup";
+import { FormListItem } from "./FormList";
+import OverlayControlGroup, {
+    OverlayControlButton, OverlayControlDropdown, OverlayFullscreenButton, ZoomControls
+} from "./OverlayControlGroup";
 
 let container: HTMLDivElement;
 
@@ -169,9 +175,40 @@ describe("OverlayControlGroup", () => {
             </OverlayControlGroup>
         );
 
-        expect(tooltipFor("Zoom out")).toEqual({ title: "Zoom out", placement: "bottom" });
+        // Never flipped to a side, where the tooltip would cover the neighbouring buttons, and shown
+        // without a fade.
+        expect(tooltipFor("Zoom out")).toEqual({
+            title: "Zoom out", placement: "bottom", fallbackPlacements: [ "bottom" ], animation: false
+        });
         // A button placed unlike its neighbours overrides what the group hands down.
-        expect(tooltipFor("Elsewhere")).toEqual({ title: "Elsewhere", placement: "left" });
+        expect(tooltipFor("Elsewhere")).toEqual({
+            title: "Elsewhere", placement: "left", fallbackPlacements: [ "left" ], animation: false
+        });
+    });
+
+    it("names its shortcut in the tooltip, but not in the button's name", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlButton title="Overview" icon="bx-grid-horizontal" shortcut="O" />
+                <OverlayControlButton title="Next slide" icon="bx-chevron-right" shortcut="Space" />
+            </OverlayControlGroup>
+        );
+
+        // As keycaps, which the tooltip shows as markup it builds itself.
+        expect(tooltipFor("Overview")).toMatchObject({
+            title: "Overview <kbd>O</kbd>", html: true, sanitize: false
+        });
+        expect(tooltipFor("Next slide")?.title).toMatch(/^Next slide <kbd>.+<\/kbd>$/);
+    });
+
+    it("escapes a title shown beside the keycaps of its shortcut", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlButton title="Insert <hr>" icon="bx-minus" shortcut="H" />
+            </OverlayControlGroup>
+        );
+
+        expect(tooltipFor("Insert <hr>")?.title).toBe("Insert &lt;hr&gt; <kbd>H</kbd>");
     });
 
     it("opens tooltips away from the bottom edge unless told otherwise", () => {
@@ -279,6 +316,69 @@ describe("OverlayControlGroup", () => {
 
         expect(container.querySelector("button")?.textContent).toBe("250%");
         expect(staticTooltipSpy.mock.calls.at(-1)?.[1]).toBe(first);
+    });
+});
+
+describe("OverlayControlDropdown", () => {
+    it("draws an icon button named by its title, without Bootstrap's look, that opens its menu", async () => {
+        mount(
+            <OverlayControlGroup placement="bottom-end">
+                <OverlayControlButton title="Add" icon="bx-plus" />
+                <OverlayControlDropdown title="More" icon="bx-chevron-down">
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        );
+
+        const toggle = container.querySelector<HTMLButtonElement>(".tn-overlay-control-dropdown > button");
+        expect(toggle?.getAttribute("aria-label")).toBe("More");
+        expect(toggle?.classList.contains("tn-overlay-icon-button")).toBe(true);
+        expect(toggle?.classList.contains("bx-chevron-down")).toBe(true);
+        expect(toggle?.classList.contains("btn")).toBe(false);
+
+        await act(async () => toggle?.click());
+        await vi.waitFor(() => {
+            expect(document.querySelector(".tn-popup li.dropdown-item")?.textContent?.trim()).toBe("Row");
+        });
+        await act(async () => toggle?.click());
+    });
+
+    it("marks the button as opening a menu only when asked", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlDropdown title="Insert" icon="bx-plus" menuIndicator>
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+                <OverlayControlDropdown title="More" icon="bx-chevron-down">
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        );
+
+        const [ marked, plain ] = container.querySelectorAll(".tn-overlay-control-dropdown > button");
+        expect(marked).toBeDefined();
+        expect(marked.getAttribute("aria-label")).toBe("Insert");
+        expect([ ...marked.querySelectorAll(".bx") ].map((mark) => [ ...mark.classList ].find((name) => name !== "bx")))
+            .toEqual([ "bx-plus", "bx-chevron-down" ]);
+        expect(plain.querySelector(".bx-chevron-down")).toBeNull();
+        expect(plain.classList.contains("bx-chevron-down")).toBe(true);
+    });
+
+    it("holds the button down while its choice is in force", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlDropdown title="Shapes" icon="bx-square" menuIndicator active>
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+                <OverlayControlDropdown title="More" icon="bx-dots-vertical-rounded">
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        );
+
+        const [ held, plain ] = container.querySelectorAll(".tn-overlay-control-dropdown > button");
+        expect(held?.classList.contains("active")).toBe(true);
+        expect(plain?.classList.contains("active")).toBe(false);
     });
 });
 

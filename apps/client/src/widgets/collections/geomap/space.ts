@@ -8,17 +8,22 @@
  * (see {@link imageSpace}).
  */
 
-import { GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE, MAP_POSITION_ATTRIBUTE, MAP_SHAPE_ATTRIBUTE } from "@triliumnext/commons";
+import {
+    GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE, MAP_POSITION_ATTRIBUTE, MAP_SHAPE_ATTRIBUTE
+} from "@triliumnext/commons/src/lib/notes.js";
 import { MercatorCoordinate } from "maplibre-gl";
 import { createContext } from "preact";
 
 import { GPX_MIME } from "../../../services/gpx";
 
 import type { Bounds } from "./coordinates";
+import { NOTE_ZOOM } from "./results";
 import { CIRCLE_SEGMENTS, type GeoShape, parseGeoShape, readShape, serializeGeoShape, shapeRing, writeShape } from "./shapes";
 
 export interface MapSpace {
     kind: "geo" | "image";
+    /** The zoom level a note found by searching is shown at. */
+    noteZoom: number;
     /** The label a marker note stores its position in. */
     locationAttribute: string;
     /** The label a shape note stores its geometry in. */
@@ -42,6 +47,7 @@ interface LabelSource {
 
 export const geoSpace: MapSpace = {
     kind: "geo",
+    noteZoom: NOTE_ZOOM,
     locationAttribute: GEO_LOCATION_ATTRIBUTE,
     shapeAttribute: GEO_SHAPE_ATTRIBUTE,
     parseLocation,
@@ -57,6 +63,16 @@ export const MapSpaceContext = createContext<MapSpace>(geoSpace);
 /** Where the note stands on a map in this space, as `[lng, lat]`, or `null` for nowhere. */
 export function locationOf(note: LabelSource, space: MapSpace) {
     return space.parseLocation(note.getLabelValue(space.locationAttribute));
+}
+
+/**
+ * The distance between two `[lng, lat]` points as they are drawn, in Mercator units. It orders the
+ * notes of an image map, where a distance on the globe follows the latitude the image is laid at.
+ */
+export function drawnDistance(a: [number, number], b: [number, number]) {
+    const [ ax, ay ] = toMercator(a);
+    const [ bx, by ] = toMercator(b);
+    return Math.hypot(ax - bx, ay - by);
 }
 
 /** The shape the note draws on a map in this space, or `null` for none. */
@@ -139,6 +155,9 @@ const IMAGE_MARGIN = 0.25;
 /** How many zoom levels past the image's own resolution the camera can go. */
 const IMAGE_OVERZOOM = 2;
 
+/** How many zoom levels past the image's own resolution a note found by searching is shown at. */
+const IMAGE_NOTE_OVERZOOM = 1;
+
 /** How finely a stored coordinate resolves the image, in parts of a pixel: a hundredth of a pixel
  *  is finer than any click lands. */
 const STORED_PARTS_OF_PIXEL = 100;
@@ -220,18 +239,20 @@ export function imageSpace({ width, height }: ImageSize, extent?: ImageExtent | 
     const margin = longerSide * IMAGE_MARGIN;
     const [ west, north ] = pixelToLngLat([ -margin, -margin ]);
     const [ east, south ] = pixelToLngLat([ width + margin, height + margin ]);
+    // MapLibre's world is 512 pixels across at zoom 0, and doubles with each level.
+    const nativeZoom = Math.log2(longerSide / (IMAGE_EXTENT * 512));
     const topLeftLngLat = pixelToLngLat([ 0, 0 ]);
     const bottomRightLngLat = pixelToLngLat([ width, height ]);
 
     return {
         kind: "image",
+        noteZoom: nativeZoom + IMAGE_NOTE_OVERZOOM,
         locationAttribute: MAP_POSITION_ATTRIBUTE,
         shapeAttribute: MAP_SHAPE_ATTRIBUTE,
         corners: [ topLeftLngLat, pixelToLngLat([ width, 0 ]), bottomRightLngLat, pixelToLngLat([ 0, height ]) ],
         bounds: [ [ topLeftLngLat[0], bottomRightLngLat[1] ], [ bottomRightLngLat[0], topLeftLngLat[1] ] ],
         maxBounds: [ [ west, south ], [ east, north ] ],
-        // MapLibre's world is 512 pixels across at zoom 0, and doubles with each level.
-        maxZoom: Math.log2(longerSide / (IMAGE_EXTENT * 512)) + IMAGE_OVERZOOM,
+        maxZoom: nativeZoom + IMAGE_OVERZOOM,
         size: { width, height },
         extent: { topLeft: [ left, top ], bottomRight: [ right, bottom ] },
         toLngLat,

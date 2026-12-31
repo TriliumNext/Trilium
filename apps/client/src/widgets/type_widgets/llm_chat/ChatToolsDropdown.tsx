@@ -1,15 +1,21 @@
 import "./ChatToolsDropdown.css";
 
-import { LLM_PERMISSION_MODES, type LlmPermissionMode } from "@triliumnext/commons";
+import type { LlmPermissionMode } from "@triliumnext/commons";
+import { LLM_PERMISSION_MODES } from "@triliumnext/commons/src/lib/llm_api.js";
 import clsx from "clsx";
 import { useMemo } from "preact/hooks";
 
 import appContext from "../../../components/app_context.js";
 import { t } from "../../../services/i18n.js";
-import { readSearchProviders, resolveWebSearch, type SearchProviderOption, type WebSearchState } from "../../../services/llm_providers.js";
+import {
+    readSearchProviders, resolveWebSearch, type SearchProviderOption, type WebSearchState
+} from "../../../services/llm_providers.js";
+import { getComposerToggleProps } from "../../react/Composer.js";
 import Dropdown from "../../react/Dropdown.js";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../../react/FormList.js";
-import { useTriliumOption } from "../../react/hooks.js";
+import {
+    FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem
+} from "../../react/FormList.js";
+import { useTriliumOption } from "../../react/hooks/options.js";
 import Icon from "../../react/Icon.js";
 import { providerIcon } from "../options/llm/provider_icons.js";
 import type { UseLlmChatReturn } from "./useLlmChat.js";
@@ -43,20 +49,22 @@ export default function ChatToolsDropdown({ enableNoteTools, onNoteToolsChange, 
 
     return (
         <Dropdown
-            text={<Icon icon="bx bx-shield-quarter" className={clsx("llm-chat-tools-icon", anyActive && "llm-chat-tools-on")} />}
-            buttonClassName="llm-chat-model-select llm-chat-tools-button"
+            {...getComposerToggleProps({
+                icon: "bx bx-shield-quarter",
+                iconClassName: clsx("llm-chat-tools-icon", anyActive && "llm-chat-tools-on"),
+                title: t("llm_chat.tools")
+            })}
             className="llm-chat-tools"
-            title={t("llm_chat.tools")}
-            titlePosition="top"
             placement="top-start"
             disabled={disabled}
+            mobileBottomSheet
         >
             <FormListToggleableItem
                 icon="bx bx-note"
                 title={t("llm_chat.note_tools")}
                 description={t("llm_chat.note_tools_description")}
                 currentValue={enableNoteTools}
-                onChange={onNoteToolsChange}
+                onChange={(newValue) => onNoteToolsChange(newValue)}
             />
 
             <FormDropdownSubmenu

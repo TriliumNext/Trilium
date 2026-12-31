@@ -1,6 +1,10 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { AttributionControl, type ErrorEvent as MapErrorEvent, Map as MapLibreGLMap, MapMouseEvent, type Point, type RequestTransformFunction, ScaleControl, setWorkerUrl, type StyleSpecification, type TransformStyleFunction } from "maplibre-gl";
+import {
+    AttributionControl, type ErrorEvent as MapErrorEvent, Map as MapLibreGLMap, MapMouseEvent,
+    type Point, type RequestTransformFunction, ScaleControl, setWorkerUrl, type StyleSpecification,
+    type TransformStyleFunction
+} from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { ComponentChildren, createContext, RefObject } from "preact";
 import { useEffect, useImperativeHandle, useRef, useState } from "preact/hooks";
@@ -8,7 +12,8 @@ import { useEffect, useImperativeHandle, useRef, useState } from "preact/hooks";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
 import { getMeasurementSystem } from "../../../utils/formatters";
-import { useElementSize, useSyncedRef, useTriliumOption } from "../../react/hooks";
+import { useElementSize, useSyncedRef } from "../../react/hooks/dom";
+import { useTriliumOption } from "../../react/hooks/options";
 import NoItems from "../../react/NoItems";
 import { DEFAULT_RASTER_MAX_ZOOM, type MapLayer } from "./map_layer";
 
@@ -318,11 +323,15 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         };
     }, [ map, layerData ]);
 
+    // The centers passed to `viewportChanged`. `GeoView` passes them back as `coordinates` when it
+    // next renders, and the camera can be moving again by then, so they must not be applied.
+    const reportedCenters = useRef(new WeakSet<object>());
+
     // React to coordinate changes.
     useEffect(() => {
-        if (!map) return;
-        map.setCenter(toCenter(coordinates));
-        map.setZoom(zoom);
+        if (!map || reportedCenters.current.has(coordinates)) return;
+        // One call, because MapLibre limits the center to what the current zoom allows.
+        map.jumpTo({ center: toCenter(coordinates), zoom });
     }, [ map, coordinates, zoom ]);
 
     // Viewport callback. MapLibre fires "moveend" for every camera change, including zooming.
@@ -330,8 +339,10 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         if (!map) return;
 
         const updateFn = () => {
-            const center = map.getCenter();
-            viewportChanged({ lat: center.lat, lng: center.lng }, map.getZoom());
+            const { lat, lng } = map.getCenter();
+            const center = { lat, lng };
+            reportedCenters.current.add(center);
+            viewportChanged(center, map.getZoom());
         };
         map.on("moveend", updateFn);
 

@@ -1,19 +1,29 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
-import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
+import {
+    defaultKeymap, history, historyKeymap, indentLess, indentMore, isolateHistory
+} from "@codemirror/commands";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, runScopeHandlers, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
+import {
+    defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
+} from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
-    type Extension
+    type Extension, type Text
 } from "@codemirror/state";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
-import { CodeMirror as VimEditor, vim } from "@replit/codemirror-vim";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
-import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import {
+    addStatistics, countText, type TextStatistics
+} from "@triliumnext/commons/src/lib/text_statistics.js";
+import { loadLanguageExtension } from "./syntax_highlighting.js";
+import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
+import arrowKeyScrolling from "./extensions/arrow_key_scrolling.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
+import { isInHostSelection, selectInHost, selectOutsideHost } from "./extensions/host_selection.js";
 import { isHostedCompletionShown } from "./extensions/hosted_completion.js";
+import instantScroll from "./extensions/instant_scroll.js";
 import type SharedHistory from "./shared_history.js";
 import {
     buildTypeCompletion, type ScriptApiContext, type TypeCompleter
@@ -31,6 +41,7 @@ export {
     type TypeCompletionEntry
 } from "./type_completion/index.js";
 export { triliumLogHighlighter } from "./extensions/trilium_log_highlighter.js";
+export { readRanges, tokenRangeField, type TokenRange } from "./token_ranges.js";
 
 // Custom keymap to prevent Ctrl+Enter from inserting a newline
 // This allows the parent application to handle the shortcut (e.g., for "Run Active Note")
@@ -76,12 +87,19 @@ type ContentChangedListener = () => void;
 
 export interface EditorConfig {
     parent: HTMLElement;
+    /** The text that the editor starts with, outside the undo history. */
+    doc?: string;
     placeholder?: string;
     lineWrapping?: boolean;
     /** Whether to show the line numbers in the gutter. Defaults to true. */
     lineNumbers?: boolean;
     vimKeybindings?: boolean;
     readOnly?: boolean;
+    /**
+     * Whether the arrow keys scroll the code while the editor is read-only, instead of moving its
+     * hidden cursor. Defaults to false.
+     */
+    hasArrowKeyScrolling?: boolean;
     /** Disables some of the nice-to-have features (bracket matching, syntax highlighting, indentation markers) in order to improve performance. */
     preferPerformance?: boolean;
     tabIndex?: number;
@@ -95,6 +113,13 @@ export interface EditorConfig {
      * type, sets it to true.
      */
     allowKeyboardSuggestions?: boolean;
+    /**
+     * Whether a script gets the completions, hover docs and diagnostics of a TypeScript language
+     * service, which takes tens of megabytes per editor. Defaults to true.
+     */
+    hasLanguageService?: boolean;
+    /** Translations of the texts of CodeMirror, by the English text. */
+    phrases?: Record<string, string>;
     onContentChanged?: ContentChangedListener;
 }
 
@@ -129,7 +154,11 @@ export default class CodeMirror extends EditorView {
     private searchHighlightCompartment: Compartment;
     private typeCompletionCompartment: Compartment;
     private completionSourceCompartment: Compartment;
+    private vimCompartment: Compartment;
+    private hasVimKeybindings: boolean;
     private searchPlugin?: SearchHighlighter | null;
+    /** The highlighter that the latest search installed. */
+    private latestSearchHighlighter: ReturnType<typeof createSearchHighlighter> | null = null;
     private sharedHistory: SharedHistory | null = null;
     private namedCompartments = new Map<string, Compartment>();
     /** Named completion sources aggregated into the editor's single autocompletion. */
@@ -157,21 +186,18 @@ export default class CodeMirror extends EditorView {
         const searchHighlightCompartment = new Compartment();
         const typeCompletionCompartment = new Compartment();
         const completionSourceCompartment = new Compartment();
+        const vimCompartment = new Compartment();
 
-        let extensions: Extension[] = [];
-
-        if (config.vimKeybindings) {
-            extensions.push(vim());
-        }
-
-        extensions = [
-            ...extensions,
-            languageCompartment.of([]),
-            lineWrappingCompartment.of(config.lineWrapping ? EditorView.lineWrapping : []),
+        let extensions: Extension[] = [
+            vimCompartment.of([]),
+            languageCompartment.of(noExtension),
+            lineWrappingCompartment.of(config.lineWrapping ? EditorView.lineWrapping : noExtension),
             keyboardSuggestionsCompartment.of(config.allowKeyboardSuggestions ? proseKeyboardAttributes : noKeyboardSuggestions),
             searchMatchHighlightTheme,
             lintTooltipTheme,
             tooltips({ parent: getTooltipHost() }),
+            instantScroll,
+            EditorState.phrases.of(config.phrases ?? {}),
             searchHighlightCompartment.of([]),
             typeCompletionCompartment.of([]),
             completionSourceCompartment.of([]),
@@ -197,20 +223,25 @@ export default class CodeMirror extends EditorView {
                 ...extensions,
                 highlightSelectionMatches(),
                 bracketMatching(),
+                unfocusedBracketsTheme,
                 codeFolding(),
-                foldGutter(),
-                indentationMarkers(),
+                foldGutter({
+                    markerDOM: (isExpanded) => buildFoldMarker(isExpanded, config.phrases)
+                }),
+                foldMarkerTheme,
+                sharedIndentationMarkers
             ];
         }
 
         extensions.push(
             EditorView.updateListener.of((v) => this.#onDocumentUpdated(v)),
-            editabilityCompartment.of(buildEditability(!!config.readOnly, config.placeholder)),
+            editabilityCompartment.of(buildEditability(!!config.readOnly, config)),
             historyCompartment.of(config.readOnly ? [] : history())
         );
 
         super({
             parent: config.parent,
+            doc: config.doc,
             extensions
         });
 
@@ -231,6 +262,9 @@ export default class CodeMirror extends EditorView {
         this.searchHighlightCompartment = searchHighlightCompartment;
         this.typeCompletionCompartment = typeCompletionCompartment;
         this.completionSourceCompartment = completionSourceCompartment;
+        this.vimCompartment = vimCompartment;
+        this.hasVimKeybindings = false;
+        void this.setVimKeybindings(!!config.vimKeybindings);
     }
 
     #onDocumentUpdated(v: ViewUpdate) {
@@ -275,6 +309,13 @@ export default class CodeMirror extends EditorView {
     private buildHistory(isReadOnly: boolean): Extension {
         if (this.sharedHistory) return sharedHistoryKeys(this);
         return isReadOnly ? [] : history();
+    }
+
+    /** Puts `extension` in `compartment`. Does not update the view if it is there already. */
+    private reconfigure(compartment: Compartment, extension: Extension) {
+        if (extension === compartment.get(this.state)) return;
+
+        this.dispatch({ effects: compartment.reconfigure(extension) });
     }
 
     #updateListeners: Array<(v: ViewUpdate) => void> = [];
@@ -342,6 +383,18 @@ export default class CodeMirror extends EditorView {
         return this.state.doc.toString();
     }
 
+    /** Counts the text. After an edit, only the lines around it are counted again. */
+    getTextStatistics(): TextStatistics {
+        return countDocument(this.state.doc);
+    }
+
+    /** Counts the selected text, which shares most parts of a long selection with the whole text. */
+    getSelectionStatistics(): TextStatistics {
+        const { doc, selection } = this.state;
+        return addStatistics(selection.ranges.map(({ from, to }) =>
+            countDocument(doc.slice(from, to))));
+    }
+
     /**
      * Returns the currently selected text.
      *
@@ -382,20 +435,21 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
-     * Applies `theme`, at once if an editor has loaded it before, and names it in the
-     * `data-theme-name` attribute of `dom`.
+     * Applies `theme`, at once if an editor has loaded it before, and sets the `data-theme-name`
+     * and `data-theme-variant` attributes of `dom` to its ID and its variant.
      */
     async setTheme(theme: ThemeDefinition) {
         let extension = loadedThemes.get(theme);
         if (!extension) {
-            extension = await theme.load();
+            extension = [
+                await theme.load(),
+                EditorView.editorAttributes.of({
+                    "data-theme-name": theme.id, "data-theme-variant": theme.variant
+                })
+            ];
             loadedThemes.set(theme, extension);
         }
-        this.dispatch({
-            effects: [ this.themeCompartment.reconfigure([
-                extension, EditorView.editorAttributes.of({ "data-theme-name": theme.id })
-            ]) ]
-        });
+        this.reconfigure(this.themeCompartment, extension);
     }
 
     /**
@@ -408,7 +462,7 @@ export default class CodeMirror extends EditorView {
         this.dispatch({
             effects: [
                 this.editabilityCompartment.reconfigure(
-                    buildEditability(isReadOnly, this.config.placeholder)
+                    buildEditability(isReadOnly, this.config)
                 ),
                 this.historyCompartment.reconfigure(this.buildHistory(isReadOnly))
             ]
@@ -416,9 +470,9 @@ export default class CodeMirror extends EditorView {
     }
 
     setLineWrapping(wrapping: boolean) {
-        this.dispatch({
-            effects: [ this.lineWrappingCompartment.reconfigure(wrapping ? EditorView.lineWrapping : []) ]
-        });
+        this.reconfigure(
+            this.lineWrappingCompartment, wrapping ? EditorView.lineWrapping : noExtension
+        );
     }
 
     setLineNumbers(isShown: boolean) {
@@ -430,10 +484,35 @@ export default class CodeMirror extends EditorView {
         });
     }
 
-    setAllowKeyboardSuggestions(allow: boolean) {
+    /**
+     * Turns the Vim keybindings on or off without replacing the view. The first editor to turn
+     * them on loads them.
+     */
+    async setVimKeybindings(isEnabled: boolean) {
+        if (isEnabled === this.hasVimKeybindings) return;
+
+        this.hasVimKeybindings = isEnabled;
+        let extension: Extension = [];
+        try {
+            extension = isEnabled ? (await loadVim())() : [];
+        } catch (error) {
+            // Lets the next call that turns them on load them again.
+            this.hasVimKeybindings = false;
+            throw error;
+        }
+        // A call made while the keybindings load wins over this one.
+        if (isEnabled !== this.hasVimKeybindings) return;
+
         this.dispatch({
-            effects: [ this.keyboardSuggestionsCompartment.reconfigure(allow ? proseKeyboardAttributes : noKeyboardSuggestions) ]
+            effects: [ this.vimCompartment.reconfigure(extension) ]
         });
+    }
+
+    setAllowKeyboardSuggestions(allow: boolean) {
+        this.reconfigure(
+            this.keyboardSuggestionsCompartment,
+            allow ? proseKeyboardAttributes : noKeyboardSuggestions
+        );
     }
 
     setIndent(size: number, useTabs: boolean) {
@@ -441,10 +520,12 @@ export default class CodeMirror extends EditorView {
         if (size > 16) size = 16;
         this.config.indentSize = size;
         this.config.useTabs = useTabs;
+        const unit = buildIndentUnit(size, useTabs);
+        if (size === this.state.tabSize && unit === this.state.facet(indentUnit)) return;
+
         this.dispatch({
             effects: [ this.indentUnitCompartment.reconfigure([
-                indentUnit.of(buildIndentUnit(size, useTabs)),
-                EditorState.tabSize.of(size)
+                indentUnit.of(unit), EditorState.tabSize.of(size)
             ]) ]
         });
     }
@@ -455,6 +536,25 @@ export default class CodeMirror extends EditorView {
 
     setUseTabs(useTabs: boolean) {
         this.setIndent(this.config.indentSize ?? 4, useTabs);
+    }
+
+    /** Indents the selected lines by one level more, or by one level less. */
+    changeIndent(change: "more" | "less") {
+        const command = change === "more" ? indentMore : indentLess;
+        command(this);
+    }
+
+    /**
+     * Inserts `text` in place of the selection, with the cursor after it, in an undo step of its
+     * own.
+     */
+    insertText(text: string) {
+        this.dispatch({
+            ...this.state.replaceSelection(text),
+            userEvent: "input",
+            annotations: isolateHistory.of("full"),
+            scrollIntoView: true
+        });
     }
 
     /**
@@ -488,19 +588,28 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
+     * Focuses the editor with its own selection. After an input had the focus, `focus()` alone
+     * leaves the cursor at the start in WebKit, which does not tell CodeMirror that the selection
+     * of the page has moved.
+     */
+    restoreFocus() {
+        const { anchor, head } = this.state.selection.main;
+        const [ start, end ] = [ this.domAtPos(anchor), this.domAtPos(head) ];
+        getSelection()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+        this.focus();
+    }
+
+    /**
      * The edge of the document that the arrow key of `event`, pressed without modifiers, moves
      * the cursor past, or `null` for any other key, while the cursor stays in the document and
      * while the completion list is open.
      */
     getEdgeLeftBy(event: KeyboardEvent): DocumentEdge | null {
-        const { ranges, main } = this.state.selection;
-        const hasModifier = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
-        if (event.target !== this.contentDOM || hasModifier || event.isComposing
-            || ranges.length > 1 || !main.empty || completionStatus(this.state) === "active"
-            || isHostedCompletionShown(this)) {
+        if (!this.isPlainKeyAtCursor(event)) {
             return null;
         }
 
+        const { main } = this.state.selection;
         const length = this.state.doc.length;
         switch (event.key) {
             case "ArrowLeft":
@@ -518,6 +627,89 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
+     * The edge of the document that Enter, pressed without modifiers, leaves past, as it leaves a
+     * code block of CKEditor: the end, while the cursor ends a document whose last two lines are
+     * blank, and the start, while the cursor starts a document whose first line is empty and
+     * followed by another. `null` for any other key, in a Vim mode other than Insert, and while
+     * the completion list is open.
+     */
+    getEdgeLeftByEnter(event: KeyboardEvent): DocumentEdge | null {
+        if (event.key !== "Enter" || !this.isPlainKeyAtCursor(event) || this.isInVimCommandMode()) {
+            return null;
+        }
+
+        const { head } = this.state.selection.main;
+        if (head === this.state.doc.length && this.getBlankLinesAt("end")) {
+            return "end";
+        }
+        return head === 0 && this.getBlankLinesAt("start") ? "start" : null;
+    }
+
+    /**
+     * Whether `event` is Backspace, pressed without modifiers in an empty document, which turns a
+     * code block of CKEditor into a paragraph. `false` in a Vim mode other than Insert.
+     */
+    isBackspaceOnEmpty(event: KeyboardEvent) {
+        return event.key === "Backspace" && this.state.doc.length === 0
+            && this.isPlainKeyAtCursor(event) && !this.isInVimCommandMode();
+    }
+
+    /**
+     * Removes the blank lines that Enter leaves past at `edge`, as `getEdgeLeftByEnter()` reports
+     * it, in an undo step of its own. Does nothing while those lines are not blank.
+     */
+    removeBlankLinesAt(edge: DocumentEdge) {
+        const changes = this.getBlankLinesAt(edge);
+        if (!changes) return;
+
+        this.dispatch({
+            changes,
+            userEvent: "delete",
+            annotations: isolateHistory.of("full")
+        });
+    }
+
+    /**
+     * The range of the blank lines that Enter leaves past at `edge`, with the line break before
+     * or after them, or `null` while they are not blank: the last two lines, whitespace allowed,
+     * at the end, and an empty first line followed by another at the start.
+     */
+    private getBlankLinesAt(edge: DocumentEdge) {
+        const { doc } = this.state;
+        if (edge === "start") {
+            return doc.lines >= 2 && doc.line(1).length === 0 ? { from: 0, to: 1 } : null;
+        }
+
+        const isBlank = (line: number) => !/\S/.test(doc.line(line).text);
+        return doc.lines >= 3 && isBlank(doc.lines) && isBlank(doc.lines - 1)
+            ? { from: doc.line(doc.lines - 2).to, to: doc.length }
+            : null;
+    }
+
+    /** Whether the editor records its changes into a history shared with its host. */
+    get hasSharedHistory() {
+        return !!this.sharedHistory;
+    }
+
+    /**
+     * Whether `event` is a key pressed in the editor without modifiers, outside a composition,
+     * with a single cursor and no completion list open.
+     */
+    private isPlainKeyAtCursor(event: KeyboardEvent) {
+        const { ranges, main } = this.state.selection;
+        const hasModifier = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+        return event.target === this.contentDOM && !hasModifier && !event.isComposing
+            && ranges.length === 1 && main.empty && completionStatus(this.state) !== "active"
+            && !isHostedCompletionShown(this);
+    }
+
+    /** Whether Vim keybindings are on and Vim is in a mode other than Insert. */
+    private isInVimCommandMode() {
+        const vim = this.hasVimKeybindings ? getVimEditor?.(this)?.state.vim : null;
+        return !!vim && !vim.insertMode;
+    }
+
+    /**
      * Drops the line-wrap side (`assoc`) of the cursor before the caret leaves the editor. On a
      * focus change, CodeMirror moves the DOM selection to that side, which focuses the editor
      * again.
@@ -528,6 +720,53 @@ export default class CodeMirror extends EditorView {
 
         const cursor = EditorSelection.cursor(main.head);
         this.dispatch({ selection: this.state.selection.replaceRange(cursor) });
+    }
+
+    /**
+     * Selects from `anchor` to `head` as the part of the text that the selection of the host
+     * includes, as that of a text note includes a part of a code block. The selection of the host
+     * covers the editor, which draws only the part and does not take the focus.
+     */
+    selectInHost(anchor: number, head: number) {
+        const { main } = this.state.selection;
+        if (!isInHostSelection(this.state) || main.anchor !== anchor || main.head !== head) {
+            this.dispatch(selectInHost(this.state, anchor, head));
+        }
+    }
+
+    /**
+     * Runs the key binding of `event` on the part that `selectInHost()` selects. Returns whether
+     * the head of the selection moved.
+     */
+    moveInHost(event: KeyboardEvent) {
+        const { head } = this.state.selection.main;
+        runScopeHandlers(this, event, "editor");
+        return this.state.selection.main.head !== head;
+    }
+
+    /** Ends the part that `selectInHost()` selects, and leaves the cursor at its head. */
+    leaveHostSelection() {
+        if (isInHostSelection(this.state)) {
+            const { head } = this.state.selection.main;
+            this.dispatch(selectOutsideHost(head, head));
+        }
+    }
+
+    /** The text that the selection of the host includes: a part of it, or else the whole text. */
+    getTextInHost() {
+        return isInHostSelection(this.state) ? this.getSelectedText() : this.getText();
+    }
+
+    /** Focuses the editor with the text from `anchor` to `head` selected. */
+    focusSelection(anchor: number, head: number) {
+        this.dispatch(selectOutsideHost(anchor, head));
+        this.focus();
+    }
+
+    /** Ends the selection that the user drags, for the host to extend it outside the editor. */
+    endMouseSelection() {
+        // CodeMirror ends it on a move without a pressed button.
+        this.contentDOM.ownerDocument.dispatchEvent(new MouseEvent("mousemove"));
     }
 
     /**
@@ -552,18 +791,30 @@ export default class CodeMirror extends EditorView {
 
     /**
      * Highlights the matches of `searchTerm`. While `isActivating`, the match nearest the cursor
-     * becomes the active one and scrolls into view.
+     * becomes the active one and scrolls into view. Once `check` fails after the frame that this
+     * waits for, the search paints nothing and removes its highlighter, unless a newer search
+     * replaced it.
      */
     async performFind(
-        searchTerm: string, matchCase: boolean, wholeWord: boolean, isActivating = true
+        searchTerm: string, matchCase: boolean, wholeWord: boolean, isActivating = true,
+        check?: () => boolean
     ) {
         const plugin = createSearchHighlighter();
+        this.latestSearchHighlighter = plugin;
         this.dispatch({
             effects: this.searchHighlightCompartment.reconfigure(plugin)
         });
 
         // Wait for the plugin to activate in the next render cycle
         await new Promise(requestAnimationFrame);
+        if (check && !check()) {
+            if (this.latestSearchHighlighter === plugin) {
+                this.dispatch({ effects: this.searchHighlightCompartment.reconfigure([]) });
+                this.latestSearchHighlighter = null;
+            }
+            this.searchPlugin = null;
+            return { totalFound: 0, currentFound: 0 };
+        }
         const instance = this.plugin(plugin);
         instance?.searchFor(searchTerm, matchCase, wholeWord, isActivating);
         this.searchPlugin = instance;
@@ -624,28 +875,27 @@ export default class CodeMirror extends EditorView {
         }
     }
 
+    /**
+     * Colors the document by tokens that are computed outside the editor, such as by a tokenizer
+     * that must not run in the page. They replace the ones given before, and move with the edits
+     * made until the next ones are given. `null` removes the colors.
+     */
+    setTokenRanges(ranges: TokenRange[] | null) {
+        if (!ranges) {
+            this.setNamedExtension("token-ranges", []);
+            return;
+        }
+        if (!this.state.field(tokenRangeField, false)) this.setNamedExtension("token-ranges", tokenRangeField);
+        this.dispatch({ effects: tokenRangesEffect(ranges) });
+    }
+
     async setMimeType(mime: string) {
         this.currentMime = mime;
-        let newExtension: Extension[] = [];
+        const language = await loadLanguageExtension(mime) ?? noExtension;
+        // A call made while the language loads wins over this one.
+        if (mime !== this.currentMime) return;
 
-        const correspondingSyntax = byMimeType[MIME_ALIASES[mime] ?? mime];
-        if (correspondingSyntax) {
-            const resolvedSyntax = await correspondingSyntax();
-
-            if ("token" in resolvedSyntax) {
-                const extension = StreamLanguage.define(resolvedSyntax);
-                newExtension.push(extension);
-            } else if (Array.isArray(resolvedSyntax)) {
-                newExtension = [ ...newExtension, ...resolvedSyntax ];
-            } else {
-                newExtension.push(resolvedSyntax);
-            }
-        }
-
-        this.dispatch({
-            effects: this.languageCompartment.reconfigure(newExtension)
-        });
-
+        this.reconfigure(this.languageCompartment, language);
         await this.#updateTypeCompletion(mime);
     }
 
@@ -668,7 +918,9 @@ export default class CodeMirror extends EditorView {
      * A request for the MIME type and context of the latest build joins that build,
      * since a code note's effects request the same one several times on mount.
      */
-    #updateTypeCompletion(mime: string) {
+    async #updateTypeCompletion(mime: string) {
+        if (this.config.hasLanguageService === false) return;
+
         const key = typeCompletionKey(mime, this.scriptApiContext);
         if (this.typeCompletionBuild?.key === key) {
             return this.typeCompletionBuild.done;
@@ -734,14 +986,32 @@ export default class CodeMirror extends EditorView {
     }
 }
 
-// Vim's `u` and `Ctrl-R` run these commands, which use the shared history of an editor first.
-for (const name of [ "undo", "redo" ] as const) {
-    const run = VimEditor.commands[name];
-    VimEditor.commands[name] = (cm) => {
-        if (!(cm.cm6 instanceof CodeMirror && cm.cm6.runSharedHistory(name))) {
-            run(cm);
+let vimLoading: Promise<typeof import("@replit/codemirror-vim").vim> | null = null;
+/** `getCM()` of `@replit/codemirror-vim`, once `loadVim()` loaded it. */
+let getVimEditor: typeof import("@replit/codemirror-vim").getCM | null = null;
+
+/**
+ * Loads the extension of the Vim keybindings on the first call, and again after a load that
+ * failed. Vim's `u` and `Ctrl-R` then run the shared history of an editor first.
+ */
+function loadVim() {
+    vimLoading ??= import("@replit/codemirror-vim").then((module) => {
+        const { CodeMirror: VimEditor, vim } = module;
+        getVimEditor = module.getCM;
+        for (const name of [ "undo", "redo" ] as const) {
+            const run = VimEditor.commands[name];
+            VimEditor.commands[name] = (cm) => {
+                if (!(cm.cm6 instanceof CodeMirror && cm.cm6.runSharedHistory(name))) {
+                    run(cm);
+                }
+            };
         }
-    };
+        return vim;
+    }, (error: unknown) => {
+        vimLoading = null;
+        throw error;
+    });
+    return vimLoading;
 }
 
 const HISTORY_INPUT_TYPES: Record<string, "undo" | "redo" | undefined> = {
@@ -797,9 +1067,15 @@ function getTooltipHost() {
 }
 
 /** The read-only facet with a hidden caret, or the placeholder of an editable editor. */
-function buildEditability(isReadOnly: boolean, placeholderText: string | undefined): Extension {
-    if (isReadOnly) return [ EditorState.readOnly.of(true), hiddenCaretTheme ];
-    return placeholderText ? placeholder(placeholderText) : [];
+function buildEditability(isReadOnly: boolean, config: EditorConfig): Extension {
+    if (isReadOnly) {
+        return [
+            EditorState.readOnly.of(true),
+            hiddenCaretTheme,
+            config.hasArrowKeyScrolling ? arrowKeyScrolling : []
+        ];
+    }
+    return config.placeholder ? placeholder(config.placeholder) : [];
 }
 
 /**
@@ -815,7 +1091,43 @@ const hiddenCaretTheme = Prec.highest(EditorView.theme({
     }
 }));
 
-/** The extension of each theme that an editor has loaded. */
+/**
+ * Hides the bracket highlights while the editor has no focus, as the base theme of
+ * `bracketMatching()` does. The color themes style `.cm-matchingBracket` regardless of focus.
+ */
+const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
+    "&:not(.cm-focused) .cm-matchingBracket, &:not(.cm-focused) .cm-nonmatchingBracket": {
+        backgroundColor: "transparent",
+        outline: "none",
+        boxShadow: "none"
+    }
+}));
+
+/** The counts of documents and of their parts. */
+const countedParts = new WeakMap<Text, TextStatistics>();
+
+/**
+ * Counts `text`, a document or a part of one. A document is a tree of parts that never change: an
+ * edit creates the parts around it and shares all others, which keep their counts.
+ */
+function countDocument(text: Text): TextStatistics {
+    let statistics = countedParts.get(text);
+    if (!statistics) {
+        statistics = text.children
+            ? addStatistics(text.children.map(countDocument))
+            : countText(text.toString());
+        countedParts.set(text, statistics);
+    }
+    return statistics;
+}
+
+/** One for all editors, as every call of `indentationMarkers()` adds rules to the page. */
+const sharedIndentationMarkers = indentationMarkers();
+
+/** The content of an empty compartment. One for all, as `reconfigure()` compares by identity. */
+const noExtension: Extension = [];
+
+/** The extension of each theme that an editor has loaded, with the attribute that names it. */
 const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
 
 /**
@@ -823,18 +1135,47 @@ const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
  * code area. The fold markers left in a hidden gutter take no highlight.
  */
 function buildLineNumbers(isShown: boolean): Extension {
-    return isShown ? [ lineNumbers(), highlightActiveLineGutter() ] : hiddenLineNumbersTheme;
+    return isShown ? [ lineNumbers(), highlightActiveLineGutter() ] : hiddenLineNumbers;
 }
 
 /**
  * Merges the gutter, which still holds the fold markers, into the code area while the line
- * numbers are off, and keeps the markers off the edge of the editor. `Prec.highest` outranks the
- * `.cm-gutters` rule of the color theme.
+ * numbers are off, and keeps the markers off the edge of the editor. The gutter has the
+ * background of the editor, because long lines scroll under it. `Prec.highest` outranks the
+ * `.cm-gutters` rule of the color theme. The class is for stylesheets.
  */
-const hiddenLineNumbersTheme = Prec.highest(EditorView.theme({
-    ".cm-gutters": {
-        border: "none",
-        paddingInlineStart: "8px",
-        backgroundColor: "transparent"
+const hiddenLineNumbers: Extension = [
+    EditorView.editorAttributes.of({ class: "cm-no-line-numbers" }),
+    Prec.highest(EditorView.theme({
+        ".cm-scroller": {
+            backgroundColor: "inherit"
+        },
+        ".cm-gutters": {
+            border: "none",
+            paddingInlineStart: "8px",
+            backgroundColor: "inherit"
+        }
+    }))
+];
+
+/**
+ * The arrow beside a line that folds, or beside a folded one. CSS draws it, so that a stylesheet
+ * can replace the arrows of `foldMarkerTheme`.
+ */
+function buildFoldMarker(isExpanded: boolean, phrases: EditorConfig["phrases"]) {
+    const marker = document.createElement("span");
+    marker.className = isExpanded ? "cm-fold-marker expanded" : "cm-fold-marker";
+    const title = isExpanded ? "Fold line" : "Unfold line";
+    marker.title = phrases?.[title] ?? title;
+    return marker;
+}
+
+/** The arrows that `foldGutter()` has by default. */
+const foldMarkerTheme = EditorView.baseTheme({
+    ".cm-fold-marker::before": {
+        content: "\"›\""
+    },
+    ".cm-fold-marker.expanded::before": {
+        content: "\"⌄\""
     }
-}));
+});

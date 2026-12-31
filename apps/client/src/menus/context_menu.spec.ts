@@ -1,7 +1,6 @@
 import { h } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../services/note_tooltip", () => ({ default: { dismissAllTooltips: vi.fn() } }));
 vi.mock("../services/keyboard_actions", () => ({
     getActionSync: (name: string) => ({
         effectiveShortcuts: name === "copyNotesToClipboard" ? [ "Ctrl+C", "Ctrl+Insert" ] : []
@@ -63,13 +62,28 @@ function setFullscreenElement(element: Element | null) {
 /** A fresh menu service, built against the page as it now stands. */
 async function buildContextMenu() {
     vi.resetModules();
-    return (await import("./context_menu")).default;
+    const contextMenu = (await import("./context_menu")).default;
+    builtMenus.push(contextMenu);
+    return contextMenu;
+}
+
+/** Resolves after the tasks queued so far, as the check `onFramePress()` makes after a blur. */
+function nextTask() {
+    return new Promise((resolve) => setTimeout(resolve));
 }
 
 const items = [ { title: "Add a marker at this location", handler: () => {} } ];
+const builtMenus: (typeof import("./context_menu"))["default"][] = [];
 
 beforeEach(() => {
     setFullscreenElement(null);
+});
+
+// A menu a spec leaves up would keep cancelling the tooltips of the next ones.
+afterEach(async () => {
+    for (const contextMenu of builtMenus.splice(0)) {
+        await contextMenu.hide();
+    }
 });
 
 describe("contextMenu", () => {
@@ -115,6 +129,37 @@ describe("contextMenu", () => {
         // A later click on the page hides nothing, so `onHide` does not run again.
         await contextMenu.hide();
         expect(onHide).toHaveBeenCalledTimes(1);
+    });
+
+    it("hides for `closeOpenPopups()`, as a keyboard shortcut opening a dialog calls it", async () => {
+        buildPage();
+        const contextMenu = await buildContextMenu();
+        const { closeOpenPopups } = await import("../widgets/react/open_popups");
+        const onHide = vi.fn();
+
+        await contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {}, onHide });
+        closeOpenPopups();
+        await vi.waitFor(() => expect(menuElement()).toBeNull());
+        expect(contextMenu.isShown).toBe(false);
+
+        closeOpenPopups();
+        expect(onHide).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancels a menu still loading `Menu` for `closeOpenPopups()`", async () => {
+        buildPage();
+        const contextMenu = await buildContextMenu();
+        const { closeOpenPopups } = await import("../widgets/react/open_popups");
+        const onShow = vi.fn();
+
+        const shown = contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {}, onShow });
+        closeOpenPopups();
+        await shown;
+
+        expect(onShow).not.toHaveBeenCalled();
+        expect(menuElement()).toBeNull();
+        expect(contextMenu.isShown).toBe(false);
+        expect(document.body.innerHTML).toBe(`<div id="app"></div>`);
     });
 
     it("shows only the last of two menus asked for while `Menu` still loads, and hides it", async () => {
@@ -359,6 +404,55 @@ describe("contextMenu", () => {
             await vi.waitFor(() => {
                 expect(menuRows().map((row) => row.textContent)).toEqual([ "Python" ]);
             });
+        });
+
+        it("puts the focus in the filter input of a menu that asks for it", async () => {
+            buildPage();
+            const contextMenu = await buildContextMenu();
+
+            await contextMenu.show({
+                x: 10, y: 10, filterable: true, focusFilter: true, className: "slash-command-menu",
+                selectMenuItemHandler: () => {}, items: [ { title: "Plain text" } ]
+            });
+
+            expect(menuElement()?.className)
+                .toContain("dropdown-menu-sm dropend slash-command-menu");
+            const input = menuElement()?.querySelector("input.tn-menu-filter-input");
+            expect(input).not.toBeNull();
+            await vi.waitFor(() => expect(document.activeElement).toBe(input));
+        });
+
+        it("finds items by description and keywords, drawing their SVG icons", async () => {
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="table-icon"></svg>`;
+
+            await contextMenu.show({
+                x: 10, y: 10, filterable: true, selectMenuItemHandler: () => {},
+                items: [
+                    { title: "Table", description: "Insert a grid of cells", uiIconSvg: svg },
+                    { title: "Numbered list", keywords: [ "ol" ] },
+                    { title: "Quote" }
+                ]
+            });
+
+            expect(menuRows()[0]?.querySelector(".tn-svg-icon svg.table-icon")).not.toBeNull();
+            const input = menuElement()
+                ?.querySelector<HTMLInputElement>("input.tn-menu-filter-input");
+            if (!input) throw new Error("no filter input");
+            const shownRows = () => menuRows().map((row) => [
+                row.querySelector(".tn-menu-filter-title")?.textContent,
+                row.querySelector(".description")?.textContent,
+                !!row.querySelector(".tn-svg-icon svg.table-icon")
+            ]);
+            for (const [ text, rows ] of [
+                [ "grid", [ [ "Table", "Insert a grid of cells", true ] ] ],
+                [ "ol", [ [ "Numbered list", undefined, false ] ] ]
+            ] as const) {
+                input.value = text;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                await vi.waitFor(() => expect(shownRows()).toEqual(rows));
+            }
         });
 
         it("shows badges after the title, and a trailing icon at the end of the row", async () => {
@@ -1543,6 +1637,25 @@ describe("contextMenu", () => {
             expect(menu?.style.maxHeight).not.toBe("");
         });
 
+        it("leaves the cover shown for a dropdown that dims the page under both", async () => {
+            layout.onMobile = true;
+            buildPage();
+            document.body.insertAdjacentHTML("beforeend", `<div id="context-menu-cover"></div>`);
+            const cover = document.getElementById("context-menu-cover");
+            const contextMenu = await buildContextMenu();
+            const openAndHide = async () => {
+                await contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {} });
+                expect(cover?.classList.contains("show")).toBe(true);
+                await contextMenu.hide();
+            };
+
+            await openAndHide();
+            expect(cover?.className).toBe("");
+            cover?.classList.add("show", "global-menu-cover");
+            await openAndHide();
+            expect(cover?.className).toBe("show global-menu-cover");
+        });
+
         it("closes as a tablet turns past the phone layout's width", async () => {
             layout.onMobile = true;
             buildPage();
@@ -1555,6 +1668,19 @@ describe("contextMenu", () => {
             await vi.waitFor(() => expect(menuElement()).toBeNull());
             expect(contextMenu.isShown).toBe(false);
             expect(layout.onChange.size).toBe(0);
+        });
+
+        it("closes on the system back gesture, and leaves the next one to what lies below", async () => {
+            layout.onMobile = true;
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const { handleSystemBack } = await import("../services/system_back");
+            await contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {} });
+
+            expect(handleSystemBack()).toBe(true);
+            await vi.waitFor(() => expect(menuElement()).toBeNull());
+            expect(contextMenu.isShown).toBe(false);
+            expect(handleSystemBack()).toBe(false);
         });
 
         it("opens at the pointer instead when the caller asks", async () => {
@@ -1615,7 +1741,7 @@ describe("contextMenu", () => {
             expect([ menu.style.left, menu.style.top ]).toEqual([ "5px", "20px" ]);
         });
 
-        it("opens below or above the element it is anchored to, centered on request", async () => {
+        it("opens below or above its element, centered and with an arrow on request", async () => {
             buildPage();
             const contextMenu = await buildContextMenu();
             vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
@@ -1628,24 +1754,30 @@ describe("contextMenu", () => {
             vi.spyOn(button, "getBoundingClientRect").mockImplementation(() => buttonRect);
 
             /** Where the menu is placed against `button`, which it is hidden again after. */
-            async function placedAt(centered?: boolean) {
+            async function placedAt(place: { centered?: boolean; hasArrow?: boolean } = {}) {
                 await contextMenu.show({
-                    anchor: button, centered, items, selectMenuItemHandler: () => {}
+                    ...place, anchor: button, items, selectMenuItemHandler: () => {}
                 });
                 const menu = menuElement();
                 if (!menu) throw new Error("expected the menu to render");
                 await vi.waitFor(() => expect(menu.style.visibility).toBe("visible"));
+                expect(!!menu.querySelector(":scope > .tn-floating-arrow")).toBe(!!place.hasArrow);
                 const position = [ menu.style.left, menu.style.top ];
                 await contextMenu.hide();
                 return position;
             }
 
             expect(await placedAt()).toEqual([ "100px", "230px" ]);
-            expect(await placedAt(true)).toEqual([ "200px", "230px" ]);
+            expect(await placedAt({ centered: true })).toEqual([ "200px", "230px" ]);
+            // The arrow is 12px deep, and its tip is 3px away from the element.
+            expect(await placedAt({ centered: true, hasArrow: true }))
+                .toEqual([ "200px", "245px" ]);
 
             buttonRect = DOMRect.fromRect({ x: 100, y: 600, width: 400, height: 30 });
             expect(await placedAt()).toEqual([ "100px", "300px" ]);
-            expect(await placedAt(true)).toEqual([ "200px", "300px" ]);
+            expect(await placedAt({ centered: true })).toEqual([ "200px", "300px" ]);
+            expect(await placedAt({ centered: true, hasArrow: true }))
+                .toEqual([ "200px", "285px" ]);
         });
 
         it("caps its height to the viewport so that it scrolls", async () => {
@@ -1687,6 +1819,37 @@ describe("contextMenu", () => {
             await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
             pressOn(app, { button: 2, ctrlKey: true });
             expect(contextMenu.isShown).toBe(false);
+        });
+
+        it("hides on a press inside an iframe, which the page hears only as a blur", async () => {
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const frame = document.createElement("iframe");
+            document.body.append(frame);
+
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+            window.dispatchEvent(new Event("blur"));
+            await nextTask();
+            expect(contextMenu.isShown).toBe(false);
+
+            // Firefox fires the blur before the frame becomes the active element.
+            activeElement.mockReturnValue(document.body);
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            window.dispatchEvent(new Event("blur"));
+            activeElement.mockReturnValue(frame);
+            await nextTask();
+            expect(contextMenu.isShown).toBe(false);
+
+            // Leaving the app, the focus stays on what had it.
+            activeElement.mockReturnValue(document.body);
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            window.dispatchEvent(new Event("blur"));
+            await nextTask();
+            expect(contextMenu.isShown).toBe(true);
+
+            activeElement.mockRestore();
+            frame.remove();
         });
 
         it("stays up on a press or a click inside it that runs nothing", async () => {
@@ -1790,6 +1953,7 @@ describe("contextMenu", () => {
         expect(document.querySelector(".tooltip")).toBeNull();
         expect(button.hasAttribute("aria-describedby")).toBe(false);
         expect(field.getAttribute("aria-describedby")).toBe("field-help");
+        await contextMenu.hide();
 
         // A right-click also focuses the trigger, which keeps the focus trigger active. Bootstrap
         // shows the tooltip from a timer, so the spec waits for it.
@@ -1803,6 +1967,51 @@ describe("contextMenu", () => {
         tooltip.dispose();
         button.remove();
         field.remove();
+    });
+
+    it("shows no Bootstrap tooltip outside it while it is up, so none covers its rows", async () => {
+        buildPage();
+        const contextMenu = await buildContextMenu();
+        const { Tooltip } = await import("bootstrap");
+
+        const badge = document.createElement("a");
+        document.body.append(badge);
+        const tooltip = new Tooltip(badge, { title: "Web clip", animation: false });
+        await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+
+        const menu = menuElement();
+        expect(menu).not.toBeNull();
+        const row = document.createElement("button");
+        menu?.append(row);
+        const rowTooltip = new Tooltip(row, { title: "Open in a new tab", animation: false });
+
+        tooltip.show();
+        expect(badge.hasAttribute("aria-describedby")).toBe(false);
+        rowTooltip.show();
+        expect(row.hasAttribute("aria-describedby")).toBe(true);
+        expect(document.querySelectorAll(".tooltip")).toHaveLength(1);
+
+        rowTooltip.dispose();
+        await contextMenu.hide();
+        tooltip.show();
+        expect(badge.hasAttribute("aria-describedby")).toBe(true);
+
+        tooltip.dispose();
+        badge.remove();
+    });
+
+    it("tells its listeners that it opens, before the menu is up", async () => {
+        buildPage();
+        const contextMenu = await buildContextMenu();
+        const { onContextMenuShow } = await import("./context_menu");
+        const wasShown: boolean[] = [];
+        onContextMenuShow(() => wasShown.push(contextMenu.isShown));
+
+        await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+
+        expect(wasShown).toEqual([ false ]);
+        expect(contextMenu.isShown).toBe(true);
+        await contextMenu.hide();
     });
 
     it("says whether it is up, for a host whose own press would otherwise not know", async () => {

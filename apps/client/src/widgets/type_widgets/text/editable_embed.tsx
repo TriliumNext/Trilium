@@ -1,16 +1,22 @@
+import "./editable_embed.css";
+
 import type { CKTextEditor, EmbedEdge } from "@triliumnext/ckeditor5";
+import clsx from "clsx";
 import { type ComponentChildren, createContext, type RefObject } from "preact";
 import { Suspense } from "preact/compat";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import {
+    useCallback, useContext, useEffect, useLayoutEffect, useRef, useState
+} from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
-import type { ContentEditor } from "../../../services/content_renderer";
+import { type ContentEditor, disposeInteractiveContent } from "../../../services/content_renderer";
 import options from "../../../services/options";
-import { useNoteLabelBoolean } from "../../react/hooks";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import {
     type ContentEmbedToolProvider, registerContentEmbedTools, registerEmbedCaretTarget,
-    useIsContentEmbedEditable
+    useIsContentEmbedEditable, whenInPage
 } from "./content_embed_tools";
+import { EDITOR_ROOT_SELECTOR, type EditorRootElement } from "./nested_editor";
 
 /**
  * Whether the content renders inside the editor of an embed. Its own embeds then stay read-only,
@@ -76,26 +82,45 @@ interface EditableEmbedContentProps {
     hasCaretNavigation?: boolean;
     /** The rendered content, shown while the content is not edited. */
     preview: HTMLElement;
-    /** The editor, loaded on demand, which replaces the preview while `isEditing`. */
+    /**
+     * The editor, loaded on demand, which replaces the preview while `isEditing`, once it calls
+     * the callback of `EmbedEditorShownContext`.
+     */
     children: ComponentChildren;
 }
 
-/** The content of an embed: its preview, replaced by its editor while it is edited. */
+/**
+ * The content of an embed: its preview, replaced by its editor while it is edited. The editor
+ * loads out of sight while the preview keeps its place, so that the box keeps its size.
+ */
 export function EditableEmbedContent({
     rootRef, className, isEditing, hasCaretNavigation, preview, children
 }: EditableEmbedContentProps) {
-    const previewView = <EmbedPreview element={preview} />;
+    const [ isEditorShown, setIsEditorShown ] = useState(false);
+    const showEditor = useCallback(() => setIsEditorShown(true), []);
+    useLayoutEffect(() => {
+        if (!isEditing) setIsEditorShown(false);
+    }, [ isEditing ]);
 
     return (
         <div ref={rootRef} className={className}>
-            {isEditing ? (
-                <CaretNavigationContext.Provider value={hasCaretNavigation ? rootRef : null}>
-                    <Suspense fallback={previewView}>{children}</Suspense>
-                </CaretNavigationContext.Provider>
-            ) : previewView}
+            {isEditing && (
+                <div className={clsx("editable-embed-editor", !isEditorShown && "loading")}>
+                    <CaretNavigationContext.Provider value={hasCaretNavigation ? rootRef : null}>
+                        <EmbedEditorShownContext.Provider value={showEditor}>
+                            <Suspense fallback={null}>{children}</Suspense>
+                        </EmbedEditorShownContext.Provider>
+                    </CaretNavigationContext.Provider>
+                </div>
+            )}
+            {/* Hidden while the editor shows: unmounting it disposes of its embed boxes. */}
+            <EmbedPreview element={preview} isHidden={isEditing && isEditorShown} />
         </div>
     );
 }
+
+/** Called by the editor in an `EditableEmbedContent` once it shows the content. */
+export const EmbedEditorShownContext = createContext<() => void>(() => {});
 
 /**
  * An editor in an embed that the caret enters from the text editor around the embed, and leaves,
@@ -112,19 +137,35 @@ export interface EmbeddedCaretEditor {
     getEdgeLeftBy(event: KeyboardEvent): EmbedEdge | null;
     /** Runs before the caret leaves the editor past an edge, while the editor has the focus. */
     prepareToLeave?(): void;
+    /**
+     * The edge of the content that Enter in `event` leaves past, as it leaves a code block, or
+     * `null` while the caret stays in the content.
+     */
+    getEdgeLeftByEnter?(event: KeyboardEvent): EmbedEdge | null;
+    /** Removes the blank lines that Enter leaves past at `edge`. */
+    removeBlankLinesAt?(edge: EmbedEdge): void;
+    /** Whether `event` is Backspace in empty content, which turns a code block into a paragraph. */
+    isBackspaceOnEmpty?(event: KeyboardEvent): boolean;
+    /** Whether the changes of the editor are steps of the undo stack of the text editor. */
+    readonly hasSharedHistory?: boolean;
 }
 
 /**
  * Lets the arrow keys move the caret between `getEditor()`, the editor of an embed, and the text
- * editor around the embed, while its `EditableEmbedContent` has `hasCaretNavigation`.
- * `getEditor()` returns `null` while the editor is not ready.
+ * editor around the embed, while its `EditableEmbedContent` has `hasCaretNavigation`. With
+ * `hasCodeBlockKeys`, Enter and Backspace act as in a code block: Enter past blank lines at an
+ * edge of the content starts a paragraph beside the embed, and Backspace in empty content turns
+ * the embed into a paragraph. `getEditor()` returns `null` while the editor is not ready.
  */
 export function useEmbedCaretNavigation(
-    getEditor: () => EmbeddedCaretEditor | null | undefined
+    getEditor: () => EmbeddedCaretEditor | null | undefined,
+    hasCodeBlockKeys = false
 ) {
     const rootRef = useContext(CaretNavigationContext);
     const getEditorRef = useRef(getEditor);
     getEditorRef.current = getEditor;
+    const hasCodeBlockKeysRef = useRef(hasCodeBlockKeys);
+    hasCodeBlockKeysRef.current = hasCodeBlockKeys;
 
     useEffect(() => {
         const root = rootRef?.current;
@@ -133,6 +174,23 @@ export function useEmbedCaretNavigation(
         // The capture phase runs before the editor handles the key.
         const onKeyDown = (event: KeyboardEvent) => {
             const editor = getEditorRef.current();
+            if (editor && hasCodeBlockKeysRef.current && editor.isBackspaceOnEmpty?.(event)) {
+                if (replaceContentEmbedWithParagraph(root, editor)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                return;
+            }
+
+            const enterEdge = hasCodeBlockKeysRef.current && editor?.getEdgeLeftByEnter?.(event);
+            if (editor && enterEdge) {
+                if (insertParagraphBesideContentEmbed(root, enterEdge, editor)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                return;
+            }
+
             const edge = editor?.getEdgeLeftBy(event);
             if (!editor || !edge) return;
 
@@ -162,9 +220,10 @@ export function useEmbedCaretNavigation(
 }
 
 /**
- * The preview of the content of an embed: `initial` while `key` has its first value, otherwise
- * what `render` returns for the current key. The previous preview stays until the next is ready.
- * While `isPaused`, as while the content is edited, no preview renders.
+ * The preview of the content of an embed: `initial` until `key` changes, then what `render`
+ * returns for the current key. The previous preview stays until the next is ready. While
+ * `isPaused`, as while the content is edited, no preview renders. A preview that is no longer
+ * current when it is ready is disposed of; `EmbedPreview` disposes of the ones it showed.
  */
 export function useEmbedPreview(
     initial: HTMLElement,
@@ -173,23 +232,18 @@ export function useEmbedPreview(
     isPaused = false
 ) {
     const [ preview, setPreview ] = useState(initial);
-    const initialKeyRef = useRef(key);
     const shownKeyRef = useRef(key);
 
     useEffect(() => {
         if (isPaused || key === shownKeyRef.current) return;
-
-        if (key === initialKeyRef.current) {
-            shownKeyRef.current = key;
-            setPreview(initial);
-            return;
-        }
 
         let isCurrent = true;
         render().then((element) => {
             if (isCurrent) {
                 shownKeyRef.current = key;
                 setPreview(element);
+            } else {
+                disposeInteractiveContent($(element));
             }
         });
         return () => {
@@ -198,50 +252,6 @@ export function useEmbedPreview(
     }, [ key, isPaused ]);
 
     return preview;
-}
-
-/**
- * The text editor nested in the split of `ntxId`, such as the editor of an included note, while it
- * holds the focus, for the formatting toolbar to show its buttons. `null` once the editor of the
- * note takes the focus, or the nested editor goes away. Focus elsewhere, such as in the toolbar,
- * changes nothing.
- */
-export function useNestedEditor(ntxId: string | null | undefined) {
-    const [ editor, setEditor ] = useState<CKTextEditor | null>(null);
-
-    useEffect(() => {
-        setEditor(null);
-        if (!ntxId) return;
-
-        let stopWatching: (() => void) | undefined;
-        const onFocusIn = (event: FocusEvent) => {
-            const editable = event.target instanceof Element
-                ? event.target.closest<EditorRootElement>(EDITOR_ROOT_SELECTOR)
-                : null;
-            if (editable?.closest<HTMLElement>("[data-ntx-id]")?.dataset.ntxId !== ntxId) return;
-
-            stopWatching?.();
-            stopWatching = undefined;
-            const focused = editable.ckeditorInstance;
-            if (!focused || !editable.parentElement?.closest(EDITOR_ROOT_SELECTOR)) {
-                setEditor(null);
-                return;
-            }
-
-            const release = () => setEditor(null);
-            focused.on("destroy", release);
-            stopWatching = () => focused.off("destroy", release);
-            setEditor(focused);
-        };
-
-        document.addEventListener("focusin", onFocusIn);
-        return () => {
-            document.removeEventListener("focusin", onFocusIn);
-            stopWatching?.();
-        };
-    }, [ ntxId ]);
-
-    return editor;
 }
 
 /**
@@ -270,6 +280,44 @@ export function hasFixedToolbarAround(element: HTMLElement | null) {
     return !!findTextEditorAround(element)?.ui.view.toolbar;
 }
 
+/**
+ * Whether the text note around `ref` is in Vim mode, which follows it as it turns on and off.
+ * `false` in read-only text and until the content is in the page, `undefined` outside a text note.
+ */
+export function useTextNoteVimMode(ref: RefObject<HTMLElement | null>) {
+    const [ isOn, setIsOn ] = useState<boolean | undefined>(false);
+
+    useEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+
+        let stopListening: (() => void) | undefined;
+        const stopWaiting = whenInPage(element, () => {
+            const editor = findTextEditorAround(element);
+            if (!editor) {
+                setIsOn(element.closest(READ_ONLY_TEXT_SELECTOR) ? false : undefined);
+                return;
+            }
+            if (!editor.plugins.has("TriliumVim")) {
+                setIsOn(false);
+                return;
+            }
+
+            const vim = editor.plugins.get("TriliumVim");
+            // `isActive` is still false while a new session sets its first status.
+            const update = () => setIsOn(!!vim.status.mode);
+            stopListening = vim.watchStatus(update);
+            update();
+        });
+        return () => {
+            stopWaiting();
+            stopListening?.();
+        };
+    }, [ ref ]);
+
+    return isOn;
+}
+
 /** The text editor whose editable root contains `element`, as the editor around an embed. */
 export function findTextEditorAround(element: HTMLElement | null) {
     return element?.closest<EditorRootElement>(EDITOR_ROOT_SELECTOR)?.ckeditorInstance;
@@ -280,17 +328,15 @@ export function findTextEditorIn(element: HTMLElement | null) {
     return element?.querySelector<EditorRootElement>(EDITOR_ROOT_SELECTOR)?.ckeditorInstance;
 }
 
-/** The editable root of a text editor, which CKEditor gives a reference to the editor. */
-type EditorRootElement = HTMLElement & { ckeditorInstance?: CKTextEditor };
-
-const EDITOR_ROOT_SELECTOR = ".ck-editor__editable:not(.ck-editor__nested-editable)";
-
 /**
  * The root of the content of an embed whose editor has caret navigation, or `null`. Set by
  * `EditableEmbedContent` for `hasCaretNavigation`, and by content that lays out its own editor,
  * such as `MarkdownEmbed`.
  */
 export const CaretNavigationContext = createContext<RefObject<HTMLElement | null> | null>(null);
+
+/** The content of a read-only text note, as `ReadOnlyText` renders it. */
+const READ_ONLY_TEXT_SELECTOR = ".note-detail-readonly-text-content";
 
 const EDITABLE_FLAG_TOOLS: ContentEmbedToolProvider = {
     hasEditableFlag: true,
@@ -309,39 +355,95 @@ function leaveContentEmbed(element: HTMLElement, edge: EmbedEdge) {
         && editor.plugins.get("ContentEmbedCaret").leaveEmbed(element, edge);
 }
 
-/** Shows `element`, the rendered content of an embed. */
-export function EmbedPreview({ element }: { element: HTMLElement }) {
+/**
+ * Removes the blank lines of `embedEditor` at `edge` and puts the caret of the text editor around
+ * `element` in a new paragraph beside its embed, in one undo step. Returns `false`, before any
+ * change, when no text editor with `ContentEmbedCaret` is around `element`.
+ */
+function insertParagraphBesideContentEmbed(
+    element: HTMLElement, edge: EmbedEdge, embedEditor: EmbeddedCaretEditor
+) {
+    const editor = findTextEditorAround(element);
+    if (!editor?.plugins.has("ContentEmbedCaret")) {
+        return false;
+    }
+
+    embedEditor.removeBlankLinesAt?.(edge);
+    embedEditor.prepareToLeave?.();
+    return editor.plugins.get("ContentEmbedCaret")
+        .insertParagraphBeside(element, edge, !!embedEditor.hasSharedHistory);
+}
+
+/**
+ * Puts the caret of the text editor around `element` in an empty paragraph that replaces its
+ * embed. Returns `false`, before any change, when no text editor with `ContentEmbedCaret` is
+ * around `element`.
+ */
+function replaceContentEmbedWithParagraph(element: HTMLElement, embedEditor: EmbeddedCaretEditor) {
+    const editor = findTextEditorAround(element);
+    if (!editor?.plugins.has("ContentEmbedCaret")) {
+        return false;
+    }
+
+    embedEditor.prepareToLeave?.();
+    return editor.plugins.get("ContentEmbedCaret").replaceWithParagraph(element);
+}
+
+/**
+ * Shows `element`, the rendered content of an embed, and disposes of it once it shows another
+ * element or unmounts.
+ */
+export function EmbedPreview({ element, isHidden = false }: {
+    element: HTMLElement;
+    isHidden?: boolean;
+}) {
     const containerRef = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
         containerRef.current?.replaceChildren(element);
+        // The embed boxes of the preview are standalone roots, which a parent unmount misses.
+        return () => disposeInteractiveContent($(element));
     }, [ element ]);
 
-    return <div ref={containerRef} className="editable-embed-preview" />;
+    return <div ref={containerRef} className="editable-embed-preview" hidden={isHidden} />;
 }
 
 /**
  * Moves the focus to the element that `selector` matches when the embed box around `rootRef`
- * holds it, including when that element renders after the box took the focus.
+ * holds it, including when that element renders after the box took the focus. The root names
+ * `selector` in `data-embed-focus-target`, which `ContentEmbed` focuses as the box mounts.
+ * Content rendered apart, such as inline source, finds its box once it joins the page.
  */
 function useFocusFromEmbedBox(rootRef: RefObject<HTMLElement | null>, selector?: string) {
-    useEffect(() => {
+    // A layout effect: inline source mounts its embed box right after it renders.
+    useLayoutEffect(() => {
         const root = rootRef.current;
-        const box = root?.closest<HTMLElement>(".include-note-content");
-        if (!root || !box || !selector) return;
+        if (!root || !selector) return;
 
-        const forwardFocus = () => {
-            if (document.activeElement === box) {
-                root.querySelector<HTMLElement>(selector)?.focus();
-            }
-        };
-        const observer = new MutationObserver(forwardFocus);
-        observer.observe(root, { childList: true, subtree: true });
-        box.addEventListener("focus", forwardFocus);
-        forwardFocus();
+        root.dataset.embedFocusTarget = selector;
+        let stopForwarding: (() => void) | undefined;
+        const stopWaiting = whenInPage(root, () => {
+            const box = root.closest<HTMLElement>(".include-note-content");
+            if (!box) return;
+
+            const forwardFocus = () => {
+                if (document.activeElement === box) {
+                    root.querySelector<HTMLElement>(selector)?.focus();
+                }
+            };
+            const observer = new MutationObserver(forwardFocus);
+            observer.observe(root, { childList: true, subtree: true });
+            box.addEventListener("focus", forwardFocus);
+            forwardFocus();
+            stopForwarding = () => {
+                observer.disconnect();
+                box.removeEventListener("focus", forwardFocus);
+            };
+        });
         return () => {
-            observer.disconnect();
-            box.removeEventListener("focus", forwardFocus);
+            stopWaiting();
+            stopForwarding?.();
+            delete root.dataset.embedFocusTarget;
         };
     }, [ rootRef, selector ]);
 }

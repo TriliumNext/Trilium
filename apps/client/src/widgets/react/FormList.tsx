@@ -4,7 +4,7 @@ import { autoUpdate } from "@floating-ui/dom";
 import type { KeyboardActionNames } from "@triliumnext/commons";
 import type { Tooltip } from "bootstrap";
 import clsx from "clsx";
-import { ComponentChildren, createPortal, type CSSProperties, RefObject } from "preact";
+import { ComponentChildren, type ComponentProps, createPortal, type CSSProperties, RefObject } from "preact";
 import { useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
 import type { MenuHeaderActions } from "../../menus/context_menu";
@@ -12,16 +12,24 @@ import { t } from "../../services/i18n";
 import { getActionSync } from "../../services/keyboard_actions";
 import { handleRightToLeftPlacement, isMobile, openInAppHelpFromUrl } from "../../services/utils";
 import ActionButton from "./ActionButton";
-import FormTextBox from "./FormTextBox";
+import FormTextBox, { type FormTextBoxProps } from "./FormTextBox";
 import FormToggle from "./FormToggle";
-import { useStaticTooltip, useSyncedRef, useUniqueName } from "./hooks";
+import { useSlide, useSyncedRef, useUniqueName } from "./hooks/dom";
+import { useStaticTooltip } from "./hooks/tooltip";
 import Icon, { SvgIcon } from "./Icon";
-import { MasterDetailHeader } from "./master_detail";
-import { isRightToLeft, MenuContext, type MenuContextValue, type MenuFilter, MenuFilterContext, MenuLevelContext, type OpenSubmenu, pointerMoved, shouldDropStart, useMenu } from "./menu_context";
+import { useLazyModule } from "./LazyComponent";
+import {
+    isRightToLeft, MenuContext, type MenuContextValue, type MenuFilter, MenuFilterContext,
+    MenuLevelContext, type OpenSubmenu, pointerMoved, shouldDropStart, useMenu
+} from "./menu_context";
+import type MenuSubmenuPage from "./MenuSubmenuPage";
+import { ACTING_ELEMENTS } from "./open_popups";
 import { placeFloating } from "./Popup";
 import { joinElements } from "./react_utils";
 import { renderShortcutKbds } from "./shortcut_kbd";
-import { type Slide, useSlide } from "./SlidePages";
+
+/** The elements that `focusListItem()` moves the focus between. */
+const LIST_ITEMS = ".dropdown-item, [data-list-item]";
 
 interface FormListOpts {
     children: ComponentChildren;
@@ -114,14 +122,16 @@ function onDropdownMenuKeyDown(e: KeyboardEvent) {
 
 /**
  * Focuses an enabled item that belongs to `list` itself, not to a nested submenu: the first, the
- * last, or the one after or before `from`, wrapping at either end.
+ * last, or the one after or before `from`, wrapping at either end. An item is a `.dropdown-item`,
+ * or an element with `data-list-item`, for a list that does not look like a menu.
  */
 export function focusListItem(list: HTMLElement, where: "first" | "last" | "next" | "previous", from?: Element) {
-    const items = [ ...list.querySelectorAll<HTMLElement>(".dropdown-item:not(.disabled):not(:disabled)") ]
-        .filter((item) => item.parentElement?.closest(".dropdown-menu") === list);
+    const items = [ ...list.querySelectorAll<HTMLElement>(LIST_ITEMS) ]
+        .filter((item) => !item.matches(".disabled, :disabled")
+            && item.parentElement?.closest(".dropdown-menu") === list);
     if (!items.length) return;
 
-    const current = from?.closest<HTMLElement>(".dropdown-item");
+    const current = from?.closest<HTMLElement>(LIST_ITEMS);
     const index = current ? items.indexOf(current) : -1;
     let target: HTMLElement | undefined;
     if (where === "first" || (where === "next" && index < 0)) target = items[0];
@@ -368,14 +378,17 @@ function tooltipWidth(tip: HTMLElement) {
 }
 
 export function FormListToggleableItem({
-    title, currentValue, onChange, disabled, helpPage, helpTooltip, className, ...props
+    title, currentValue, onChange, disabled, helpPage, helpTooltip, afterName, className, ...props
 }: Omit<FormListItemOpts, "onClick" | "children"> & {
     title: string;
     currentValue: boolean;
     helpPage?: string;
     /** What the setting does, shown beside the menu while the row is hovered. */
     helpTooltip?: string;
-    onChange(newValue: boolean): void | Promise<void>;
+    /** Shown after the name. A press on a `ContextualHelp` icon here doesn't flip the switch. */
+    afterName?: ComponentChildren;
+    /** Called with the click that flipped the switch, which a press of Enter stands in for. */
+    onChange(newValue: boolean, e: MouseEvent): void | Promise<void>;
 }) {
     const isWaiting = useRef(false);
 
@@ -386,14 +399,19 @@ export function FormListToggleableItem({
             title={helpTooltip}
             disabled={disabled}
             onClick={async (e) => {
-                if ((e.target as HTMLElement | null)?.classList.contains("contextual-help")) {
+                const pressed = (e.target as HTMLElement | null)?.classList;
+                if (pressed?.contains("contextual-help")) {
                     return;
                 }
 
                 e.stopPropagation();
+                if (pressed?.contains("contextual-help-icon")) {
+                    return;
+                }
+
                 if (!disabled && !isWaiting.current) {
                     isWaiting.current = true;
-                    await onChange(!currentValue);
+                    await onChange(!currentValue, e);
                     isWaiting.current = false;
                 }
             }}>
@@ -409,6 +427,7 @@ export function FormListToggleableItem({
                             onClick={() => openInAppHelpFromUrl(helpPage)}
                         />
                     )}
+                    {afterName}
                     <span class="switch-spacer" />
                 </>}
             />
@@ -507,6 +526,8 @@ export interface FormDropdownSubmenuProps {
     className?: string;
     /** Inside a menu, whether typing while the submenu is open filters it. See `MenuCommandItem.filterable`. */
     filterable?: boolean;
+    /** Classes put on the layer of the submenu, for a caller that sizes it, except on a phone. */
+    submenuClassName?: string;
     /**
      * Draws the row as a tile of a `MenuTile` strip, which only opens the submenu: a tile has no
      * room for the arrow of a split row.
@@ -528,7 +549,7 @@ export function FormDropdownSubmenu(props: FormDropdownSubmenuProps) {
 function MenuSubmenu({
     menu, icon, iconSvg, title, description, children, onDropdownToggleClicked,
     split = !!onDropdownToggleClicked, closeOnSelect, onMiddleClick, onContextMenu, disabled,
-    className, filterable, tile
+    className, filterable, submenuClassName, tile
 }: FormDropdownSubmenuProps & { menu: MenuContextValue }) {
     const level = useContext(MenuLevelContext);
     const id = useUniqueName("menu-row");
@@ -559,15 +580,18 @@ function MenuSubmenu({
 
     const layer = isMobile()
         // A phone has no room beside the menu, so a submenu replaces it as a page of its own.
-        ? (open || pageSlide.from !== undefined) && menu.layerHost && createPortal((
-            <SubmenuPage
-                rowId={id} level={level + 1} title={title} slide={pageSlide} filter={filter}
+        ? (open || pageSlide.from !== undefined) && menu.layerHost && (
+            <LazySubmenuPage
+                slide={pageSlide} layerHost={menu.layerHost}
+                rowId={id} level={level + 1} title={title} filter={filter}
             >
                 {children}
-            </SubmenuPage>
-        ), menu.layerHost)
+            </LazySubmenuPage>
+        )
         : open && openSubmenu && menu.layerHost && createPortal((
-            <SubmenuLayer level={level + 1} submenu={openSubmenu} filter={filter}>
+            <SubmenuLayer
+                level={level + 1} submenu={openSubmenu} filter={filter} className={submenuClassName}
+            >
                 {children}
             </SubmenuLayer>
         ), menu.layerHost);
@@ -678,10 +702,11 @@ function MenuSubmenu({
  * so a scrolling menu neither clips it nor scrolls it away. While its {@link filter} has text, the
  * layer keeps its top position relative to its row, and only its height changes with the matches.
  */
-function SubmenuLayer({ level, submenu, filter, children }: {
+function SubmenuLayer({ level, submenu, filter, className, children }: {
     level: number,
     submenu: OpenSubmenu,
     filter: MenuFilter | undefined,
+    className?: string,
     children: ComponentChildren
 }) {
     const layerRef = useRef<HTMLDivElement>(null);
@@ -744,7 +769,8 @@ function SubmenuLayer({ level, submenu, filter, children }: {
             <div className="dropdown-submenu">
                 <div
                     ref={layerRef} role="menu" aria-labelledby={titleId(submenu.anchor.id)}
-                    className={clsx("dropdown-menu show tn-menu", submenu.immediate && "tn-menu-immediate")}
+                    className={clsx("dropdown-menu show tn-menu",
+                        submenu.immediate && "tn-menu-immediate", className)}
                     // The fade starts once the opening delay is over.
                     onAnimationStart={(e) => {
                         if (e.target === e.currentTarget) submenuShown(submenu);
@@ -760,46 +786,12 @@ function SubmenuLayer({ level, submenu, filter, children }: {
     );
 }
 
-/**
- * A submenu opened on a phone: a page that takes the menu's place, headed by the submenu's title and
- * a way back. The level it covers stays mounted, as the row that owns this page stands in it.
- */
-function SubmenuPage({ rowId, level, title, slide, filter, children }: {
-    rowId: string,
-    level: number,
-    title: ComponentChildren,
-    /** The slide of whether the page is open: from closed as it arrives, from open as it leaves. */
-    slide: Slide<boolean>,
-    filter: MenuFilter | undefined,
-    children: ComponentChildren
-}) {
-    const menu = useMenu();
+// Only a phone opens submenus as pages, so the other layouts never load them.
+const loadSubmenuPage = () => import("./MenuSubmenuPage");
 
-    function back() {
-        menu.openSubmenu(level - 1);
-        menu.setActive(level - 1, rowId);
-    }
-
-    return (
-        <MenuLevelContext.Provider value={level}>
-            <div
-                role="menu" aria-labelledby={titleId(rowId)}
-                className={clsx("tn-menu-page", slide.from === false && "tn-menu-page-entering",
-                    slide.from === true && "tn-menu-page-leaving")}
-                onAnimationEnd={slide.onAnimationEnd}
-            >
-                {/* As a row's press: the menu keeps focus, and the dropdown does not close on it. */}
-                <div
-                    className="tn-menu-page-header"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <MasterDetailHeader inPage onBack={back} backTitle={t("menu.back")} pageTitle={title} listTitle={title} />
-                </div>
-                <MenuList filter={filter}>{children}</MenuList>
-            </div>
-        </MenuLevelContext.Provider>
-    );
+function LazySubmenuPage(props: ComponentProps<typeof MenuSubmenuPage>) {
+    const submenuPage = useLazyModule(loadSubmenuPage);
+    return submenuPage ? <submenuPage.default {...props} /> : null;
 }
 
 /**
@@ -846,46 +838,79 @@ function MenuFilterInput({ filter }: { filter: MenuFilter }) {
 
     return (
         <div className="tn-menu-filter">
-            {/* A press anywhere in the box, the clear button's included, keeps focus in the input,
-                and a click in it does not close the dropdown. */}
-            <div
-                className="tn-menu-filter-box tn-input-field"
-                onMouseDown={(e) => {
-                    if (e.target === inputRef.current) return;
-                    e.preventDefault();
-                    inputRef.current?.focus({ preventScroll: true });
-                }}
-                onClick={(e) => e.stopPropagation()}
-            >
-                <FormTextBox
-                    inputRef={inputRef} className="tn-menu-filter-input"
-                    data-level={filter.level + 1} currentValue={filter.text}
-                    autoComplete="off" spellcheck={false}
-                    placeholder={t("menu.filter_placeholder")} aria-label={t("menu.filter")}
-                    onChange={(text) => menu.setFilter(text
-                        ? { rowId: filter.rowId, level: filter.level, text }
-                        : undefined)}
+            <FilterField
+                inputRef={inputRef}
+                data-level={filter.level + 1}
+                value={filter.text}
+                onChange={(text) => menu.setFilter(text
+                    ? { rowId: filter.rowId, level: filter.level, text }
+                    : undefined)}
+            />
+        </div>
+    );
+}
+
+export interface FilterFieldProps extends Omit<FormTextBoxProps,
+    "currentValue" | "onChange" | "onBlur" | "inputRef" | "className"> {
+    /** The text typed in the field. */
+    value: string;
+    onChange(text: string): void;
+    onBlur?(text: string): void;
+    inputRef?: RefObject<HTMLInputElement | null>;
+    /** Classes added to the box around the input. */
+    className?: string;
+}
+
+/**
+ * A text box to filter a list by, with a search icon that turns into a clear button once text is
+ * typed. The other props go to the input.
+ */
+export function FilterField({
+    value, onChange, inputRef: externalInputRef, className, ...rest
+}: FilterFieldProps) {
+    const inputRef = useSyncedRef<HTMLInputElement>(externalInputRef, null);
+
+    // A press anywhere in the box, the clear button's included, keeps focus in the input, and a
+    // click in it does not close a dropdown around it.
+    return (
+        <div
+            className={clsx("tn-menu-filter-box tn-input-field", className)}
+            onMouseDown={(e) => {
+                if (e.target === inputRef.current) return;
+                e.preventDefault();
+                inputRef.current?.focus({ preventScroll: true });
+            }}
+            onClick={(e) => e.stopPropagation()}
+        >
+            <FormTextBox
+                inputRef={inputRef} className="tn-menu-filter-input"
+                currentValue={value} onChange={(text) => onChange(text)}
+                autoComplete="off" spellcheck={false}
+                placeholder={t("menu.filter_placeholder")} aria-label={t("menu.filter")}
+                {...rest}
+            />
+            {value
+                ? <ActionButton
+                    className="tn-menu-filter-clear" icon="bx bx-x" text={t("menu.clear_filter")}
+                    onClick={() => {
+                        onChange("");
+                        inputRef.current?.focus({ preventScroll: true });
+                    }}
                 />
-                {filter.text
-                    ? <ActionButton
-                        className="tn-menu-filter-clear" icon="bx bx-x" text={t("menu.clear_filter")}
-                        onClick={() => menu.setFilter(undefined)}
-                    />
-                    : <span className="bx bx-search" aria-hidden="true" />}
-            </div>
+                : <span className="bx bx-search" aria-hidden="true" />}
         </div>
     );
 }
 
 /** The id of a row's title, which names the submenu it opens. */
-function titleId(rowId: string) {
+export function titleId(rowId: string) {
     return `${rowId}-title`;
 }
 
 /**
  * A row holding a control of its own, such as the color picker. The keys stand on it when its
- * content marks a way in with `tabindex="0"`, and a click on something in it that acts closes the
- * menu it stands in.
+ * content marks a way in with `tabindex="0"`, Tab moves between the tab stops of its content, and
+ * a click on something in it that acts closes the menu it stands in.
  */
 export function FormListCustomItem({ children }: { children: ComponentChildren }) {
     // Outside a `Menu`, as in a dropdown's plain list, there is none to join.
@@ -913,10 +938,6 @@ export function FormListCustomItem({ children }: { children: ComponentChildren }
         </li>
     );
 }
-
-/** What a custom row's content acts with: the elements a click on does something. */
-const ACTING_ELEMENTS = "button, a[href], input, select, textarea, [tabindex], "
-    + "[role='button'], [role='option'], [role='menuitem'], [role='checkbox'], [role='radio'], [role='switch']";
 
 /** Whether a click on `target` inside `row` landed on an enabled element that acts. */
 function actsOnClick(target: EventTarget | null, row: HTMLElement) {

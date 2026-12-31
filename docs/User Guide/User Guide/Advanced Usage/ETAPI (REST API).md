@@ -12,7 +12,9 @@ As an alternative to calling the API directly, there are client libraries to sim
 
 ## Obtaining a token
 
-All operations with the REST API have to be authenticated using a token. You can get this token either from Options -> ETAPI or programmatically using the `/auth/login` REST call (see the [spec](https://github.com/TriliumNext/Trilium/blob/main/apps/server/src/assets/etapi.openapi.yaml)). With [multi-factor authentication](../Installation%20%26%20Setup/Server%20Installation/Multi-factor%20authentication%20with%20TOTP.md) enabled, `/auth/login` also needs the one-time password or a recovery code in `totpToken`.
+All operations with the REST API have to be authenticated using a token. You can get this token either from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_ or programmatically using the `/auth/login` REST call (see the [spec](https://github.com/TriliumNext/Trilium/blob/main/apps/server/src/assets/etapi.openapi.yaml)). With [multi-factor authentication](../Installation%20%26%20Setup/Server%20Installation/Multi-factor%20authentication%20with%20TOTP.md) enabled, `/auth/login` also needs the one-time password or a recovery code in `totpToken`.
+
+A token stays valid until it is deleted in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_ or through `/auth/logout`. Changing the password does not revoke it, including a token obtained through `/auth/login`, so a script keeps working after a password change.
 
 ## Authentication
 
@@ -92,3 +94,7 @@ curl -X PUT "$SERVER/etapi/attachments/$ATTACHMENT_ID/content" \
 ```
 
 Use `--data-binary` rather than `-d`, which strips line breaks from the file. For an image, set `role` to `image` and `mime` to the image's type, such as `image/png`.
+
+## Notifications
+
+Using ETAPI, programs can raise, read and remove notifications. They can also show the progress of a task, and wait until new notifications arrive. For more information, see <a class="reference-link" href="ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a>.

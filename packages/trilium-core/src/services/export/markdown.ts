@@ -1,11 +1,14 @@
 import {
-    getMarkdownNameFromCKEditorLanguage, MIME_TYPE_AUTO, MULTICOLUMN_COLUMN_CLASS,
-    MULTICOLUMN_LAYOUT_CLASS, safeLinkPreviewHref, type TaskStateDef
+    BLOCK_ID_ATTRIBUTE, CAPTIONED_CONTENT_EMBED_CLASS, formatBlockMarker,
+    getMarkdownNameFromCKEditorLanguage, isValidBlockId, MIME_TYPE_AUTO, MULTICOLUMN_COLUMN_CLASS,
+    MULTICOLUMN_LAYOUT_CLASS, safeLinkPreviewHref
 } from "@triliumnext/commons";
-import { ADMONITION_TYPE_MAPPINGS } from "@triliumnext/commons/src/lib/markdown_renderer.js";
+import {
+    ADMONITION_TYPE_MAPPINGS, BARE_ASIDE_BACKGROUND, BARE_ASIDE_POSITION
+} from "@triliumnext/commons/src/lib/markdown_renderer.js";
 import { HIGHLIGHT_BACKGROUND } from "@triliumnext/commons/src/lib/marked_extensions.js";
-import { gfm, serializeStructuralHtml } from "@triliumnext/turndown-plugin-gfm";
-import { parse as parseHtml } from "node-html-parser";
+import { gfm, serializeStructuralHtml, type TableBlockId } from "@triliumnext/turndown-plugin-gfm";
+import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
 import Turnish, { type Rule } from "turnish";
 
 import { getTaskStates } from "../task_states.js";
@@ -14,8 +17,11 @@ import { escapeHtml } from "../utils/index.js";
 /** One converter per headerless-table mode, built lazily and reused across invocations. */
 const instances = new Map<HeaderlessTableMode, Turnish>();
 
-/** Task states for the current `toMarkdown` invocation, consulted by the list-item filter. */
-let currentTaskStates: TaskStateDef[] = [];
+/** Task markers for the current `toMarkdown` invocation, consulted by the list and list-item filters. */
+let currentTaskMarkers = new Map<string, string>();
+
+/** Whether the current `toMarkdown` invocation writes block markers, read by the table rule. */
+let isWritingBlockMarkers = false;
 
 /**
  * How a table without a heading row renders: kept as raw HTML so notes round-trip ("keepHtml",
@@ -26,6 +32,11 @@ export type HeaderlessTableMode = "keepHtml" | "emptyHeader";
 
 export interface ToMarkdownOptions {
     headerlessTables?: HeaderlessTableMode;
+    /**
+     * Whether the block ids of the note are written as block markers, so that the Markdown keeps
+     * them ("markers"), or left out ("drop", the default), as on the clipboard.
+     */
+    blockIds?: "markers" | "drop";
 }
 
 export { ADMONITION_TYPE_MAPPINGS };
@@ -47,12 +58,37 @@ const fencedCodeBlockFilter: Rule = {
         const className = node.firstChild.getAttribute("class") || "";
         const language = rewriteLanguageTag((className.match(/language-(\S+)/) || [null, ""])[1]);
 
-        return `\n\n${options.fence}${language}\n${node.firstChild.textContent}\n${options.fence}\n\n`;
+        // A fence closes on a line starting with at least as many fence characters, so the fence
+        // has to be longer than any such run in the code, as Turndown's own rule does.
+        const code = String(node.firstChild.textContent);
+        const fenceChar = String(options.fence).charAt(0);
+        let fenceSize = 3;
+        for (const [ run ] of code.matchAll(new RegExp(`^ {0,3}(?:\\${fenceChar}){3,}`, "gm"))) {
+            fenceSize = Math.max(fenceSize, run.trimStart().length + 1);
+        }
+        const fence = fenceChar.repeat(fenceSize);
+
+        return `\n\n${fence}${language}\n${code}\n${fence}\n\n`;
     }
 };
 
+/**
+ * Text that Turnish leaves unescaped but a Markdown reader still parses: an entity reference
+ * (`&copy;` would be imported back as "©"), an ordered list marker closed by a parenthesis
+ * (`1) first` would be imported back as a list; Turnish only escapes the `1. ` form) and the
+ * opening `$` of a span the importer reads as a formula (`$x$` or `$$x$$` would be imported back
+ * as math). The formula patterns mirror the importer's; prices such as `$15 and $6` are left alone.
+ */
+const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
+    [ /&(?=#\d+;|#x[\da-f]+;|[a-z][a-z\d]*;)/gi, "\\&" ],
+    [ /^(\d+)\) /g, "$1\\) " ],
+    [ /(?<![\\$])\$(?=\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$))/g, "\\$$" ],
+    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ]
+];
+
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
-    currentTaskStates = getTaskStates();
+    currentTaskMarkers = new Map(getTaskStates().map((state) => [state.name, state.markdownSymbol]));
+    isWritingBlockMarkers = options.blockIds === "markers";
 
     const headerlessTables = options.headerlessTables ?? "keepHtml";
     let instance = instances.get(headerlessTables);
@@ -63,9 +99,11 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
             emDelimiter: "_",
             codeBlockStyle: "fenced",
             headerlessTables,
+            tableBlockId: getTableBlockId,
+            keepReplacement: (_content, node) => toInlineHtml(node as Element),
             blankReplacement(_content, node) {
                 if (isContentEmbed(node)) {
-                    return node.outerHTML;
+                    return toInlineHtml(node);
                 }
 
                 // Only reached by a link preview without a data-url (the fallback anchor injected
@@ -83,6 +121,9 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
                 if (isMulticolumnLayout(node) || isMulticolumnColumn(node)) {
                     return blankMulticolumnReplacement(node);
                 }
+                if (isAside(node)) {
+                    return asideReplacement(node, "");
+                }
                 // Original implementation as per https://github.com/mixmark-io/turndown/blob/master/src/turndown.js.
                 return ("isBlock" in node && node.isBlock) ? '\n\n' : '';
             },
@@ -95,6 +136,7 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.addRule("tabTitle", buildTabTitleFilter());
         instance.addRule("tabPanel", buildTabPanelFilter());
         instance.addRule("multicolumn", buildMulticolumnFilter());
+        instance.addRule("aside", buildAsideFilter());
         instance.addRule("inlineLink", buildInlineLinkFilter());
         instance.addRule("bookmark", buildBookmarkFilter());
         instance.addRule("figure", buildFigureFilter());
@@ -104,13 +146,179 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         // formula stays a formula instead of being flattened into `==\(x\)==`.
         instance.addRule("highlight", buildHighlightFilter());
         instance.addRule("math", buildMathFilter());
+        instance.addRule("todoList", buildTodoListFilter());
         instance.addRule("li", buildListItemFilter());
+        instance.addRule("blockMarker", buildBlockMarkerFilter());
+        instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
+        const escapeText = instance.escape.bind(instance);
+        instance.escape = (text: string) => unescapeUnderscoresInBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
         instances.set(headerlessTables, instance);
     }
 
-    return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(content)));
+    const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
+    return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
+}
+
+/** Escape trailing hashes so Markdown readers keep them as heading text. */
+const headingFilter: Rule = {
+    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
+    replacement (content, node) {
+        const level = Number(node.nodeName.charAt(1));
+        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
+    }
+};
+
+/** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
+const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/** GFM keeps backslashes in bare URLs; an underscore between letters or digits cannot form emphasis. */
+function unescapeUnderscoresInBareUrls(markdown: string) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_"));
+}
+
+/**
+ * Writes an element as HTML within a line of Markdown. A `$` in it can form a formula with another
+ * one in the text around it, so every `$` becomes `&#36;`.
+ */
+function toInlineHtml(node: { outerHTML: string }): string {
+    return node.outerHTML.replaceAll("$", "&#36;");
+}
+
+/** The attribute of an element that stands for a block marker while Turnish runs, with the id. */
+const MARKER_ATTRIBUTE = "data-trilium-block-marker";
+
+/** Marks the marker of an empty paragraph, which keeps the paragraph's non-breaking space. */
+const EMPTY_PARAGRAPH_ATTRIBUTE = "data-trilium-empty-paragraph";
+
+/**
+ * Places a block marker where the renderer reads each block id back on the same block, for the
+ * blocks that the export writes as Markdown. Tables are left to the table rule, which alone knows
+ * whether a table becomes Markdown. A block written as raw HTML keeps the attribute on its tag,
+ * and so does everything in a `<details>` or a to-do list kept as HTML.
+ */
+function injectBlockMarkers(content: string): string {
+    if (!content.includes(BLOCK_ID_ATTRIBUTE)) {
+        return content;
+    }
+
+    // The `<code>` of a code block holds its id, so `<pre>` is parsed as elements.
+    const textElements = { script: true, noscript: true, style: true };
+    const root = parseHtml(content, { blockTextElements: textElements });
+    const blockSelector = `[${BLOCK_ID_ATTRIBUTE}]`;
+    const rawTodoBlocks = new Set(root.querySelectorAll("ul.todo-list")
+        .filter(keepTodoListAsHtml)
+        .flatMap((list) => list.querySelectorAll(blockSelector)));
+    for (const element of root.querySelectorAll(blockSelector)) {
+        const id = element.getAttribute(BLOCK_ID_ATTRIBUTE);
+        if (!isValidBlockId(id) || element.closest("details, table") || rawTodoBlocks.has(element)) {
+            continue;
+        }
+
+        const markerLine = `<p><a ${MARKER_ATTRIBUTE}="${escapeHtml(id)}"></a></p>`;
+        const classes = element.classList;
+        switch (element.tagName) {
+            case "P": case "H1": case "H2": case "H3": case "H4": case "H5": case "H6":
+                placeMarkerInText(element, id);
+                break;
+            case "CODE":
+                if (element.parentNode?.tagName === "PRE" && !isBlank(element.parentNode)) {
+                    element.parentNode.insertAdjacentHTML("beforebegin", markerLine);
+                }
+                break;
+            case "PRE": case "BLOCKQUOTE":
+                if (!isBlank(element)) {
+                    element.insertAdjacentHTML("beforebegin", markerLine);
+                }
+                break;
+            case "HR":
+                element.insertAdjacentHTML("beforebegin", markerLine);
+                break;
+            case "ASIDE":
+                if (classes.contains("admonition") && !isBlank(element)) {
+                    element.insertAdjacentHTML("beforebegin", markerLine);
+                }
+                break;
+            case "DIV":
+                if (classes.contains(TABS_CLASS)) {
+                    element.insertAdjacentHTML("beforebegin", markerLine);
+                }
+                break;
+            case "SECTION": {
+                const title = classes.contains(TAB_CLASS)
+                    ? element.querySelector(`.${TAB_TITLE_CLASS}`)
+                    : null;
+                if (title) {
+                    placeMarkerInText(title, id);
+                }
+                break;
+            }
+        }
+    }
+    return root.toString();
+}
+
+/**
+ * Puts the marker of `id` at the end of the text of `block`, before the line breaks that end it,
+ * which would leave the marker alone on a line, where it marks the next block. A paragraph that
+ * starts with a formula takes it in front: a line that starts with a formula is raw HTML to
+ * Markdown. An empty paragraph keeps a non-breaking space in front of it, for the same reason.
+ */
+function placeMarkerInText(block: ParsedElement, id: string) {
+    const inner = block.innerHTML;
+    const marker = `<a ${MARKER_ATTRIBUTE}="${escapeHtml(id)}"></a>`;
+    const hasElements = block.childNodes.some((node) =>
+        node.nodeType === ELEMENT_NODE && (node as ParsedElement).tagName !== "BR");
+    if (!block.textContent.trim() && !hasElements) {
+        block.set_content(marker.replace("></a>", ` ${EMPTY_PARAGRAPH_ATTRIBUTE}></a>`));
+    } else if (/^\s*<span class="math-tex"/.test(inner)) {
+        block.set_content(marker + inner);
+    } else {
+        const end = inner.search(/(?:\s|&nbsp;|<br\s*\/?>)*$/);
+        block.set_content(inner.slice(0, end) + marker + inner.slice(end));
+    }
+}
+
+/**
+ * Whether Turnish drops `element` as blank: no text and nothing shown without text. A marker line
+ * above it would mark the block after it.
+ */
+function isBlank(element: ParsedElement) {
+    return !element.textContent.trim()
+        && !element.querySelector("img, hr, iframe, video, audio, input, figure, table");
+}
+
+const ELEMENT_NODE = 1;
+
+/** Writes a marker that `injectBlockMarkers()` placed, in the form the renderer reads. */
+function buildBlockMarkerFilter(): Rule {
+    return {
+        filter(node) {
+            return node.nodeName === "A" && node.hasAttribute(MARKER_ATTRIBUTE);
+        },
+        replacement(_content, node) {
+            const element = node as HTMLElement;
+            const marker = formatBlockMarker(element.getAttribute(MARKER_ATTRIBUTE) as string);
+            return element.hasAttribute(EMPTY_PARAGRAPH_ATTRIBUTE) ? `&nbsp;${marker}` : marker;
+        }
+    };
+}
+
+/** The block id of the figure around `table`, which the table rule writes when markers are on. */
+function getTableBlockId(table: HTMLTableElement): TableBlockId | null {
+    const figure = table.parentElement;
+    const id = isWritingBlockMarkers && figure?.nodeName === "FIGURE"
+        ? figure.getAttribute(BLOCK_ID_ATTRIBUTE)
+        : null;
+    if (!isValidBlockId(id)) {
+        return null;
+    }
+    return {
+        marker: formatBlockMarker(id),
+        figure: `<figure class="table" ${BLOCK_ID_ATTRIBUTE}="${escapeHtml(id)}">`
+    };
 }
 
 /** The class every icon in the application wears beside its pack's own. */
@@ -150,6 +358,7 @@ function buildInlineIconFilter() {
         replacement(_content, node) {
             // Written from the class alone, so an icon leaves in the form it is stored in and the
             // placeholder injected above never reaches the file.
+            /* v8 ignore next -- the filter matched an element by its class, so the attribute is there */
             const classNames = "getAttribute" in node ? node.getAttribute("class") ?? "" : "";
 
             return `<span class="${escapeHtml(classNames)}"></span>`;
@@ -207,7 +416,7 @@ function buildImageFilter() {
 
             // Preserve image verbatim if it has a width or height attribute.
             if (node.hasAttribute("width") || node.hasAttribute("height")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // TODO: Deduplicate with upstream.
@@ -289,14 +498,15 @@ function buildInlineLinkFilter(): Rule {
 
             // Return reference links verbatim.
             if (node.classList.contains("reference-link")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // Otherwise treat as normal.
             // TODO: Call super() somehow instead of duplicating the implementation.
             let href = node.getAttribute('href');
+            // A space ends the destination, so encode it as the image rule does.
             /* v8 ignore next -- the filter requires a non-empty href, so this never falls through. */
-            if (href) href = href.replace(/([()])/g, '\\$1');
+            if (href) href = href.replace(/([\\()])/g, '\\$1').replace(/ /g, "%20");
             let title = cleanAttribute(node.getAttribute('title'));
             if (title) title = ` "${title.replace(/"/g, '\\"')}"`;
             return `[${content}](${href}${title})`;
@@ -326,15 +536,19 @@ function buildFigureFilter(): Rule {
                 || isContentEmbed(node);
         },
         replacement(content, node) {
-            return (node as HTMLElement).outerHTML;
+            return toInlineHtml(node as HTMLElement);
         }
     };
 }
 
-/** Whether `node` is an embed. Embeds saved before captions existed are `<section>`s. */
+/**
+ * Whether `node` is an embed, or the figure that holds an embed with its caption. Embeds saved
+ * before captions existed are `<section>`s.
+ */
 function isContentEmbed(node: Pick<LinkPreviewNodeLike, "nodeName" | "classList">) {
-    return (node.nodeName === "FIGURE" || node.nodeName === "SECTION")
-        && node.classList.contains("include-note");
+    return ((node.nodeName === "FIGURE" || node.nodeName === "SECTION")
+        && node.classList.contains("include-note"))
+        || (node.nodeName === "FIGURE" && node.classList.contains(CAPTIONED_CONTENT_EMBED_CLASS));
 }
 
 /**
@@ -389,7 +603,8 @@ function isLinkPreview(node: LinkPreviewNodeLike): boolean {
 }
 
 function linkPreviewReplacement(node: LinkPreviewNodeLike): string {
-    return node.nodeName === "SECTION" ? `\n\n${node.outerHTML}\n\n` : node.outerHTML;
+    const html = toInlineHtml(node);
+    return node.nodeName === "SECTION" ? `\n\n${html}\n\n` : html;
 }
 
 function buildLinkPreviewFilter(): Rule {
@@ -466,10 +681,10 @@ function buildMulticolumnFilter(): Rule {
 function multicolumnReplacement(node: Element, content: string): string {
     if (isMulticolumnColumn(node)) {
         const body = content.trim();
-        const opening = multicolumnOpeningTag(node);
+        const opening = getOpeningTag(node);
         return `\n${opening}\n${body ? `\n${body}\n\n` : ""}</div>\n`;
     }
-    const opening = multicolumnOpeningTag(node);
+    const opening = getOpeningTag(node);
     return `\n\n${opening}\n${content.trim()}\n</div>\n\n`;
 }
 
@@ -482,10 +697,62 @@ function blankMulticolumnReplacement(node: Element): string {
     return multicolumnReplacement(node, columns.join("\n"));
 }
 
-function multicolumnOpeningTag(node: Element): string {
+/** The opening tag of `node`, with its attributes as they are. */
+function getOpeningTag(node: Element): string {
     const attributes = Array.from(node.attributes)
         .map(({ name, value }) => ` ${name}="${escapeHtml(value)}"`);
-    return `<div${attributes.join("")}>`;
+    return `<${node.nodeName.toLowerCase()}${attributes.join("")}>`;
+}
+
+/**
+ * Exports an aside as `<aside>` tags on lines of their own around the Markdown of its blocks, as a
+ * column of a multicolumn layout is, so that the import gets the aside back.
+ */
+function buildAsideFilter(): Rule {
+    return {
+        filter(node) {
+            return isAside(node);
+        },
+        replacement(content, node) {
+            return asideReplacement(node, content);
+        }
+    };
+}
+
+function asideReplacement(node: Element, content: string): string {
+    const body = content.trim();
+    return `\n\n${getAsideOpeningTag(node)}\n${body ? `\n${body}\n\n` : ""}</aside>\n\n`;
+}
+
+/**
+ * The opening tag of an aside in Markdown, where a bare `<aside>` is placed at
+ * `BARE_ASIDE_POSITION` in `BARE_ASIDE_BACKGROUND`. An aside in the flow, saved without
+ * attributes, gets `data-position="center"`.
+ */
+function getAsideOpeningTag(node: Element): string {
+    if (!node.attributes.length) {
+        return `<aside data-position="center">`;
+    }
+    return isBareAside(node) ? "<aside>" : getOpeningTag(node);
+}
+
+/** Whether `node` has only the position and the background color of a new aside. */
+function isBareAside(node: Element): boolean {
+    const names = Array.from(node.attributes, ({ name }) => name).sort();
+    // The text editor repeats the color in a `--tn-*` variable for the theme to adapt.
+    const declarations = parseStyleDeclarations(node.getAttribute("style"))
+        .filter(({ property }) => !property.startsWith("--tn-"));
+    const [ declaration ] = declarations;
+
+    return names.join(" ") === "data-position style"
+        && node.getAttribute("data-position") === BARE_ASIDE_POSITION
+        && declarations.length === 1 && declaration.property === "background-color"
+        && normalizeColor(declaration.value) === normalizeColor(BARE_ASIDE_BACKGROUND);
+}
+
+/** Whether `node` is an aside, which an admonition is not, although it is saved as `<aside>`. */
+function isAside(node: Node): boolean {
+    return isElement(node) && node.nodeName === "ASIDE" && !node.classList.contains("admonition");
 }
 
 function isMulticolumnLayout(node: Node): boolean {
@@ -526,6 +793,7 @@ function buildTabPanelFilter(): Rule {
 
 /** The title lines of a tabs block, tab or title that holds no text; `null` for any other node. */
 function blankTabsReplacement(node: Node): string | null {
+    /* v8 ignore next 3 -- Turnish calls blankReplacement for elements only */
     if (!isElement(node)) {
         return null;
     }
@@ -563,6 +831,31 @@ const TAB_CLASS = "trilium-tab";
 const TAB_TITLE_CLASS = "trilium-tab-title";
 const TAB_PANEL_CLASS = "trilium-tab-panel";
 
+// A custom state can have no Markdown symbol, or its definition may have been deleted.
+// Keep the list together as HTML rather than turning such an item into an ordinary checkbox.
+function keepTodoListAsHtml(node: Element | ParsedElement): boolean {
+    if (node.tagName !== "UL" || !node.classList.contains("todo-list")) {
+        return false;
+    }
+    const items = node.children;
+    for (let i = 0; i < items.length; i++) {
+        const state = items[i].getAttribute("data-trilium-task-state");
+        if (state && !currentTaskMarkers.get(state)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function buildTodoListFilter(): Rule {
+    return {
+        filter: keepTodoListAsHtml,
+        replacement(_content, node) {
+            return `\n\n${serializeStructuralHtml(node, ["UL"])}\n\n`;
+        }
+    };
+}
+
 // Keep in line with https://github.com/mixmark-io/turndown/blob/master/src/commonmark-rules.js.
 function buildListItemFilter(): Rule {
     return {
@@ -579,9 +872,7 @@ function buildListItemFilter(): Rule {
                 indentWidth = prefix.length;
             } else if (parent.classList.contains("todo-list")) {
                 const state = (node as HTMLElement).getAttribute("data-trilium-task-state");
-                const stateMarker = state
-                    ? currentTaskStates.find((s) => s.name === state)?.markdownSymbol
-                    : undefined;
+                const stateMarker = state && currentTaskMarkers.get(state);
                 if (stateMarker) {
                     prefix = `- [${stateMarker}] `;
                 } else {

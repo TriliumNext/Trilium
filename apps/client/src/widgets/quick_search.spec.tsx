@@ -2,11 +2,11 @@ import type { EditorView } from "@codemirror/view";
 import type { QuickSearchResponse } from "@triliumnext/commons";
 import { options, type VNode } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import appContext from "../components/app_context";
 import Component from "../components/component";
-import { calculateHash } from "../services/link";
+import { calculateHash, setupLinkHandlers } from "../services/link";
 import server from "../services/server";
 import { renderInto } from "../test/render";
 import QuickSearch from "./quick_search";
@@ -29,6 +29,9 @@ vi.mock("./search/search_completions", () => ({
 }));
 
 describe("QuickSearch", () => {
+    // A result is a link, which the app's link handlers open.
+    beforeAll(() => setupLinkHandlers());
+
     afterEach(() => {
         vi.restoreAllMocks();
         completions.at = null;
@@ -317,6 +320,12 @@ describe("QuickSearch", () => {
         expect(document.activeElement).toBe(rows[29]);
         press("PageDown");
         expect(document.activeElement).toBe(rows[29]);
+
+        // Beside the rows there is no page to move from.
+        scroller.tabIndex = -1;
+        scroller.focus();
+        press("PageUp");
+        expect(document.activeElement).toBe(scroller);
     });
 
     it("drops an open completion list on Escape before the results", async () => {
@@ -472,6 +481,53 @@ describe("QuickSearch", () => {
             editor.contentDOM.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         });
         expect(menu()).not.toBeNull();
+    });
+
+    it("keeps the menu open on ctrl/cmd+left, shift+left, middle, and right clicks, and closes on left and ctrl/cmd+right clicks", async () => {
+        vi.spyOn(server, "get").mockResolvedValue(response(2, []));
+        const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+        const { editor } = await mount();
+
+        typeQuery(editor, "hello");
+        pressEnter(editor);
+        const [ first ] = await waitForResults(2);
+
+        const dispatchClick = (target: HTMLElement, type: "click" | "auxclick", init: MouseEventInit) => {
+            act(() => {
+                target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+            });
+        };
+
+        dispatchClick(first, "click", { button: 0, ctrlKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "click", { button: 0, shiftKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "auxclick", { button: 1 });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "auxclick", { button: 2 });
+        expect(menu()).not.toBeNull();
+
+        platform.mockReturnValue("MacIntel");
+        dispatchClick(first, "click", { button: 0, metaKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "auxclick", { button: 2, metaKey: true });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+
+        platform.mockReturnValue("Linux x86_64");
+        pressEnter(editor);
+        const [ reopenedFirst ] = await waitForResults(2);
+        dispatchClick(reopenedFirst, "auxclick", { button: 2, ctrlKey: true });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+
+        // Reopen and verify plain left-click closes the menu.
+        pressEnter(editor);
+        const [ plainFirst ] = await waitForResults(2);
+        dispatchClick(plainFirst, "click", { button: 0 });
+        await vi.waitFor(() => expect(menu()).toBeNull());
     });
 });
 

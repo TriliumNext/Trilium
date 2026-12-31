@@ -1,0 +1,9 @@
+{
+    "repository": "https://github.com/paulrosen/midi-js-soundfonts",
+    "commit": "cbd6b6f6d1af89ebfb69402860741288f08ff8b7",
+    "soundfont": "FluidR3_GM",
+    "instruments": [
+        "acoustic_grand_piano"
+    ],
+    "archiveSha256": "fac9e3bf6a00565ec4e69e2178254250b1e81ed91338dc7a4104ce9c602b1ffd"
+}

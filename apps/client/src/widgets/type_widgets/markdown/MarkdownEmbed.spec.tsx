@@ -18,6 +18,7 @@ import { ParentComponent } from "../../react/react_utils";
 import {
     enterContentEmbed, getContentEmbedTools, getEmbedFindTarget
 } from "../text/content_embed_tools";
+import { getMarkdownReferenceSource } from "./editor_block_references";
 import MarkdownEmbed from "./MarkdownEmbed";
 
 vi.mock("../../../services/i18n", async (importOriginal) => ({
@@ -26,6 +27,8 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
 }));
 // The `/` list of the source loads the task states from the `_taskStates` subtree.
 vi.mock("../../../services/task_states", () => ({ getTaskStateDefinitions: async () => [] }));
+// Under happy-dom, DOMPurify leaves the block markers without effect; a browser keeps them.
+vi.mock("dompurify", () => ({ default: { sanitize: (html: string) => html, addHook: () => {} } }));
 
 // `CodeEditor` reads the theme as a string.
 options.set("codeNoteTheme", "");
@@ -52,9 +55,12 @@ describe("MarkdownEmbed", () => {
         expect(figure.querySelector(".note-detail-split.split-read-only")).not.toBeNull();
         expect(figure.querySelector(".cm-editor")).toBeNull();
         expect(getContentEmbedTools(figure)).toMatchObject({
-            hasDisplayModes: true, hasEditableFlag: true, boxSizeIcon: moveVerticalIcon
+            hasDisplayModes: true, hasEditableFlag: true, boxSizeIcon: moveVerticalIcon,
+            acceptsText: true
         });
         expect(moveVerticalIcon).toContain("<svg");
+        // The box keeps the height of the split that Editable shows.
+        expect(isFillingBox(figure)).toBe(true);
 
         const readOnly = buildNote({
             title: "Fixed", type: "code", mime: "text/x-markdown", content: "", "#readOnly": ""
@@ -68,6 +74,9 @@ describe("MarkdownEmbed", () => {
             expect(getContentEmbedTools(locked)).toMatchObject({
                 hasDisplayModes: true, hasEditableFlag: false, boxSizeIcon: moveVerticalIcon
             });
+            expect(isFillingBox(locked)).toBe(false);
+            await showDisplayMode(locked, "split");
+            expect(isFillingBox(locked)).toBe(true);
         }
     });
 
@@ -94,6 +103,53 @@ describe("MarkdownEmbed", () => {
         pressCtrl(view, "b");
         expect(view.state.doc.toString()).toBe("a");
         expect(editor.scheduleSave).not.toHaveBeenCalled();
+    });
+
+    it("stacks the source over the preview on a phone", async () => {
+        const isVertical = async () => {
+            const { figure } = await mount(buildMarkdownNote("# Title"), undefined);
+            await showDisplayMode(figure, "split");
+            return figure.querySelector(".note-detail-split")?.classList.contains("split-vertical");
+        };
+        expect(await isVertical()).toBe(false);
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        try {
+            expect(await isVertical()).toBe(true);
+        } finally {
+            window.glob.device = device;
+        }
+    });
+
+    it("saves the source with the ids that another writer gave its blocks meanwhile", async () => {
+        const editor = buildEditor();
+        const { figure } = await mount(buildMarkdownNote("Alpha"), editor, { isEditable: true });
+        const view = await findView(figure);
+        act(() => view.dispatch({ changes: { from: 5, insert: " and Omega" } }));
+        const hooks = vi.mocked(editor.scheduleSave).mock.calls[0][2];
+
+        hooks?.onDataTaken();
+        const marker = `<a data-trilium-block-id="x"></a>`;
+        expect(hooks?.resolveConflict({ blobId: "b", content: `Alpha ${marker}` })).toBe(true);
+        expect(view.state.doc.toString()).toBe(`Alpha and Omega ${marker}`);
+    });
+
+    it("gives its note, path, preview and save to the menus of block references", async () => {
+        const note = buildMarkdownNote("Alpha");
+        vi.spyOn(note, "getBestNotePathString").mockReturnValue("root/docs/readme");
+        const saved = `Alpha <a data-trilium-block-id="a"></a>`;
+        const saveNow = vi.fn(async () => saved);
+        const preview = buildPreview("Alpha");
+        const { figure } = await mount(note, buildEditor({ saveNow }), {
+            isEditable: true, preview
+        });
+
+        const source = getMarkdownReferenceSource(await findView(figure));
+        expect(source?.getNote()).toBe(note);
+        expect(source?.getNotePath()).toBe("root/docs/readme");
+        expect(source?.getPreview()).toBe(preview);
+        expect(await source?.save?.()).toBe(saved);
+        expect(saveNow).toHaveBeenCalledOnce();
     });
 
     it("edits in split view while Editable is on, and previews the edits", async () => {
@@ -125,6 +181,7 @@ describe("MarkdownEmbed", () => {
         expect(editor.release).toHaveBeenCalledOnce();
         expect(figure.querySelector(".cm-editor")).toBeNull();
         expect(figure.querySelector(".note-detail-split.split-read-only")).not.toBeNull();
+        expect(isFillingBox(figure)).toBe(true);
     });
 
     it("searches and takes the caret into the source only while it shows", async () => {
@@ -202,6 +259,13 @@ describe("MarkdownEmbed", () => {
         expect(getEmbedMenuItems(locked)).toEqual([]);
     });
 });
+
+/** Whether the content in `figure` takes the height of its box. */
+function isFillingBox(figure: HTMLElement) {
+    const content = figure.querySelector(".markdown-embed-content");
+    expect(content).not.toBeNull();
+    return !!content?.classList.contains("fills-box");
+}
 
 /** Picks the display mode `mode` on the embed `figure`. */
 async function showDisplayMode(figure: HTMLElement, mode: string) {

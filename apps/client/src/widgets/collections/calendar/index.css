@@ -164,4 +164,9 @@
     outline-offset: -2px;
 }
 
+.calendar-view .calendar-event-series {
+    outline: 1px dashed var(--custom-color, var(--input-focus-outline-color));
+    outline-offset: -1px;
+}
+
 /* #endregion */

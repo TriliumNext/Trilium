@@ -48,7 +48,7 @@ export default async function renderDoc(note: FNote) {
     const sample = SAMPLES[docName];
     $content.html(t(`doc_notes.${docName}`, { sample: sample && escapeHtml(sample) }));
 
-    formatCodeBlocks($content);
+    await formatCodeBlocks($content[0]);
 
     // Apply reference links.
     await applyReferenceLinks($content[0]);

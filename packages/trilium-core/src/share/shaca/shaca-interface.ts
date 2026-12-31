@@ -10,10 +10,14 @@ export default class Shaca {
     attributes!: Record<string, SAttribute>;
     attachments!: Record<string, SAttachment>;
     aliasToNote!: Record<string, SNote>;
+    /** The `#shareAlias` label that `aliasToNote` takes each note from. */
+    aliasLabels!: Record<string, SAttribute>;
     shareRootNote!: SNote | null;
     /** true if the index of all shared subtrees is enabled */
     shareIndexEnabled!: boolean;
     loaded!: boolean;
+    /** Decides which notes the share request being handled can read; `null` outside a request. */
+    private canReadNote: ((note: SNote) => boolean) | null = null;
 
     constructor() {
         this.reset();
@@ -25,7 +29,9 @@ export default class Shaca {
         this.childParentToBranch = {};
         this.attributes = {};
         this.attachments = {};
-        this.aliasToNote = {};
+        // A visitor or a label can name any key, `__proto__` included.
+        this.aliasToNote = Object.create(null);
+        this.aliasLabels = Object.create(null);
 
         this.shareRootNote = null;
 
@@ -76,6 +82,30 @@ export default class Shaca {
 
     getAttachment(attachmentId: string) {
         return this.attachments[attachmentId];
+    }
+
+    /**
+     * Runs `fn` with `canReadNote` deciding which notes `canReadContent()` lets through, then
+     * restores the previous decision. `fn` must be synchronous: the code after an `await` inside
+     * it runs outside the scope.
+     */
+    withContentReader<T>(canReadNote: (note: SNote) => boolean, fn: () => T): T {
+        const previous = this.canReadNote;
+        this.canReadNote = canReadNote;
+        try {
+            return fn();
+        } finally {
+            this.canReadNote = previous;
+        }
+    }
+
+    /**
+     * Whether `SNote.getContent()` and `SAttachment.getContent()` return the content of `note`:
+     * never for a protected note, and inside `withContentReader()` only for the notes it lets
+     * through.
+     */
+    canReadContent(note: SNote) {
+        return !note.isProtected && (this.canReadNote?.(note) ?? true);
     }
 
     getEntity(entityName: string, entityId: string) {

@@ -17,7 +17,10 @@ vi.mock("../../services/keyboard_actions", () => ({
     getActionSync: () => ({ effectiveShortcuts: [ "CommandOrControl+Q" ] })
 }));
 
-import FormList, { focusListItem, FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem, FormListToggleableItem, menuItemTooltipSide } from "./FormList";
+import FormList, {
+    FilterField, focusListItem, FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem,
+    FormListHeader, FormListItem, FormListToggleableItem, menuItemTooltipSide
+} from "./FormList";
 
 describe("FormDropdownDivider", () => {
     it("draws a separator among the rows, whose click closes no menu", () => {
@@ -228,6 +231,25 @@ describe("focusListItem", () => {
         root.remove();
     });
 
+    it("moves between elements marked as list items, from a control inside one too", () => {
+        const root = document.createElement("div");
+        root.className = "dropdown-menu";
+        root.innerHTML = `
+            <div data-list-item tabindex="0">One<button>Inside</button></div>
+            <button data-list-item disabled>Off</button>
+            <div tabindex="0">Unmarked</div>
+            <div data-list-item tabindex="0">Two</div>`;
+        document.body.append(root);
+
+        focusListItem(root, "first");
+        expect(focused()).toBe("One");
+        focusListItem(root, "next", root.querySelector("button") ?? undefined);
+        expect(focused()).toBe("Two");
+        focusListItem(root, "next", document.activeElement ?? undefined);
+        expect(focused()).toBe("One");
+        root.remove();
+    });
+
     it("leaves focus alone in a list with no enabled item", () => {
         const root = document.createElement("ul");
         root.innerHTML = `<li class="dropdown-item disabled" tabindex="0">B</li>`;
@@ -269,7 +291,7 @@ describe("FormListToggleableItem", () => {
 
         row.click();
         row.click();
-        expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(true, expect.any(MouseEvent));
         // A menu around it stays open.
         expect(pageHeard).not.toHaveBeenCalled();
 
@@ -292,6 +314,26 @@ describe("FormListToggleableItem", () => {
         helpIcon.click();
         expect(help.open).toHaveBeenCalledExactlyOnceWith("R9pX4DGra2Vt");
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("keeps its value and the menu open when a help icon after its name is pressed", () => {
+        const [ onChange, pageHeard ] = [ vi.fn(), vi.fn() ];
+        const container = mount(
+            <menu role="none" onClick={pageHeard}>
+                <FormListToggleableItem
+                    title="Shared"
+                    currentValue={false}
+                    onChange={onChange}
+                    afterName={<span className="contextual-help-icon" />}
+                />
+            </menu>
+        );
+        const icon = container.querySelector<HTMLElement>(".switch-name + .contextual-help-icon");
+        if (!icon) throw new Error("expected the icon after the name");
+
+        icon.click();
+        expect(onChange).not.toHaveBeenCalled();
+        expect(pageHeard).not.toHaveBeenCalled();
     });
 });
 
@@ -496,6 +538,64 @@ describe("menuItemTooltipSide", () => {
             }
         } finally {
             window.innerWidth = innerWidth;
+        }
+    });
+});
+
+describe("FilterField", () => {
+    it("trades the search icon for a clear button that empties and refocuses the input", () => {
+        const host = document.createElement("div");
+        document.body.append(host);
+        const onChange = vi.fn();
+        const input = () => host.querySelector<HTMLInputElement>("input.tn-menu-filter-input");
+        const box = () => host.querySelector(".tn-menu-filter-box.tn-input-field");
+        const clear = () => box()?.querySelector<HTMLElement>(".tn-menu-filter-clear") ?? null;
+
+        try {
+            render((
+                <FilterField value="" onChange={onChange} className="extra" data-level={2} />
+            ), host);
+            expect(box()?.classList.contains("extra")).toBe(true);
+            expect(input()?.dataset.level).toBe("2");
+            expect(box()?.querySelector(".bx-search")).not.toBeNull();
+            expect(clear()).toBeNull();
+
+            const field = input();
+            if (!field) throw new Error("expected the input");
+            field.value = "budget";
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            expect(onChange).toHaveBeenLastCalledWith("budget");
+
+            render(<FilterField value="budget" onChange={onChange} />, host);
+            expect(box()?.querySelector(".bx-search")).toBeNull();
+            const button = clear();
+            if (!button) throw new Error("expected the clear button");
+            field.blur();
+            button.click();
+            expect(onChange).toHaveBeenLastCalledWith("");
+            expect(document.activeElement).toBe(input());
+        } finally {
+            render(null, host);
+            host.remove();
+        }
+    });
+
+    it("keeps focus in the input on a press anywhere in the box", () => {
+        const host = document.createElement("div");
+        document.body.append(host);
+
+        try {
+            render(<FilterField value="" onChange={() => {}} />, host);
+            const icon = host.querySelector(".tn-menu-filter-box .bx-search");
+            if (!icon) throw new Error("expected the search icon");
+            const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+            icon.dispatchEvent(press);
+
+            expect(press.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(host.querySelector("input.tn-menu-filter-input"));
+        } finally {
+            render(null, host);
+            host.remove();
         }
     });
 });

@@ -22,7 +22,12 @@ wget https://raw.githubusercontent.com/TriliumNext/Trilium/master/docker-compose
 
 Optionally, edit the `docker-compose.yml` file to configure the container settings prior to starting it. Unless configured otherwise, the data directory will be `trilium-data` next to `docker-compose.yml` and the container will be accessible at port 8080.
 
-To keep the data somewhere else, edit the `volumes` entry in `docker-compose.yml` and change the host path before the colon (for example `- /srv/trilium-data:/home/node/trilium-data`). Leave the path after the colon unchanged.
+To keep the data somewhere else, edit the `volumes` entry in `docker-compose.yml` and change the host path before the colon (for example `- /srv/trilium-data:/home/node/trilium-data`). Leave the path after the colon unchanged, and mount the directory rather than `document.db` alone, since SQLite keeps `document.db-wal` next to it. Without a volume there, or with a `tmpfs` mount, the notes are stored inside the container and lost with it, for example when pulling a new image, so Trilium prints a warning in the container logs at every start until a volume is mounted at `/home/node/trilium-data`.
+
+> [!WARNING]
+> Images up to v0.105 also found a volume mounted at `/home/node/.local/share/trilium-data`. Newer images use only `/home/node/trilium-data`. When that directory has no document but a volume mounted elsewhere holds one, at the old path or any other, Trilium stops at startup and names both paths instead of creating a new, empty document. Change the path after the colon to `/home/node/trilium-data`, or set `TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data`.
+> 
+> Images v0.106 to v0.108 did not stop in that case: they stored new notes inside the container, where recreating it deletes them. If you used one of them with the old path, copy those notes out before pulling a new image: stop the container without removing it, then copy its whole data directory, so that `document.db` and `document.db-wal` stay together, with `docker stop <container>` followed by `docker cp <container>:/home/node/trilium-data ./trilium-data-recent`.
 
 ### Start the container:
 
@@ -119,7 +124,7 @@ If you want to run your instance in a non-default way, please use the volume swi
 
 ### Note on timezones
 
-If you are having timezone issues and you are not using docker-compose, you may need to add a `TZ` environment variable with the [TZ identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) of your local timezone.
+By default, the container runs in UTC. The provided `docker-compose.yml` mounts the host's `/etc/localtime` so that the container uses the host's timezone instead. If the host has no `/etc/localtime`, or you are not using docker-compose, set a `TZ` environment variable with the [TZ identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) of your local timezone (for example `TZ=America/New_York`).
 
 ### Other environment variables
 

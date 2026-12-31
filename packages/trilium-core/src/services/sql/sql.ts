@@ -1,11 +1,13 @@
 import { getContext } from "../context.js";
 import type LogService from "../log.js";
-import type { DatabaseProvider, Params, RunResult, Statement } from "./types.js";
+import type { DatabaseProvider, Params, RunResult, SetAsideDatabase, Statement } from "./types.js";
 
 const LOG_ALL_QUERIES = false;
 
 // smaller values can result in better performance due to better usage of statement cache
 const PARAM_LIMIT = 100;
+
+const SQL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
  * The output shapes a prepared statement can return: rows as objects, rows as arrays (`raw`), or the
@@ -91,6 +93,8 @@ export class SqlService {
             return;
         }
 
+        assertIdentifiers(tableName, ...keys);
+
         const columns = keys.join(", ");
         const questionMarks = keys.map((p) => "?").join(", ");
 
@@ -117,6 +121,8 @@ export class SqlService {
             this.log.error(`Can't upsert empty object into table ${tableName}`);
             return;
         }
+
+        assertIdentifiers(tableName, primaryKey, ...keys);
 
         const columns = keys.join(", ");
 
@@ -222,7 +228,7 @@ export class SqlService {
             results = results.concat(subResults);
         }
 
-        return (results as T[] | null) || [];
+        return results as T[];
     }
 
     /**
@@ -268,6 +274,7 @@ export class SqlService {
     }
 
     iterateRows<T>(query: string, params: Params = []): IterableIterator<T> {
+        /* v8 ignore next 3 -- LOG_ALL_QUERIES is a compile-time debug switch, always false */
         if (LOG_ALL_QUERIES) {
             console.log(query);
         }
@@ -286,7 +293,7 @@ export class SqlService {
         const map: Record<K, V> = {} as Record<K, V>;
         const results = this.getRawRows<[K, V]>(query, params);
 
-        for (const row of results || []) {
+        for (const row of results) {
             map[row[0]] = row[1];
         }
 
@@ -322,6 +329,7 @@ export class SqlService {
     }
 
     executeMany(query: string, params: Params) {
+        /* v8 ignore next 3 -- LOG_ALL_QUERIES is a compile-time debug switch, always false */
         if (LOG_ALL_QUERIES) {
             console.log(query);
         }
@@ -346,6 +354,7 @@ export class SqlService {
     }
 
     executeScript(query: string) {
+        /* v8 ignore next 3 -- LOG_ALL_QUERIES is a compile-time debug switch, always false */
         if (LOG_ALL_QUERIES) {
             console.log(query);
         }
@@ -361,6 +370,7 @@ export class SqlService {
         const startTimestamp = Date.now();
         let result;
 
+        /* v8 ignore next 3 -- LOG_ALL_QUERIES is a compile-time debug switch, always false */
         if (LOG_ALL_QUERIES) {
             console.log(query);
         }
@@ -462,7 +472,6 @@ export class SqlService {
 
     /**
      * Serialize the database to a byte array.
-     * Only available with browser-based providers.
      * @throws Error if the provider doesn't support serialization
      */
     serialize(): Uint8Array {
@@ -470,6 +479,38 @@ export class SqlService {
             throw new Error("Database provider does not support serialization");
         }
         return this.dbConnection.serialize();
+    }
+
+    /**
+     * Puts the database aside and leaves none open, for {@link restore} to take back. A provider
+     * that can hand over its connection keeps the database open; any other one copies it with
+     * {@link serialize}.
+     *
+     * `better-sqlite3` frees what `serialize()` returns only on a later turn of the event loop, so
+     * copying the database in a synchronous loop holds every copy until the loop ends.
+     *
+     * Not safe to call inside a transaction.
+     */
+    setAside(): SetAsideDatabase {
+        this.statementCache = {};
+        const connection = this.dbConnection.releaseConnection?.();
+        return connection !== undefined ? { connection } : { bytes: this.serialize() };
+    }
+
+    /**
+     * Continues on a database that {@link setAside} returned, closing the one that is open.
+     *
+     * Not safe to call inside a transaction.
+     */
+    restore(database: SetAsideDatabase) {
+        this.statementCache = {};
+        if ("bytes" in database) {
+            this.dbConnection.loadFromBuffer(database.bytes);
+        } else if (this.dbConnection.adoptConnection) {
+            this.dbConnection.adoptConnection(database.connection);
+        } else {
+            throw new Error("Database provider cannot adopt a connection");
+        }
     }
 
     disableSlowQueryLogging<T>(cb: () => T) {
@@ -491,4 +532,16 @@ function disableSlowQueryLogging(disable: boolean) {
 
 function isSlowQueryLoggingDisabled() {
     return !!getContext().get("disableSlowQueryLogging");
+}
+
+/**
+ * Throws unless every name is a plain SQL identifier, since `insert()` and `upsert()` write table
+ * and column names into the statement text rather than binding them.
+ */
+function assertIdentifiers(...names: string[]) {
+    for (const name of names) {
+        if (!SQL_IDENTIFIER.test(name)) {
+            throw new Error(`'${name}' is not a valid SQL identifier.`);
+        }
+    }
 }

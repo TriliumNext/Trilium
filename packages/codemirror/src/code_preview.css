@@ -5,6 +5,8 @@
     --code-preview-gutter-foreground: currentColor;
     --code-preview-gutter-border-width: 0px;
     --code-preview-gutter-border-color: transparent;
+    --code-preview-gutter-padding: 5px;
+    --code-preview-gutter-gap: 6px;
     --code-preview-line-height: 1.4;
 }
 
@@ -15,14 +17,16 @@
 
     /* Outranks `:root .ck-content pre code` of the app and share themes. */
     > .code-preview-content {
-        --code-preview-gutter-width: calc((var(--code-preview-digits, 1) + 1) * 1ch + 18px);
+        --code-preview-gutter-width: calc(
+            (var(--code-preview-digits, 1) + 1) * 1ch + var(--code-preview-gutter-padding) + 13px);
 
         display: block;
         flex-grow: 1;
         margin: 0;
         border-radius: inherit;
         padding-block: 4px;
-        padding-inline: calc(var(--code-preview-gutter-width) + 6px) 2px;
+        padding-inline: calc(
+            var(--code-preview-gutter-width) + var(--code-preview-gutter-gap)) 2px;
         direction: ltr;
         color: var(--code-preview-foreground);
         background:
@@ -46,20 +50,49 @@
     }
 
     &.code-preview-no-line-numbers > .code-preview-content {
-        padding-inline-start: 6px;
+        padding-inline-start: var(--code-preview-gutter-gap);
         background: var(--code-preview-background);
 
         > .code-preview-line::before {
             content: none;
         }
     }
+
+    /* `--code-block-end-padding` makes room for a button over the end of the code. */
+    &.code-block-preview {
+        --code-preview-gutter-padding: 9px;
+        --code-preview-gutter-gap: var(--padding-size, 1em);
+        --code-preview-line-height: 1.5;
+
+        background: var(--code-preview-background);
+
+        > .code-preview-content {
+            padding-block: var(--padding-size, 1em);
+            padding-inline-end: var(--code-block-end-padding, var(--padding-size, 1em));
+            background-color: transparent;
+        }
+
+        /* Gives plain code the line after its last line break, which has a number in the preview. */
+        &:not(.code-preview-no-line-numbers) > .code-preview-content::after {
+            content: "\200b";
+        }
+    }
+}
+
+/* As `.cm-lineWrapping` of CodeMirror. */
+:root :is(td, th) pre.code-preview.code-block-preview > .code-preview-content {
+    white-space: break-spaces;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .code-preview-line::before {
     display: inline-block;
     box-sizing: border-box;
-    margin-inline: calc(-6px - var(--code-preview-gutter-width)) 6px;
-    padding-inline: 5px calc(1ch + 13px);
+    margin-inline:
+        calc(0px - var(--code-preview-gutter-gap) - var(--code-preview-gutter-width))
+        var(--code-preview-gutter-gap);
+    padding-inline: var(--code-preview-gutter-padding) calc(1ch + 13px);
     width: var(--code-preview-gutter-width);
     color: var(--code-preview-gutter-foreground);
     text-align: end;

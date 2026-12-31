@@ -10,7 +10,7 @@ This can be useful for a few things:
 
 For shorter snippets of code that can be embedded in [Text](Text.md) notes, see [Code blocks](Text/Developer-specific%20formatting/Code%20blocks.md).
 
-![](Code_image.jpg)
+<figure class="image"><img style="aspect-ratio:1152/720;" src="Code_demo.webp" width="1152" height="720"></figure>
 
 ## Creating a code note
 
@@ -29,9 +29,9 @@ On the <a class="reference-link" href="../Installation%20%26%20Setup/Mobile%20F
 
 Trilium supports syntax highlighting for many languages, but by default displays only some of them. To change which languages are offered, go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Code Notes_ and find _Available MIME types in the dropdown_. Here you can:
 
-*   Add a language by pressing the <span class="tn-icon bx bx-plus"></span> _Add another language_ button, which also shows how many languages are left, and then selecting it. While picking, hover a language to see where it is syntax highlighted.
+*   Add a language by pressing the <span class="tn-icon bx bx-plus"></span> _Add another language_ button, which also shows how many languages are left, and then selecting it. While picking, hover a language to see whether it has syntax highlighting.
 *   Press the <span class="tn-icon bx bx-x"></span> button beside a language, or select it and press <kbd>Delete</kbd>, to remove it from the list. _Plain text_ cannot be removed.
-*   See where each language is syntax highlighted: the _Code blocks_ badge stands for code blocks in text notes, the _Code notes_ badge for code notes.
+*   See which languages have syntax highlighting, by the _Syntax highlighting_ badge.
 
 The languages are listed in the same order wherever you choose one: the language menu in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Status%20bar.md">Status bar</a>, the _Code_ submenu when creating a note, and the language of a code block. By default, the list is sorted alphabetically, with _Plain text_ first. To use an order of your own:
 
@@ -102,15 +102,29 @@ The commands of the first two groups change every line that the selection touche
 *   _Remove diacritics_ turns letters such as `é`, `ș` and `ł` into `e`, `s` and `l`, and removes the vowel points of Hebrew and Arabic. Letters such as `ß` and `æ` stay as they are.
 *   Sorting and the case changes follow the language set in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Language & Region_ → _Default content language_. In Turkish, for example, an uppercase `i` is `İ`.
 
+## Vim keybindings
+
+Code notes can be edited with Vim-style keybindings, which imitate the keys of the [Vim](https://www.vim.org/) text editor. To turn them on, go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Code Notes_ → _Editor_ and turn on _Vim keybindings_. The option applies to the current device only.
+
+*   If you are new to Vim, start with the <a class="reference-link" href="Text/Vim%20mode/Vim%20beginner%20guide.md">Vim beginner guide</a>.
+*   For the keys and commands, see the <a class="reference-link" href="Text/Vim%20mode/Vim%20full%20reference.md">Vim full reference</a>. Its rows marked **Text notes only** do not apply to code notes.
+
+Text notes have a Vim mode of their own, with its own option and settings: see <a class="reference-link" href="Text/Vim%20mode.md">Vim mode</a>.
+
 ## Color schemes
 
 Since Trilium 0.94.0 the colors of code notes can be customized by going <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → Code Notes and looking for the _Appearance_ section.
 
 A code note or a code file shown without its editor, such as in an <a class="reference-link" href="Text/Include%20Note.md">Include Note</a>, on the cards of <a class="reference-link" href="../Collections.md">Collections</a> or in a tooltip, uses the same colors and line numbers as the editor does. A printout uses the _Light theme_. A [shared page](../Advanced%20Usage/Sharing.md) uses the VS Code light or dark theme, following the mode of the page.
 
+The code blocks of text notes have the same color schemes to choose from, but in a setting of their own. For more information, see <a class="reference-link" href="Text/Developer-specific%20formatting/Code%20blocks.md">Code blocks</a>.
+
 > [!NOTE]
-> **Why are there only a few themes whereas the code block themes for text notes have a lot?**  
-> The reason is that Code notes use a different technology than the one used in Text notes, and as such there is a more limited selection of themes. If you find a CodeMirror 6 (not 5) theme that you would like to use, let us know and we might consider adding it to the set of default themes. There is no possibility of adding new themes (at least for now), since the themes are defined in JavaScript and not at CSS level.
+> There is no possibility of adding new themes (at least for now), since the themes are defined in JavaScript and not at CSS level. If you find a CodeMirror 6 (not 5) theme that you would like to use, let us know and we might consider adding it to the set of default themes.
+
+## Downloading a code note
+
+To save a code note as a file, select _Download_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. The file holds the note's content as it is, and its name ends with the extension of the note's language, which the menu shows next to _Download_, such as `.py` for Python. If the title already ends with that extension, it is not added again. For a note with children, and on the desktop, the file is under _Export_ instead, named by its language (such as _Python_), next to the other formats.
 
 ## Programming ligatures
 

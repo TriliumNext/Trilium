@@ -1,8 +1,10 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
 import { load } from "../../becca/becca_loader";
 import { getContext } from "../../services/context";
+import eventService from "../../services/events";
+import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../../services/virtual_notes";
 import { createTextNote } from "../../test/api_fixtures";
@@ -60,15 +62,17 @@ async function createSubtreeWithClone() {
     );
     expect(clone.body.success).toBe(true);
 
-    const collapsed = [
-        root.branchId, grandchild.branchId, leaf.branchId, left.branchId, right.branchId,
-        shared.branchId, clone.body.branchId, sharedChild.branchId
+    const collapsedFolders = [
+        root.branchId, grandchild.branchId, left.branchId, right.branchId,
+        shared.branchId, clone.body.branchId
     ];
+    const leaves = [ leaf.branchId, sharedChild.branchId ];
     return {
         root: root.branchId,
         expandedChild: child.branchId,
-        collapsed,
-        all: [ ...collapsed, child.branchId ]
+        collapsedFolders,
+        leaves,
+        all: [ ...collapsedFolders, ...leaves, child.branchId ]
     };
 }
 
@@ -154,8 +158,12 @@ describe("Branches API (core)", () => {
             const notAnArray = await api.put(`/api/branches/move-to/${parent.branchId}`, {
                 body: { branchIds: child.branchId }
             });
+            const notAString = await api.put(`/api/branches/move-to/${parent.branchId}`, {
+                body: { branchIds: [ 42 ] }
+            });
 
-            expect([ missingBranch.status, missingTarget.status, notAnArray.status ]).toEqual([ 400, 400, 400 ]);
+            expect([ missingBranch.status, missingTarget.status, notAnArray.status, notAString.status ])
+                .toEqual([ 400, 400, 400, 400 ]);
             expect(getBranchRow(child.branchId)?.isDeleted).toBe(0);
         });
 
@@ -170,6 +178,19 @@ describe("Branches API (core)", () => {
             );
             expect(res.status).toBe(200);
             expect(res.body.success).toBe(true);
+        });
+
+        it("reorders a branch before a sibling that has siblings above it", async () => {
+            const parent = await createTextNote(api, { title: "Reorder of three" });
+            const first = await createTextNote(api, { parentNoteId: parent.noteId, title: "First" });
+            const second = await createTextNote(api, { parentNoteId: parent.noteId, title: "Second" });
+            const third = await createTextNote(api, { parentNoteId: parent.noteId, title: "Third" });
+
+            const res = await api.put(`/api/branches/${third.branchId}/move-before/${second.branchId}`);
+            expect(res.status).toBe(200);
+            expect(becca.getNoteOrThrow(parent.noteId).getChildBranches()
+                .sort((a, b) => a.notePosition - b.notePosition)
+                .map((branch) => branch.branchId)).toEqual([ first.branchId, third.branchId, second.branchId ]);
         });
 
         it("reorders a branch after a sibling", async () => {
@@ -261,20 +282,70 @@ describe("Branches API (core)", () => {
             expect(getBranchRow(branchId)?.isExpanded).toBe(0);
         });
 
-        it("expands every descendant of a subtree, once per branch", async () => {
+        it("announces the change of a known branch only", async () => {
+            const { branchId } = await createTextNote(api, { title: "Announced expansion" });
+            const emit = vi.spyOn(eventService, "emit");
+            const error = vi.spyOn(getLog(), "error");
+
+            try {
+                expect((await api.put("/api/branches/missingBranch123/expanded/1")).status).toBe(204);
+                expect(emit.mock.calls.filter(([ type ]) => type === eventService.ENTITY_CHANGED)).toEqual([]);
+
+                expect((await api.put(`/api/branches/${branchId}/expanded/1`)).status).toBe(204);
+                expect(emit).toHaveBeenCalledWith(eventService.ENTITY_CHANGED, {
+                    entityName: "branches", entity: becca.getBranchOrThrow(branchId),
+                    isExpansion: true
+                });
+                expect(error).not.toHaveBeenCalled();
+            } finally {
+                emit.mockRestore();
+                error.mockRestore();
+            }
+        });
+
+        it("leaves the root branch alone and expands nothing below an unknown branch", async () => {
+            const root = await api.put("/api/branches/none_root/expanded/0");
+            expect(root.status).toBe(204);
+            expect(getBranchRow("none_root")?.isExpanded).toBe(1);
+
+            const subtree = await api.put<{ branchIds: string[] }>("/api/branches/missingBranch123/expanded-subtree/1");
+            expect(subtree.status).toBe(200);
+            expect(subtree.body.branchIds).toEqual([]);
+        });
+
+        it("expands every descendant with children of a subtree, once per branch (#12711)", async () => {
             const tree = await createSubtreeWithClone();
-            setExpanded(tree.collapsed, 0);
+            setExpanded([ ...tree.collapsedFolders, ...tree.leaves ], 0);
             setExpanded([ tree.expandedChild ], 1);
 
             const res = await api.put<{ branchIds: string[] }>(
                 `/api/branches/${tree.root}/expanded-subtree/1`
             );
             expect(res.status).toBe(200);
-            expect(res.body.branchIds).toHaveLength(tree.collapsed.length);
-            expect(new Set(res.body.branchIds)).toEqual(new Set(tree.collapsed));
-            for (const branchId of tree.all) {
+            expect(res.body.branchIds).toHaveLength(tree.collapsedFolders.length);
+            expect(new Set(res.body.branchIds)).toEqual(new Set(tree.collapsedFolders));
+            for (const branchId of [ ...tree.collapsedFolders, tree.expandedChild ]) {
                 expect(getBranchRow(branchId)?.isExpanded).toBe(1);
             }
+            for (const branchId of tree.leaves) {
+                expect(getBranchRow(branchId)?.isExpanded).toBe(0);
+            }
+        });
+
+        it("expands no note with #subtreeHidden, nor anything below it (#12711)", async () => {
+            const top = await createTextNote(api, { title: "Hidden subtree top" });
+            const hidden = await createTextNote(api, { parentNoteId: top.noteId, title: "Hidden subtree" });
+            const folder = await createTextNote(api, { parentNoteId: hidden.noteId, title: "Hidden folder" });
+            const folderChild = await createTextNote(api, { parentNoteId: folder.noteId, title: "Hidden folder child" });
+            getContext().init(() => becca.getNoteOrThrow(hidden.noteId).setLabel("subtreeHidden"));
+            setExpanded([ top.branchId, hidden.branchId, folder.branchId, folderChild.branchId ], 0);
+
+            const res = await api.put<{ branchIds: string[] }>(
+                `/api/branches/${top.branchId}/expanded-subtree/1`
+            );
+            expect(res.body.branchIds).toEqual([ top.branchId ]);
+            expect(getBranchRow(hidden.branchId)?.isExpanded).toBe(0);
+            expect(getBranchRow(folder.branchId)?.isExpanded).toBe(0);
         });
 
         it("collapses every descendant of a subtree, also below a collapsed note", async () => {
@@ -318,10 +389,12 @@ describe("Branches API (core)", () => {
                 const isExpanded = (branchId: string) => becca.getBranch(branchId)?.isExpanded;
 
                 const expand = await api.put<{ branchIds: string[] }>(`/api/branches/${anchor.branchId}/expanded-subtree/1`);
-                expect(new Set(expand.body.branchIds)).toEqual(new Set([ anchor.branchId, persistedChild.branchId, ...virtualBranchIds ]));
-                expect(getBranchRow(persistedChild.branchId)?.isExpanded).toBe(1);
-                expect(virtualBranchIds.map(isExpanded)).toEqual([ true, true, true ]);
+                expect(new Set(expand.body.branchIds)).toEqual(new Set([ anchor.branchId, ...virtualBranchIds.slice(0, 2) ]));
+                expect(getBranchRow(persistedChild.branchId)?.isExpanded).toBe(0);
+                expect(virtualBranchIds.map(isExpanded)).toEqual([ true, true, false ]);
 
+                setExpanded([ persistedChild.branchId ], 1);
+                becca.getBranchOrThrow("_vexpBook__vexpPage").isExpanded = true;
                 const collapse = await api.put<{ branchIds: string[] }>(`/api/branches/_vexp__vexpBook/expanded-subtree/0`);
                 expect(new Set(collapse.body.branchIds)).toEqual(new Set([ "_vexp__vexpBook", "_vexpBook__vexpPage" ]));
                 expect(virtualBranchIds.map(isExpanded)).toEqual([ true, false, false ]);
@@ -353,7 +426,7 @@ describe("Branches API (core)", () => {
 
                 const res = await api.put<{ branchIds: string[] }>(`/api/branches/${anchor.noteId}__vbig/expanded-subtree/1`);
                 expect(res.status).toBe(200);
-                expect(res.body.branchIds).toHaveLength(childCount + 1);
+                expect(res.body.branchIds).toEqual([ `${anchor.noteId}__vbig` ]);
             } finally {
                 unregisterVirtualNoteProvider("_vbig");
                 getContext().init(() => load());
@@ -408,6 +481,15 @@ describe("Branches API (core)", () => {
             expect(res.body.count).toBe(2);
             expect(getBranchRow(a.branchId)?.prefix).toBe("batch");
             expect(getBranchRow(b.branchId)?.prefix).toBe("batch");
+        });
+
+        it("clears the prefix of a batch when given an empty one", async () => {
+            const a = await createTextNote(api, { title: "Batch clear" });
+            await api.put("/api/branches/set-prefix-batch", { body: { branchIds: [ a.branchId ], prefix: "x" } });
+
+            const res = await api.put("/api/branches/set-prefix-batch", { body: { branchIds: [ a.branchId ], prefix: " " } });
+            expect(res.status).toBe(200);
+            expect(getBranchRow(a.branchId)?.prefix).toBeNull();
         });
 
         it("400s when branchIds is not an array", async () => {

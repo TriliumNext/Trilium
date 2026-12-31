@@ -1,5 +1,6 @@
 import type { ExecOpts, FetchApiOpts, FetchedResource, FetchResourceOpts, RequestProvider } from "@triliumnext/core";
-import { validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { RequestStatusError, validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { decodeBase64, encodeBase64 } from "@triliumnext/core/src/services/utils/binary.js";
 
 /**
  * A RequestProvider that delegates HTTP requests to the main thread via postMessage.
@@ -11,7 +12,7 @@ import { validateFetchableUrl } from "@triliumnext/core/src/services/request.js"
 export default class BridgedRequestProvider implements RequestProvider {
 
     private pending = new Map<string, {
-        resolve: (value: unknown) => void;
+        resolve: (value: BridgedResponse) => void;
         reject: (reason: Error) => void;
     }>();
     private nextId = 0;
@@ -34,6 +35,10 @@ export default class BridgedRequestProvider implements RequestProvider {
     }
 
     async exec<T>(opts: ExecOpts): Promise<T> {
+        if (opts.body instanceof Uint8Array) {
+            throw new Error(`Binary request bodies are not supported over the native request bridge (${opts.method} ${opts.url}).`);
+        }
+
         const paging = opts.paging || {
             pageCount: 1,
             pageIndex: 0,
@@ -52,7 +57,7 @@ export default class BridgedRequestProvider implements RequestProvider {
         }
 
         if (opts.auth?.password) {
-            headers["trilium-cred"] = btoa(`dummy:${opts.auth.password}`);
+            headers["trilium-cred"] = encodeBase64(`dummy:${opts.auth.password}`);
         }
         if (opts.auth?.totpToken) {
             headers["trilium-totp"] = opts.auth.totpToken;
@@ -60,16 +65,19 @@ export default class BridgedRequestProvider implements RequestProvider {
 
         let body: string | undefined;
         if (opts.body) {
-            body = typeof opts.body === "object" ? JSON.stringify(opts.body) : opts.body;
+            body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
         }
 
+        const isBytes = opts.responseType === "bytes";
+        // The bridge reports no progress, so an idle timeout can only bound the whole request.
+        const timeout = opts.timeout || opts.idleTimeout;
         const id = String(this.nextId++);
         const msg = await new Promise<any>((resolve, reject) => {
-            const timeoutId = opts.timeout
+            const timeoutId = timeout
                 ? setTimeout(() => {
                     this.pending.delete(id);
-                    reject(new Error(`${opts.method} ${opts.url} failed, error: timeout after ${opts.timeout}ms`));
-                }, opts.timeout)
+                    reject(new Error(`${opts.method} ${opts.url} failed, error: timeout after ${timeout}ms`));
+                }, timeout)
                 : undefined;
 
             // Wrap resolve/reject to clear timeout
@@ -93,14 +101,27 @@ export default class BridgedRequestProvider implements RequestProvider {
                     method: opts.method,
                     url: opts.url,
                     headers,
-                    body
+                    body,
+                    ...(isBytes && { responseType: "arraybuffer" })
                 }
             });
+            opts.onSent?.();
         });
 
         // Capture cookies from the response for the sync cookie jar
         if (opts.cookieJar && msg.headers?.["set-cookie"]) {
             opts.cookieJar.header = msg.headers["set-cookie"];
+        }
+
+        if (isBytes) {
+            if (msg.status === 404) {
+                return null as T;
+            }
+            if (msg.status < 200 || msg.status >= 300) {
+                throw new RequestStatusError(`Request to ${opts.method} ${opts.url} failed, error: ${msg.status}`, msg.status);
+            }
+            // The native side sends a binary body as base64, as for `getImage()`.
+            return decodeBase64(msg.body ?? "") as T;
         }
 
         if ([200, 201, 204].includes(msg.status)) {
@@ -112,7 +133,7 @@ export default class BridgedRequestProvider implements RequestProvider {
                 return msg.data;
             }
             const text = msg.body || "";
-            return text.trim() ? JSON.parse(text) : null;
+            return text.trim() ? JSON.parse(text) : null as T;
         }
 
         let errorMessage: string;
@@ -163,16 +184,11 @@ export default class BridgedRequestProvider implements RequestProvider {
      *
      * Two things the server's implementation has are missing here, and neither can be had in full:
      *
-     * - The body arrives whole, so there is no stream to abandon partway. `maxBytes` is checked
-     *   against the encoded length the moment the reply lands and before anything is decoded from
-     *   it, which is the earliest point this side of the bridge can see a size at all — see
-     *   {@link decodedLengthOf}. What that spares is the decoding, which is where the cost
-     *   multiplies: `atob` yields a binary string and `Uint8Array.from` yields a copy of that, so a
-     *   body checked afterwards has already been held three times over.
-     *   It does not spare what the native side and the bridge already spent to deliver it. Bounding
-     *   *that* means giving the ceiling to the transport, which the plugin cannot honour — it
-     *   answers only once the whole response is in hand. The Android streaming proxy could, and
-     *   binding these two together is the fix worth making; it is not this change.
+     * - The body arrives whole, so there is no stream to abandon partway. The request sets a
+     *   `Range` that ends one byte past `maxBytes`, so a host that supports ranges sends no more
+     *   than that, even for a media file read by its prefix. A host that ignores the `Range` still
+     *   sends the whole body. `maxBytes` is checked against the encoded length before anything is
+     *   decoded (see {@link decodedLengthOf}), because `atob` and `Uint8Array.from` each copy it.
      * - Nothing resolves the hostname, so the private-address check cannot be made and DNS
      *   rebinding has no meaning here anyway. What is left is {@link validateFetchableUrl}, and
      *   the reason that is enough: this transport runs on the user's own device, reaching the
@@ -191,27 +207,35 @@ export default class BridgedRequestProvider implements RequestProvider {
                 type: "HTTP_REQUEST",
                 id,
                 request: {
-                    method: "GET",
+                    method: opts.method ?? "GET",
                     url: validated,
-                    headers: opts.headers ?? {},
+                    // One byte past the ceiling, so that a body over it is still refused.
+                    headers: { Range: `bytes=0-${opts.maxBytes}`, ...opts.headers },
                     responseType: "arraybuffer"
                 }
             });
         });
 
-        const encoded = msg.body ?? "";
+        const contentType =
+            (msg.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+        const prefix = opts.prefixLength?.(contentType);
+        // Four base64 characters encode three bytes, so a prefix decodes from the start alone.
+        const encoded = prefix === undefined
+            ? msg.body ?? ""
+            : (msg.body ?? "").slice(0, Math.ceil(prefix / 3) * 4);
 
-        if (decodedLengthOf(encoded) > opts.maxBytes) {
+        if (prefix === undefined && decodedLengthOf(encoded) > opts.maxBytes) {
             throw new Error(`Response exceeds the ${opts.maxBytes} byte limit`);
         }
 
         const binary = atob(encoded);
+        const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
 
         return {
             status: msg.status,
             ok: msg.status >= 200 && msg.status < 300,
-            contentType: (msg.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase(),
-            bytes: Uint8Array.from(binary, (c) => c.charCodeAt(0))
+            contentType,
+            bytes: prefix === undefined ? bytes : bytes.subarray(0, prefix)
         };
     }
 

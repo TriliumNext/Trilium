@@ -23,5 +23,12 @@ describe("system back", () => {
         stopNote();
         expect(handleSystemBack()).toBe(false);
         stopMenu();
+
+        // Removing a handler twice leaves the others registered.
+        const other = vi.fn(() => true);
+        const stopOther = onSystemBack(other);
+        stopNote();
+        expect(handleSystemBack()).toBe(true);
+        stopOther();
     });
 });

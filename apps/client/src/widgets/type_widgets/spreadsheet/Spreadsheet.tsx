@@ -23,20 +23,26 @@ import { createUniver, FUniver, mergeLocales } from '@univerjs/presets';
 import { CalculationMode } from '@univerjs/sheets-formula';
 import { IEditorBridgeService, SheetCellEditorResizeService } from '@univerjs/sheets-ui';
 import { IDialogService, IShortcutService, ISidebarService } from '@univerjs/ui';
+import clsx from "clsx";
 import { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type NoteContext from "../../../components/note_context";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
-import { useColorScheme, useEffectiveReadOnly, useTriliumEvent, useTriliumEvents } from "../../react/hooks";
+import { useTriliumEvent, useTriliumEvents } from "../../react/hooks/events";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
+import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { TypeWidgetProps } from "../type_widget";
 import useStripPastedFontFamily from "./clipboard";
+import useDarkMode from "./dark_mode";
 import useSpreadsheetExport from "./export";
 import { loadUniverLocale, UniverLocale } from "./locales";
+import { useWorkbookFile, type WorkbookFileSource } from "./loading";
 import useClampEdgeNavigation from "./navigation";
 import usePersistence from "./persistence";
 import useFixRadixPortals from "./radix_portals";
+import useTriliumTheme from "./theme";
 
 function buildReadOnlyLocaleOverrides() {
     const msg = t("spreadsheet.read-only");
@@ -100,8 +106,10 @@ function SpreadsheetEditor({ note, noteContext, readOnly, locale }: TypeWidgetPr
     useClampEdgeNavigation(apiRef);
     useAnchorCellEditorOnScroll(apiRef);
     useStripPastedFontFamily(apiRef);
-    useDarkMode(apiRef);
-    const spacedUpdate = usePersistence(note, noteContext, apiRef, containerRef);
+    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
+    useDarkMode(apiRef, containerRef, isAlwaysLight);
+    useTriliumTheme(apiRef, containerRef);
+    const spacedUpdate = usePersistence(note, noteContext, apiRef, containerRef, readOnly);
     useSpreadsheetExport(apiRef, note, noteContext, spacedUpdate);
     useSearchIntegration(apiRef, noteContext);
     useDismissDialogsOnNoteSwitch(apiRef);
@@ -114,6 +122,41 @@ function SpreadsheetEditor({ note, noteContext, readOnly, locale }: TypeWidgetPr
             focusable.focus();
         }
     });
+
+    return <div ref={containerRef} className={clsx("spreadsheet", isAlwaysLight && "always-light")} />;
+}
+
+interface SpreadsheetFileProps extends Omit<WorkbookFileSource, "componentId"> {
+    componentId?: string;
+    onError: () => void;
+}
+
+/**
+ * Shows the workbook of an XLSX file note or attachment in a read-only spreadsheet. Calls `onError`
+ * when the file cannot be read as a workbook, so the caller can fall back to the HTML preview.
+ */
+export function SpreadsheetFile(props: SpreadsheetFileProps) {
+    const locale = useUniverLocale();
+
+    if (!locale) {
+        return <div className="spreadsheet" />;
+    }
+
+    return <SpreadsheetFileViewer {...props} locale={locale} />;
+}
+
+function SpreadsheetFileViewer({ entity, noteContext, componentId, isVisible, locale, onError }: SpreadsheetFileProps & { locale: UniverLocale }) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const apiRef = useRef<FUniver | undefined>(undefined);
+
+    useInitializeSpreadsheet(containerRef, apiRef, true, locale);
+    useClampEdgeNavigation(apiRef);
+    useDarkMode(apiRef, containerRef, false);
+    useTriliumTheme(apiRef, containerRef);
+    useWorkbookFile({ entity, noteContext, componentId, isVisible }, apiRef, containerRef, onError);
+    useSearchIntegration(apiRef, noteContext);
+    useDismissDialogsOnNoteSwitch(apiRef);
+    useFixRadixPortals();
 
     return <div ref={containerRef} className="spreadsheet" />;
 }
@@ -272,18 +315,6 @@ function useInitializeSpreadsheet(containerRef: RefObject<HTMLDivElement | null>
             // (see toMobilePresets); the remaining feature plugins are platform-agnostic.
             presets: isMobile() ? toMobilePresets(presets) : presets,
         });
-        if (readOnly) {
-            univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, ({ stage }) => {
-                if (stage === univerAPI.Enum.LifecycleStages.Rendered) {
-                    const workbook = univerAPI.getActiveWorkbook();
-                    if (!workbook) return;
-
-                    workbook.disableSelection();
-                    workbook.getWorkbookPermission().setReadOnly();
-                }
-            });
-        }
-
         apiRef.current = univerAPI;
         return () => univerAPI.dispose();
     }, [ apiRef, containerRef, readOnly, locale ]);
@@ -321,18 +352,7 @@ function toMobilePresets(presets: UniverPreset[]): UniverPreset[] {
     }));
 }
 
-function useDarkMode(apiRef: RefObject<FUniver | undefined>) {
-    const colorScheme = useColorScheme();
-
-    // React to dark mode.
-    useEffect(() => {
-        const univerAPI = apiRef.current;
-        if (!univerAPI) return;
-        univerAPI.toggleDarkMode(colorScheme === 'dark');
-    }, [ colorScheme, apiRef ]);
-}
-
-function useSearchIntegration(apiRef: RefObject<FUniver | undefined>, noteContext: NoteContext | undefined) {
+function useSearchIntegration(apiRef: RefObject<FUniver | undefined>, noteContext: NoteContext | null | undefined) {
     useTriliumEvent("findInText", ({ ntxId }) => {
         if (!noteContext?.isCommandTarget(ntxId)) return;
 

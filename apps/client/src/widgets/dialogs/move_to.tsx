@@ -10,7 +10,7 @@ import tree from "../../services/tree";
 import froca from "../../services/froca";
 import branches from "../../services/branches";
 import toast from "../../services/toast";
-import { useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
 
 export default function MoveToDialog() {
     const [ movedBranchIds, setMovedBranchIds ] = useState<string[]>();
@@ -20,6 +20,7 @@ export default function MoveToDialog() {
 
     useTriliumEvent("moveBranchIdsTo", ({ branchIds }) => {
         setMovedBranchIds(branchIds);
+        setSuggestion(null);
         setShown(true);
     });
 
@@ -38,7 +39,7 @@ export default function MoveToDialog() {
 
         const branchId = await froca.getBranchId(parentNoteId, noteId);
         if (branchId) {
-            moveNotesTo(movedBranchIds, branchId);
+            moveNotesTo(movedBranchIds, branchId, notePath);
         }
     }
 
@@ -52,7 +53,7 @@ export default function MoveToDialog() {
                 <Button text={t("move_to.move_button")} keyboardShortcut="Enter" />
             </>}
             onSubmit={onSubmit}
-            onShown={() => autocompleteRef.current?.showRecentNotes()}
+            onShown={() => autocompleteRef.current?.focus()}
             onHidden={() => setShown(false)}
             show={shown}
         >
@@ -69,9 +70,9 @@ export default function MoveToDialog() {
     )
 }
 
-async function moveNotesTo(movedBranchIds: string[] | undefined, parentBranchId: string) {
+async function moveNotesTo(movedBranchIds: string[] | undefined, parentBranchId: string, parentNotePath: string) {
     if (movedBranchIds) {
-        await branches.moveToParentNote(movedBranchIds, parentBranchId);
+        await branches.moveToParentNote(movedBranchIds, parentBranchId, undefined, parentNotePath);
     }
 
     const parentBranch = froca.getBranch(parentBranchId);

@@ -7,7 +7,8 @@ import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
-import { useNoteContext, useTriliumEvent } from "../../react/hooks";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteContext } from "../../react/hooks/note_context";
 import { ParentComponent } from "../../react/react_utils";
 import type RelationMapApi from "./api";
 import NotePane, { type NotePaneHandle, type PaneSelection } from "./NotePane";
@@ -195,12 +196,21 @@ describe("relation map NotePane", () => {
     it("switches to a note on the map when a link to it is followed inside the pane", async () => {
         await mount();
 
-        const anchor = document.createElement("a");
-        anchor.setAttribute("href", "#root/mapnote/second");
-        pane()?.querySelector(".relation-map-note-pane-body")?.appendChild(anchor);
-        await act(async () => anchor.click());
-        await settle();
+        const follow = async (href: string) => {
+            const anchor = document.createElement("a");
+            anchor.setAttribute("href", href);
+            const reachedApp = vi.fn((e: Event) => e.preventDefault());
+            anchor.addEventListener("click", reachedApp);
+            pane()?.querySelector(".relation-map-note-pane-body")?.appendChild(anchor);
+            await act(async () => anchor.click());
+            await settle();
+            return reachedApp.mock.calls.length > 0;
+        };
 
+        // The app opens a note that is not on the map.
+        expect(await follow("#root/mapnote")).toBe(true);
+        expect(title()).toBe("First");
+        expect(await follow("#root/mapnote/second")).toBe(false);
         expect(title()).toBe("Second");
     });
 

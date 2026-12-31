@@ -1,3 +1,4 @@
+import { NOTIFICATION_SOUND_MAX_BYTES, type NotificationErrorBody } from "@triliumnext/commons";
 import { entity_changes as entityChangesService, HttpError, MAX_BLOB_CONTENT_LENGTH, routes, utils as coreUtils } from "@triliumnext/core";
 import express, { type RequestHandler } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
@@ -51,8 +52,9 @@ export function apiResultHandler(req: express.Request, res: express.Response, re
 
 function send(res: express.Response, statusCode: number, response: unknown) {
     if (typeof response === "string") {
-        if (statusCode >= 400) {
-            res.setHeader("Content-Type", "text/plain");
+        // Express sends a string as HTML, which a browser that opens the URL would render.
+        if (statusCode >= 400 || !res.hasHeader("Content-Type")) {
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
         }
 
         res.status(statusCode).send(response);
@@ -146,7 +148,12 @@ function handleResponse(resultHandler: ApiResultHandler, req: express.Request, r
 function handleException(e: unknown | Error, method: HttpMethod, path: string, res: express.Response) {
     const [errMessage, errStack] = safeExtractMessageAndStackFromError(e);
 
-    getLog().error(`${method} ${path} threw exception: '${errMessage}', stack: ${errStack}`);
+    // A 4xx refuses the request as the route intends, so its stack points at no defect.
+    if (e instanceof HttpError && e.statusCode < 500) {
+        getLog().info(`${method} ${path} rejected with ${e.statusCode}: '${errMessage}'`);
+    } else {
+        getLog().error(`${method} ${path} threw exception: '${errMessage}', stack: ${errStack}`);
+    }
 
     // Skip sending response if it's already been handled by the route handler
     if (res.triliumResponseHandled || res.headersSent) {
@@ -258,6 +265,32 @@ function createShareTargetUploadMiddleware(maxFileSize: number): RequestHandler 
     return multer(options).array("files");
 }
 
+/**
+ * Parses the upload of a notification sound, which holds the file and nothing else. A file past
+ * the limit is refused once the parser has read the limit, whether or not the request declares
+ * its length: multer keeps nothing more and reads the rest of the request before the answer, so
+ * that the client gets it. A refusal answers with its code, as the notification routes do.
+ */
+export function createSoundUploadMiddleware(): RequestHandler {
+    const options = baseMulterOptions();
+    options.limits = {
+        ...options.limits, fileSize: NOTIFICATION_SOUND_MAX_BYTES, files: 1, fields: 0
+    };
+    const upload = multer(options).single("upload");
+
+    return (req, res, next) => {
+        upload(req, res, (err: unknown) => {
+            if (err) {
+                const isTooLarge = (err as { code?: unknown }).code === "LIMIT_FILE_SIZE";
+                const code = isTooLarge ? "too-large" : "invalid-input";
+                res.status(400).json({ code } satisfies NotificationErrorBody);
+                return;
+            }
+            next();
+        });
+    };
+}
+
 /** The `boundary` parameter of a multipart `Content-Type`, quoted or not. */
 export function multipartBoundary(contentType: string | undefined): string | undefined {
     const match = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType ?? "");
@@ -311,6 +344,7 @@ function tmpDirStorage(): multer.StorageEngine {
 
 const uploadMiddleware = createUploadMiddleware();
 const importUploadMiddleware = createImportUploadMiddleware();
+export const soundUploadMiddleware = createSoundUploadMiddleware();
 
 /** Maps the multer field-nesting guard to a clean 400; returns true when the request was already answered. */
 function rejectedNestedField(err: { code?: string } | undefined, res: express.Response): boolean {
@@ -342,7 +376,7 @@ export const importMiddlewareWithErrorHandling = function (req: express.Request,
         }
 
         const file = req.file;
-        if (file?.path && isStreamableZipUpload(req)) {
+        if (file?.path && isStreamableZipUpload(req, file)) {
             // Zip import (generic *or* a tagged provider): hand the importer the temp file's path so the
             // archive is read in place per entry (the route prefers `file.path`), never buffered. Keep the
             // temp file alive through the import and delete it once the response is done (or the connection
@@ -366,10 +400,14 @@ export const shareTargetMiddlewareWithErrorHandling = createShareTargetMiddlewar
  * chose not to explode, go through the buffer-based {@link materializeUploadedImport} path instead. Kept in
  * sync with the zip branches in the core import route (services/import/dispatch.ts).
  */
-function isStreamableZipUpload(req: express.Request): boolean {
+function isStreamableZipUpload(req: express.Request, file: Express.Multer.File): boolean {
     const body = req.body as Record<string, string> | undefined;
-    const isZip = req.file?.originalname?.toLowerCase().endsWith(".zip") ?? false;
-    if (!isZip) {
+    const name = file.originalname.toLowerCase();
+    // A Samsung Notes file is a zip of one note, which its importer reads in place.
+    if (name.endsWith(".sdocx")) {
+        return body?.explodeArchives !== "false";
+    }
+    if (!name.endsWith(".zip")) {
         return false;
     }
     // A tagged provider always reads its zip regardless of the explode toggle; only the generic importer
@@ -399,6 +437,8 @@ async function materializeUploadedImport(file: Express.Multer.File | undefined, 
         return;
     } finally {
         await rm(tempPath, { force: true }).catch(() => {});
+        // An importer that prefers `file.path` must read the buffer, not the deleted file.
+        file.path = "";
     }
     next();
 }

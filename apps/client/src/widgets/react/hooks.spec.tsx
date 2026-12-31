@@ -6,27 +6,24 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../../components/app_context";
+import Component from "../../components/component";
 import type NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
+import keyboard_actions from "../../services/keyboard_actions";
 import { buildNote } from "../../test/easy-froca";
 import { highlightedTexts } from "../../test/highlights";
-import { setupHoldContextMenu } from "../widget_utils";
+import { setupHoldContextMenu } from "../hold_context_menu";
 import {
-    type DelayedVisibilityPhase,
-    useBodyClass,
-    useDelayedVisibility,
-    useDetachedNoteContext,
-    useDocumentFocus,
-    useFocusWithin,
-    useHoldContextMenu,
-    useImperativeSearchHighlighlighting,
-    useMediaQuery,
-    useNoteLabelBoolean,
-    useParentClass,
-    useStaticTooltip,
-    useTooltip,
-    useWhenShown
-} from "./hooks";
+    type DelayedVisibilityPhase, useBodyClass, useDelayedVisibility, useDocumentFocus,
+    useFocusWithin, useHoldContextMenu, useKeyboardFocus, useLongPressContextMenu, useMediaQuery,
+    useParentClass, useUniqueName, useWhenShown
+} from "./hooks/dom";
+import { useNoteLabelBoolean } from "./hooks/note";
+import { useDetachedNoteContext, useNoteContext } from "./hooks/note_context";
+import { useStaticTooltip, useTooltip } from "./hooks/tooltip";
+import { useFindShortcut } from "./hooks/shortcuts";
+import { useImperativeSearchHighlighlighting } from "./hooks/highlight";
+import { ParentComponent } from "./react_utils";
 
 let currentPhase: DelayedVisibilityPhase | undefined;
 
@@ -136,6 +133,124 @@ describe("useDetachedNoteContext", () => {
     });
 });
 
+describe("useNoteContext", () => {
+    it("has the note of the context it switches to from its first render on it", async () => {
+        const host = new Component();
+        const note = buildNote({ id: "switchedTo", title: "Switched to" });
+        const noteContext = {
+            ntxId: "ntx", notePath: "root/switchedTo", note, hoistedNoteId: "root", viewScope: { viewMode: "default" }
+        } as unknown as NoteContext;
+        const rendered: string[] = [];
+        function Host() {
+            const { note, notePath } = useNoteContext();
+            rendered.push(`${notePath} ${note?.noteId}`);
+            return null;
+        }
+        const container = document.createElement("div");
+        act(() => render(<ParentComponent.Provider value={host}><Host /></ParentComponent.Provider>, container));
+
+        await act(async () => {
+            await host.handleEvent("noteSwitched", { noteContext, notePath: "root/switchedTo" });
+        });
+        // Every render that sees the new path sees its note, so nothing paints a frame in between.
+        expect(rendered.filter((entry) => entry.startsWith("root/switchedTo"))).toEqual([ "root/switchedTo switchedTo" ]);
+        act(() => render(null, container));
+    });
+});
+
+describe("useKeyboardFocus", () => {
+    let container: HTMLElement;
+    let hasKeyboardFocus: boolean | undefined;
+
+    function KeyboardFocusProbe() {
+        const ref = useRef<HTMLDivElement>(null);
+        hasKeyboardFocus = useKeyboardFocus(ref, ".code");
+        return (
+            <div ref={ref}>
+                <div className="code" tabIndex={0} />
+                <button />
+            </div>
+        );
+    }
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        act(() => render(<KeyboardFocusProbe />, container));
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+        vi.useRealTimers();
+    });
+
+    function getElement(selector: string) {
+        const element = container.querySelector<HTMLElement>(selector);
+        if (!element) throw new Error(`Expected ${selector}.`);
+        return element;
+    }
+
+    /** Presses the mouse on `element`, which takes the focus before any timer runs. */
+    function press(element: HTMLElement) {
+        act(() => {
+            element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            element.focus();
+            vi.runAllTimers();
+        });
+    }
+
+    it("tells the focus that the keyboard gives from the focus of a press", () => {
+        const code = getElement(".code");
+        expect(hasKeyboardFocus).toBe(false);
+
+        act(() => code.focus());
+        expect(hasKeyboardFocus).toBe(true);
+        act(() => code.blur());
+        expect(hasKeyboardFocus).toBe(false);
+
+        press(code);
+        expect(document.activeElement).toBe(code);
+        expect(hasKeyboardFocus).toBe(false);
+        act(() => code.blur());
+
+        // A press on the focused element ends it.
+        act(() => code.focus());
+        expect(hasKeyboardFocus).toBe(true);
+        press(code);
+        expect(hasKeyboardFocus).toBe(false);
+    });
+
+    it("leaves out the elements that do not match", () => {
+        act(() => getElement("button").focus());
+        expect(hasKeyboardFocus).toBe(false);
+        act(() => getElement(".code").focus());
+        expect(hasKeyboardFocus).toBe(true);
+        act(() => getElement("button").focus());
+        expect(hasKeyboardFocus).toBe(false);
+    });
+
+    it("keeps its value while another window has the focus", () => {
+        const code = getElement(".code");
+        // The document keeps its active element, which gets the events all the same.
+        const switchWindow = () => act(() => {
+            for (const type of [ "focusout", "focusin" ]) {
+                code.dispatchEvent(new FocusEvent(type, { bubbles: true }));
+            }
+        });
+
+        press(code);
+        switchWindow();
+        expect(hasKeyboardFocus).toBe(false);
+
+        act(() => code.blur());
+        act(() => code.focus());
+        switchWindow();
+        expect(hasKeyboardFocus).toBe(true);
+    });
+});
+
 describe("useFocusWithin", () => {
     let container: HTMLElement;
     let isFocusWithin: boolean | undefined;
@@ -206,6 +321,32 @@ describe("useFocusWithin", () => {
         expect(isFocusWithin).toBe(false);
 
         activeElement.mockRestore();
+    });
+
+    it("follows a frame inside that the editor reports focused or blurred", async () => {
+        const frame = container.querySelector("iframe");
+        const otherFrame = document.createElement("iframe");
+        document.body.appendChild(otherFrame);
+        const activeElement = vi.spyOn(document, "activeElement", "get");
+        /** Fires `type` at the frame, as `fireFrameFocusEvents()` does, with no window event. */
+        async function fireOnFrame(type: "blur" | "focus", active: Element | null) {
+            activeElement.mockReturnValue(active);
+            await act(async () => {
+                frame?.dispatchEvent(new FocusEvent(type));
+                await vi.runAllTimersAsync();
+            });
+        }
+
+        expect(frame).not.toBeNull();
+        await fireOnFrame("focus", frame);
+        expect(isFocusWithin).toBe(true);
+
+        // The focus moves on to a frame outside.
+        await fireOnFrame("blur", otherFrame);
+        expect(isFocusWithin).toBe(false);
+
+        activeElement.mockRestore();
+        otherFrame.remove();
     });
 });
 
@@ -501,6 +642,32 @@ describe("useStaticTooltip", () => {
         expect(removeListener.mock.calls.some(([ type ]) => type === "scroll"),
             "stops listening once nothing is shown").toBe(true);
         removeListener.mockRestore();
+    });
+
+    it("tracks a second delegated tooltip after the first one is hidden", async () => {
+        function TwoDelegates({ children }: { children: string[] }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useStaticTooltip(ref, DELEGATED_CONFIG);
+            return <div ref={ref}>{children.map((id) => <span key={id} title={id} />)}</div>;
+        }
+        await act(async () => { render(<TwoDelegates>{[ "one", "two" ]}</TwoDelegates>, container); });
+        const popups = () => [ ...document.querySelectorAll(".tooltip-inner") ]
+            .map((popup) => popup.textContent);
+        const tooltips = [ ...container.querySelectorAll("span") ].map((span) =>
+            Tooltip.getOrCreateInstance(span, { animation: false, title: span.title }));
+        act(() => {
+            for (const tooltip of tooltips) tooltip.show();
+        });
+        expect(popups()).toEqual([ "one", "two" ]);
+
+        act(() => tooltips[0].hide());
+        expect(popups()).toEqual([ "two" ]);
+        // A scroll of the page is not a scroll of an element around the child.
+        act(() => { document.dispatchEvent(new Event("scroll")); });
+        expect(popups()).toEqual([ "two" ]);
+
+        await act(async () => { render(<TwoDelegates>{[ "one" ]}</TwoDelegates>, container); });
+        await vi.waitFor(() => expect(popups()).toEqual([]));
     });
 
     it("leaves a shown delegated tooltip standing when the mutation removed something else", async () => {
@@ -1019,5 +1186,190 @@ describe.each<{ name: string, mount: HoldMount }>([
         expect(handler).toHaveBeenCalledWith(event);
         vi.runAllTimers();
         expect(handler).toHaveBeenCalledOnce();
+    });
+});
+
+describe("useFindShortcut", () => {
+    it("searches the note context around the container on Ctrl+F, else the one given", async () => {
+        vi.spyOn(keyboard_actions, "getAction")
+            .mockResolvedValue({ effectiveShortcuts: [ "Ctrl+F" ] } as never);
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        function Consumer({ ntxId }: { ntxId?: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref, ntxId);
+            return <div ref={ref}><span className="inside" /></div>;
+        }
+        const split = document.body.appendChild(document.createElement("div"));
+        split.setAttribute("data-ntx-id", "split");
+        const press = () => split.querySelector(".inside")?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+
+        try {
+            await act(async () => { render(<Consumer />, split); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand).toHaveBeenLastCalledWith("findInText", { ntxId: "split" });
+            });
+
+            await act(async () => { render(<Consumer ntxId="popup" />, split); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand).toHaveBeenLastCalledWith("findInText", { ntxId: "popup" });
+            });
+        } finally {
+            render(null, split);
+            split.remove();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("searches the active tab outside any split, and nothing without a shortcut", async () => {
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        let answer: (action: object | undefined) => void = () => {};
+        vi.spyOn(keyboard_actions, "getAction").mockImplementation(() =>
+            new Promise((resolve) => { answer = resolve as typeof answer; }));
+        function Consumer({ element }: { element: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref);
+            return <div key={element} ref={ref} />;
+        }
+        const root = document.body.appendChild(document.createElement("div"));
+        const press = (target: Element | null) => target?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true }));
+        const action = { effectiveShortcuts: [ "Ctrl+F" ] };
+
+        try {
+            await act(async () => { render(<Consumer element="kept" />, root); });
+            await act(async () => { answer(action); });
+            press(root.firstElementChild);
+            expect(triggerCommand)
+                .toHaveBeenCalledExactlyOnceWith("findInText", { ntxId: undefined });
+            triggerCommand.mockClear();
+
+            // The action resolves after the container is gone.
+            act(() => { render(null, root); });
+            await act(async () => { render(<Consumer element="removed" />, root); });
+            const removed = root.firstElementChild;
+            act(() => { render(null, root); });
+            await act(async () => { answer(action); });
+            press(removed);
+
+            await act(async () => { render(<Consumer element="unbound" />, root); });
+            await act(async () => { answer(undefined); });
+            press(root.firstElementChild);
+            expect(triggerCommand).not.toHaveBeenCalled();
+        } finally {
+            act(() => { render(null, root); });
+            root.remove();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("searches the context of an enclosing binding outside any note split", async () => {
+        vi.spyOn(keyboard_actions, "getAction")
+            .mockResolvedValue({ effectiveShortcuts: [ "Ctrl+F" ] } as never);
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        function Embed() {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref);
+            return <div ref={ref}><span className="inside" /></div>;
+        }
+        function Popup({ ntxId }: { ntxId: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref, ntxId);
+            return <div ref={ref} className="popup"><Embed /></div>;
+        }
+        const root = document.body.appendChild(document.createElement("div"));
+        const press = () => root.querySelector(".inside")?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true }));
+
+        try {
+            await act(async () => { render(<Popup ntxId="popup" />, root); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand).toHaveBeenLastCalledWith("findInText", { ntxId: "popup" });
+            });
+            expect(triggerCommand).toHaveBeenCalledTimes(1);
+
+            await act(async () => { render(<Popup ntxId="nested-popup" />, root); });
+            await vi.waitFor(() => {
+                press();
+                expect(triggerCommand)
+                    .toHaveBeenLastCalledWith("findInText", { ntxId: "nested-popup" });
+            });
+        } finally {
+            render(null, root);
+            root.remove();
+            vi.restoreAllMocks();
+        }
+    });
+});
+
+describe("useUniqueName", () => {
+    it("gives each caller its own prefixed name and keeps it across renders", () => {
+        const names: string[] = [];
+        function Named({ prefix }: { prefix?: string }) {
+            names.push(useUniqueName(prefix));
+            return null;
+        }
+        const root = document.createElement("div");
+        act(() => render(<><Named prefix="field" /><Named prefix="field" /><Named /></>, root));
+        act(() => render(<><Named prefix="field" /><Named prefix="field" /><Named /></>, root));
+
+        const [ first, second, unprefixed ] = names;
+        expect(first).toMatch(/^field-/);
+        expect(second).toMatch(/^field-/);
+        expect(first).not.toBe(second);
+        expect(unprefixed).not.toMatch(/^-/);
+        expect(names.slice(3)).toEqual(names.slice(0, 3));
+        act(() => render(null, root));
+    });
+});
+
+
+describe("useLongPressContextMenu", () => {
+    it("opens on a finger held in place, whose click it cancels, and leaves a tap alone", () => {
+        vi.useFakeTimers();
+        const handler = vi.fn();
+        const host = document.createElement("div");
+        function Probe() {
+            return <button type="button" {...useLongPressContextMenu(handler, 400)} />;
+        }
+        act(() => render(<Probe />, host));
+        const button = host.querySelector("button");
+        const send = (type: string) => {
+            const touches = type === "touchend" || !button ? [] : [ new Touch({
+                identifier: 1, target: button, clientX: 5, clientY: 6, pageX: 5, pageY: 6
+            }) ];
+            const event = new TouchEvent(type, { touches, bubbles: true, cancelable: true });
+            act(() => { button?.dispatchEvent(event); });
+            return event.defaultPrevented;
+        };
+
+        send("touchstart");
+        vi.advanceTimersByTime(300);
+        expect(send("touchend")).toBe(false);
+        vi.advanceTimersByTime(500);
+        expect(handler).not.toHaveBeenCalled();
+
+        // A finger that moves scrolls.
+        send("touchstart");
+        send("touchmove");
+        vi.advanceTimersByTime(500);
+        expect(handler).not.toHaveBeenCalled();
+        expect(send("touchend")).toBe(false);
+
+        send("touchstart");
+        vi.advanceTimersByTime(400);
+        expect(handler).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ pageX: 5, pageY: 6, target: button }));
+        expect(send("touchend")).toBe(true);
+        expect(send("touchend")).toBe(false);
+
+        act(() => render(null, host));
+        vi.useRealTimers();
     });
 });

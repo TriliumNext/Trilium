@@ -15,8 +15,8 @@ vi.mock("../../../components/app_context.js", () => ({ default: { triggerCommand
 vi.mock("../../../services/options.js", () => ({
     default: { getJson: (name: string) => JSON.parse(mocks.stored[name] ?? "null") }
 }));
-vi.mock("../../react/hooks.js", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../react/hooks.js")>()),
+vi.mock("../../react/hooks/options.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/options.js")>()),
     useTriliumOption: (name: string) => [
         mocks.stored[name] ?? "",
         async (value: unknown) => void mocks.saved.push([ name, value ])
@@ -149,7 +149,7 @@ describe("ChatToolsDropdown", () => {
         const off = renderMenu();
         expect(off.toggle?.title).toBe("llm_chat.tools");
         // The compact combo box of the model picker, which draws the dropdown caret.
-        expect(off.toggle?.classList.contains("llm-chat-model-select")).toBe(true);
+        expect(off.toggle?.classList.contains("composer-toggle")).toBe(true);
         expect(off.isToggleOn()).toBe(false);
         expect(isOn(off.row("llm_chat.note_tools"))).toBe(false);
 

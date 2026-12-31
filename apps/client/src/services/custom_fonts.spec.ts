@@ -10,7 +10,11 @@ vi.mock("./froca.js", () => ({ default: { getNote: async (noteId: string) => moc
 vi.mock("./ws.js", () => ({ logError: vi.fn() }));
 vi.mock("./server.js", () => ({ default: { get: vi.fn() } }));
 
-const { applyCustomFontsFromOptions, hasCustomFontContentChanged, registerFontNote } = await import("./custom_fonts.js");
+const {
+    applyCustomFontsFromOptions, getCustomFonts, hasCustomFontContentChanged, readInterfaceFont, registerFontNote, splitFontFamilies
+} = await import("./custom_fonts.js");
+const { onFontChange } = await import("./font.js");
+const { default: server } = await import("./server.js");
 const { default: LoadResults } = await import("./load_results.js");
 
 /** The faces `document.fonts` holds, as the stub below sees them. */
@@ -148,6 +152,40 @@ describe("applyCustomFontsFromOptions", () => {
         expect(families()).toEqual([ "trilium-font-fontNoteG7" ]);
     });
 
+    it("drops the extra face when a concurrent load registers the same file first", async () => {
+        mocks.options = { mainFontFamily: "customFont:fontNoteI9" };
+        mocks.notes = { fontNoteI9: { blobId: "blobI" } };
+        const release = holdNextFetch();
+
+        const slower = applyCustomFontsFromOptions();
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        await applyCustomFontsFromOptions();
+        const firstFace = [ ...registeredFaces ][0];
+
+        release();
+        await slower;
+
+        expect([ ...registeredFaces ]).toEqual([ firstFace ]);
+    });
+
+    it("installs nothing for a load still in flight when the font stops being named", async () => {
+        mocks.options = { mainFontFamily: "customFont:fontNoteJ1" };
+        mocks.notes = { fontNoteJ1: {} as { blobId: string } };
+        const release = holdNextFetch();
+
+        const inFlight = applyCustomFontsFromOptions();
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        mocks.options = {};
+        await applyCustomFontsFromOptions();
+
+        release();
+        await inFlight;
+
+        // A note without a blob is fetched under an empty version.
+        expect(String(fetchMock.mock.calls[0][0])).toMatch(/open\?v=$/);
+        expect(families()).toEqual([]);
+    });
+
     it("carries on where the note is gone or its file will not load", async () => {
         mocks.options = { mainFontFamily: "customFont:goneNote001" };
         await expect(applyCustomFontsFromOptions()).resolves.toBeUndefined();
@@ -157,6 +195,95 @@ describe("applyCustomFontsFromOptions", () => {
         fetchMock.mockResolvedValue(new Response(new Uint8Array([ 0xff, 0xff ])));
         await expect(applyCustomFontsFromOptions()).resolves.toBeUndefined();
         expect(families()).toEqual([]);
+    });
+});
+
+describe("readInterfaceFont", () => {
+    it("gives the files of the families that the app loads, once each, and none for a family on the device", async () => {
+        mocks.options = { mainFontFamily: "customFont:fontNoteA1" };
+        mocks.notes = { fontNoteA1: { blobId: "blobA" } };
+        const changes = vi.fn();
+        const removeListener = onFontChange(changes);
+        await applyCustomFontsFromOptions();
+        expect(changes).toHaveBeenCalledOnce();
+        removeListener();
+
+        const theme = Object.assign(document.createElement("style"), { textContent: `
+            @font-face { font-family: "Theme Sans"; src: url(/assets/fonts/theme-sans.woff2) format("woff2"); }
+            @font-face { font-family: Missing; src: url(/assets/fonts/missing.woff2); }
+            @media screen { @font-face { font-family: 'Theme Sans'; src: url("/assets/fonts/theme-sans-italic.woff2"); } }
+            body { font-family: "trilium-font-fontNoteA1", "Theme Sans", Missing, Arial, sans-serif; font-size: 14px; }
+        ` });
+        document.head.append(theme);
+        fetchMock.mockImplementation(async (url: string) => (String(url).includes("missing")
+            ? new Response("", { status: 404 }) : new Response(new Uint8Array([ 1, 2 ]))));
+        try {
+            fetchMock.mockClear();
+            const font = await readInterfaceFont();
+            expect(font.size).toBe("14px");
+            expect(splitFontFamilies(font.family)).toEqual([ "trilium-font-fontNoteA1", "Theme Sans", "Missing", "Arial", "sans-serif" ]);
+            // A file that does not load is left out, and the others are kept.
+            expect(font.faces.map(({ family }) => family)).toEqual([ "trilium-font-fontNoteA1", "Theme Sans", "Theme Sans" ]);
+            expect(font.faces.every(({ data }) => data instanceof Blob)).toBe(true);
+            const requested = fetchMock.mock.calls.map(([ url ]) => String(url));
+            expect(requested).toEqual([
+                expect.stringContaining("api/notes/fontNoteA1/open?v=blobA"),
+                expect.stringMatching(/\/assets\/fonts\/theme-sans\.woff2$/),
+                expect.stringMatching(/\/assets\/fonts\/theme-sans-italic\.woff2$/),
+                expect.stringMatching(/\/assets\/fonts\/missing\.woff2$/)
+            ]);
+
+            // A file read once is not fetched again, where one that failed is tried again.
+            fetchMock.mockClear();
+            await readInterfaceFont();
+            expect(fetchMock.mock.calls.map(([ url ]) => String(url))).toEqual([ expect.stringContaining("missing.woff2") ]);
+        } finally {
+            theme.remove();
+        }
+    });
+
+    it("follows imported stylesheets, and skips a face without a file and rules of other kinds", async () => {
+        const faces = Object.assign(document.createElement("style"), { textContent: `
+            @font-face { font-family: Imported; src: url(fonts/imported.woff2); }
+            @font-face { font-family: Imported; src: local(Imported); }
+        ` });
+        document.head.append(faces);
+        const [ withFile, withoutFile ] = [ ...(faces.sheet?.cssRules ?? []) ];
+        // happy-dom drops `@import` and `@keyframes` rules, so the sheets are given as a browser lists them.
+        const sheets = [ {
+            href: null,
+            cssRules: [
+                { styleSheet: null },
+                { styleSheet: { href: "http://localhost/assets/imported.css", cssRules: [ withFile, withoutFile ] } },
+                { name: "keyframes-like" }
+            ]
+        } ];
+        const styleSheets = vi.spyOn(document, "styleSheets", "get").mockReturnValue(sheets as unknown as StyleSheetList);
+        document.body.style.fontFamily = "Imported";
+        try {
+            const font = await readInterfaceFont();
+            expect(font.faces).toHaveLength(1);
+            expect(fetchMock.mock.calls.map(([ url ]) => String(url))).toEqual([ "http://localhost/assets/fonts/imported.woff2" ]);
+        } finally {
+            document.body.style.fontFamily = "";
+            styleSheets.mockRestore();
+            faces.remove();
+        }
+    });
+
+    it("splits a font-family list into its names, unquoted", () => {
+        expect(splitFontFamilies(`"Segoe UI", 'It\\'s', Arial ,  sans-serif`)).toEqual([ "Segoe UI", "It's", "Arial", "sans-serif" ]);
+        expect(splitFontFamilies(`"A, B", C`)).toEqual([ "A, B", "C" ]);
+        expect(splitFontFamilies("")).toEqual([]);
+    });
+});
+
+describe("getCustomFonts", () => {
+    it("lists the user fonts the server reports", async () => {
+        vi.mocked(server.get).mockResolvedValue([ { noteId: "x" } ] as never);
+
+        expect(await getCustomFonts()).toEqual([ { noteId: "x" } ]);
+        expect(server.get).toHaveBeenCalledWith("options/user-fonts");
     });
 });
 
@@ -182,3 +309,16 @@ describe("hasCustomFontContentChanged", () => {
         expect(hasCustomFontContentChanged(reloadOf())).toBe(false);
     });
 });
+
+/** Holds the next fetch open until the returned function is called. */
+function holdNextFetch() {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    fetchMock.mockImplementationOnce(async () => {
+        await held;
+        return new Response(new Uint8Array([ 0x00, 0x01, 0x00, 0x00 ]));
+    });
+    return release;
+}

@@ -5,11 +5,19 @@ import {
     type AttachmentLinkChange,
     type CKEditorError,
     CKTextEditor,
+    type ContentEmbedDialogRequest,
     type FileUploadData,
     type FileUploadEvent,
+    getLinkUnderCursor,
+    getSelectionStatistics,
+    getTextStatistics,
+    type LinkDialogRequest,
+    type LinkUnderCursor,
     SnippetDefinition
 } from "@triliumnext/ckeditor5";
-import { deferred, formatBlockRange, parseBlockRange } from "@triliumnext/commons";
+import { formatBlockRange, parseBlockRange } from "@triliumnext/commons/src/lib/block_reference.js";
+import { deferred } from "@triliumnext/commons/src/lib/utils.js";
+import { createPortal } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
@@ -19,31 +27,46 @@ import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import link, { parseNavigationStateFromUrl, type ViewScope } from "../../../services/link";
+import {
+    createEditorHeadings, findTarget, type LinkTarget, splitTargetParameters
+} from "../../../services/link_targets";
+import type { GetLinkText } from "../../../services/link_texts";
 import type LoadResults from "../../../services/load_results";
+import { getNoteIdFromUrl } from "../../../services/navigation_state";
 import note_create from "../../../services/note_create";
+import { openUrlExternally } from "../../../services/open";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import toast from "../../../services/toast";
 import utils, { isMobile } from "../../../services/utils";
-import type { AddLinkOpts } from "../../dialogs/add_link";
-import {
-    useEditorSpacedUpdate, useLegacyImperativeHandlers, useNoteLabel, useSameNoteSwitch,
-    useSearchTermsConsumer, useTriliumEvent, useTriliumOption, useTriliumOptionBool
-} from "../../react/hooks";
-import { setEditorNoteId } from "../../react/NoteStore";
+import { ContentEmbedBalloon, type ContentEmbedOpts } from "../../dialogs/content_embed";
+import { EditLinkBalloon, type EditLinkOpts } from "../../dialogs/edit_link";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteLabel } from "../../react/hooks/note";
+import { useTriliumOption } from "../../react/hooks/options";
+import { useEditorSpacedUpdate } from "../../react/hooks/editor";
+import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
+import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
+import { getEditorNoteId, setEditorNoteId } from "../../react/NoteStore";
+import { useScrollRailHighlights } from "../../scroll_rail_markers";
 import { TypeWidgetProps } from "../type_widget";
 import AttachmentSaves, { InlineSourceSaves, useNoteEditor } from "./attachment_saves";
 import CKEditor, { CKEditorApi, NotificationEventData, NotificationEventInfo } from "./CKEditor";
 import type { ContentEmbedHandlers } from "./config";
-import { enterContentEmbed, getContentEmbedTools } from "./content_embed_tools";
+import { getContentEmbedTools } from "./content_embed_tools";
 import { useEmbedEditors } from "./editable_embed";
 import EmbedHistories from "./embed_history";
 import getTemplates, { updateTemplateCache } from "./snippets.js";
+import { countEditorSelection } from "./text_selection";
 import { usesClassicToolbar } from "./toolbar";
 import {
+    enterEmbed,
     getAttachmentHref,
     loadEmbeddedAttachment,
     loadEmbeddedNote,
     loadInlineEmbed,
+    loadUnknownEmbed,
+    loadMediaEmbed,
     openContentEmbedMenu,
     refreshEmbeddedNote,
     setupImageOpening,
@@ -66,7 +89,7 @@ interface EditableTextProps extends TypeWidgetProps {
 }
 
 export default function EditableText({
-    note, parentComponent, ntxId, noteContext, isVisible, block, onBlockChange
+    note, parentComponent, ntxId, noteContext, isVisible, block, onBlockChange, onContentShown
 }: EditableTextProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<string>("");
@@ -81,8 +104,6 @@ export default function EditableText({
     const editorApiRef = useRef<CKEditorApi>(null);
     const [ language ] = useNoteLabel(note, "language");
     const [ textNoteEditorType ] = useTriliumOption("textNoteEditorType");
-    const [ codeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
-    const [ codeBlockTabWidth ] = useTriliumOption("codeBlockTabWidth");
     const isClassicEditor = usesClassicToolbar({
         floatingToolbarRequested: noteContext?.viewScope?.floatingToolbar,
         isMobile: isMobile(),
@@ -103,6 +124,28 @@ export default function EditableText({
     } = useEmbedEditors({
         noteEditor, attachmentEditor: attachmentSaves, histories: embedHistories
     });
+    const { refreshCounts, refreshSelection } = usePublishedTextCounters(
+        { note, noteContext, isVisible },
+        {
+            countText(getLinkText) {
+                const editor = getLoadedEditor();
+                return editor && getTextStatistics(editor, readLinksIn(editor, getLinkText));
+            },
+            countSelection(getLinkText) {
+                const editor = getLoadedEditor();
+                return editor && countEditorSelection(editor.editing.view.getDomRoot(),
+                    () => getSelectionStatistics(editor, readLinksIn(editor, getLinkText)));
+            }
+        },
+        note.noteId
+    );
+
+    /** The editor, or `null` until it has the content of the note. */
+    function getLoadedEditor() {
+        const editor = editorRef.current;
+        return editor && getEditorNoteId(editor) === note.noteId ? editor : null;
+    }
+
     const spacedUpdate = useEditorSpacedUpdate({
         note,
         noteContext,
@@ -123,13 +166,7 @@ export default function EditableText({
                 return { ...getBlockData(editor, block), ...savedAttachments };
             }
 
-            const content = editor.getData() ?? "";
-            // if content is only tags/whitespace (typically <p>&nbsp;</p>), then just make it empty,
-            // this is important when setting a new note to code
-            return {
-                content: utils.isHtmlEmpty(content) ? "" : content,
-                ...savedAttachments
-            };
+            return { content: getNoteData(editor), ...savedAttachments };
         },
         onContentChange(newContent) {
             attachmentSaves.setNoteId(note?.noteId);
@@ -142,6 +179,10 @@ export default function EditableText({
             editor?.setData(newContent);
             if (editor && note) {
                 applyPendingAttachmentChanges(editor, note.noteId, pendingAttachmentChangesRef);
+            }
+            if (editor) {
+                onContentShown?.();
+                refreshCounts();
             }
 
             // Jump to the first search match when navigated from search results.
@@ -157,7 +198,8 @@ export default function EditableText({
             contentRef.current = savedData.content;
             contentNoteIdRef.current = note?.noteId;
             attachmentSaves.markSaved(savedData.attachments);
-        }
+        },
+        discardChanges: () => attachmentSaves.discard()
     });
     const templates = useTemplates();
     const [ editorRebuildKey, setEditorRebuildKey ] = useState(0);
@@ -172,11 +214,10 @@ export default function EditableText({
     }
 
     useSearchTermsConsumer(note, noteContext, ntxId);
-    // A hidden widget leaves the link target to the one on display.
-    useSameNoteSwitch(note, ntxId, () => {
-        if (isVisible !== false && contentNoteIdRef.current === note?.noteId) {
-            revealLinkTarget();
-        }
+    useScrollRailHighlights(noteContext, note.noteId, !!isVisible,
+        () => editorRef.current?.editing.view.getDomRoot());
+    useLinkTargetLanding({ note, ntxId, isVisible }, () => {
+        if (contentNoteIdRef.current === note?.noteId) revealLinkTarget();
     });
 
     function revealLinkTarget() {
@@ -185,7 +226,8 @@ export default function EditableText({
         consumeBlockReference(root, noteContext?.viewScope);
     }
 
-    useTriliumEvent("scrollToEnd", () => {
+    useTriliumEvent("scrollToEnd", ({ ntxId: eventNtxId }) => {
+        if (eventNtxId !== ntxId) return;
         const editor = editorRef.current;
         if (!editor) return;
 
@@ -208,13 +250,16 @@ export default function EditableText({
         editor.editing.view.focus();
     });
 
+    // An embed in the content of an embed links to this note rather than showing it again.
+    const seenNoteIds = new Set([ note.noteId ]);
     const contentEmbedHandlers: ContentEmbedHandlers = {
         loadNote(noteId, wrapper, boxSize, embedBlock, onEmbedBlockChange) {
             void loadEmbeddedNote(noteId, $(wrapper), boxSize, {
                 noteEditor: embedNoteEditor,
                 histories,
                 block: embedBlock,
-                onBlockChange: onEmbedBlockChange
+                onBlockChange: onEmbedBlockChange,
+                seenNoteIds
             });
         },
         loadAttachment(attachmentId, wrapper, boxSize) {
@@ -225,7 +270,8 @@ export default function EditableText({
             void loadEmbeddedAttachment(attachmentId, $(wrapper), boxSize, {
                 attachmentEditor: embedAttachmentEditor,
                 histories,
-                isFocused
+                isFocused,
+                seenNoteIds
             });
         },
         loadInline(source, wrapper, boxSize, options) {
@@ -234,20 +280,70 @@ export default function EditableText({
             });
         },
         flushInline: () => inlineSourceSaves.flush(),
+        loadUnknown(wrapper, boxSize) {
+            void loadUnknownEmbed(wrapper, boxSize);
+        },
+        loadMedia(preview, wrapper, boxSize) {
+            void loadMediaEmbed(preview, wrapper, { boxSize, hasMenu: true });
+        },
         focusAttachment(attachmentId) {
             focusedAttachmentIdRef.current = attachmentId;
         },
         getAttachmentHref,
         openMenu: (embed, anchor) => void openContentEmbedMenu(embed, anchor),
         getTools: getContentEmbedTools,
-        enter: enterContentEmbed
+        enter: enterEmbed
     };
 
+    const [ linkDialog, setLinkDialog ] = useState<{
+        opts: EditLinkOpts;
+        request: LinkDialogRequest;
+    } | null>(null);
+
+    // CKEditor places the balloon at the caret; `EditLinkBalloon` renders into its container.
+    // On mobile, `showEditLinkDialog` opens the form in a modal instead.
+    function showLinkDialog(request: LinkDialogRequest) {
+        if (!editorApiRef.current) return null;
+
+        const opts = getEditLinkOpts(editorApiRef.current, waitForEditor, {
+            target: request.target,
+            display: request.display,
+            notePath: noteContext?.notePath
+        });
+        if (isMobile()) {
+            parentComponent?.triggerCommand("showEditLinkDialog", opts);
+            return null;
+        }
+
+        setLinkDialog({ opts, request });
+        return () => setLinkDialog(null);
+    }
+
+    const [ contentEmbedDialog, setContentEmbedDialog ] = useState<{
+        opts: ContentEmbedOpts;
+        request: ContentEmbedDialogRequest;
+    } | null>(null);
+
+    // CKEditor places the balloon at the caret; `ContentEmbedBalloon` renders into its container.
+    // On mobile, `showContentEmbedDialog` opens the form in a modal instead.
+    function showContentEmbedDialog(request: ContentEmbedDialogRequest) {
+        if (!editorApiRef.current) return null;
+
+        const opts = { editorApi: editorApiRef.current, sizeEditable: true };
+        if (isMobile()) {
+            parentComponent?.triggerCommand("showContentEmbedDialog", opts);
+            return null;
+        }
+
+        setContentEmbedDialog({ opts, request });
+        return () => setContentEmbedDialog(null);
+    }
+
     useLegacyImperativeHandlers({
-        addLinkToTextCommand() {
-            if (!editorApiRef.current) return;
-            const opts = getAddLinkOpts(editorApiRef.current, waitForEditor);
-            parentComponent?.triggerCommand("showAddLinkDialog", opts);
+        // Keyboard shortcut
+        async addLinkToTextCommand() {
+            const editor = await waitForEditor();
+            editor?.execute("insertInternalLink");
         },
         pasteMarkdownIntoTextCommand() {
             if (!editorApiRef.current) return;
@@ -260,41 +356,15 @@ export default function EditableText({
             const editor = await waitForEditor();
             editor?.execute("insertDateTimeToText");
         },
-        // Include note functionality note
-        addIncludeNoteToTextCommand() {
-            if (!editorApiRef.current) return;
-            parentComponent?.triggerCommand("showContentEmbedDialog", {
-                editorApi: editorApiRef.current,
-                sizeEditable: true
-            });
+        // Keyboard shortcut
+        async addIncludeNoteToTextCommand() {
+            const editor = await waitForEditor();
+            editor?.execute("insertContentEmbed");
         },
         // Keyboard shortcut
         async followLinkUnderCursorCommand() {
             const editor = await waitForEditor();
-            const selection = editor?.model.document.selection;
-            const selectedElement = selection?.getSelectedElement();
-
-            if (selectedElement?.name === "reference") {
-                const { notePath } = parseNavigationStateFromUrl(selectedElement.getAttribute("href") as string | undefined);
-
-                if (notePath) {
-                    await appContext.tabManager.getActiveContext()?.setNote(notePath);
-                    return;
-                }
-            }
-
-            if (!selection?.hasAttribute("linkHref")) {
-                return;
-            }
-
-            const selectedLinkUrl = selection.getAttribute("linkHref") as string;
-            const notePath = link.getNotePathFromUrl(selectedLinkUrl);
-
-            if (notePath) {
-                await appContext.tabManager.getActiveContext()?.setNote(notePath);
-            } else {
-                window.open(selectedLinkUrl, "_blank");
-            }
+            await followLink(editor ? getLinkUnderCursor(editor) : null);
         },
         async cutIntoNoteCommand() {
             // The note this editor is showing, not whichever one the tab manager considers active: the
@@ -331,7 +401,7 @@ export default function EditableText({
     useTriliumEvent("refreshEmbeddedNote", ({ noteId }) => {
         if (!containerRef.current) return;
         refreshEmbeddedNote(containerRef.current, noteId, {
-            noteEditor: embedNoteEditor, histories
+            noteEditor: embedNoteEditor, histories, seenNoteIds
         });
     });
 
@@ -351,6 +421,7 @@ export default function EditableText({
                 pendingAttachmentChangesRef
             );
         }
+        editor?.plugins.get("ReferenceLinkEditing").refreshNoteLinks(loadResults.getNoteIds());
         if (editor?.plugins.has("ImageEditingSource")) {
             editor.plugins.get("ImageEditingSource").refresh();
         }
@@ -385,10 +456,6 @@ export default function EditableText({
         if (!noteContext?.isActive()) return;
         addTextToEditor(text);
     });
-
-    useEffect(() => {
-        document.body.style.setProperty("--code-block-tab-width", codeBlockTabWidth || "4");
-    }, [codeBlockTabWidth]);
 
     // Mobile-only: when the keyboard opens, scroll the caret into view.
     //
@@ -492,7 +559,7 @@ export default function EditableText({
         <>
             {note && !!templates && <CKEditor
                 containerRef={containerRef}
-                className={`note-detail-editable-text-editor use-tn-links ${codeBlockWordWrap ? "word-wrap" : ""}`}
+                className="note-detail-editable-text-editor use-tn-links"
                 tabIndex={300}
                 contentLanguage={language}
                 isClassicEditor={isClassicEditor}
@@ -504,10 +571,15 @@ export default function EditableText({
                 onEditorError={(error) => reportEditorError(error, reloadEditor)}
                 rebuildKey={editorRebuildKey}
                 contentEmbedHandlers={contentEmbedHandlers}
+                showLinkDialog={showLinkDialog}
+                showContentEmbedDialog={showContentEmbedDialog}
+                isExcerpt={block !== undefined}
+                isVisible={isVisible}
                 onChange={() => {
                     // `getData()` serializes the whole note, so saves wait for typing to pause.
                     spacedUpdate.resetUpdateTimer();
                     spacedUpdate.scheduleUpdate();
+                    refreshCounts();
                     const editor = editorRef.current;
                     if (editor) {
                         reportBlocks?.(editor);
@@ -529,6 +601,8 @@ export default function EditableText({
 
                     editor.plugins.get("FileUploadEditing")
                         .on<FileUploadEvent>("upload", showFileUploadProgress);
+                    // The page has the same selection while the user selects more cells of a table.
+                    editor.model.document.selection.on("change:range", refreshSelection);
 
                     if (block !== undefined) {
                         editor.plugins.get("BlockReferenceEditing").editRange();
@@ -540,53 +614,133 @@ export default function EditableText({
                         setEditorNoteId(editor, contentNoteIdRef.current);
                     }
                     editor.setData(contentRef.current);
+                    if (contentNoteIdRef.current) {
+                        onContentShown?.();
+                        refreshCounts();
+                    }
                     parentComponent?.triggerEvent("textEditorRefreshed", { ntxId, editor });
 
                 }}
             />}
 
+            {linkDialog && createPortal(
+                <EditLinkBalloon opts={linkDialog.opts} onClose={linkDialog.request.close} />,
+                linkDialog.request.container
+            )}
+
+            {contentEmbedDialog && createPortal(
+                <ContentEmbedBalloon
+                    opts={contentEmbedDialog.opts} onClose={contentEmbedDialog.request.close}
+                />,
+                contentEmbedDialog.request.container
+            )}
         </>
     );
 }
 
+/** Returns `getLinkText` for the links in `editor`, which has the blocks that they can point at. */
+function readLinksIn(editor: CKTextEditor, getLinkText: GetLinkText) {
+    const content = editor.editing.view.getDomRoot();
+    return (href: string, savedTitle: string) => getLinkText(href, savedTitle, content);
+}
+
+/** What the edit link dialog opens on, besides the editor. */
+interface EditLinkRequest extends Pick<EditLinkOpts, "target" | "display"> {
+    /** The path of the note in the editor. Without it, the dialog lists no headings. */
+    notePath?: string | null;
+}
+
 /**
- * The content of an editor of the blocks of a note that `block` points at, and the blocks it holds
- * now. An empty editor still holds a block, whose id keeps the place of the blocks in the note.
+ * What the edit link dialog opens on: the link around the caret or the selected link preview, which
+ * saving rewrites, or a new link at the selection, on the `target` side and shown as `display`.
  */
-/**
- * What the Add link dialog opens on: the link around the caret, which saving rewrites, or a new
- * link at the selection.
- */
-export function getAddLinkOpts(api: CKEditorApi, ready: () => Promise<unknown>): AddLinkOpts {
+export function getEditLinkOpts(
+    api: CKEditorApi, ready: () => Promise<unknown>,
+    { target, display, notePath }: EditLinkRequest = {}
+): EditLinkOpts {
+    async function addLinkPreview(...args: Parameters<CKEditorApi["addLinkPreview"]>) {
+        await ready();
+        try {
+            await api.addLinkPreview(...args);
+        } catch (e) {
+            // Only a media embed given an address that plays nothing rejects.
+            console.error("Failed to change the media:", e);
+            toast.showError(t("youtube_video.insert_failed"));
+        }
+    }
+
+    const anchors = api.getAnchors();
+    const headings = notePath ? getLinkHeadings(api, notePath) : undefined;
+    const noteId = getNoteIdFromUrl(notePath) ?? undefined;
     const currentLink = api.getCurrentLink();
     if (currentLink) {
+        const currentHeading = notePath && headings
+            ? findLinkedHeading(currentLink.href, headings, notePath)
+            : undefined;
         return {
             text: currentLink.text,
             hasSelection: false,
-            currentTitle: currentLink.text,
-            ...parseLinkHref(currentLink.href),
+            currentTitle: currentLink.isReference ? undefined : currentLink.text,
+            currentDescription: currentLink.description,
+            display: currentLink.display,
+            isMedia: currentLink.isMedia,
+            anchors,
+            headings,
+            noteId,
+            ...(currentHeading ? { currentHeading } : parseLinkHref(currentLink.href, anchors)),
             async addLink(notePath, linkTitle, externalLink) {
                 await ready();
                 await api.updateLink(notePath, linkTitle, externalLink);
-            }
+            },
+            addLinkPreview
         };
     }
 
     return {
         text: api.getSelectedText(),
         hasSelection: api.hasSelection(),
+        target,
+        display,
+        anchors,
+        headings,
+        noteId,
         async addLink(notePath, linkTitle, externalLink) {
             await ready();
             api.addLink(notePath, linkTitle, externalLink);
-        }
+        },
+        addLinkPreview
     };
 }
 
+/** The headings of the editor, which link to their blocks in the note at `notePath`. */
+function getLinkHeadings(api: CKEditorApi, notePath: string): LinkTarget[] {
+    return createEditorHeadings(
+        api.getHeadings(), notePath, (heading) => api.assignBlockId(heading)
+    );
+}
+
+/** The heading of `headings` whose block `href` links to, in the note at `notePath`. */
+function findLinkedHeading(href: string, headings: LinkTarget[], notePath: string) {
+    if (!href.startsWith("#")) return undefined;
+
+    const [ path ] = href.slice(1).split("?", 1);
+    const isSameNote = path.split("/").at(-1) === notePath.split("/").at(-1);
+    return isSameNote
+        ? findTarget(headings, splitTargetParameters(href.slice(1)).params)
+        : undefined;
+}
+
 /**
- * What a link's `href` opens the Add link dialog on: the note, with the anchor it points at, or
- * the address.
+ * What a link's `href` opens the edit link dialog on: one of the document's `anchors`, the note
+ * with the anchor it points at, or the address.
  */
-export function parseLinkHref(href: string): Pick<AddLinkOpts, "currentLink" | "currentBookmark"> {
+export function parseLinkHref(
+    href: string, anchors: string[] = []
+): Pick<EditLinkOpts, "currentLink" | "currentBookmark" | "currentAnchor"> {
+    if (href.startsWith("#") && anchors.includes(href.slice(1))) {
+        return { currentAnchor: href.slice(1) };
+    }
+
     if (!href.startsWith("#")) {
         return { currentLink: { externalLink: href }, currentBookmark: undefined };
     }
@@ -600,11 +754,43 @@ export function parseLinkHref(href: string): Pick<AddLinkOpts, "currentLink" | "
     return { currentLink: { notePath }, currentBookmark: bookmark };
 }
 
+/**
+ * Opens what `target`, the link under the cursor, links to: a note in the active tab, or the web
+ * page of a link in the text in a new window.
+ */
+export async function followLink(target: LinkUnderCursor | null) {
+    if (!target?.href) {
+        return;
+    }
+    const notePath = target.isReference
+        ? parseNavigationStateFromUrl(target.href).notePath
+        : link.getNotePathFromUrl(target.href);
+    if (notePath) {
+        await appContext.tabManager.getActiveContext()?.setNote(notePath);
+    } else if (!target.isReference) {
+        openUrlExternally(target.href);
+    }
+}
+
+/**
+ * The content of an editor of the blocks of a note that `block` points at, and the blocks it holds
+ * now. An empty editor still holds a block, whose id keeps the place of the blocks in the note.
+ */
 export function getBlockData(editor: CKTextEditor, block: string) {
     return {
         content: editor.getData({ trim: "none" }),
         block: getEditorBlocks(editor, block)
     };
+}
+
+/**
+ * The content of the whole note in `editor`, or `""` when it holds only empty blocks without ids,
+ * which matters when the note becomes a code note. Read untrimmed: CKEditor drops a sole empty
+ * paragraph, which is content when it has a block id.
+ */
+export function getNoteData(editor: CKTextEditor) {
+    const content = editor.getData({ trim: "none" });
+    return utils.isHtmlEmpty(content) ? "" : content;
 }
 
 /**

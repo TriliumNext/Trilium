@@ -69,7 +69,7 @@ It's possible to refresh the note via:
 
 ## Printing
 
-A render note can be printed or exported as PDF from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> once its `~renderNote` relation is set (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>). Unlike other notes, it is printed exactly as it is displayed: the script does not run again, so what was typed, selected or loaded in the note is kept.
+A render note can be printed or exported as PDF from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> once its `~renderNote` relation is set (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>). On the desktop, _Export as PDF…_ opens the print preview with _Save as PDF_ selected; a render note has no other export, since its content comes from the script. Unlike other notes, it is printed exactly as it is displayed: the script does not run again, so what was typed, selected or loaded in the note is kept.
 
 *   The content is laid out again at the width of the page, so elements sized by the script for the screen (such as charts) might not fit.
 *   Scrolling areas, such as a table in a scrolling container, are printed at their full height, without a scrollbar.

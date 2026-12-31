@@ -7,6 +7,8 @@ import { Modal } from "bootstrap";
 import $ from "jquery";
 import { afterAll, vi } from "vitest";
 
+import { loadTooltips } from "../widgets/react/hooks/tooltip";
+import { setBootstrapModal } from "../widgets/react/modal_focustrap";
 import { stubHighlightApi } from "./highlights";
 
 // Top level, not in a beforeAll: vi.mock is hoisted either way, and nesting it only makes the order lie.
@@ -18,6 +20,10 @@ stubHighlightApi();
 survivePendingModalCallbacks();
 deferSelectionChange();
 drainBootstrapTransitions();
+// The app loads tooltips at the first hover; specs inspect them right after rendering.
+await loadTooltips();
+// The app hands `Modal` over as the first dialog opens; specs show modals with `dialog.ts` mocked.
+setBootstrapModal(Modal);
 
 function injectGlobals() {
     const uncheckedWindow = window as any;
@@ -85,11 +91,16 @@ function mockWebsocket() {
         // Do nothing.
     }
 
+    function subscribeToReconnect(_callback: () => void) {
+        // Do nothing.
+    }
+
     // Awaited before reading back what the server wrote. No write happens under test.
     async function waitForMaxKnownEntityChangeId() {}
 
     return {
         default: {
+            closeForLogout() {},
             subscribeToMessages,
             waitForMaxKnownEntityChangeId
         },
@@ -97,6 +108,7 @@ function mockWebsocket() {
         // the subscription effect throw, which silently skips every later effect of the component
         subscribeToMessages,
         unsubscribeToMessage,
+        subscribeToReconnect,
         waitForMaxKnownEntityChangeId,
         // Code that reports a failure this way is usually in a catch block, so an undefined export
         // here throws over the error being handled and loses whatever the component did about it.
@@ -117,6 +129,11 @@ function mockServer() {
         // Asked for by the icon picker as it opens, to sort the icons a note already wears first.
         if (url === "other/icon-usage") {
             return { iconClassToCountMap: {} };
+        }
+
+        // Asked for by the icon picker as it opens, for the icons to list.
+        if (url === "other/icon-registry") {
+            return { sources: [] };
         }
 
         if (url === "tree") {
@@ -144,10 +161,21 @@ function mockServer() {
             // in how it reports 404s, which the mock never produces, so share the same routing.
             getWithSilentNotFound: get,
 
+            // The workbook of an XLSX file is fetched through this variant, which differs from
+            // `get` only in the failures it leaves to the caller.
+            getWithSilentErrors: get,
+
             // A backend script run goes through this variant so its failure is reported against the
             // note rather than as a request that went wrong; it differs from `post` only in how it
             // reports a 500, which the mock never produces.
             postWithSilentInternalServerError: (url: string, data: object) => post(url, data),
+
+            // A media player that cannot play a file on another site asks for its HTTP status
+            // through this variant.
+            postWithSilentErrors: (url: string, data: object) => post(url, data),
+
+            // The list of reminders posts through this variant, which takes a longer timeout.
+            postWithTimeout: (url: string, _timeoutMs: number, data: object) => post(url, data),
 
             post,
 
@@ -155,7 +183,10 @@ function mockServer() {
             // these; without them the write rejects and surfaces as an unhandled rejection rather
             // than as whatever the test was actually asserting.
             async put(_url: string, _data?: object) {},
-            async remove(_url: string) {}
+            async remove(_url: string) {},
+
+            // `ws.ts` calls this to renew the page's token after a refusal.
+            async refreshCsrfToken() {}
         }
     };
 }

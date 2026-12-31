@@ -57,6 +57,13 @@ export const WEBVIEW_SESSION_PARTITION = "persist:webview";
 // sync. Other platforms default to 0 (no limit). See `syncMaxBlobContentSize`.
 export const MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE = 20 * 1024 * 1024;
 
+/**
+ * The error of a sync request that Android 17 blocks, as the app does not have the permission for
+ * the local network. The setup page recognizes it to explain what to do.
+ */
+export const LOCAL_NETWORK_BLOCKED_ERROR =
+    "Android blocks the connection to the local network, as Trilium does not have the \"Nearby devices\" permission.";
+
 // Attribute carrying the original internal image reference (`api/images/<noteId>/…`) alongside the
 // embedded `data:` URI Trilium writes to the clipboard when note content is copied out. External
 // applications read `src` — the self-contained data URI — and ignore this; Trilium's own paste
@@ -75,3 +82,10 @@ export const TRILIUM_SRC_ATTRIBUTE = "data-trilium-src";
 // is hard-coded (hashedBlobId needs the platform crypto provider, unavailable at module load in this
 // browser-pure package) and guarded by a unit test asserting it equals hashedBlobId("").
 export const EMPTY_BLOB_ID = "z4PhNX7vuL3xVChQ1m2A";
+
+/**
+ * Starts the name of every option of a plugin (see `plugin_options.ts`). The options of Trilium
+ * are named with letters, digits and `_` only, so no name with a `:` can be one of them. Kept
+ * here, which the client loads at startup, for the code that sorts option changes as they arrive.
+ */
+export const PLUGIN_OPTION_PREFIX = "plugin:";

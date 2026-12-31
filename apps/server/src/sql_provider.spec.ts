@@ -40,7 +40,12 @@ describe("BetterSqlite3Provider", () => {
         tx();
         expect((provider.prepare("SELECT COUNT(*) AS c FROM t") as any).get()).toEqual({ c: 2 });
 
-        provider.close();
+        expect(provider.isAttached()).toBe(true);
+        provider.detach();
+        expect(provider.isAttached()).toBe(false);
+        expect(() => provider.prepare("SELECT 1")).toThrow("DB not open");
+        provider.detach();
+        expect(provider.isAttached()).toBe(false);
     });
 
     it("loads from a file (WAL mode) and backs up to a destination", async () => {
@@ -64,11 +69,45 @@ describe("BetterSqlite3Provider", () => {
         provider.close();
     });
 
+    it("opens file databases in WAL mode, or DELETE mode for the integration fixture", () => {
+        const journalModeOf = (dbPath: string) => {
+            const provider = new BetterSqlite3Provider();
+            provider.loadFromFile(dbPath, false);
+            const mode = (provider.prepare("PRAGMA journal_mode") as any).get();
+            provider.close();
+            return mode;
+        };
+
+        try {
+            vi.stubEnv("TRILIUM_INTEGRATION_TEST", "");
+            expect(journalModeOf(tmpDbPath())).toEqual({ journal_mode: "wal" });
+
+            vi.stubEnv("TRILIUM_INTEGRATION_TEST", "edit");
+            expect(journalModeOf(tmpDbPath())).toEqual({ journal_mode: "delete" });
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
+    it("serializes the database into bytes that another provider loads", () => {
+        const provider = new BetterSqlite3Provider();
+        provider.loadFromMemory();
+        provider.exec("CREATE TABLE t (v TEXT); INSERT INTO t (v) VALUES ('copied');");
+
+        const copy = new BetterSqlite3Provider();
+        copy.loadFromBuffer(provider.serialize() as NonSharedBuffer);
+
+        expect((copy.prepare("SELECT v FROM t") as any).get()).toEqual({ v: "copied" });
+        provider.close();
+        copy.close();
+    });
+
     it("throws 'DB not open' for prepare/transaction/inTransaction before a DB is loaded", () => {
         const provider = new BetterSqlite3Provider();
         expect(() => provider.prepare("SELECT 1")).toThrow("DB not open");
         expect(() => provider.transaction(() => undefined)).toThrow("DB not open");
         expect(() => provider.inTransaction).toThrow("DB not open");
+        expect(() => provider.serialize()).toThrow("DB not open");
         // exec/close are no-ops when no connection is open.
         expect(() => provider.exec("SELECT 1")).not.toThrow();
         expect(() => provider.close()).not.toThrow();

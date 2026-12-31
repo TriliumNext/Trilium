@@ -33,7 +33,7 @@ describe("buildShareData", () => {
                     "#mapExcludeRelation": "template", "#mapIncludeRelation": "related" },
                 { id: "twinMap", type: "noteMap", content: "", "#mapIncludeRelation": "related",
                     "#mapExcludeRelation": "template", "#mapRootNoteId": "calendar" },
-                { id: "plainMap", type: "noteMap", content: "", "#mapRootNoteId": "calendar" },
+                { id: "plainMap", type: "noteMap", content: "", "#mapRootNoteId": "calendar", "#mapDepth": "4" },
                 { id: "hoistedMap", type: "noteMap", content: "", "#mapRootNoteId": "hoisted" },
                 { id: "parentMap", type: "noteMap", content: "" },
                 { id: "render", type: "render", content: "", "~renderNote": "script" },
@@ -78,6 +78,9 @@ describe("buildShareData", () => {
             "data/note-map/3.json",
             "data/note-map/4.json",
             "data/note-map/5.json",
+            "data/note-map/6.json",
+            "data/note-map/7.json",
+            "data/note-map/8.json",
             "data/relation-map/relations.json",
             "data/rows.json",
             "data/script/script.json"
@@ -105,8 +108,10 @@ describe("buildShareData", () => {
         expect(Object.keys(read("data/relation-map/relations.json").noteTitles))
             .toEqual([ "event" ]);
         expect(Object.keys(rows.noteMaps).sort()).toEqual([
-            "calendar/link?", "calendar/link?exclude=template&include=related", "calendar/tree?",
-            "calendar/tree?exclude=template&include=related", "siteRoot/link?", "siteRoot/tree?"
+            "calendar/link?", "calendar/link?exclude=template&include=related",
+            "calendar/rootLinks?depth=4", "calendar/rootLinks?exclude=template&include=related&depth=2",
+            "calendar/tree?", "calendar/tree?exclude=template&include=related",
+            "siteRoot/link?", "siteRoot/rootLinks?depth=2", "siteRoot/tree?"
         ]);
         const treeMap = read(rows.noteMaps["calendar/tree?exclude=template&include=related"]);
         expect(treeMap.notes.map(([ noteId ]: [ string ]) => noteId).sort())
@@ -122,6 +127,47 @@ describe("buildShareData", () => {
         expect(JSON.parse(String(withOutsideModule.get("data/rows.json"))).images)
             .toEqual({ image: "data/images/image.png" });
         bundle.mockRestore();
+        placed.mockRestore();
+    });
+
+    it("leaves out what a view cannot read or a map cannot be rooted at", () => {
+        const root = buildNote({
+            id: "siteRoot",
+            children: [
+                { "id": "board", "type": "book", "content": "", "#viewType": "board", "attachments": [
+                    { id: "boardPng", title: "cover.png", role: "image", mime: "image/png" }
+                ], "children": [ { id: "card", content: "" }, { id: "lockedCard", content: "" } ] },
+                { id: "odd", type: "image", mime: "image/x-unheard-of" },
+                { "id": "lostMap", "type": "noteMap", "content": "", "#mapRootNoteId": "missing" },
+                { "id": "render", "type": "render", "content": "", "~renderNote": "missing" }
+            ]
+        });
+        becca.getNoteOrThrow("lockedCard").isProtected = true;
+        becca.getNoteOrThrow("odd").getContent = () => new Uint8Array([ 1 ]);
+        const [ png ] = becca.getNoteOrThrow("board").getAttachments();
+        png.hasStringContent = () => false;
+        const placed = vi.spyOn(getSql(), "getColumn")
+            .mockImplementation((_query, params) => params as never);
+
+        const files = buildShareData(root, {
+            getNotePath: (noteId) => noteId,
+            getAttachmentPath: () => null
+        });
+
+        expect([ ...files.keys() ].sort()).toEqual([
+            "data/blobs/notes/board.json",
+            "data/blobs/notes/card.json",
+            "data/blobs/notes/lostMap.json",
+            "data/blobs/notes/odd.json",
+            "data/blobs/notes/render.json",
+            "data/images/odd.dat",
+            "data/rows.json"
+        ]);
+
+        // A note map exported on its own has no parent to root the map at.
+        const lone = buildNote({ id: "lone", type: "noteMap", content: "" });
+        const loneFiles = buildShareData(lone, { getNotePath: () => "", getAttachmentPath: () => null });
+        expect(JSON.parse(String(loneFiles.get("data/rows.json"))).noteMaps).toEqual({});
         placed.mockRestore();
     });
 

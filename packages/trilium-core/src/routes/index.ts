@@ -1,8 +1,13 @@
 import optionsApiRoute from "./api/options";
+import notificationChannelsApiRoute from "./api/notification_channels";
+import notificationsApiRoute from "./api/notifications";
+import remindersApiRoute from "./api/reminders";
+import pluginOptionsApiRoute from "./api/plugin_options";
 import treeApiRoute from "./api/tree";
 import keysApiRoute from "./api/keys";
 import notesApiRoute from "./api/notes";
 import attachmentsApiRoute from "./api/attachments";
+import tocApiRoute from "./api/toc";
 import noteMapRoute from "./api/note_map";
 import recentNotesRoute from "./api/recent_notes";
 import otherRoute from "./api/others";
@@ -19,6 +24,8 @@ import relationMapApiRoute from "./api/relation-map";
 import recentChangesApiRoute from "./api/recent_changes";
 import deletedNotesApiRoute from "./api/deleted_notes";
 import boardRoute from "./api/board";
+import calendarRoute from "./api/calendar";
+import canvasLibrariesRoute from "./api/canvas_libraries";
 import bulkActionRoute from "./api/bulk_action";
 import searchRoute from "./api/search";
 import specialNotesRoute from "./api/special_notes";
@@ -33,6 +40,7 @@ import exportRoute from "./api/export";
 import scriptRoute from "./api/script";
 import backendLogRoute from "./api/backend_log";
 import backupRoute from "./api/backup";
+import { getInstalledPlugins } from "../services/plugins";
 import databaseInfoRoute from "./api/database_info";
 import passwordApiRoute from "./api/password";
 import loginApiRoute from "./api/login";
@@ -43,6 +51,9 @@ import spreadsheetRoute from "./api/spreadsheet";
 import llmRoute from "./api/llm";
 
 export { type CustomRequestResponse, handleCustomRequest } from "./custom";
+
+/** The options a client reads, as `/api/options` returns them, which `/bootstrap` hands over too. */
+export const getClientOptions = optionsApiRoute.getOptions;
 
 // TODO: Deduplicate with routes.ts
 const GET = "get",
@@ -68,6 +79,10 @@ interface SharedApiRoutesContext {
     checkApiAuth: any;
     apiResultHandler: any;
     checkApiAuthOrElectron: any;
+    /** Lets through only a sync session, for the routes that a sync client calls. */
+    checkSyncAuth: any;
+    /** Asks a backup download for a download token while the second factor is `legacy`. */
+    checkBackupDownload: any;
     checkAppNotInitialized: any;
     /**
      * Refuses a setup route where the wizard has a knowledge base behind it and has not been
@@ -82,10 +97,35 @@ interface SharedApiRoutesContext {
     checkCredentials: any;
     uploadMiddlewareWithErrorHandling: any;
     importMiddlewareWithErrorHandling: any;
+    /**
+     * Parses the upload of a notification sound and keeps no more of the file than
+     * `NOTIFICATION_SOUND_MAX_BYTES`, refusing a longer one, also when the request declares no
+     * length.
+     */
+    soundUploadMiddleware: any;
     csrfMiddleware: any;
 }
 
-export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTransaction, apiRoute, asyncApiRoute, checkApiAuth, apiResultHandler, checkApiAuthOrElectron, checkAppNotInitialized, checkSetupAuth, checkCredentials, loginRateLimiter, uploadMiddlewareWithErrorHandling, importMiddlewareWithErrorHandling, csrfMiddleware }: SharedApiRoutesContext) {
+export function buildSharedApiRoutes({
+    route,
+    asyncRoute,
+    asyncRouteWithoutTransaction,
+    apiRoute,
+    asyncApiRoute,
+    checkApiAuth,
+    apiResultHandler,
+    checkApiAuthOrElectron,
+    checkSyncAuth,
+    checkBackupDownload,
+    checkAppNotInitialized,
+    checkSetupAuth,
+    checkCredentials,
+    loginRateLimiter,
+    uploadMiddlewareWithErrorHandling,
+    importMiddlewareWithErrorHandling,
+    soundUploadMiddleware,
+    csrfMiddleware
+}: SharedApiRoutesContext) {
     apiRoute(GET, '/api/tree', treeApiRoute.getTree);
     apiRoute(PST, '/api/tree/load', treeApiRoute.load);
 
@@ -96,8 +136,67 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(GET, "/api/options/user-themes", optionsApiRoute.getUserThemes);
     apiRoute(GET, "/api/options/user-fonts", optionsApiRoute.getUserFonts);
 
+    apiRoute(GET, "/api/notifications", notificationsApiRoute.getNotifications);
+    apiRoute(PST, "/api/notifications", notificationsApiRoute.createNotification);
+    apiRoute(PST, "/api/notifications/state", notificationsApiRoute.setNotificationState);
+    apiRoute(PST, "/api/notifications/dismiss", notificationsApiRoute.dismissNotifications);
+    apiRoute(PATCH, "/api/notifications/:id", notificationsApiRoute.updateNotification);
+    apiRoute(PUT, "/api/notifications/transient/:id",
+        notificationsApiRoute.putTransientNotification);
+    apiRoute(DEL, "/api/notifications/transient/:id",
+        notificationsApiRoute.dismissTransientNotification);
+    route(GET, "/api/notifications/sound", [ checkApiAuthOrElectron ],
+        notificationsApiRoute.getSound);
+    // The token comes before the parser, so that a request without one is refused unread.
+    route(PST, "/api/notifications/sound",
+        [ checkApiAuthOrElectron, csrfMiddleware, soundUploadMiddleware ],
+        notificationsApiRoute.uploadSound);
+    apiRoute(DEL, "/api/notifications/sound", notificationsApiRoute.resetSound);
+
+    apiRoute(GET, "/api/reminders/notification/:id", remindersApiRoute.getPrompt);
+    apiRoute(PST, "/api/reminders/snooze", remindersApiRoute.snooze);
+    apiRoute(PST, "/api/reminders/dismiss", remindersApiRoute.dismiss);
+    apiRoute(PST, "/api/reminders/mark", remindersApiRoute.mark);
+    apiRoute(PST, "/api/reminders/mark/undo", remindersApiRoute.undoMark);
+    apiRoute(PST, "/api/reminders/summary", remindersApiRoute.summary);
+    apiRoute(PST, "/api/reminders/create", remindersApiRoute.create);
+    apiRoute(PST, "/api/reminders/search", remindersApiRoute.search);
+    apiRoute(GET, "/api/reminders/note/:noteId", remindersApiRoute.getNoteReminders);
+    apiRoute(GET, "/api/reminders/note/:noteId/answers", remindersApiRoute.getNoteAnswers);
+    apiRoute(PST, "/api/reminders/remove", remindersApiRoute.remove);
+    asyncApiRoute(PST, "/api/reminders/list", remindersApiRoute.list);
+    apiRoute(PST, "/api/reminders/status", remindersApiRoute.getStatuses);
+
+    apiRoute(GET, "/api/notification-channels", notificationChannelsApiRoute.listChannels);
+    apiRoute(PST, "/api/notification-channels", notificationChannelsApiRoute.createChannel);
+    asyncApiRoute(PST, "/api/notification-channels/resume",
+        notificationChannelsApiRoute.resumeForwarding);
+    asyncApiRoute(PST, "/api/notification-channels/deliveries/claim",
+        notificationChannelsApiRoute.claimDelivery);
+    apiRoute(PST, "/api/notification-channels/deliveries/result",
+        notificationChannelsApiRoute.reportDeliveryResult);
+    apiRoute(PATCH, "/api/notification-channels/:channelId",
+        notificationChannelsApiRoute.editChannel);
+    asyncApiRoute(DEL, "/api/notification-channels/:channelId",
+        notificationChannelsApiRoute.deleteChannel);
+    apiRoute(GET, "/api/notification-channels/:channelId/review",
+        notificationChannelsApiRoute.getReview);
+    asyncApiRoute(PST, "/api/notification-channels/:channelId/enable",
+        notificationChannelsApiRoute.enableChannel);
+    asyncApiRoute(DEL, "/api/notification-channels/:channelId/enable",
+        notificationChannelsApiRoute.disableChannel);
+    apiRoute(PATCH, "/api/notification-channels/:channelId/settings",
+        notificationChannelsApiRoute.changeSettings);
+    apiRoute(GET, "/api/notification-channels/:channelId/config-widget",
+        notificationChannelsApiRoute.getConfigWidget);
+    asyncApiRoute(PST, "/api/notification-channels/:channelId/test",
+        notificationChannelsApiRoute.testChannel);
+
     apiRoute(PST, "/api/notes/:noteId/convert-to-attachment", notesApiRoute.convertNoteToAttachment);
     apiRoute(PST, "/api/notes/:noteId/convert-format", notesApiRoute.convertNoteFormat);
+    apiRoute(PST, "/api/notes/:noteId/convert-to-handwriting", notesApiRoute.convertNoteToHandwriting);
+    apiRoute(PST, "/api/notes/:noteId/annotate-pdf", notesApiRoute.annotatePdfNote);
+    asyncApiRoute(PST, "/api/notes/:noteId/convert-to-text", notesApiRoute.convertDocumentToText);
     apiRoute(GET, "/api/notes/:noteId", notesApiRoute.getNote);
     apiRoute(GET, "/api/notes/:noteId/blob", notesApiRoute.getNoteBlob);
     apiRoute(GET, "/api/notes/:noteId/metadata", notesApiRoute.getNoteMetadata);
@@ -105,6 +204,12 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(PUT, "/api/notes/:noteId/data", notesApiRoute.updateNoteData);
     apiRoute(GET, "/api/notes/:noteId/blocks", notesApiRoute.getNoteBlocks);
     apiRoute(PUT, "/api/notes/:noteId/blocks", notesApiRoute.updateNoteBlocks);
+    asyncApiRoute(GET, "/api/notes/:noteId/references", notesApiRoute.getNoteReferences);
+    apiRoute(PST, "/api/notes/:noteId/references", notesApiRoute.createNoteReference);
+    apiRoute(GET, "/api/notes/:noteId/references/marked", notesApiRoute.getMarkedNoteHeadings);
+    apiRoute(GET, "/api/notes/:noteId/toc", tocApiRoute.getNoteToc);
+    apiRoute(PUT, "/api/notes/:noteId/toc", tocApiRoute.saveNoteToc);
+    asyncApiRoute(PST, "/api/notes/:noteId/toc/build", tocApiRoute.buildNoteToc);
     apiRoute(DEL, "/api/notes/:noteId", notesApiRoute.deleteNote);
     apiRoute(PUT, "/api/notes/:noteId/undelete", notesApiRoute.undeleteNote);
     apiRoute(PST, "/api/notes/:noteId/revision", notesApiRoute.forceSaveRevision);
@@ -124,13 +229,21 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(GET, "/api/attachments/:attachmentId", attachmentsApiRoute.getAttachment);
     apiRoute(GET, "/api/attachments/:attachmentId/all", attachmentsApiRoute.getAllAttachments);
     apiRoute(PST, "/api/attachments/:attachmentId/convert-to-note", attachmentsApiRoute.convertAttachmentToNote);
+    apiRoute(PST, "/api/attachments/:attachmentId/annotate-pdf", attachmentsApiRoute.annotatePdfAttachment);
     apiRoute(DEL, "/api/attachments/:attachmentId", attachmentsApiRoute.deleteAttachment);
     apiRoute(PUT, "/api/attachments/:attachmentId/rename", attachmentsApiRoute.renameAttachment);
     apiRoute(GET, "/api/attachments/:attachmentId/blob", attachmentsApiRoute.getAttachmentBlob);
+    asyncApiRoute(GET, "/api/attachments/:attachmentId/references",
+        tocApiRoute.getAttachmentReferences);
+    apiRoute(GET, "/api/attachments/:attachmentId/toc", tocApiRoute.getAttachmentToc);
+    apiRoute(PUT, "/api/attachments/:attachmentId/toc", tocApiRoute.saveAttachmentToc);
+    asyncApiRoute(PST, "/api/attachments/:attachmentId/toc/build",
+        tocApiRoute.buildAttachmentToc);
 
     apiRoute(GET, "/api/notes/:noteId/attributes", attributesRoute.getEffectiveNoteAttributes);
     apiRoute(PST, "/api/notes/:noteId/attributes", attributesRoute.addNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/attributes", attributesRoute.updateNoteAttributes);
+    apiRoute(PATCH, "/api/notes/:noteId/attributes", attributesRoute.patchNoteAttributes);
     apiRoute(PUT, "/api/notes/:noteId/attribute", attributesRoute.updateNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/set-attribute", attributesRoute.setNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/relations/:name/to/:targetNoteId", attributesRoute.createRelation);
@@ -141,6 +254,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
 
     apiRoute(GET, "/api/notes/:noteId/revisions", revisionsApiRoute.getRevisions);
     apiRoute(DEL, "/api/notes/:noteId/revisions", revisionsApiRoute.eraseAllRevisions);
+    apiRoute(PST, "/api/notes/:noteId/revisions/draft", revisionsApiRoute.saveDraftRevision);
     apiRoute(PST, "/api/revisions/erase-all-excess-revisions", revisionsApiRoute.eraseAllExcessRevisions);
     apiRoute(GET, "/api/revisions/:revisionId", revisionsApiRoute.getRevision);
     apiRoute(GET, "/api/revisions/:revisionId/blob", revisionsApiRoute.getRevisionBlob);
@@ -177,6 +291,9 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     // POSTed rather than taking the URL in a query string: a link can carry a one-time token or a
     // signature, and a query string ends up in every access log along the way.
     asyncApiRoute(PST, "/api/link-embed/metadata", linkEmbedRoute.getMetadata);
+    asyncApiRoute(PST, "/api/link-embed/details", linkEmbedRoute.getPageDetails);
+    asyncApiRoute(PST, "/api/link-embed/status", linkEmbedRoute.getHttpStatus);
+    asyncApiRoute(PST, "/api/link-embed/thumbnail", linkEmbedRoute.storeMediaThumbnail);
 
     asyncRoute(GET, "/api/spreadsheet/:noteId/xlsx", [checkApiAuthOrElectron], spreadsheetRoute.exportXlsx);
 
@@ -224,14 +341,25 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
 
     asyncApiRoute(PST, "/api/sync/test", syncApiRoute.testSync);
     asyncApiRoute(PST, "/api/sync/now", syncApiRoute.syncNow);
+    apiRoute(PST, "/api/sync/download-blob/:blobId", syncApiRoute.downloadBlobNow);
     apiRoute(PST, "/api/sync/fill-entity-changes", syncApiRoute.fillEntityChanges);
     apiRoute(PST, "/api/sync/force-full-sync", syncApiRoute.forceFullSync);
-    route(GET, "/api/sync/check", [checkApiAuth], syncApiRoute.checkSync, apiResultHandler);
-    route(GET, "/api/sync/changed", [checkApiAuth], syncApiRoute.getChanged, apiResultHandler);
-    route(PUT, "/api/sync/update", [checkApiAuth], syncApiRoute.update, apiResultHandler);
-    route(PST, "/api/sync/finished", [checkApiAuth], syncApiRoute.syncFinished, apiResultHandler);
-    route(PST, "/api/sync/check-entity-changes", [checkApiAuth], syncApiRoute.checkEntityChanges, apiResultHandler);
-    route(PST, "/api/sync/queue-sector/:entityName/:sector", [checkApiAuth], syncApiRoute.queueSector, apiResultHandler);
+    apiRoute(PST, "/api/sync/confirm-alone", syncApiRoute.confirmAlone);
+    route(GET, "/api/sync/check", [checkSyncAuth], syncApiRoute.checkSync, apiResultHandler);
+    route(GET, "/api/sync/changed", [checkSyncAuth], syncApiRoute.getChanged, apiResultHandler);
+    route(GET, "/api/sync/blobs/:blobId", [checkSyncAuth], syncApiRoute.getBlob);
+    route(PUT, "/api/sync/blobs/:blobId",
+        [checkSyncAuth], syncApiRoute.uploadBlob, apiResultHandler);
+    route(PST, "/api/sync/blob-sizes",
+        [checkSyncAuth], syncApiRoute.getBlobSizes, apiResultHandler);
+    asyncRoute(PUT, "/api/sync/update", [checkSyncAuth], syncApiRoute.update, apiResultHandler);
+    route(PST, "/api/sync/finished", [checkSyncAuth], syncApiRoute.syncFinished, apiResultHandler);
+    route(PST, "/api/sync/converged", [checkSyncAuth], syncApiRoute.syncConverged,
+        apiResultHandler);
+    route(PST, "/api/sync/check-entity-changes",
+        [checkSyncAuth], syncApiRoute.checkEntityChanges, apiResultHandler);
+    route(PST, "/api/sync/queue-sector/:entityName/:sector",
+        [checkSyncAuth], syncApiRoute.queueSector, apiResultHandler);
     route(GET, "/api/sync/stats", [], syncApiRoute.getStats, apiResultHandler);
 
     //#region Import/export
@@ -249,6 +377,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(GET, "/api/search/note-mimes", searchRoute.getNoteMimes);
     apiRoute(GET, "/api/search", searchRoute.search);
     apiRoute(GET, "/api/search-templates", searchRoute.searchTemplates);
+    apiRoute(GET, "/api/canvas-libraries", canvasLibrariesRoute.getLibraryFiles);
 
     // Streaming a chat is not here — it has no single form every runtime can serve.
     // The server and the desktop app answer `/api/llm-chat/stream` with Server-Sent
@@ -257,6 +386,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     // Answering a tool call is here: it reaches the turn by its stream id, whichever
     // transport streams it.
     asyncApiRoute(PST, "/api/llm-chat/provider-models", llmRoute.getProviderModels);
+    asyncApiRoute(PST, "/api/llm-chat/test-search-provider", llmRoute.testSearchProvider);
     apiRoute(PST, "/api/llm-chat/tool-approval", llmRoute.answerToolCall);
 
     apiRoute(GET, "/api/autocomplete", autocompleteApiRoute.getAutocomplete);
@@ -280,6 +410,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(PST, "/api/special-notes/sql-console", specialNotesRoute.createSqlConsole);
     asyncApiRoute(PST, "/api/special-notes/save-sql-console", specialNotesRoute.saveSqlConsole);
     apiRoute(PST, "/api/special-notes/search-note", specialNotesRoute.createSearchNote);
+    apiRoute(PST, "/api/special-notes/link-search-note", specialNotesRoute.openLinkSearchNote);
     apiRoute(PST, "/api/special-notes/save-search-note", specialNotesRoute.saveSearchNote);
     apiRoute(PST, "/api/special-notes/launchers/:noteId/reset", specialNotesRoute.resetLauncher);
     apiRoute(PST, "/api/special-notes/launchers/:parentNoteId/:launcherType", specialNotesRoute.createLauncher);
@@ -291,6 +422,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
 
     apiRoute(PST, "/api/note-map/:noteId/tree", noteMapRoute.getTreeMap);
     apiRoute(PST, "/api/note-map/:noteId/link", noteMapRoute.getLinkMap);
+    apiRoute(PST, "/api/note-map/:noteId/rootLinks", noteMapRoute.getRootLinksMap);
     apiRoute(GET, "/api/note-map/:noteId/backlinks", noteMapRoute.getBacklinks);
     apiRoute(GET, "/api/note-map/:noteId/backlink-count", noteMapRoute.getBacklinkCount);
 
@@ -311,6 +443,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
 
     apiRoute(PUT, "/api/notes/:noteId/board/rename-column", boardRoute.renameColumn);
     apiRoute(PUT, "/api/notes/:noteId/board/column-id", boardRoute.ensureColumnId);
+    apiRoute(PST, "/api/notes/:noteId/calendar/split-series", calendarRoute.splitSeries);
 
     apiRoute(PST, "/api/bulk-action/execute", bulkActionRoute.execute);
     apiRoute(PST, "/api/bulk-action/affected-notes", bulkActionRoute.getAffectedNoteCount);
@@ -323,13 +456,17 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     // Backup routes
     asyncApiRoute(GET, "/api/database/backups", backupRoute.getExistingBackups);
     asyncApiRoute(PST, "/api/database/backup-database", backupRoute.backupDatabase);
-    asyncRoute(GET, "/api/database/backup/download", [checkApiAuthOrElectron], backupRoute.downloadBackup);
+    asyncRoute(GET, "/api/database/backup/download",
+        [checkApiAuthOrElectron, checkBackupDownload], backupRoute.downloadBackup);
 
+    apiRoute(GET, "/api/other/icon-registry", otherRoute.getIconRegistry);
     apiRoute(GET, "/api/other/icon-usage", otherRoute.getIconUsage);
     apiRoute(PST, "/api/other/render-markdown", otherRoute.renderMarkdown);
     apiRoute(PST, "/api/other/to-markdown", otherRoute.toMarkdown);
 
     route(GET, "/api/fonts", [checkApiAuthOrElectron], fontsRoute.getFontCss);
+    // Unauthenticated like `/bootstrap`, which hands the same icon packs to the login screen.
+    route(GET, "/api/icon-packs.css", [], otherRoute.serveIconPackGlyphCss);
 
     asyncApiRoute(GET, "/api/similar-notes/:noteId", similarNotesRoute.getSimilarNotes);
     apiRoute(PST, "/api/relation-map", relationMapApiRoute.getRelationMap);
@@ -345,8 +482,10 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     // What the media players stream from: same content as /open, but answering byte ranges so they can seek.
     route(GET, "/api/notes/:noteId/open-partial", [checkApiAuthOrElectron], filesRoute.openPartialFile);
     route(GET, "/api/attachments/:attachmentId/open-partial", [checkApiAuthOrElectron], filesRoute.openPartialAttachment);
-    asyncApiRoute(GET, "/api/notes/:noteId/office-preview", filesRoute.getNoteOfficePreview);
-    asyncApiRoute(GET, "/api/attachments/:attachmentId/office-preview", filesRoute.getAttachmentOfficePreview);
+    asyncRouteWithoutTransaction(GET, "/api/notes/:noteId/office-preview", [checkApiAuth, csrfMiddleware], filesRoute.getNoteOfficePreview);
+    asyncRouteWithoutTransaction(GET, "/api/attachments/:attachmentId/office-preview", [checkApiAuth, csrfMiddleware], filesRoute.getAttachmentOfficePreview);
+    asyncRouteWithoutTransaction(GET, "/api/notes/:noteId/spreadsheet-workbook", [checkApiAuth, csrfMiddleware], filesRoute.getNoteSpreadsheetWorkbook);
+    asyncRouteWithoutTransaction(GET, "/api/attachments/:attachmentId/spreadsheet-workbook", [checkApiAuth, csrfMiddleware], filesRoute.getAttachmentSpreadsheetWorkbook);
     route(GET, "/api/notes/:noteId/download", [checkApiAuthOrElectron], filesRoute.downloadFile);
     // this "hacky" path is used for easier referencing of CSS resources
     route(GET, "/api/notes/download/:noteId", [checkApiAuthOrElectron], filesRoute.downloadFile);
@@ -369,16 +508,19 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
 
     apiRoute(PST, "/api/script/run/:noteId", scriptRoute.run);
     apiRoute(GET, "/api/script/startup", scriptRoute.getStartupBundles);
+    apiRoute(GET, "/api/plugins", getInstalledPlugins);
+    apiRoute(GET, "/api/plugins/:pluginId/options", pluginOptionsApiRoute.getOptions);
+    apiRoute(PUT, "/api/plugins/:pluginId/options/:scope/:key", pluginOptionsApiRoute.setOption);
     apiRoute(GET, "/api/script/widgets", scriptRoute.getWidgetBundles);
     apiRoute(PST, "/api/script/bundle/:noteId", scriptRoute.getBundle);
     apiRoute(GET, "/api/script/relation/:noteId/:relationName", scriptRoute.getRelationBundles);
     //#endregion
 
     //#region Password and protected session
-    asyncApiRoute(PST, "/api/password/change", passwordApiRoute.changePassword);
+    asyncRoute(PST, "/api/password/change", [checkApiAuth, csrfMiddleware, loginRateLimiter], passwordApiRoute.changePassword, apiResultHandler);
     apiRoute(PST, "/api/password/reset", passwordApiRoute.resetPassword);
 
-    asyncApiRoute(PST, "/api/login/protected", loginApiRoute.loginToProtectedSession);
+    asyncRoute(PST, "/api/login/protected", [checkApiAuth, csrfMiddleware, loginRateLimiter], loginApiRoute.loginToProtectedSession, apiResultHandler);
     apiRoute(PST, "/api/login/protected/touch", loginApiRoute.touchProtectedSession);
     apiRoute(PST, "/api/logout/protected", loginApiRoute.logoutFromProtectedSession);
     //#endregion
@@ -389,11 +531,8 @@ export function convertEntitiesToPojo(result: unknown) {
     if (result instanceof AbstractBeccaEntity) {
         result = result.getPojo();
     } else if (Array.isArray(result)) {
-        for (const idx in result) {
-            if (result[idx] instanceof AbstractBeccaEntity) {
-                result[idx] = result[idx].getPojo();
-            }
-        }
+        // The array can be one that the Becca keeps, such as the cached attributes of a note.
+        result = result.map((item) => (item instanceof AbstractBeccaEntity ? item.getPojo() : item));
     } else if (result && typeof result === "object") {
         if ("note" in result && result.note instanceof AbstractBeccaEntity) {
             result.note = result.note.getPojo();

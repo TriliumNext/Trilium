@@ -2,9 +2,10 @@ import { NoteType } from "@triliumnext/commons";
 
 import FNote from "../entities/fnote";
 import { ViewTypeOptions } from "../widgets/collections/interface";
+import type { BlockType } from "./block_reference";
 
 export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
-    canvas: null,
+    canvas: "grjYqerjn243",
     code: null,
     contentWidget: null,
     doc: null,
@@ -20,7 +21,8 @@ export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
     text: null,
     webView: null,
     spreadsheet: null,
-    llmChat: null
+    llmChat: null,
+    plugin: null
 };
 
 export const byBookType: Record<ViewTypeOptions, string | null> = {
@@ -32,7 +34,40 @@ export const byBookType: Record<ViewTypeOptions, string | null> = {
     geoMap: "81SGnPGMk7Xc",
     board: "CtBQqbwXDx1w",
     presentation: "zP3PMqaG71Ct",
-    dashboard: "IF7Q6I9x7zuw"
+    dashboard: "IF7Q6I9x7zuw",
+    tasks: "l5l4ga4e857F"
+};
+
+/** The help page of each type of block, which the heading of the block handle menu opens. */
+export const byBlockType: Record<BlockType, string | null> = {
+    paragraph: null,
+    heading: "Gr6xFaF6ioJ5",
+    list_item: "S6Xx8QIWTV66",
+    todo_item: "fASfBrYnquKU",
+    block_quote: "NwBbFdNZ9h7O",
+    admonition: "NwBbFdNZ9h7O",
+    code_block: "QxEyIjRBizuC",
+    table: "NdowYOC1GFKS",
+    image: "mT0HEkOsz6i1",
+    horizontal_line: "CohkqWQC1iBv",
+    page_break: "CohkqWQC1iBv",
+    mermaid: "CohkqWQC1iBv",
+    collapsible: "4n4oQUVbnOxa",
+    tabs: "EK2ckIZ74tbT",
+    columns: "wYDzQ1fBFgfT",
+    aside: "dDYOyeOGdZRS",
+    math: "YfYAtQBcfo5V",
+    footnotes: "AgjCISero73a",
+    footnote: "AgjCISero73a",
+    link_preview: "UmgZAfcltxkS",
+    video: "UmgZAfcltxkS",
+    audio: "UmgZAfcltxkS",
+    included_note: "nBAXQFj20hS1",
+    attachment: "nBAXQFj20hS1",
+    drawing: "nBAXQFj20hS1",
+    embed: "nBAXQFj20hS1",
+    excerpt: "klC3ilXa9kUE",
+    block: null
 };
 
 /** In-app help note describing labels and relations. */
@@ -98,6 +133,8 @@ export type SidebarSectionId = keyof typeof bySidebarSection;
 export function getHelpUrlForNote(note: FNote | null | undefined) {
     if (note?.isMarkdown()) {
         return "6RM1Q7ppFVoj";
+    } else if (note?.isHandwriting()) {
+        return "BJCquOdYNvni";
     } else if (note && note.type !== "book" && byNoteType[note.type]) {
         return byNoteType[note.type];
     } else if (note?.hasLabel("calendarRoot")) {

@@ -123,6 +123,12 @@ describe("loadNoteDates", () => {
         expect(await loadCreationDates([ note ])).toBe(false);
     });
 
+    it("reads an empty answer as no dates", async () => {
+        vi.spyOn(server, "post").mockResolvedValue(undefined);
+
+        expect((await loadNoteDates(noteIds(1))).size).toBe(0);
+    });
+
     it("splits a large set into batches", async () => {
         respondWith({});
 

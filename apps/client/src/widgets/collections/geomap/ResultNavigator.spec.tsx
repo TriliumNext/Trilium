@@ -10,6 +10,7 @@ import { renderInto } from "../../../test/render";
 import { ParentMap } from "./map";
 import type { SearchResult } from "./results";
 import ResultNavigator from "./ResultNavigator";
+import { geoSpace, imageSpace, type MapSpace, MapSpaceContext } from "./space";
 
 vi.mock("../../../services/i18n", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/i18n")>()),
@@ -26,7 +27,7 @@ function fakeMap() {
     return { flyTo: vi.fn(), fitBounds: vi.fn() };
 }
 
-function renderNavigator(index: number, results = RESULTS) {
+function renderNavigator(index: number, results = RESULTS, space: MapSpace = geoSpace) {
     const map = fakeMap();
     const onStep = vi.fn();
     let container: HTMLElement | undefined;
@@ -34,7 +35,9 @@ function renderNavigator(index: number, results = RESULTS) {
     act(() => {
         container = renderInto(
             <ParentMap.Provider value={map as unknown as MapLibreGLMap}>
-                <ResultNavigator results={results} index={index} onStep={onStep} />
+                <MapSpaceContext.Provider value={space}>
+                    <ResultNavigator results={results} index={index} onStep={onStep} />
+                </MapSpaceContext.Provider>
             </ParentMap.Provider>
         );
     });
@@ -68,6 +71,15 @@ describe("geo map ResultNavigator", () => {
 
         expect(onStep).toHaveBeenCalledWith(0);
         expect(map.flyTo).toHaveBeenCalledWith({ center: [ 24.15, 45.79 ], zoom: expect.any(Number) });
+    });
+
+    it("steps to a note of an image map at the zoom of the image", () => {
+        const space = imageSpace({ width: 1000, height: 500 });
+        const { buttons, map } = renderNavigator(1, RESULTS, space);
+
+        act(() => { buttons[0].click(); });
+
+        expect(map.flyTo).toHaveBeenCalledWith({ center: [ 24.15, 45.79 ], zoom: space.noteZoom });
     });
 
     it("holds the ends rather than wrapping round them", () => {

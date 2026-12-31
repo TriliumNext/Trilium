@@ -1,7 +1,7 @@
 import type { BranchRow } from "@triliumnext/commons";
 import type { Router } from "express";
 
-import { BBranch, entity_changes as entityChangesService } from "@triliumnext/core";
+import { BBranch, entity_changes as entityChangesService, tree as treeService } from "@triliumnext/core";
 
 import { becca } from "@triliumnext/core";
 import eu from "./etapi_utils.js";
@@ -39,6 +39,10 @@ function register(router: Router) {
             return res.status(200).json(mappers.mapBranchToPojo(existing));
         } 
         try {
+            const validation = treeService.validateParentChild(params.parentNoteId, params.noteId);
+            if (!validation.success) {
+                throw new Error(validation.message);
+            }
             const branch = new BBranch(params).save();
 
             res.status(201).json(mappers.mapBranchToPojo(branch));

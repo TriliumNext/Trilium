@@ -8,6 +8,11 @@
  *
  * @packageDocumentation
  */
+import type { AppLinkTarget } from "./app_links.js";
+import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
+import type {
+    NotificationRenderFilter, NotificationRenderPatch, NotificationRendition
+} from "./notification_render_hooks.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
 
@@ -165,23 +170,6 @@ export interface ElectronWindowApi {
 
     // #endregion
 
-    // #region Background effects
-
-    /**
-     * Sets the Windows 11 backdrop material applied behind the window contents. No-op on other
-     * platforms.
-     * @param material The material, such as `"mica"`, `"acrylic"`, `"tabbed"` or `"none"`.
-     */
-    setBackgroundMaterial(material: string): void;
-
-    /**
-     * Sets the macOS vibrancy effect applied behind the window contents. No-op on other platforms.
-     * @param vibrancy The effect, such as `"sidebar"`, `"under-window"` or `"fullscreen-ui"`.
-     */
-    setVibrancy(vibrancy: string): void;
-
-    // #endregion
-
     // #region App lifecycle
 
     /** Triggers a hard reload of every open Trilium window. */
@@ -201,6 +189,14 @@ export interface ElectronWindowApi {
 
     /** Brings the main window to the foreground, restoring it if minimized. */
     showWindow(): void;
+
+    /**
+     * Lets the window paint for the first time. The main process holds the first paint of a
+     * starting main or extra window, and with it the reveal of the window, until the client has
+     * rendered its interface, so that the window never shows a half-built one. No-op for other
+     * windows and once released.
+     */
+    releaseFirstPaint(): void;
 
     /**
      * Reports a renderer startup milestone to the main process, which records
@@ -229,6 +225,15 @@ export interface ElectronWindowApi {
     onOpenInSameTab(callback: (noteId: string) => void): void;
 
     /**
+     * Subscribes to what app links (`trilium://notes/…`, `trilium://search?q=…`) ask to open, and
+     * tells the main process that this window can take them. Links received before that are sent
+     * then.
+     * @param callback Receives a note to open (its ID or a path of note IDs that ends with it, and
+     * the place in the note to show), which might not exist, or a search to run.
+     */
+    onOpenAppLink(callback: (target: AppLinkTarget) => void): void;
+
+    /**
      * Subscribes to changes of the DevTools docking state. While DevTools is docked, Chromium
      * disables the native window material (Mica / vibrancy).
      * @param callback Receives `true` while DevTools is attached to this window, and `false` when
@@ -253,6 +258,9 @@ export interface ElectronClipboardApi {
      * `electron.clipboard`. Used instead of `navigator.clipboard.readText()`
      * so the renderer's deny-by-default permission policy does not have to
      * grant the sensitive `clipboard-read` permission to the whole session.
+     *
+     * Without a text flavor, reads the files on the clipboard as their paths, one per line, as a
+     * file manager that offers only `text/uri-list` (Dolphin) leaves them.
      */
     readText(): Promise<string>;
 
@@ -296,7 +304,10 @@ export interface ElectronShellApi {
      * (or a descendant). Anything else — absolute paths elsewhere on disk,
      * traversal attempts, UNC paths that don't normalize under those roots —
      * is rejected. Null bytes, empty strings, and non-existent files are also
-     * rejected.
+     * rejected, and so is a file whose extension makes the OS run it as a
+     * program (`.exe`, `.bat`, `.ps1`, `.lnk`, `.hta`, `.app`, `.command`,
+     * `.desktop`, an extension in `PATHEXT`, …): the file was written from a
+     * note, which chose its name and content.
      *
      * @param path A file in the Trilium data or tmp directory.
      * @returns An empty string on success, or an error message on failure.
@@ -341,7 +352,11 @@ export interface ElectronShellApi {
      * `file://` links inside note content, which routinely reference arbitrary
      * locations on disk (`file:///C:/Users/me/Documents/contract.pdf` and
      * similar). Equivalent to a browser following a `file:` link the user
-     * clicked. Treat clicks on attacker-influenced note content accordingly.
+     * clicked. A target that would run as a program — an executable extension
+     * as refused by {@link openPath}, or outside Windows a file with an
+     * execute bit — opens only after the user confirms it in a native dialog
+     * that defaults to Cancel. One such dialog is shown at a time; a cancel
+     * resolves to an empty string.
      *
      * @param fileUrl A `file:` URL with an empty hostname.
      * @returns An empty string on success, or an error message on failure.
@@ -366,8 +381,11 @@ export interface ElectronShellApi {
     downloadURL(url: string): void;
 
     /**
-     * Opens a file with a Trilium-specific custom handler (configured via the
-     * "Open With" option), falling back to the OS default if none is set.
+     * Shows the operating system's application chooser for a file: the "Open
+     * with" dialog on Windows, the desktop portal's chooser on Linux, and on
+     * macOS a picker of the applications in `/Applications`, which then opens
+     * the file in the one chosen. It never falls back to the default application, since "Open externally"
+     * already does that.
      *
      * **Security:** the path must resolve to a strict descendant of Trilium's
      * tmp directory and the file must exist on disk. The legitimate caller
@@ -376,8 +394,10 @@ export interface ElectronShellApi {
      * strings) is rejected.
      *
      * @param filePath A file in Trilium's tmp directory, as written by `saveToTmpDir`.
+     * @returns `true` once the chooser is shown; `false` if the path is rejected or no
+     *   chooser is available on this platform.
      */
-    openCustom(filePath: string): void;
+    openCustom(filePath: string): Promise<boolean>;
 }
 
 /** Bridge for the native context menu shown over web contents. */
@@ -465,7 +485,9 @@ export interface ElectronPrintingApi {
      * resulting bytes for the in-app preview. Result is delivered via
      * {@link onExportAsPdfPreviewResult}.
      * @param opts The note path, the page size, orientation, scale, margins and page ranges, and a
-     * `requestId` the result echoes back.
+     * `requestId` the result echoes back. `documentPageSize` (`{ width, height }` in CSS pixels)
+     * replaces the page size, orientation, scale and margins for a document laid out page by page,
+     * such as a presentation.
      */
     exportAsPdfPreview(opts: Record<string, unknown>): void;
 
@@ -620,6 +642,21 @@ export interface ElectronBackupPassphraseApi {
     clear(): Promise<BackupPassphraseChange>;
 }
 
+/**
+ * The folder that backups are written to. The main process stores it from the folder that the user
+ * accepts in the OS dialog, and the options API does not write it, so a frontend script cannot
+ * choose where backups go or which folder the backup download reads.
+ */
+export interface ElectronBackupLocationApi {
+    /**
+     * Prompts the native folder picker at the current backup folder and, once the user accepts a
+     * folder, writes later backups there.
+     */
+    choose(): Promise<NativeDirectoryPickResult>;
+    /** Writes later backups to the default folder again. */
+    reset(): Promise<void>;
+}
+
 /** Outcome of a {@link ElectronOneNoteApi.login} attempt. */
 export interface OneNoteLoginResult {
     /** True if sign-in completed and a Microsoft Graph token was stored. */
@@ -670,6 +707,7 @@ export interface NativeImportOptions {
     textImportedAsText: boolean;
     codeImportedAsCode: boolean;
     spreadsheetImportedAsSpreadsheet: boolean;
+    drawingImportedAsHandwriting: boolean;
     explodeArchives: boolean;
     replaceUnderscoresWithSpaces: boolean;
 }
@@ -760,7 +798,9 @@ export interface ElectronRestoreApi {
     pickBackup(): Promise<NativeBackupPickResult>;
 }
 
-/** Outcome of {@link ElectronDialogApi.pickDirectory}. */
+/**
+ * Outcome of {@link ElectronDialogApi.pickDirectory} and {@link ElectronBackupLocationApi.choose}.
+ */
 export interface NativeDirectoryPickResult {
     status: "selected" | "cancelled";
     /** Absolute path of the chosen directory (when `status === "selected"`). */
@@ -880,6 +920,178 @@ export interface ElectronTranscriptionApi {
     onLevel(callback: (source: TranscriptSource, level: number) => void): () => void;
 }
 
+/** Why the desktop application cannot show system notifications on this device. */
+export type SystemNotificationUnavailableReason =
+    /** macOS, where a notification that Trilium closes can still appear. */
+    | "platform"
+    /** The portable build on Windows, which must not leave a Start menu entry behind. */
+    | "portable"
+    /** A build on Windows that the installer did not install, such as the zip build. */
+    | "not-installed"
+    /** The Flatpak build. */
+    | "flatpak"
+    /** The system has no support for notifications. */
+    | "unsupported";
+
+/** Why the system did not show a notification. */
+export type SystemNotificationFailure =
+    /** The system refused it, as when the notifications of Trilium are turned off. */
+    | "refused"
+    /** The system did not answer within three seconds. */
+    | "no-answer"
+    /** Electron could not create or show it. */
+    | "error";
+
+/** The state of the system notifications of the desktop application. */
+export interface SystemNotificationStatus {
+    /** Why this device cannot show system notifications. Absent when it can. */
+    unavailableReason?: SystemNotificationUnavailableReason;
+    /** Whether the value `default` of the option `systemNotifications` turns them on. */
+    isOnByDefault: boolean;
+    /** The last display that failed, until a later one succeeds. */
+    failure?: SystemNotificationFailure;
+}
+
+/** The result of the test notification of the settings. */
+export type SystemNotificationTestOutcome =
+    | "shown"
+    | SystemNotificationFailure
+    /** The device cannot show system notifications. */
+    | "unavailable"
+    /** The last test has not ended yet. */
+    | "busy";
+
+/** A press on a system notification, which the main process passes to one window to run. */
+export interface RelayedPress {
+    pressId: string;
+    /** The generation that the system notification showed. */
+    id: string;
+    raisedAt: string;
+    /** The button that was pressed, or `null` for a click. */
+    action: ActionRef | null;
+}
+
+/** The picture of an icon that the main process asks a window to draw for a system notification. */
+export interface NotificationIconRequest {
+    requestId: string;
+    /** The classes of the icon, such as `bx bx-alarm`. */
+    iconClass: string;
+    /** The color of the disc behind the glyph, as a CSS color. */
+    color: string;
+    /**
+     * Whether `color` is the color of a note. The disc and the glyph then take its hue, with the
+     * saturation and the lightness of a note's icon in the light TriliumNext theme.
+     */
+    isNoteColor?: boolean;
+    /** The width and the height of the picture, in pixels. */
+    size: number;
+}
+
+/** A notification that the main process asks a window to pass through its render hooks. */
+export interface NotificationRenderRequest {
+    requestId: string;
+    id: string;
+    /** Names the generation of the notification, together with `id`. */
+    raisedAt: string;
+    /** The revision that the main process read, which the window has to answer for. */
+    revision: string;
+    /** What the system notification shows without a render hook. */
+    base: NotificationRendition;
+}
+
+/**
+ * The system notifications of the desktop application. The main process shows them, and a window
+ * runs their presses, draws their icons and applies its render hooks to them.
+ */
+export interface ElectronNotificationsApi {
+    /**
+     * Tells the main process which handlers this window has, and which notifications its render
+     * hooks select. The first call starts the presses.
+     */
+    reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }): void;
+
+    /**
+     * Subscribes to the presses that the main process passes to this window.
+     *
+     * @returns A function that removes the listener.
+     */
+    onPress(callback: (press: RelayedPress) => void): () => void;
+
+    /**
+     * Reports that a press passed by {@link onPress} starts to run. The main process does not pass
+     * a started press to another window when this one reloads or crashes.
+     */
+    reportPressStarted(pressId: string): void;
+
+    /** Reports what a press passed by {@link onPress} did. */
+    reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]): void;
+
+    /**
+     * Subscribes to the pictures of icons that the main process asks this window to draw.
+     *
+     * @returns A function that removes the listener.
+     */
+    onIconRequest(callback: (request: NotificationIconRequest) => void): () => void;
+
+    /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
+    sendIcon(requestId: string, dataUrl: string | null): void;
+
+    /**
+     * Subscribes to the notifications that the main process asks this window to render.
+     *
+     * @returns A function that removes the listener.
+     */
+    onRenderRequest(callback: (request: NotificationRenderRequest) => void): () => void;
+
+    /**
+     * Answers a request of {@link onRenderRequest} with what the render hooks changed of the base,
+     * or with `null` when they changed nothing.
+     */
+    sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null): void;
+
+    /** The state of the system notifications on this device, which the settings show. */
+    getStatus(): Promise<SystemNotificationStatus>;
+
+    /** Shows a system notification with a fixed text. */
+    sendTest(): Promise<SystemNotificationTestOutcome>;
+}
+
+/** A request to create a shortcut to a note on the desktop of the system. */
+export interface NoteShortcutRequest {
+    /** The path of the note, as in `NoteContext.notePath`. */
+    notePath: string;
+    /** The name to show. The main process removes what is not valid in a file name. */
+    name: string;
+    /**
+     * Whether the window knew the title of the note when it asked for the name. If so, the name can
+     * be that title, and the request is canceled if the note is locked by the time it arrives.
+     */
+    isTitleKnown: boolean;
+    /**
+     * The icon as `data:image/png` URLs, one for each size of `getIconSizes()`, or `null` for a
+     * default icon.
+     */
+    pictures: string[] | null;
+}
+
+/**
+ * The outcome of a {@link NoteShortcutRequest}. It is `canceled` if the user declined, if the name
+ * can be the title of a note that is locked by now, if the protected session ended while the
+ * request waited for the approval, or if another request was running.
+ */
+export type NoteShortcutResult = "created" | "canceled" | "failed";
+
+/** Shortcuts to notes on the desktop of the system. */
+export interface ElectronNoteShortcutsApi {
+    /**
+     * The sizes of the pictures that the icon of a shortcut needs on this system, in pixels. The
+     * list is empty where this copy of Trilium cannot create shortcuts.
+     */
+    getIconSizes(): number[];
+    /** Creates a shortcut, once the user has approved it in a native dialog. */
+    createOnDesktop(request: NoteShortcutRequest): Promise<NoteShortcutResult>;
+}
+
 /**
  * The complete surface exposed to the renderer as `window.electronApi` via
  * `contextBridge`. The renderer must access Electron-only functionality through
@@ -914,6 +1126,8 @@ export interface ElectronApi {
     security: ElectronSecurityApi;
     /** Write-only access to the backup passphrase, kept in the OS keyring. */
     backupPassphrase: ElectronBackupPassphraseApi;
+    /** The backup folder, which only the main process stores. */
+    backupLocation: ElectronBackupLocationApi;
     /** OneNote importer sign-in via a loopback OAuth redirect (desktop only). */
     onenote: ElectronOneNoteApi;
     /** Desktop-native subtree export that streams a `.zip` straight to a file. */
@@ -926,4 +1140,8 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
+    /** System notifications: their state, a test, their presses, icons and render hooks. */
+    notifications: ElectronNotificationsApi;
+    /** Shortcuts to notes on the desktop of the system. */
+    noteShortcuts: ElectronNoteShortcutsApi;
 }

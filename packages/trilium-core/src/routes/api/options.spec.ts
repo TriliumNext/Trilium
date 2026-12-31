@@ -1,10 +1,15 @@
 import type { UserFont } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import becca from "../../becca/becca";
+import attributeService from "../../services/attributes";
 import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
+import { getContext } from "../../services/context";
+import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
+import sqlInit from "../../services/sql_init";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -184,6 +189,51 @@ describe("Options API (core)", () => {
         });
     });
 
+    it("says whether the last sync of a device without a sync server did not finish", async () => {
+        const getOptionMap = optionService.getOptionMap.bind(optionService);
+        const withSyncIncomplete = (value: string) => vi.spyOn(optionService, "getOptionMap")
+            .mockImplementation(() => ({ ...getOptionMap(), syncIncomplete: value }));
+
+        mockSyncServerHost("");
+        withSyncIncomplete("true");
+        expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
+            .toBe("true");
+
+        withSyncIncomplete("false");
+        expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
+            .toBe("false");
+
+        vi.restoreAllMocks();
+        mockSyncServerHost("https://sync.example.com");
+        withSyncIncomplete("true");
+        expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
+            .toBe("false");
+    });
+
+    it("says whether the second factor is legacy", async () => {
+        const getOptionMap = optionService.getOptionMap.bind(optionService);
+        const withState = (secondFactorState: string) => vi.spyOn(optionService, "getOptionMap")
+            .mockImplementation(() => ({ ...getOptionMap(), secondFactorState }));
+
+        const cases = [ [ "legacy", "true" ], [ "blocked", "false" ], [ "", "false" ] ];
+        for (const [ state, isLegacy ] of cases) {
+            withState(state);
+            const options = (await api.get<Record<string, string>>("/api/options")).body;
+            expect(options.isSecondFactorLegacy).toBe(isLegacy);
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("refuses to read or write an option before the database opens", async () => {
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        const before = getOptionValue("zoomFactor");
+
+        expect((await api.get("/api/options")).status).toBe(400);
+        expect((await api.put("/api/options/zoomFactor/1.5")).status).toBe(400);
+        expect((await api.put("/api/options", { body: { zoomFactor: "1.5" } })).status).toBe(400);
+        expect(getOptionValue("zoomFactor")).toBe(before);
+    });
+
     it("flags backend scripts, ignoring #run labels on frontend scripts", async () => {
         expect((await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts).toBe("false");
 
@@ -193,6 +243,30 @@ describe("Options API (core)", () => {
 
         await createCodeNote("Backend script", "application/javascript;env=backend");
         expect((await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts).toBe("true");
+    });
+
+    it("flags backend scripts before the notes load, when Becca is still empty", async () => {
+        const hasScripts = async () =>
+            (await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts;
+        const noteId = await createCodeNote("Early script", "application/javascript;env=backend");
+        vi.spyOn(attributeService, "getNotesWithLabel").mockReturnValue([]);
+        const sql = getSql();
+        const others = sql.getColumn<string>(
+            "SELECT noteId FROM notes WHERE mime = 'application/javascript;env=backend' AND isDeleted = 0 AND noteId != ?",
+            [ noteId ]);
+
+        becca.loaded = false;
+        try {
+            expect(await hasScripts()).toBe("true");
+            sql.executeMany("UPDATE notes SET mime = 'text/plain' WHERE noteId IN (???)", others);
+            sql.execute("UPDATE notes SET mime = 'text/plain' WHERE noteId = ?", [ noteId ]);
+            expect(await hasScripts()).toBe("false");
+        } finally {
+            sql.executeMany(
+                "UPDATE notes SET mime = 'application/javascript;env=backend' WHERE noteId IN (???)",
+                [ ...others, noteId ]);
+            becca.loaded = true;
+        }
     });
 
     it("accepts write-only secrets but reports them only as a boolean flag", async () => {
@@ -207,10 +281,30 @@ describe("Options API (core)", () => {
         expect(res.body.isAnthropicApiKeySet).toBe("false");
     });
 
+    it("logs the name of an updated option but never its value", async () => {
+        const info = vi.spyOn(getLog(), "info");
+        const providers = JSON.stringify([{ id: "a", provider: "anthropic", apiKey: "sk-ant-leak" }]);
+
+        expect((await api.put("/api/options", { body: { llmProviders: providers } })).status).toBe(204);
+        expect((await api.put(`/api/options/syncProxy/${encodeURIComponent("http://u:pw-leak@proxy")}`)).status).toBe(204);
+
+        const logged = info.mock.calls.map(([message]) => String(message));
+        expect(logged.join("\n")).not.toMatch(/sk-ant-leak|pw-leak/);
+        expect(logged).toContain("Updating option 'llmProviders'");
+        expect(logged).toContain("Updating option 'syncProxy'");
+    });
+
     it("updates a single allowed option via PUT /api/options/:name/:value", async () => {
         const res = await api.put("/api/options/zoomFactor/1.5");
         expect(res.status).toBe(204);
         expect(getOptionValue("zoomFactor")).toBe("1.5");
+    });
+
+    it("updates the options of reminders", async () => {
+        const values = { reminderTimeZone: "Europe/Bucharest", reminderAllDayTime: "08:30" };
+        expect((await api.put("/api/options", { body: values })).status).toBe(204);
+        expect(Object.keys(values).map((name) => getOptionValue(name)))
+            .toEqual(Object.values(values));
     });
 
     it("rejects a not-allowed single option with a ValidationError (400)", async () => {
@@ -238,6 +332,32 @@ describe("Options API (core)", () => {
         const res = await api.get<Record<string, string>>("/api/options");
         expect(res.body.backendScriptingEnabled).toBe("false");
         expect(res.body.sqlConsoleEnabled).toBe("false");
+    });
+
+    it("refuses to write the desktop's backup folder, and still hands it to the page", async () => {
+        // Only the desktop's main process writes it, from the folder picker: the folder decides
+        // where backups go and which files the backup download serves.
+        getContext().init(() => optionService.setOption("customDbBackupDir", "/home/user/backups"));
+
+        expect((await api.put("/api/options/customDbBackupDir/%2F")).status).toBe(400);
+        const batch = await api.put("/api/options", { body: { customDbBackupDir: "/" } });
+        expect(batch.status).toBe(500);
+        expect(getOptionValue("customDbBackupDir")).toBe("/home/user/backups");
+
+        const res = await api.get<Record<string, string>>("/api/options");
+        expect(res.body.customDbBackupDir).toBe("/home/user/backups");
+    });
+
+    it("refuses to write backupEnableEncryption, which decides nothing", async () => {
+        // A stored passphrase decides whether backups are encrypted; only the OS dialog clears it.
+        const before = getOptionValue("backupEnableEncryption");
+
+        expect((await api.put("/api/options/backupEnableEncryption/false")).status).toBe(400);
+        const batch = await api.put("/api/options", { body: { backupEnableEncryption: "false" } });
+        expect(batch.status).toBe(500);
+        expect(getOptionValue("backupEnableEncryption")).toBe(before);
+        const res = await api.get<Record<string, string>>("/api/options");
+        expect(res.body.backupEnableEncryption).toBeUndefined();
     });
 
     it("runs changeLanguage when updating the locale option", async () => {
@@ -323,5 +443,31 @@ describe("Options API (core)", () => {
         const entry = res.body.find((font) => font.noteId === noteId);
         expect(entry?.title).toBe("Iosevka");
         expect(entry?.blobId).toBeTruthy();
+    });
+
+    it("leaves out a font it cannot read and names one without a blob by an empty id", async () => {
+        const lockedId = await createFontNote("Locked font");
+        const blobless = becca.getNoteOrThrow(await createFontNote("Blobless font"));
+        vi.spyOn(becca.getNoteOrThrow(lockedId), "isContentAvailable").mockReturnValue(false);
+        const blobId = blobless.blobId;
+        blobless.blobId = undefined;
+        try {
+            const res = await api.get<UserFont[]>("/api/options/user-fonts");
+            expect(res.body.some((font) => font.noteId === lockedId)).toBe(false);
+            expect(res.body.find((font) => font.noteId === blobless.noteId)?.blobId).toBe("");
+        } finally {
+            blobless.blobId = blobId;
+        }
+    });
+
+    it("reports no password when none is set", async () => {
+        const getOptionMap = optionService.getOptionMap.bind(optionService);
+        vi.spyOn(optionService, "getOptionMap").mockImplementation(() => {
+            const { passwordVerificationHash: _, ...rest } = getOptionMap();
+            return rest as ReturnType<typeof getOptionMap>;
+        });
+
+        const res = await api.get<Record<string, string>>("/api/options");
+        expect(res.body.isPasswordSet).toBe("false");
     });
 });

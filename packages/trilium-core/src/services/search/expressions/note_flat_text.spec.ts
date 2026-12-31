@@ -9,13 +9,14 @@ import NoteFlatTextExp from "./note_flat_text.js";
 
 /**
  * Minimal SearchContext stand-in. execute() only reads `autocomplete`,
- * `enableFuzzyMatching` and `highlightedTokens`, so a plain object suffices.
+ * `enableFuzzyMatching`, `highlightedTokens` and `canRead()`, so a plain object suffices.
  */
 function searchContext(overrides: Record<string, unknown> = {}) {
     return {
         autocomplete: false,
         enableFuzzyMatching: false,
         highlightedTokens: [] as string[],
+        canRead: () => true,
         ...overrides
     } as any;
 }
@@ -111,6 +112,22 @@ describe("NoteFlatTextExp", () => {
         // even though one of the two tokens does match.
         const partial = new NoteFlatTextExp(["austria", "africa"]);
         expect(execute(partial).result.notes).toHaveLength(0);
+    });
+
+    it("matches nothing on an ancestor the query cannot read, but walks past it", () => {
+        const world = note("World");
+        const europe = note("Europe").label("continent", "yes");
+        const austria = note("Austria");
+        rootNote.child(world.child(europe.child(austria)));
+        const ctx = searchContext({ canRead: (n: BNote) => n.noteId !== europe.note.noteId });
+
+        const find = (...tokens: string[]) => (
+            noteIds(execute(new NoteFlatTextExp(tokens), ctx).result)
+        );
+
+        expect(find("world", "austria")).toEqual([ austria.note.noteId ]);
+        expect(find("europe", "austria")).toEqual([]);
+        expect(find("continent", "austria")).toEqual([]);
     });
 
     it("matches by attribute name and value", () => {
@@ -215,7 +232,34 @@ describe("NoteFlatTextExp", () => {
         expect(execute(new NoteFlatTextExp(["sync"]), ctx).result.notes).toHaveLength(0);
     });
 
+    it("matches the remaining tokens against an ancestor's type, mime and attributes", () => {
+        const austria = note("Austria");
+        const script = note("Snippet", { type: "code", mime: "application/javascript" });
+        const region = note("Region").label("continent", "europe");
+        const vienna = note("Vienna");
+        rootNote.child(script.child(austria)).child(region.child(vienna));
+
+        expect(noteIds(execute(new NoteFlatTextExp([ "austria", "javascript" ])).result)).toEqual([ austria.note.noteId ]);
+        expect(noteIds(execute(new NoteFlatTextExp([ "vienna", "europe" ])).result)).toEqual([ vienna.note.noteId ]);
+    });
+
+    it("leaves out a matching note that has no path to the root", () => {
+        const orphan = note("Orphan", { noteId: "orphan0123" });
+
+        expect(execute(new NoteFlatTextExp([ "orphan0123" ])).result.notes).toEqual([]);
+        expect(execute(new NoteFlatTextExp([ "orphan" ]), searchContext({ autocomplete: true })).result.notes).toEqual([]);
+        expect(orphan.note.getBestNotePath()).toBeUndefined();
+    });
+
     describe("getNotePath", () => {
+        it("keeps only the taken path when the top-most note is gone", () => {
+            const austria = note("Austria");
+            rootNote.child(austria);
+
+            const exp = new NoteFlatTextExp([ "austria" ]);
+            expect(exp.getNotePath(austria.note, [ "missingNote", austria.note.noteId ])).toEqual([ austria.note.noteId ]);
+        });
+
         it("throws when the taken path is empty", () => {
             const austria = note("Austria");
             rootNote.child(austria);

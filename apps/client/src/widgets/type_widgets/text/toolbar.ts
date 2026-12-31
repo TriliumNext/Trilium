@@ -1,6 +1,5 @@
 import utils from "../../../services/utils.js";
 import options from "../../../services/options.js";
-import { isExperimentalFeatureEnabled } from "../../../services/experimental_features.js";
 import { t } from "../../../services/i18n.js";
 import { IconAlignCenter } from "@ckeditor/ckeditor5-icons";
 
@@ -71,13 +70,13 @@ export function buildMobileToolbar(aiAssistant: boolean) {
                         "|",
                         "codeBlock", "blockQuote", "admonition",
                         "|",
-                        "collapsible", "tabs", "multicolumnLayout", ...getExtendedCodeBlockItems(),
+                        "collapsible", "tabs", "multicolumnLayout",
                         "|",
                         "horizontalLine", "pageBreak", "footnote",
                         "|",
-                        "math", "drawingCanvas", "mermaid",
+                        "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
                         "|",
-                        "bookmark", "linkEmbed", "contentEmbed",
+                        "bookmark", "childNote", "contentEmbed",
                         "|",
                         "specialCharacters", "emoji", "insertIcon",
                         "|",
@@ -95,7 +94,7 @@ export function buildMobileToolbar(aiAssistant: boolean) {
                 "indent",
                 "moveBlockUp",
                 "moveBlockDown",
-                ...getSortSelectionItems(),
+                "sortSelection",
                 ...(aiAssistant ? ["|", "aiAssistantMenu"] : [])
             ]
         },
@@ -129,9 +128,10 @@ export function buildMobileToolbar(aiAssistant: boolean) {
             "cuttonote"
         ],
         // The row of the `contextToolbar` button in a list, as a list has no toolbar of its own. It
-        // replaces the main row, so it repeats the indentation and the moves, used most in a list.
+        // replaces the main row, so it repeats the indentation, the moves and the sort, used most
+        // in a list.
         listToolbar: [
-            "outdent", "indent", "moveBlockUp", "moveBlockDown", ...getSortSelectionItems(),
+            "outdent", "indent", "moveBlockUp", "moveBlockDown", "sortSelection",
             "|",
             "listTypeMenu", "listStartAt", "listReversed"
         ],
@@ -167,6 +167,7 @@ export function buildClassicToolbar(multilineToolbar: boolean, aiAssistant: bool
                 // down among the last items the assistant was grouped away at every ordinary note
                 // width.
                 ...(aiAssistant ? ["aiAssistant"] : []),
+                "link",
                 "attachMenu",
                 "blockQuote",
                 "admonition",
@@ -175,23 +176,24 @@ export function buildClassicToolbar(multilineToolbar: boolean, aiAssistant: bool
                 "code",
                 "codeBlock",
                 "|",
-                "footnote",
                 {
                     ...buildInsertGroup(),
                     items: [
-                        "link", "linkEmbed", "bookmark", "internallink", "contentEmbed",
+                        "collapsible", "tabs", "multicolumnLayout",
+                        "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
+                        "horizontalLine", "pageBreak",
                         "|",
-                        "collapsible", "tabs", "multicolumnLayout", ...getExtendedCodeBlockItems(),
-                        "math", "drawingCanvas", "mermaid", "horizontalLine", "pageBreak",
+                        "bookmark", "footnote", "dateTime",
+                        "specialCharacters", "emoji", "insertIcon",
                         "|",
-                        "dateTime", "specialCharacters", "emoji", "insertIcon"
+                        "contentEmbed", "childNote"
                     ]
                 },
                 "|",
                 buildAlignmentToolbar(),
                 "outdent",
                 "indent",
-                ...getSortSelectionItems(),
+                "sortSelection",
                 "|",
                 "insertTemplate",
                 "markdownImport",
@@ -248,26 +250,29 @@ export function buildFloatingToolbar(aiAssistant: boolean) {
             "numberedList",
             "todoList",
             "|",
+            "link",
             "attachMenu",
             "blockQuote",
             "admonition",
             "codeBlock",
             "insertTable",
-            "footnote",
             {
                 ...buildInsertGroup(),
                 items: [
-                    "link", "linkEmbed", "bookmark", "internallink", "contentEmbed",
+                    "collapsible", "tabs", "multicolumnLayout",
+                    "aside", "math", "drawingCanvas", "mermaid", "insertMedia",
+                    "horizontalLine", "pageBreak",
                     "|",
-                    "collapsible", "tabs", "multicolumnLayout", ...getExtendedCodeBlockItems(),
-                    "math", "drawingCanvas", "mermaid", "horizontalLine", "pageBreak", "dateTime"
+                    "bookmark", "footnote", "dateTime",
+                    "|",
+                    "contentEmbed", "childNote"
                 ]
             },
             "|",
             buildAlignmentToolbar(),
             "outdent",
             "indent",
-            ...getSortSelectionItems(),
+            "sortSelection",
             "|",
             "insertTemplate",
             "markdownImport",
@@ -297,16 +302,6 @@ function buildInsertGroup() {
         // the `ToolbarGroupMenu` plugin) opens it as the app's menu of icon-and-label rows instead.
         asMenu: true
     };
-}
-
-/** The button that inserts an extended code block, while its experimental feature is on. */
-function getExtendedCodeBlockItems(): string[] {
-    return isExperimentalFeatureEnabled("extendedCodeBlocks") ? [ "extendedCodeBlock" ] : [];
-}
-
-/** The button that sorts the selection, while its experimental feature is on. */
-function getSortSelectionItems(): string[] {
-    return isExperimentalFeatureEnabled("sortSelection") ? [ "sortSelection" ] : [];
 }
 
 function buildAlignmentToolbar() {

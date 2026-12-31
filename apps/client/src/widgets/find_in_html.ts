@@ -1,16 +1,18 @@
-import { revealElement } from "../services/collapsible.js";
+import { revealElement } from "../services/bookmark_jump.js";
 import {
-    addHighlights, findRegExpRanges, findTermRanges, removeHighlights, scrollRangeIntoView
+    addHighlights, findRegExpRanges, findTermRanges, removeHighlights, scrollRangeIntoView,
+    WindowedHighlight
 } from "../services/highlight_matches.js";
 import utils from "../services/utils.js";
 import type FindWidget from "./find.js";
+import type { CloseGuard } from "./find.js";
 import MergedFind, {
-    type FindOptions, type FindTarget, getScrollingContainerTop, type HostFindTarget, toFindResult
+    type FindCheck, type FindOptions, type FindTarget, getScrollingContainerTop,
+    type HighlightOptions, type HostFindTarget, toFindResult
 } from "./merged_find";
-import { watchEmbedFindTargets } from "./type_widgets/text/content_embed_tools";
 
 // The content of an embed searches itself, and its title row is not searched.
-const EMBED_EXCLUSION = [ ".include-note-wrapper", ".include-note-wrapper *" ];
+const EMBED_EXCLUSION = [ ".include-note-wrapper" ];
 
 /** "Search in note" in the rendered content of a note, such as a read-only text note. */
 export default class FindInHtml {
@@ -25,23 +27,37 @@ export default class FindInHtml {
         this.parent = parent;
     }
 
-    async performFind(searchTerm: string, matchCase: boolean, wholeWord: boolean) {
+    /** Searches, or returns `null` without a change once `check` fails after an await. */
+    async performFind(
+        searchTerm: string, matchCase: boolean, wholeWord: boolean, check: FindCheck = () => true
+    ) {
         const $content = await this.parent?.noteContext?.getContentElement();
+        if (!check()) return null;
         const content = $content?.[0];
         if (!content) {
             return toFindResult(0, null);
         }
 
         const find = this.getFind(content);
-        const totalFound = await find.find(searchTerm, { matchCase, wholeWord });
+        const totalFound = await find.find(searchTerm, { matchCase, wholeWord }, check);
+        if (!check()) return null;
         this.current = totalFound ? find.getStartMatch(getScrollingContainerTop(content)) : null;
         find.highlight(this.current);
         return toFindResult(totalFound, this.current);
     }
 
-    async findNext(_direction: -1 | 1, _currentFound: number, nextFound: number) {
+    /** Makes match `nextFound` the current one. Returns whether it did. */
+    async findNext(
+        _direction: number, _currentFound: number, nextFound: number, options?: HighlightOptions
+    ) {
         this.current = nextFound;
-        this.find?.highlight(nextFound);
+        this.find?.highlight(nextFound, options);
+        return true;
+    }
+
+    /** The targets of the matches, for the scroll rail. */
+    getMatchTargets(options: { isStale: boolean }) {
+        return this.find?.getMatchTargets(options) ?? [];
     }
 
     /**
@@ -56,7 +72,8 @@ export default class FindInHtml {
         await this.target?.highlightExtraTokens(tokens);
     }
 
-    async findBoxClosed(_totalFound: number, _currentFound: number) {
+    /** Removes the matches and the watchers. Rendered content takes no selection and no focus. */
+    async findBoxClosed(_guard?: CloseGuard) {
         this.stopWatching?.();
         this.stopWatching = null;
         this.find?.close(null);
@@ -73,7 +90,8 @@ export default class FindInHtml {
             this.find = new MergedFind(this.target);
         }
 
-        this.stopWatching ??= watchEmbedFindTargets(content, () => this.parent.invalidateResults());
+        this.stopWatching ??= this.find.watchEmbeds(content,
+            (reason) => this.parent.invalidateResults(reason));
         return this.find;
     }
 
@@ -83,15 +101,19 @@ export default class FindInHtml {
 export class HtmlFindTarget implements FindTarget {
 
     protected matches: Range[] = [];
-    /**
-     * The ranges of the extra tokens. They are not matches, so Enter and F3 keep cycling only
-     * {@link matches}.
-     */
-    private extraRanges: Range[] = [];
     private current: Range | null = null;
+    private readonly drawnMatches: WindowedHighlight;
+    /**
+     * The extra tokens, in the muted style. They are not matches, so Enter and F3 keep cycling
+     * only {@link matches}.
+     */
+    private readonly drawnExtraTokens: WindowedHighlight;
 
     /** Searches `root`, apart from the elements that the `exclude` selectors match. */
-    constructor(readonly root: HTMLElement, private readonly exclude: string[] = []) {}
+    constructor(readonly root: HTMLElement, private readonly exclude: string[] = []) {
+        this.drawnMatches = new WindowedHighlight("find-result", root);
+        this.drawnExtraTokens = new WindowedHighlight("find-result-secondary", root);
+    }
 
     async find(term: string, { matchCase, wholeWord }: FindOptions) {
         this.unmark();
@@ -105,11 +127,11 @@ export class HtmlFindTarget implements FindTarget {
             matchCase ? "g" : "gi"
         );
         this.matches = findRegExpRanges(this.root, regExp, { exclude: this.exclude });
-        addHighlights("find-result", this.matches);
+        this.drawnMatches.add(this.matches);
         return this.matches.length;
     }
 
-    highlight(index: number | null) {
+    highlight(index: number | null, options?: HighlightOptions) {
         if (this.current) {
             removeHighlights("find-result-selected", [ this.current ]);
         }
@@ -124,13 +146,22 @@ export class HtmlFindTarget implements FindTarget {
         if (parent) {
             revealElement(parent, this.root);
         }
-        scrollRangeIntoView(this.current);
+        scrollRangeIntoView(this.current, options?.isInstant ? "instant" : undefined);
         addHighlights("find-result-selected", [ this.current ]);
     }
 
     getFirstMatchBelow(top: number) {
         const index = this.matches.findIndex((match) => match.getBoundingClientRect().top >= top);
         return index >= 0 ? index : null;
+    }
+
+    /** The ranges of the matches. One whose content was written again names nothing. */
+    getMatchTargets() {
+        return [ ...this.matches ];
+    }
+
+    countMatches() {
+        return this.matches.length;
     }
 
     canReplace() {
@@ -147,7 +178,7 @@ export class HtmlFindTarget implements FindTarget {
 
     close() {
         this.unmark();
-        return false;
+        return null;
     }
 
     /**
@@ -155,9 +186,7 @@ export class HtmlFindTarget implements FindTarget {
      * cycling through. The tokens match literally, so a regex metacharacter cannot inject.
      */
     async highlightExtraTokens(tokens: string[]) {
-        const ranges = findTermRanges(this.root, tokens, { exclude: this.exclude });
-        this.extraRanges.push(...ranges);
-        addHighlights("find-result-secondary", ranges);
+        this.drawnExtraTokens.add(findTermRanges(this.root, tokens, { exclude: this.exclude }));
     }
 
     /**
@@ -165,28 +194,33 @@ export class HtmlFindTarget implements FindTarget {
      * the embeds in a note.
      */
     private unmark() {
-        removeHighlights("find-result", this.matches);
-        removeHighlights("find-result-secondary", this.extraRanges);
+        this.drawnMatches.clear();
+        this.drawnExtraTokens.clear();
         if (this.current) {
             removeHighlights("find-result-selected", [ this.current ]);
         }
         this.matches = [];
-        this.extraRanges = [];
         this.current = null;
     }
 
 }
 
-/** Searches the rendered content of a note, whose embeds search their own content. */
+/**
+ * Searches the rendered content of a note, or of an embed box, whose embeds search their own
+ * content.
+ */
 export class HtmlNoteFindTarget extends HtmlFindTarget implements HostFindTarget {
 
     constructor(root: HTMLElement) {
         super(root, EMBED_EXCLUSION);
     }
 
+    /** The embeds in the content that no other embed in it holds. */
     getEmbeds() {
-        return [ ...this.root.querySelectorAll<HTMLElement>(".include-note") ]
-            .filter((embed) => !embed.parentElement?.closest(".include-note"));
+        return [ ...this.root.querySelectorAll<HTMLElement>(".include-note") ].filter((embed) => {
+            const outer = embed.parentElement?.closest(".include-note");
+            return !outer || !this.root.contains(outer);
+        });
     }
 
     countMatchesBefore(embed: HTMLElement) {

@@ -10,9 +10,21 @@ const mocks = vi.hoisted(() => ({
     mobile: false,
     stored: {} as Record<string, string | boolean>,
     userFonts: [] as { noteId: string; title: string; blobId: string }[],
-    systemFonts: [] as { family: string; monospace: boolean }[],
+    /** What `listSystemFonts()` resolves to; a pending promise holds the list back. */
+    systemFonts: [] as string[] | Promise<string[]>,
     /** The stock families this device can render, or `null` to let every one of them through. */
-    availableFamilies: null as string[] | null
+    availableFamilies: null as string[] | null,
+    /** The families that resolve but draw nothing. */
+    blankFamilies: [] as string[],
+    /** Every option write, as `[ name, value ]`. */
+    saved: [] as [ string, string ][],
+    showError: vi.fn(),
+    /** The fonts of the user that cannot be loaded, by note ID. */
+    brokenFonts: [] as string[],
+    /** Holds back the registration of the fonts of the user until it resolves. */
+    registration: undefined as Promise<void> | undefined,
+    /** How often each lookup that loads fonts was made. */
+    calls: { getCustomFonts: 0, listSystemFonts: 0, filterAvailableFamilies: 0 }
 }));
 
 // Only the desktop app can be asked what fonts the device has.
@@ -35,26 +47,59 @@ vi.mock("react-i18next", () => ({
 // The picker asks for the user's own fonts and registers each one it is given; only the list is of
 // interest here, so the registration is stood in for.
 vi.mock("../../../services/custom_fonts", () => ({
-    getCustomFonts: async () => mocks.userFonts,
-    registerFontNote: async (_noteId: string, family: string) => ({ family })
+    getCustomFonts: async () => {
+        mocks.calls.getCustomFonts++;
+        return mocks.userFonts;
+    },
+    registerFontNote: async (noteId: string, family: string) => {
+        await mocks.registration;
+        if (mocks.brokenFonts.includes(noteId)) throw new Error("not a font");
+        return { family };
+    }
 }));
 
 // happy-dom exposes no `queryLocalFonts`, so what the desktop app would find is stood in for.
 vi.mock("../../../services/font", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/font")>()),
-    listSystemFonts: async () => mocks.systemFonts,
-    filterAvailableFamilies: (families: string[]) => mocks.availableFamilies ?? families
+    listSystemFonts: async () => {
+        mocks.calls.listSystemFonts++;
+        return await mocks.systemFonts;
+    },
+    filterAvailableFamilies: (families: string[]) => {
+        mocks.calls.filterAvailableFamilies++;
+        return mocks.availableFamilies ?? families;
+    },
+    rendersFamily: (family: string) => !mocks.blankFamilies.includes(family)
+}));
+
+vi.mock("../../../services/toast", () => ({
+    default: { showError: mocks.showError }
 }));
 
 // useNoteTitle names the font a font option points at; the listing above is what the picker lists.
-vi.mock("../../react/hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../react/hooks")>()),
-    useNoteTitle: (noteId: string | undefined) => mocks.userFonts.find((font) => font.noteId === noteId)?.title,
-    useTriliumOption: (name: string) => [ String(mocks.stored[name] ?? ""), vi.fn() ],
+vi.mock("../../react/hooks/options", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/options")>()),
+    useTriliumOption: (name: string) => [
+        String(mocks.stored[name] ?? ""),
+        async (value: string) => void mocks.saved.push([ name, value ])
+    ],
     useTriliumOptionBool: (name: string) => [ mocks.stored[name] === true, vi.fn() ]
 }));
+vi.mock("../../react/hooks/tree", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/tree")>()),
+    useNoteTitle: (noteId: string | undefined) => mocks.userFonts.find((font) => font.noteId === noteId)?.title
+}));
 
+import { STACKED_TREE_LAYOUT } from "../../../services/utils";
+import { buildNote } from "../../../test/easy-froca";
 import Fonts from "./appearance_fonts";
+
+// The tree preview shows the first notes under the root, which froca serves without the server.
+buildNote({
+    id: "root",
+    title: "root",
+    children: [ { title: "Projects", children: [ { title: "Roadmap" } ] } ]
+});
 
 let host: HTMLElement;
 
@@ -65,6 +110,12 @@ beforeEach(() => {
     mocks.userFonts = [];
     mocks.systemFonts = [];
     mocks.availableFamilies = null;
+    mocks.blankFamilies = [];
+    mocks.brokenFonts = [];
+    mocks.registration = undefined;
+    mocks.saved = [];
+    mocks.showError.mockClear();
+    mocks.calls = { getCustomFonts: 0, listSystemFonts: 0, filterAvailableFamilies: 0 };
     Object.defineProperty(document, "fonts", {
         configurable: true,
         value: { add: vi.fn(), delete: vi.fn() }
@@ -89,6 +140,15 @@ function open() {
 }
 
 const fontRows = () => [ ...host.querySelectorAll(".font-option") ];
+
+/** Opens the picker from the first row, and waits for the lists the opening asks for. */
+async function openFirstRow() {
+    const row = fontRows()[0];
+    if (!(row instanceof HTMLElement)) throw new Error("the card has no font row");
+
+    await act(async () => row.click());
+    await act(async () => {});
+}
 const listedFonts = () => [ ...document.querySelectorAll(".font-picker-list .dropdown-item") ].map((item) => item.textContent?.trim());
 const listedHeaders = () => [ ...document.querySelectorAll(".font-picker-list .dropdown-header") ].map((header) => header.textContent);
 
@@ -101,7 +161,7 @@ async function openPicker() {
     mocks.stored = { overrideThemeFonts: true };
     open();
     await act(async () => {});
-    await act(async () => (fontRows()[0] as HTMLElement).click());
+    await openFirstRow();
 }
 
 /** The generic entries, which head every list and are never measured against the device. */
@@ -155,7 +215,7 @@ describe("the font settings", () => {
         open();
         await act(async () => {});
 
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
         const picker = document.querySelector(".font-picker-list");
         const headers = [ ...(picker?.querySelectorAll(".dropdown-header") ?? []) ].map((header) => header.textContent);
@@ -181,7 +241,7 @@ describe("the font settings", () => {
         mocks.stored = { overrideThemeFonts: true };
         open();
         await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
         const headers = [ ...document.querySelectorAll(".font-picker-list .dropdown-header") ].map((header) => header.textContent);
         expect(headers).not.toContain("fonts.user-fonts");
@@ -190,49 +250,27 @@ describe("the font settings", () => {
 
     it("offers the fonts installed on the device in place of the guessed families", async () => {
         mocks.stored = { overrideThemeFonts: true };
-        mocks.systemFonts = [
-            { family: "Adwaita Mono", monospace: true },
-            { family: "Inter", monospace: false }
-        ];
+        mocks.systemFonts = [ "Adwaita Mono", "Inter" ];
         open();
         await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
-        const headers = [ ...document.querySelectorAll(".font-picker-list .dropdown-header") ].map((header) => header.textContent);
-        // Split by the one thing a browser can tell about an installed family.
-        expect(headers).toContain("fonts.proportional-system-fonts");
-        expect(headers).toContain("fonts.monospace-system-fonts");
-        // The named families are a guess at what a device has, and go once there is an answer.
-        expect(headers).not.toContain("fonts.sans-serif-system-fonts");
-        // The generics resolve wherever Trilium runs, so they stay.
-        expect(headers).toContain("fonts.generic-fonts");
-
-        const listed = [ ...document.querySelectorAll(".font-picker-list .dropdown-item") ].map((item) => item.textContent?.trim());
-        expect(listed).toEqual(expect.arrayContaining([ "Adwaita Mono", "Inter" ]));
-    });
-
-    it("heads only the half of the split that has fonts in it", async () => {
-        mocks.stored = { overrideThemeFonts: true };
-        mocks.systemFonts = [ { family: "Inter", monospace: false } ];
-        open();
-        await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
-
-        const headers = [ ...document.querySelectorAll(".font-picker-list .dropdown-header") ].map((header) => header.textContent);
-        expect(headers).toContain("fonts.proportional-system-fonts");
-        expect(headers).not.toContain("fonts.monospace-system-fonts");
+        // The named families are a guess at what a device has, and go once there is an answer. The
+        // generics resolve wherever Trilium runs, so they stay.
+        expect(listedHeaders()).toEqual([ "fonts.generic-fonts", "fonts.installed-system-fonts" ]);
+        expect(listedFonts()).toEqual([ ...GENERIC_LABELS, "Adwaita Mono", "Inter" ]);
     });
 
     it("keeps the named families on a server build, which cannot ask what the device has", async () => {
         mocks.electron = false;
         mocks.stored = { overrideThemeFonts: true };
-        mocks.systemFonts = [ { family: "Inter", monospace: false } ];
+        mocks.systemFonts = [ "Inter" ];
         open();
         await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
         const headers = [ ...document.querySelectorAll(".font-picker-list .dropdown-header") ].map((header) => header.textContent);
-        expect(headers).not.toContain("fonts.proportional-system-fonts");
+        expect(headers).not.toContain("fonts.installed-system-fonts");
         expect(headers).toContain("fonts.sans-serif-system-fonts");
     });
 
@@ -243,7 +281,7 @@ describe("the font settings", () => {
         mocks.availableFamilies = [ "Arial", "Verdana", "Courier New" ];
         open();
         await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
         expect(listedFonts()).toEqual([ ...GENERIC_LABELS, "Arial", "Verdana", "Courier New" ]);
         // A group left with nothing goes, its header with it; the generics are never measured.
@@ -252,6 +290,77 @@ describe("the font settings", () => {
             "fonts.sans-serif-system-fonts",
             "fonts.monospace-system-fonts"
         ]);
+    });
+
+    it("asks for no font list until the picker is opened, and names the set font all the same", async () => {
+        mocks.stored = { overrideThemeFonts: true, mainFontFamily: "theme" };
+        mocks.systemFonts = [ "Inter" ];
+        mocks.userFonts = [ { noteId: "fontNoteA1", title: "Iosevka", blobId: "b1" } ];
+        open();
+        await act(async () => {});
+
+        // Each of these loads fonts: a family is loaded to be measured, a custom font to be registered.
+        expect(mocks.calls).toEqual({ getCustomFonts: 0, listSystemFonts: 0, filterAvailableFamilies: 0 });
+        expect(fontRows()[0].querySelector(".font-option-specimen")?.textContent).toBe("fonts.theme_defined");
+
+        await openFirstRow();
+        expect(mocks.calls).toEqual({ getCustomFonts: 1, listSystemFonts: 1, filterAvailableFamilies: 0 });
+        expect(listedFonts()).toEqual([ "Iosevka", ...GENERIC_LABELS, "Inter" ]);
+
+        // Opening it again reuses what the first opening found.
+        await openFirstRow();
+        expect(mocks.calls).toEqual({ getCustomFonts: 1, listSystemFonts: 1, filterAvailableFamilies: 0 });
+    });
+
+    it("measures none of the guessed families while the installed ones are being listed", async () => {
+        let answer: (families: string[]) => void = () => {};
+        mocks.stored = { overrideThemeFonts: true };
+        mocks.systemFonts = new Promise((resolve) => {
+            answer = resolve;
+        });
+        open();
+        await openFirstRow();
+
+        expect(listedFonts()).toEqual(GENERIC_LABELS);
+        expect(mocks.calls.filterAvailableFamilies).toBe(0);
+
+        await act(async () => answer([ "Inter" ]));
+        await act(async () => {});
+        expect(listedFonts()).toEqual([ ...GENERIC_LABELS, "Inter" ]);
+        expect(mocks.calls.filterAvailableFamilies).toBe(0);
+    });
+
+    it("falls back to the guessed families when the desktop app finds no installed ones", async () => {
+        mocks.stored = { overrideThemeFonts: true };
+        mocks.availableFamilies = [ "Arial" ];
+        open();
+        await openFirstRow();
+
+        expect(listedFonts()).toEqual([ ...GENERIC_LABELS, "Arial" ]);
+        expect(mocks.calls.filterAvailableFamilies).toBe(1);
+    });
+
+    it("refuses an installed family that draws nothing, and sets one that draws", async () => {
+        mocks.stored = { overrideThemeFonts: true };
+        mocks.systemFonts = [ "Inter", "Unifont" ];
+        mocks.blankFamilies = [ "Unifont" ];
+        open();
+        await act(async () => {});
+        await openFirstRow();
+
+        // The family is still offered: only choosing it is refused.
+        const items = [ ...document.querySelectorAll<HTMLElement>(".font-picker-list .dropdown-item") ];
+        const item = (family: string) => items.find((candidate) => candidate.textContent?.trim() === family);
+        expect(item("Unifont")).toBeDefined();
+        expect(item("Inter")).toBeDefined();
+
+        await act(async () => item("Unifont")?.click());
+        expect(mocks.saved).toEqual([]);
+        expect(mocks.showError).toHaveBeenCalledTimes(1);
+
+        await act(async () => item("Inter")?.click());
+        expect(mocks.saved).toEqual([ [ "mainFontFamily", "Inter" ] ]);
+        expect(mocks.showError).toHaveBeenCalledTimes(1);
     });
 
     it("narrows the list to the fonts matching what is searched for", async () => {
@@ -297,7 +406,7 @@ describe("the font settings", () => {
         mocks.stored = { overrideThemeFonts: true, mainFontFamily: "Arial", detailFontFamily: "Georgia" };
         open();
         await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
         expect(pickerTargets().map((target) => target.textContent?.trim())).toEqual([
             "fonts.main_font_short",
@@ -341,7 +450,7 @@ describe("the font settings", () => {
         mocks.stored = { overrideThemeFonts: true, mainFontSize: "120" };
         open();
         await act(async () => {});
-        await act(async () => (fontRows()[0] as HTMLElement).click());
+        await openFirstRow();
 
         const slider = document.querySelector<HTMLInputElement>(".font-picker-modal .slider");
         const box = document.querySelector<HTMLInputElement>(".font-picker-modal .font-size-value");
@@ -352,6 +461,29 @@ describe("the font settings", () => {
         expect(box?.min).toBe(slider?.min);
         expect(box?.max).toBe(slider?.max);
         expect(box?.step).toBe(slider?.step);
+    });
+
+    it("draws each specimen at the size its area is drawn at, whatever size the card is at", async () => {
+        mocks.stored = {
+            overrideThemeFonts: true, mainFontSize: "175", treeFontSize: "120", detailFontSize: "130",
+            monospaceFontSize: "90"
+        };
+        open();
+        await act(async () => {});
+
+        // The card is drawn at the document size, so a percentage would be one of that size.
+        // Code is drawn inside the document, so the monospace size is a percentage of it.
+        const specimenSizes = fontRows().map((row) => row.querySelector<HTMLElement>(".font-option-specimen")?.style.fontSize);
+        expect(specimenSizes).toEqual([ "1rem", "1.2rem", "1.3rem", "1.17rem" ]);
+
+        await openFirstRow();
+        const preview = () => document.querySelector<HTMLElement>(".font-picker-modal .font-preview-text");
+        const previewSizes: (string | undefined)[] = [];
+        for (const target of pickerTargets()) {
+            await act(async () => target.click());
+            previewSizes.push(preview()?.style.fontSize);
+        }
+        expect(previewSizes).toEqual(specimenSizes);
     });
 
     it("shows the interface on the components the interface is made of", async () => {
@@ -384,13 +516,123 @@ describe("the font settings", () => {
         expect(sample?.textContent).toContain("<=");
     });
 
-    it("leaves the preview out on mobile, where the font list needs the room", async () => {
+    it("leaves the preview out on a phone, where the font list needs the room, but not on a tablet", async () => {
         mocks.mobile = true;
+        const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+            matches: query === STACKED_TREE_LAYOUT,
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn()
+        }) as unknown as MediaQueryList);
         await openPicker();
 
         expect(document.querySelector(".font-picker-modal .font-size-control")).not.toBeNull();
         expect(listedFonts()).toEqual(expect.arrayContaining(GENERIC_LABELS));
         expect(document.querySelector(".font-picker-modal .font-preview")).toBeNull();
+
+        // happy-dom's window is a tablet's.
+        matchMedia.mockRestore();
+        act(() => render(null, host));
+        document.body.innerHTML = "";
+        host = document.body.appendChild(document.createElement("div"));
+        await openPicker();
+        expect(document.querySelector(".font-picker-modal .font-preview")).toBeInstanceOf(HTMLElement);
+    });
+
+    it("stores a size that is dragged to or typed, for the area the picker is on", async () => {
+        mocks.stored = { overrideThemeFonts: true, mainFontSize: "120", treeFontSize: "90" };
+        open();
+        await openFirstRow();
+        const change = (selector: string, value: string) => act(async () => {
+            const field = document
+                .querySelector<HTMLInputElement>(`.font-picker-modal ${selector}`);
+            if (!field) throw new Error(`The picker has no ${selector}.`);
+            field.value = value;
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+
+        await change(".slider", "135");
+        expect(mocks.saved).toEqual([ [ "mainFontSize", "135" ] ]);
+        await act(async () => pickerTargets()[1].click());
+        await change(".font-size-value", "150");
+        expect(mocks.saved.slice(1)).toEqual([ [ "treeFontSize", "150" ] ]);
+        await change(".font-size-value", "999");
+        expect(mocks.saved.slice(2)).toEqual([ [ "treeFontSize", "200" ] ]);
+    });
+
+    it("draws the system font and a font of the user in the family they stand for", () => {
+        mocks.stored = {
+            overrideThemeFonts: true, mainFontFamily: "system", treeFontFamily: "theme",
+            detailFontFamily: "customFont:fontNoteA1", monospaceFontFamily: "system"
+        };
+        open();
+        const families = fontRows().map((row) =>
+            row.querySelector<HTMLElement>(".font-option-specimen")?.style.fontFamily ?? "");
+
+        expect(families[0]).toContain("system-ui");
+        expect(families[1]).toBe("var(--tree-font-family)");
+        expect(families[2]).toBe("trilium-font-fontNoteA1");
+        expect(families[3]).toContain("ui-monospace");
+    });
+
+    it("shows the head of the tree of the user, with the first note open", async () => {
+        await openPicker();
+        await act(async () => pickerTargets()[1].click());
+        await vi.waitFor(() => {
+            expect(document.querySelectorAll(".font-preview-tree-row")).toHaveLength(2);
+        });
+
+        const [ first, nested ] = document.querySelectorAll(".font-preview-tree-row");
+        expect(first.textContent?.trim()).toBe("Projects");
+        expect(first.querySelector(".bx-chevron-down")).not.toBeNull();
+        expect(first.classList.contains("nested")).toBe(false);
+        expect(nested.textContent?.trim()).toBe("Roadmap");
+        expect(nested.querySelector(".bx-chevron-down, .bx-chevron-right")).toBeNull();
+        expect(nested.classList.contains("nested")).toBe(true);
+    });
+
+    it("starts on the search each time, with the last one forgotten", async () => {
+        await openPicker();
+        const modal = document.querySelector(".font-picker-modal");
+        const search = () =>
+            document.querySelector<HTMLInputElement>(".font-picker-modal .settings-search input");
+        await act(async () => void modal?.dispatchEvent(new Event("shown.bs.modal")));
+        expect(document.activeElement).toBe(search());
+        await act(async () => searchFonts("georgia"));
+        expect(listedFonts()).toEqual([ "Georgia" ]);
+
+        await act(async () => void modal?.dispatchEvent(new Event("hidden.bs.modal")));
+        await openFirstRow();
+        expect(search()?.value).toBe("");
+        expect(listedFonts()).toContain("Arial");
+    });
+
+    it("lists a font that cannot be loaded, and unloads the others with the page", async () => {
+        const remove = vi.mocked(document.fonts.delete);
+        mocks.userFonts = [
+            { noteId: "good1", title: "Good", blobId: "b1" },
+            { noteId: "broken1", title: "Broken", blobId: "b2" }
+        ];
+        mocks.brokenFonts = [ "broken1" ];
+        await openPicker();
+        expect(listedFonts().slice(0, 2)).toEqual([ "Good", "Broken" ]);
+        expect(remove).not.toHaveBeenCalled();
+        act(() => render(null, host));
+        expect(remove.mock.calls).toEqual([ [ { family: "trilium-font-good1" } ] ]);
+
+        // The page can also close before the font has loaded.
+        remove.mockClear();
+        let finish = () => {};
+        mocks.registration = new Promise((resolve) => {
+            finish = resolve;
+        });
+        await openPicker();
+        act(() => render(null, host));
+        expect(remove).not.toHaveBeenCalled();
+        finish();
+        await vi.waitFor(() => {
+            expect(remove.mock.calls).toEqual([ [ { family: "trilium-font-good1" } ] ]);
+        });
     });
 
     it("leaves ligatures alone, since they come from the theme's own font", () => {

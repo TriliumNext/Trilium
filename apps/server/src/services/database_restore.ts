@@ -11,9 +11,12 @@ import {
     type DatabaseRejection,
     events as eventService,
     getBackup,
+    getKeyring,
     getLog,
     getSql,
     leaveSetupMode,
+    notifications,
+    options as optionService,
     sql_init as sqlInit,
     utils as coreUtils
 } from "@triliumnext/core";
@@ -165,7 +168,8 @@ export function describeSize(bytes: number): string {
     let size = bytes;
     let unit = 0;
 
-    while (size >= 1024 && unit < units.length - 1) {
+    // Rounding to one decimal can reach 1024, so "1024.0 KiB" moves up a unit as well.
+    while ((unit === 0 ? size : Number(size.toFixed(1))) >= 1024 && unit < units.length - 1) {
         size /= 1024;
         unit++;
     }
@@ -292,6 +296,10 @@ export async function restoreDatabase(request: RestoreRequest): Promise<void> {
                 + `, ${validation.needsMigration ? "needs migrating" : "already current"}`);
 
             report("swapping");
+            // The keyring withdraws every approval in a new installation before the database goes,
+            // and the delivery record keeps forwarding paused until the user has looked.
+            await getKeyring().setDocument(null);
+            await notifications.getNotificationForwarder().pauseFor("restore");
             swapInDatabase(candidate);
 
             report("migrating");
@@ -328,13 +336,11 @@ export async function restoreDatabase(request: RestoreRequest): Promise<void> {
 }
 
 /**
- * Brings the stored backup passphrase into line with the database that has just been restored.
+ * Takes on the password that opened an encrypted backup as the stored backup passphrase.
  *
- * The passphrase lives outside the database — an OS keyring on the desktop, nowhere at all
- * elsewhere — so it is the one thing about how this instance backs up that a restore does not
- * replace. Left alone, an instance restored from someone else's backup goes on encrypting with the
- * password of the database it used to hold: the backups look fine, and the password the user
- * expects does not open them.
+ * The passphrase lives outside the database (an OS keyring on the desktop, nowhere elsewhere), so a
+ * restore does not replace it otherwise. A plain backup keeps the stored passphrase: only the OS
+ * dialog clears it, and while it is stored every backup that nobody is asked about is encrypted.
  *
  * Never allowed to fail the restore. The database is already in place and open by this point, and a
  * keyring that would not answer is not a reason to tell the user their restore did not work.
@@ -346,15 +352,13 @@ export async function adoptBackupPassphrase(
     request: RestoreRequest,
     wasEncrypted: boolean
 ): Promise<void> {
-    // A backup with no lock on it brings no password to take on, and the stored one is not an
-    // answer: it was the previous database's.
-    const passphrase = wasEncrypted ? request.passphrase ?? null : null;
+    if (!wasEncrypted || !request.passphrase) {
+        return;
+    }
 
     try {
-        await (getBackup() as ServerBackupService).adoptPassphrase(passphrase);
-        logRestore(passphrase
-            ? "the backup password is now the one that opened this backup"
-            : "let go of the backup password, which belonged to the previous database");
+        await (getBackup() as ServerBackupService).adoptPassphrase(request.passphrase);
+        logRestore("the backup password is now the one that opened this backup");
     } catch (e) {
         logRestoreError(`the backup password could not be brought up to date: ${messageOf(e)}`);
     }
@@ -622,11 +626,24 @@ async function openRestoredDatabase(needsMigration: boolean): Promise<void> {
     }
 
     logRestore(`the restored database is open after ${describeElapsed(openedAt)}`);
+    await nameRestoredDocument();
     eventService.emit(eventService.DB_INITIALIZED);
 
     // The restore is over, so neither the previous database nor the marker has anything left to say.
     removeQuietly(setAsideFor(document));
     removeQuietly(markerFor(document));
+}
+
+/**
+ * Names the restored database to the keyring before anything that waits for a database starts. A
+ * keyring that cannot take it stays locked, which does not fail a restore that is in place.
+ */
+async function nameRestoredDocument(): Promise<void> {
+    try {
+        await getKeyring().setDocument(optionService.getOption("documentId"));
+    } catch (e) {
+        logRestoreError(`the keyring could not be given the restored database: ${messageOf(e)}`);
+    }
 }
 
 /** Where the database being replaced waits until the restored one has opened. */
@@ -646,6 +663,7 @@ function markerFor(document: string): string {
  * nothing threw — a process killed mid-swap leaves its last step as the last thing in the log.
  */
 function report(stage: RestoreStage): void {
+    /* v8 ignore else -- restoreDatabase() sets progress before any report() */
     if (progress) {
         // The position belonged to the step that has just ended, and would otherwise be read as this
         // one's — a step with nothing to report showing the last one's bar, frozen where it stopped.
@@ -657,6 +675,7 @@ function report(stage: RestoreStage): void {
 
 /** The step the restore had reached, for saying where it was when something went wrong. */
 function progressStage(): RestoreStage | "unknown" {
+    /* v8 ignore next -- called only after restoreDatabase() has set progress */
     return progress?.stage ?? "unknown";
 }
 

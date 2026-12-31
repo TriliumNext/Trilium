@@ -28,6 +28,9 @@ apps/desktop/
   electron-forge/                # packaging (forge.config.ts, icons, dmg, portable/safe-mode launchers)
                                  # flip-fuses.ts + trim-locales.ts are ALSO run as scripts by the
                                  # Flathub manifest — see the packaging-for-flathub skill before editing
+                                 # electron-locales.json: the pinned Electron's locale files, which
+                                 # trim-locales.spec.ts runs against; regenerate it on every Electron
+                                 # bump with `pnpm chore:update-electron-locales` (adding-a-display-language)
 ```
 
 ## Process and security model
@@ -43,6 +46,7 @@ apps/desktop/
 - The UI loads from **`trilium-app://app/`**, a privileged custom scheme (`protocol.ts`). `registerTriliumAppScheme()` **must run before `app.ready`** (Electron ignores `registerSchemesAsPrivileged` afterwards and navigation aborts with `(blocked:origin)`); `setupTriliumAppProtocol(expressAppPromise)` installs the handler that synthesises a Node request/response and dispatches through the real Express app — session, CSRF, multer and error middleware all run. Requests arriving before the server is built simply wait on the promise. `apps/server/src/services/electron_request.ts` tags them so auth/CSRF middleware can tell them from external TCP traffic. The same two functions are reused by `apps/edit-docs`.
 - **WebSocket is replaced by IPC**: `ipc_messaging_provider.ts` implements `MessagingProvider` over `webContents.send` / `ipcMain.on`, one client per `webContents.id`; the client side picks it up through `window.electronApi.ws` (`apps/client/src/services/ws.ts`). Don't open a TCP WebSocket from desktop code.
 - Window creation is gated on core init, not full server startup, so the renderer spins up while Express is still building (`coreInitializedPromise` / `expressAppPromise` in `main.ts`).
+- **An app window's first paint is held until the interface is rendered** (`services/first_paint_gate.ts`). In Electron, `index.html` adds a render-blocking `startup-gate.js`; the frame guard in `protocol.ts` holds that request for a window `createMainWindow()` or `adoptExtraWindow()` armed (both create it hidden and show it on `ready-to-show`), until `desktop_startup.ts` calls `releaseFirstPaint()` once the layout and the note tree are rendered, or for at most 2 s. So `ready-to-show` fires on the finished interface and the window never shows a half-built one. While it is held there are **no frames**: `requestAnimationFrame` does not run and Preact runs `useEffect` only after its 100 ms fallback, so nothing on the path to the release may wait for a frame. Keeping the window hidden and revealing it later does not work instead: Chromium runs a hidden window's frames at about 1 Hz once it has something to draw, and neither `backgroundThrottling` nor the backgrounding switches change that.
 
 ## The `main()` prologue runs before the database
 
@@ -84,6 +88,8 @@ The preload API *group* name does not map 1:1 to a handler module — infer from
 | `setupStartupMetricsIpc()` | `services/startup_metrics.ts` | `report-startup-metric` |
 | `setupSystemTray()` | `services/tray.ts` | `reload-tray` |
 | `setupCustomDictionary()` | `services/custom_dictionary.ts` | `add-word-to-dictionary` |
+| `setupSystemNotifications()` | `services/system_notifications/channel.ts` | `notification-surface-state`, `notification-press-start`, `notification-press-result`, `notification-icon-result`, `notification-render-result`, `notification-surface-status`, `notification-surface-test`; pushes `notification-press`, `notification-icon-request` and `notification-render-request` |
+| `setupNoteShortcuts()` | `services/note_shortcuts/shortcuts.ts` | `note-shortcut-icon-sizes`, `note-shortcut-create`; the rules are in the Developer Guide, _App links_, "Desktop shortcuts" |
 | `ipcMessaging.init()` | `ipc_messaging_provider.ts` | `trilium-ws-from-renderer` (the ws bridge; the channel names are the `IPC_FROM_RENDERER`/`IPC_TO_RENDERER` constants) |
 
 Note the splits that defeat guessing by group: spellcheck's `add-word-to-dictionary` is in **custom_dictionary.ts** while the spellchecker-language channels are in **window.ts**, and the **clipboard** handlers live in **window.ts**, not a clipboard module.
@@ -147,8 +153,10 @@ Add a validator for any new channel that takes a path, a URL, or anything else t
 ## The main bundle is ESM with code splitting
 
 `scripts/build.ts` builds `src/main.ts` with `buildBackend(..., { format: "esm" })`: the
-production entry is **`dist/main.mjs`** plus lazy chunks under `dist/chunks/` (the generated
-`dist/package.json` points Electron's `main` at it). The preload and `image_worker.cjs` stay
+production bundle is **`dist/main.mjs`** plus lazy chunks under `dist/chunks/`. The generated
+`dist/package.json` points Electron's `main` at **`dist/entry.mjs`** (`src/entry.ts`), which turns
+on Node's compile cache and then imports `main.mjs`; it must stay free of Trilium imports, since
+anything it imports statically is compiled before the cache is on. The preload and `image_worker.cjs` stay
 CJS — the sandboxed renderer can't load an ESM preload, and the worker is spawned by its
 `.cjs` path. Three rules follow:
 
@@ -169,6 +177,7 @@ CJS — the sandboxed renderer can't load an ESM preload, and the worker is spaw
 
 - **`session.setSpellCheckerLanguages()` force-enables spell check.** Upstream runs `prefs.SetBoolean(kSpellCheckEnable, !langs.empty())`, so a non-empty language list clobbers an earlier `setSpellCheckerEnabled(false)` — the symptom is spell check reactivating on every launch even though the option is off (#10569). Set the languages **first** and `setSpellCheckerEnabled(enabled)` **last**; `setupSpellcheckForSession()` and `applySpellcheckLanguages()` in `services/window.ts` both re-assert the option afterwards for this reason.
 - **`electron.net` joins repeated header values with a bare comma**, where Node's `http` joins cookie arrays with `"; "` — which is why server↔server sync never hits this and desktop sync does. A `Cookie` header replayed from a raw `set-cookie` array arrives as `…HttpOnly,trilium.sid=x`, which `cookie.parse` reads as one junk key: the session cookie is lost and sync 401s with "Logged in session not found" as soon as a response carries any second `Set-Cookie` (a load-balancer affinity cookie) before Trilium's. `absorbSetCookies()` in `apps/server/src/services/request.ts` merges by name into a single `"; "`-joined string; keep any header a new `net`-based request path sends pre-joined (#10548).
+- **`electron.Notification` writes to Windows on first use, and its `show` event proves nothing.** The first `Notification.isSupported()` or constructor writes a Start Menu shortcut (`<ProductName>.lnk`) and an activator class ID under `HKCU\Software\Classes\CLSID`; a `.zip` build rewrites the installed build's shortcut and points the activator at its own executable. So `services/system_notifications/` asks Electron only while its option is on, and never in the portable build or a build without Squirrel's `..\Update.exe` (`getStaticUnavailableReason()`). For a toast that the settings refuse, Windows sends `failed` 1 to 5 ms after `show`; macOS sends `show` for a refused permission, and the Flatpak build sends `show` and displays nothing. `presenter.ts` therefore confirms a display only after a one-second grace without `failed`. Windows also delivers every button press twice, which `PressGate` lets through once.
 
 ## Running
 
@@ -189,6 +198,7 @@ Known launch-time noise and failures — do not "fix" these in app code:
 
 - `pnpm --filter desktop test [pattern]` — Vitest, node environment, `src/**/*.spec.ts`. Specs `vi.mock("electron", …)` and assert on the recorded `ipcMain`/`ipcRenderer` calls (see `preload.spec.ts`, `services/shell.spec.ts` for the pattern). `vitest.config.mts` sets `ELECTRON_OVERRIDE_DIST_PATH` so a dynamic `import("electron")` doesn't blow up where the binary isn't installed — don't remove it.
 - The desktop suite also boots server pieces (`TRILIUM_INTEGRATION_TEST: "memory"`), so it is slower than a client spec; keep the pattern narrow.
+- Code that shows a system notification: `services/system_notifications/channel.spec.ts` mocks `electron` with a `FakeNotification` class that records its options and emits the events a spec asks for, and sets `process.platform` per case with `Object.defineProperty()`. Reuse it rather than writing another fake.
 - `spec/build-checks/artifacts.spec.ts` asserts the contents of a built `dist/` (client, assets, `better-sqlite3`, …). It is outside the default `include`, so run it explicitly (`npx vitest run --config vitest.build.config.mts`) after `pnpm desktop:build` when touching `scripts/build.ts` or the asset copies (`schema.sql`, `llm/skills`, `share-theme/templates`). Known broken as of 2026-08: it dies at *import* time — `resource_dir.ts` calls `process.exit(1)` under vitest because `TRILIUM_RESOURCE_DIR` is unset in that config — before running any assertion, with or without your changes. Fix the harness env or verify the dist by hand; don't read the failure as caused by your change.
 
 ## Debugging the protocol / WebContents boundary

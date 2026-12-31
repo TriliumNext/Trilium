@@ -8,6 +8,7 @@ import bxPencil from "boxicons/svg/regular/bx-pencil.svg?raw";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTestEditor } from "../../test/editor-kit.js";
+import ContentEmbedToolbar from "./content_embed/content_embed_toolbar.js";
 import ContextToolbar from "./context_toolbar.js";
 import ImagePosition from "./image_position.js";
 import LinkEmbedToolbar from "./link_embed/link_embed_toolbar.js";
@@ -421,8 +422,8 @@ describe("ContextToolbar", () => {
         editor.ui.focusTracker.isFocused = true;
         const plugin = editor.plugins.get(ContextToolbar);
         const names: Record<string, string | undefined> = {
-            codeblock: "Code block", inlineCode: "Code", admonition: "Admonition", tabs: "Tabs",
-            multicolumnLayout: "Columns", contentEmbed: "Embed", other: undefined
+            inlineCode: "Code", admonition: "Admonition", tabs: "Tabs",
+            multicolumnLayout: "Columns", aside: "Aside", contentEmbed: "Embed", other: undefined
         };
         // Stand-ins for the toolbars of those widgets, each for the paragraph while it is the current one.
         let current = "";
@@ -448,6 +449,64 @@ describe("ContextToolbar", () => {
                 expect(title).toMatchObject({ isVisible: false, label: "", icon: "" });
             }
         }
+    });
+
+    it("names the toolbar of an embed after its content, which can name it once the embed is selected", async () => {
+        let tools: ContentEmbedToolProvider | null = null;
+        const editor = await createTestEditor([Essentials, Paragraph, ContentEmbedToolbar, ContextToolbar], {
+            toolbar: ["contextToolbar"],
+            contentEmbed: { getTools: () => tools }
+        });
+        editor.ui.focusTracker.isFocused = true;
+        const plugin = editor.plugins.get(ContextToolbar);
+        const button = getButton(editor);
+        const getNames = () => [button.label, [...plugin.toolbarView.items][2]?.element?.textContent];
+        setModelData(editor.model, "[<contentEmbed noteId=\"n1\" boxSize=\"medium\"></contentEmbed>]<paragraph>a</paragraph>");
+        editor.ui.update();
+        expect(plugin.isActive).toBe(true);
+        expect(getNames()).toStrictEqual(["Embed", "Embed"]);
+
+        // The content adds its tools after the embed is selected, as a drawing does once it renders.
+        tools = { toolbarTitle: "Canvas", getTools: () => [], execute: () => {}, subscribe: () => () => {} };
+        editor.ui.update();
+        expect(getNames()).toStrictEqual(["Canvas", "Canvas"]);
+
+        tools = null;
+        editor.ui.update();
+        expect(getNames()).toStrictEqual(["Embed", "Embed"]);
+    });
+
+    it("shows the tools of each embed as soon as it is selected", async () => {
+        const createTools = (text: string): ContentEmbedToolProvider => ({
+            getTools: () => [{ id: "language", label: "Language", text, opensMenu: true }],
+            execute: () => {},
+            subscribe: () => () => {}
+        });
+        const tools: Record<string, ContentEmbedToolProvider> = {
+            n1: createTools("JavaScript"), n2: createTools("Python")
+        };
+        const plugins = [Essentials, Paragraph, ContentEmbedToolbar, ContextToolbar];
+        const editor = await createTestEditor(plugins, {
+            toolbar: ["contextToolbar"],
+            contentEmbed: { getTools: (embed) => tools[embed.dataset.noteId ?? ""] ?? null }
+        });
+        editor.ui.focusTracker.isFocused = true;
+        setModelData(editor.model, "<paragraph>a[]</paragraph>"
+            + "<contentEmbed noteId=\"n1\" boxSize=\"medium\"></contentEmbed>"
+            + "<contentEmbed noteId=\"n2\" boxSize=\"medium\"></contentEmbed>");
+
+        const shown = [1, 2].map((index) => {
+            editor.model.change((writer) => {
+                const embed = editor.model.document.getRoot()?.getChild(index);
+                if (embed?.is("element", "contentEmbed")) {
+                    writer.setSelection(embed, "on");
+                }
+            });
+            const element = editor.plugins.get(ContextToolbar).toolbarView.element
+                ?.querySelector(".ck-content-embed-tools");
+            return [element?.textContent, element?.classList.contains("ck-hidden")];
+        });
+        expect(shown).toStrictEqual([["JavaScript", false], ["Python", false]]);
     });
 
     it("takes over the balloons only in an editor whose toolbar holds its button, at any depth", async () => {

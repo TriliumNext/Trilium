@@ -1,15 +1,39 @@
+import { NOTIFICATION_SOUND_MAX_BYTES } from "@triliumnext/commons";
 import { cls, getLog, NotFoundError } from "@triliumnext/core";
 import express from "express";
-import { existsSync } from "fs";
+import { existsSync, rmSync } from "fs";
 import http, { type Server } from "http";
 import type { AddressInfo } from "net";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+const readBack = vi.hoisted(() => ({
+    error: undefined as Error | undefined,
+    removeError: undefined as Error | undefined,
+    removed: [] as string[]
+}));
+
+vi.mock("fs/promises", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("fs/promises")>();
+    return {
+        ...actual,
+        readFile: (...args: Parameters<typeof actual.readFile>) =>
+            readBack.error ? Promise.reject(readBack.error) : actual.readFile(...args),
+        rm: (...args: Parameters<typeof actual.rm>) => {
+            readBack.removed.push(String(args[0]));
+            return readBack.removeError ? Promise.reject(readBack.removeError) : actual.rm(...args);
+        }
+    };
+});
+
+import {
+    MULTIPART_CONTENT_TYPE, multipartFile, postChunked
+} from "../../spec/support/chunked_request.js";
 import {
     apiResultHandler,
     asyncRoute,
     createShareTargetMiddleware,
+    createSoundUploadMiddleware,
     importMiddlewareWithErrorHandling,
     multipartBoundary,
     route,
@@ -32,6 +56,9 @@ function buildApp() {
             // Whether the temp file is still on disk while the handler runs.
             tempPresent: file?.path ? existsSync(file.path) : null
         });
+    });
+    app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+        res.status(500).send(err.message);
     });
     return app;
 }
@@ -64,14 +91,29 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
         expect(res.body.tempPresent).toBe(true);
     });
 
-    it("buffers a non-zip upload and removes the temp file before the handler", async () => {
+    it("buffers a non-zip upload and removes the temp file and its path before the handler", async () => {
+        readBack.removed = [];
         const res = await request(buildApp())
             .post("/import")
             .attach("upload", Buffer.from("<en-export/>"), "notes.enex");
 
         expect(res.status).toBe(200);
         expect(res.body.content).toBe("<en-export/>");
-        expect(res.body.tempPresent).toBe(false);
+        // An importer that prefers `file.path` reads the buffer instead of a deleted file.
+        expect(res.body.hasPath).toBe(false);
+        expect(readBack.removed).toHaveLength(1);
+        expect(existsSync(readBack.removed[0])).toBe(false);
+    });
+
+    it("streams a Samsung Notes file from its temp path, like a .zip", async () => {
+        const res = await request(buildApp())
+            .post("/import")
+            .attach("upload", Buffer.from("PK-sdocx-bytes"), "Shopping_261203_230809.SDOCX");
+
+        expect(res.status).toBe(200);
+        expect(res.body.content).toBeUndefined();
+        expect(res.body.hasPath).toBe(true);
+        expect(res.body.tempPresent).toBe(true);
     });
 
     it("streams a .zip tagged with a provider format (e.g. notion) from its temp path too", async () => {
@@ -96,7 +138,7 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.content).toBe("opaque-zip");
-        expect(res.body.tempPresent).toBe(false);
+        expect(res.body.hasPath).toBe(false);
     });
 
     it("proceeds to the handler when no file is uploaded", async () => {
@@ -114,6 +156,32 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
 
         expect(res.status).toBe(400);
         expect(res.text).toContain("nested multipart field names are not allowed");
+    });
+
+    it("forwards a body it cannot parse as an error instead of reaching the handler", async () => {
+        const res = await request(buildApp())
+            .post("/import")
+            .set("Content-Type", "multipart/form-data; boundary=b")
+            .send("--b\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"a.enex\"\r\n\r\nhi");
+
+        expect([ res.status, res.text ]).toEqual([ 500, "Unexpected end of form" ]);
+    });
+
+    it("forwards an upload it cannot read back as an error, and removes its temp file", async () => {
+        readBack.error = new Error("EIO: i/o error, read");
+        readBack.removed = [];
+        try {
+            const res = await request(buildApp())
+                .post("/import")
+                .attach("upload", Buffer.from("<en-export/>"), "notes.enex");
+
+            expect([ res.status, res.text ]).toEqual([ 500, "EIO: i/o error, read" ]);
+        } finally {
+            readBack.error = undefined;
+        }
+        expect(readBack.removed).toHaveLength(1);
+        expect(readBack.removed[0]).toMatch(/upload-\w+\.trilium$/);
+        await vi.waitFor(() => expect(existsSync(readBack.removed[0])).toBe(false));
     });
 });
 
@@ -143,6 +211,58 @@ describe("uploadMiddlewareWithErrorHandling (in-memory)", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.hasFile).toBe(false);
+    });
+});
+
+describe("createSoundUploadMiddleware", () => {
+    /** The parser between a probe of the headers and a handler that reports the file. */
+    function buildSoundApp() {
+        const app = express();
+        const headers: http.IncomingHttpHeaders[] = [];
+        const handler = vi.fn((req: express.Request, res: express.Response) => {
+            res.json({ size: req.file?.buffer.length });
+        });
+        app.post("/sound", (req, _res, next) => {
+            headers.push(req.headers);
+            next();
+        }, createSoundUploadMiddleware(), handler);
+        return { app, headers, handler };
+    }
+
+    const post = (app: express.Application, ...content: Buffer[]) => postChunked(app, "/sound",
+        { "content-type": MULTIPART_CONTENT_TYPE },
+        multipartFile({ fileName: "sound.mp3", type: "audio/mpeg" }, ...content));
+
+    it("refuses a file past the limit without a declared length, before the handler", async () => {
+        const { app, headers, handler } = buildSoundApp();
+        const answer = await post(app, Buffer.alloc(NOTIFICATION_SOUND_MAX_BYTES), Buffer.alloc(1));
+
+        expect(headers[0]).toMatchObject({ "transfer-encoding": "chunked" });
+        expect(headers[0]["content-length"]).toBeUndefined();
+        expect(answer).toEqual({ status: 400, body: JSON.stringify({ code: "too-large" }) });
+        expect(handler).not.toHaveBeenCalled();
+
+        const atLimit = await post(app, Buffer.alloc(NOTIFICATION_SOUND_MAX_BYTES));
+        expect(atLimit).toEqual({
+            status: 200, body: JSON.stringify({ size: NOTIFICATION_SOUND_MAX_BYTES })
+        });
+    });
+
+    it("refuses a body that carries anything but one file in the upload field", async () => {
+        const { app, handler } = buildSoundApp();
+        for (const [ label, sent ] of [
+            [ "a text field", request(app).post("/sound").field("note", "x")
+                .attach("upload", Buffer.from("a"), "a.mp3") ],
+            [ "two files", request(app).post("/sound").attach("upload", Buffer.from("a"), "a.mp3")
+                .attach("upload", Buffer.from("b"), "b.mp3") ],
+            [ "another field", request(app).post("/sound")
+                .attach("sound", Buffer.from("a"), "a.mp3") ]
+        ] as const) {
+            const res = await sent;
+            expect(res.status, label).toBe(400);
+            expect(res.body, label).toEqual({ code: "invalid-input" });
+        }
+        expect(handler).not.toHaveBeenCalled();
     });
 });
 
@@ -190,6 +310,34 @@ describe("createShareTargetMiddleware", () => {
             .send("--b c\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n\0--b c--\r\n");
 
         expect(res.body).toEqual({ text: "hi" });
+    });
+});
+
+describe("temp file cleanup", () => {
+    it("leaves no stray rejection when an upload's temp file cannot be removed", async () => {
+        const rejections: unknown[] = [];
+        const collect = (reason: unknown) => rejections.push(reason);
+        process.on("unhandledRejection", collect);
+        readBack.removeError = Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+        readBack.removed = [];
+        try {
+            const shareApp = express();
+            shareApp.post("/share", createShareTargetMiddleware(), (_req, res) => res.sendStatus(200));
+
+            await request(shareApp).post("/share").attach("files", Buffer.from("shared"), "shared.txt").expect(200);
+            await request(buildApp()).post("/import").attach("upload", Buffer.from("PK-zip-bytes"), "backup.zip").expect(200);
+            await request(buildApp()).post("/import").attach("upload", Buffer.from("<en-export/>"), "notes.enex").expect(200);
+
+            await vi.waitFor(() => expect(readBack.removed).toHaveLength(3));
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            expect(rejections).toEqual([]);
+        } finally {
+            readBack.removeError = undefined;
+            process.off("unhandledRejection", collect);
+            for (const filePath of readBack.removed) {
+                rmSync(filePath, { force: true });
+            }
+        }
     });
 });
 
@@ -342,10 +490,102 @@ describe("internalRoute without a result handler", () => {
         expect(res.body).toEqual({ message: "boom" });
     });
 
-    it("keeps the status of a rejected HttpError", async () => {
+    it("keeps the status of a rejected HttpError, and logs it as one line instead of an error", async () => {
+        const info = vi.spyOn(getLog(), "info");
+        const error = vi.spyOn(getLog(), "error");
+
         const res = await request(app).get("/no-handler/reject-http").timeout(2000).expect(404);
 
         expect(res.body).toEqual({ message: "missing" });
+        expect(error).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledExactlyOnceWith("get /no-handler/reject-http rejected with 404: 'missing'");
+        vi.restoreAllMocks();
+    });
+
+    it("still logs a failure that is not the client's as an error", async () => {
+        const error = vi.spyOn(getLog(), "error");
+
+        await request(app).get("/no-handler/reject").timeout(2000).expect(500);
+
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^get \/no-handler\/reject threw exception: 'boom', stack: Error: boom/));
+        vi.restoreAllMocks();
+    });
+});
+
+describe("internalRoute result handling", () => {
+    let app: express.Application;
+
+    beforeAll(() => {
+        route("get", "/result/:status", [], (req) => {
+            const status = Number(req.params.status);
+            return [ status, status === 204 ? "" : { status } ];
+        }, apiResultHandler);
+
+        route("get", "/result-handled", [], (_req, res) => {
+            res.triliumResponseHandled = true;
+            res.status(207).send("handled by the route");
+            return { ignored: true };
+        }, apiResultHandler);
+
+        route("get", "/result-text", [], () => "<img src=x onerror=alert(1)>", apiResultHandler);
+
+        route("get", "/result-typed-text", [], (_req, res) => {
+            res.setHeader("Content-Type", "text/css");
+            return "a { color: red; }";
+        }, apiResultHandler);
+
+        asyncRoute("get", "/result-late-failure", [], async (_req, res) => {
+            res.status(202).send("partial");
+            throw new Error("late failure");
+        }, apiResultHandler);
+
+        app = express();
+        app.use(router);
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("sends a [status, body] result with that status, and logs only an unsuccessful one", async () => {
+        const info = vi.spyOn(getLog(), "info");
+
+        expect((await request(app).get("/result/201").expect(201)).body).toEqual({ status: 201 });
+        await request(app).get("/result/204").expect(204);
+        expect((await request(app).get("/result/409").expect(409)).body).toEqual({ status: 409 });
+
+        expect(info.mock.calls.flat().filter((line) => String(line).includes("returned")))
+            .toEqual([ `GET /result/409 returned 409 with response {"status":409}` ]);
+    });
+
+    it("leaves the response a route already sent alone, and logs it without a length", async () => {
+        const logRequest = vi.spyOn(getLog(), "request");
+
+        const res = await request(app).get("/result-handled").expect(207);
+
+        expect(res.text).toBe("handled by the route");
+        expect(logRequest).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), expect.any(Number), 0);
+    });
+
+    it("logs a handler that fails after answering, without answering twice", async () => {
+        const error = vi.spyOn(getLog(), "error");
+
+        const res = await request(app).get("/result-late-failure").expect(202);
+
+        expect(res.text).toBe("partial");
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^get \/result-late-failure threw exception: 'late failure'/));
+    });
+});
+
+describe("internalRoute text results", () => {
+    it("sends a string as plain text, unless its handler set a type", async () => {
+        const app = express();
+        app.use(router);
+
+        const text = await request(app).get("/result-text").expect(200);
+        expect(text.headers["content-type"]).toBe("text/plain; charset=utf-8");
+        expect(text.text).toBe("<img src=x onerror=alert(1)>");
+
+        const typed = await request(app).get("/result-typed-text").expect(200);
+        expect(typed.headers["content-type"]).toBe("text/css; charset=utf-8");
     });
 });
 
@@ -356,6 +596,13 @@ describe("internalRoute response delivery", () => {
     beforeAll(async () => {
         route("get", "/delivery/large", [], () => ({ payload: "x".repeat(64 * 1024 * 1024) }), apiResultHandler);
         route("get", "/delivery/small", [], () => ({ ok: true }), apiResultHandler);
+        // Sends the head and the start of a 1024-byte body and holds back the rest, as a transfer
+        // that the client gives up on does.
+        route("get", "/delivery/stalled", [], () => ({}), (_req, res) => {
+            res.status(200).setHeader("Content-Type", "text/plain");
+            res.write("x".repeat(16));
+            return 1024;
+        });
 
         const app = express();
         app.use(router);
@@ -368,11 +615,10 @@ describe("internalRoute response delivery", () => {
         server.close();
     });
 
-    it("logs a client that disconnects before the response is delivered", async () => {
-        const info = vi.spyOn(getLog(), "info");
-
-        await new Promise<void>((resolve, reject) => {
-            const req = http.get({ port, path: "/delivery/large?logMarkerId=m1" }, (res) => {
+    /** Requests `path` and drops the connection as soon as the first bytes of the body arrive. */
+    function disconnectAfterFirstChunk(path: string) {
+        return new Promise<void>((resolve, reject) => {
+            const req = http.get({ port, path }, (res) => {
                 res.once("data", () => {
                     req.destroy();
                     resolve();
@@ -380,9 +626,31 @@ describe("internalRoute response delivery", () => {
             });
             req.on("error", (e: NodeJS.ErrnoException) => e.code === "ECONNRESET" ? resolve() : reject(e));
         });
+    }
+
+    it("logs a client that disconnects before the response is delivered", async () => {
+        const info = vi.spyOn(getLog(), "info");
+
+        await disconnectAfterFirstChunk("/delivery/stalled?logMarkerId=m1");
+
+        await vi.waitFor(() => expect(info).toHaveBeenCalledWith(
+            expect.stringMatching(/^Aborted 200 GET \/delivery\/stalled\?logMarkerId=m1 after \d+ms: /),
+        ));
+        expect(info.mock.calls.flat().filter((line) => String(line).startsWith("Aborted"))).toEqual([
+            expect.stringMatching(/: the client disconnected before receiving the 1024-byte response$/)
+        ]);
+        info.mockRestore();
+    });
+
+    // Windows accepts the whole 64 MiB write into the socket at once, even over loopback with a
+    // client that reads nothing, so the response counts as finished before the client disconnects.
+    it.skipIf(process.platform === "win32")("logs a client that disconnects during a large transfer", async () => {
+        const info = vi.spyOn(getLog(), "info");
+
+        await disconnectAfterFirstChunk("/delivery/large?logMarkerId=m2");
 
         await vi.waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringMatching(
-            /^Aborted 200 GET \/delivery\/large\?logMarkerId=m1 after \d+ms: the client disconnected before receiving the \d+-byte response$/
+            /^Aborted 200 GET \/delivery\/large\?logMarkerId=m2 after \d+ms: the client disconnected before receiving the \d+-byte response$/
         )));
         info.mockRestore();
     });

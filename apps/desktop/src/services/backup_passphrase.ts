@@ -6,6 +6,8 @@ import fs from "fs";
 import { t } from "i18next";
 import path from "path";
 
+import { isKeyringAvailable } from "./os_keyring";
+
 /**
  * The passphrase lives outside the database on purpose: the database is what a backup wraps, so a
  * passphrase kept there would travel inside the very container it protects, and would sync to every
@@ -14,35 +16,19 @@ import path from "path";
 const PASSPHRASE_PATH = path.join(dataDirs.TRILIUM_DATA_DIR, "backup-passphrase.bin");
 const TEMP_PATH = `${PASSPHRASE_PATH}.tmp`;
 
-/**
- * Whether the OS has somewhere safe to keep the passphrase.
- *
- * `isEncryptionAvailable()` alone is not enough. On Linux without a keyring the selected backend is
- * `basic_text`, which "encrypts" with a hardcoded password, so the file would be plaintext in all
- * but name. Both that and the backend name are only meaningful once the app is ready.
- */
-export function isKeyringAvailable(): boolean {
-    if (!electron.app.isReady() || !electron.safeStorage.isEncryptionAvailable()) {
-        return false;
-    }
-
-    return process.platform !== "linux"
-        || electron.safeStorage.getSelectedStorageBackend() !== "basic_text";
-}
-
 export function isPassphraseSet(): boolean {
     return fs.existsSync(PASSPHRASE_PATH);
 }
 
-export function getBackupPassphraseStatus(): BackupPassphraseStatus {
-    return { available: isKeyringAvailable(), set: isPassphraseSet() };
+export async function getBackupPassphraseStatus(): Promise<BackupPassphraseStatus> {
+    return { available: await isKeyringAvailable(), set: isPassphraseSet() };
 }
 
 /**
  * Stores a passphrase, replacing any existing one. Returns `false` when there is no keyring to use.
  */
 export async function storeBackupPassphrase(passphrase: string): Promise<boolean> {
-    if (!isKeyringAvailable() || !passphrase) {
+    if (!passphrase || !await isKeyringAvailable()) {
         return false;
     }
 
@@ -61,24 +47,15 @@ export function clearBackupPassphrase(): void {
 }
 
 /**
- * Takes on the passphrase a restored backup was locked with, or lets the stored one go when the
- * backup brought none.
+ * Takes on the passphrase a restored backup was locked with.
  *
  * Unlike the renderer's way in, this asks nothing first. What the user typed to open the backup is
  * a password for this database, given moments ago and for this purpose; the confirmation on the
  * options screen guards against a password being changed behind someone's back, and here there is
- * nobody's back to go behind.
- *
- * Clearing is the honest answer to a backup with no passphrase to take: the stored one belongs to a
- * database that is no longer here, and going on encrypting with it produces backups the user cannot
- * open. Encrypted backups then fall back to unencrypted and local, which says so out loud.
+ * nobody's back to go behind. Only `handleClear()` clears the passphrase, after the OS dialog.
  */
-export async function adoptBackupPassphrase(passphrase: string | null): Promise<void> {
-    if (passphrase) {
-        await storeBackupPassphrase(passphrase);
-    } else {
-        clearBackupPassphrase();
-    }
+export async function adoptBackupPassphrase(passphrase: string): Promise<void> {
+    await storeBackupPassphrase(passphrase);
 }
 
 /**
@@ -89,7 +66,7 @@ export async function adoptBackupPassphrase(passphrase: string | null): Promise<
  * ciphertext is bound to the user account that wrote it.
  */
 export async function getBackupPassphrase(): Promise<string | null> {
-    if (!isPassphraseSet() || !isKeyringAvailable()) {
+    if (!isPassphraseSet() || !await isKeyringAvailable()) {
         return null;
     }
 
@@ -146,13 +123,13 @@ export function registerBackupPassphraseIpcHandlers(): void {
     electron.ipcMain.handle("backup-passphrase-clear", handleClear);
 }
 
-function handleStatus(): BackupPassphraseStatus {
+function handleStatus(): Promise<BackupPassphraseStatus> {
     return getBackupPassphraseStatus();
 }
 
 async function handleSet(_event: unknown, passphrase: string): Promise<BackupPassphraseChange> {
     // Nothing to confirm when it could not be honoured anyway.
-    if (!isKeyringAvailable() || !passphrase) {
+    if (!passphrase || !await isKeyringAvailable()) {
         return "unavailable";
     }
     if (!await confirmChange("set")) {

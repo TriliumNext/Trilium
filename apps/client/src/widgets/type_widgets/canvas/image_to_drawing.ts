@@ -1,9 +1,11 @@
 import type { FileId } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import {
-    CANVAS_ATTACHMENT_MIME, CANVAS_ATTACHMENT_TITLE, EMPTY_CANVAS_CONTENT, imageExtensionForMime,
-    isAcceptedImageMime
-} from "@triliumnext/commons";
+    imageExtensionForMime, isAcceptedImageMime
+} from "@triliumnext/commons/src/lib/image_mimes.js";
+import {
+    CANVAS_ATTACHMENT_MIME, CANVAS_ATTACHMENT_TITLE, EMPTY_CANVAS_CONTENT
+} from "@triliumnext/commons/src/lib/notes.js";
 
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
@@ -73,7 +75,8 @@ async function savePicture(
     await saveDrawingPicture(drawing, content, { [file.id]: file });
 }
 
-async function fetchImage(src: string) {
+/** Fetches the image at `src`, refusing anything that is not an image the app accepts. */
+export async function fetchImage(src: string) {
     const response = await fetch(src);
     const image = await response.blob();
     if (!response.ok || !isAcceptedImageMime(image.type)) {
@@ -82,7 +85,8 @@ async function fetchImage(src: string) {
     return image;
 }
 
-async function getNaturalSize(image: Blob) {
+/** Reads the natural size of `image`, refusing one without any. */
+export async function getNaturalSize(image: Blob) {
     const url = URL.createObjectURL(image);
     try {
         const element = new Image();

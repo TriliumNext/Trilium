@@ -7,20 +7,47 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 const translate = vi.hoisted(() => (key: string) => `t:${key}`);
 vi.mock("@excalidraw/excalidraw", () => ({
     useI18n: () => ({ t: translate, langCode: "en" }),
-    getCommonBounds: ([ { x, y, width, height } ]: FakeElement[]) => [ x, y, x + width, y + height ]
+    getCommonBounds: (elements: FakeElement[]) => [
+        Math.min(...elements.map(({ x }) => x)),
+        Math.min(...elements.map(({ y }) => y)),
+        Math.max(...elements.map(({ x, width }) => x + width)),
+        Math.max(...elements.map(({ y, height }) => y + height))
+    ]
 }));
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+const chooseNote = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
+vi.mock("../../../services/dialog", () => ({ default: { chooseNote } }));
+const showMessage = vi.hoisted(() => vi.fn());
+vi.mock("../../../services/toast", () => ({ default: { showMessage } }));
+/** What `createNoteElements()` creates, which `note_elements.spec.ts` covers. */
+const added = vi.hoisted(() => ({ elements: [ { id: "element0" } ], files: [] }));
+const createNoteElements = vi.hoisted(() => vi.fn(async () => added));
+const addNoteElements = vi.hoisted(() => vi.fn());
+const linkText = vi.hoisted(() => ({ id: "link" }));
+const createNoteLinkElement = vi.hoisted(() => vi.fn(async () => linkText));
+const linkElements = vi.hoisted(() => vi.fn());
+vi.mock("./note_elements", () => ({
+    createNoteElements, addNoteElements, createNoteLinkElement, linkElements,
+    getMaxImageSize: () => ({ width: 640, height: 320 }),
+    // The middle of the 800 × 400 view, scrolled by 10, 20.
+    getViewCenter: () => ({ x: 390, y: 180 })
+}));
 
-const { default: CanvasEmbedTools, CanvasTools } = await import("./CanvasEmbedTools");
+const { default: CanvasEmbedTools, CanvasTools, NO_TOOL } = await import("./CanvasEmbedTools");
 const {
     getContentEmbedTools, registerContentEmbedTools, watchContentEmbedTools
 } = await import("../text/content_embed_tools");
 
 const MAIN_TOOL_IDS = [
     "hand", "selection", "rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text",
-    "image", "eraser"
+    "eraser", "laser"
 ];
-const EXTRA_TOOL_IDS = [ "frame", "embeddable" ];
+const INSERT_TOOL_IDS = [ "image", "frame", "embeddable" ];
+/** The keys that Excalidraw binds to the tools, which their buttons and menu entries show. */
+const KEYSTROKES: Record<string, string> = {
+    lock: "Q", hand: "H", selection: "V", rectangle: "R", diamond: "D", ellipse: "O", arrow: "A",
+    line: "L", freedraw: "P", text: "T", image: "9", eraser: "E", frame: "F", laser: "K"
+};
 const ICON = expect.stringContaining("<svg");
 
 describe("CanvasEmbedTools", () => {
@@ -53,7 +80,7 @@ describe("CanvasEmbedTools", () => {
             return root ? registerContentEmbedTools(root, tools) : undefined;
         }, [ tools ]);
         return (
-            <figure className="include-note" data-box-size="medium">
+            <figure className="include-note" data-box-size="resizable">
                 <div className="include-note-content">
                     <div ref={rootRef}>
                         <div className="excalidraw-container" tabIndex={0} />
@@ -88,68 +115,111 @@ describe("CanvasEmbedTools", () => {
 
         expect(getContentEmbedTools(document.createElement("figure"))).toBeNull();
         expect(provider.hiddenToolbarItems).toEqual([
-            "contentEmbedBoxSizeDropdown", "toggleContentEmbedTitle", "convertEmbedToLink"
+            "contentEmbedBoxSizeDropdown", "contentEmbedPositionDropdown"
         ]);
-        expect(provider.hasEditableFlag).toBe(true);
+        expect(provider.hiddenToolbarItemsWhileEditable).toEqual([ "toggleContentEmbedEditable" ]);
+        expect([ provider.hasEditableFlag, provider.hasPositions ]).toEqual([ true, true ]);
+        expect(provider.toolbarTitle).toBe("note_types.canvas");
         const tools = provider.getTools();
         const count = MAIN_TOOL_IDS.length;
         expect(tools[0]).toEqual({
-            id: "lock", label: "t:toolBar.lock", icon: ICON, isOn: false, group: "lock"
+            id: "lock", label: "t:toolBar.lock", icon: ICON, keystroke: "Q", isOn: false,
+            group: "lock"
         });
-        expect(tools.slice(1, count + 1)).toEqual(MAIN_TOOL_IDS.map((id) => ({
+        expect(tools[1]).toEqual({
+            id: "noTool", label: "canvas.no_tool", icon: ICON, isOn: false, group: "tools"
+        });
+        expect(tools.slice(2, count + 2)).toEqual(MAIN_TOOL_IDS.map((id) => ({
             id,
             label: `t:toolBar.${id}`,
             icon: ICON,
+            keystroke: KEYSTROKES[id],
             isOn: id === "selection",
             group: "tools"
         })));
         expect(tools.find((tool) => tool.id === "diamond")?.icon).toContain("rotate(45)");
-        expect(tools[count + 1]).toEqual({
-            id: "moreTools",
-            label: "t:toolBar.extraTools",
+        expect(tools[count + 2]).toEqual({
+            id: "insert",
+            label: "canvas.insert",
             icon: ICON,
             isOn: false,
-            group: "moreTools",
+            group: "insert",
             children: [
-                ...EXTRA_TOOL_IDS.map((id) => ({
+                // What asks for something to insert comes first, as in a handwriting note.
+                {
+                    id: "image", label: "canvas.insert_image", icon: ICON, keystroke: "9",
+                    isOn: false
+                },
+                { id: "insertNote", label: "canvas.insert_note", icon: ICON },
+                { id: "insertNoteLink", label: "canvas.insert_note_link", icon: ICON },
+                ...INSERT_TOOL_IDS.filter((id) => id !== "image").map((id) => ({
                     id,
                     label: `t:toolBar.${id}`,
-                    isOn: id === "selection"
+                    icon: ICON,
+                    keystroke: KEYSTROKES[id],
+                    isOn: false
                 })),
+                {
+                    id: "mermaidToExcalidraw",
+                    label: "t:toolBar.mermaidToExcalidraw",
+                    icon: ICON,
+                    group: "generate"
+                }
+            ]
+        });
+        // The commands of Excalidraw's main menu, which a drawing in a text note does not have.
+        expect(tools[count + 3]).toEqual({
+            id: "moreActions",
+            label: "common.more_actions",
+            icon: ICON,
+            group: "moreActions",
+            children: [
                 {
                     id: "exportImage",
                     label: "t:buttons.exportImage",
                     keystroke: "Ctrl+Shift+E",
                     group: "export"
                 },
-                {
-                    id: "searchMenu",
-                    label: "t:search.title",
-                    keystroke: "Ctrl+F",
-                    group: "canvas"
-                },
-                { id: "library", label: "t:toolBar.library", group: "canvas" },
+                { id: "searchMenu", label: "t:search.title", group: "canvas" },
+                { id: "library", label: "t:toolBar.library", icon: ICON, group: "canvas" },
                 { id: "help", label: "t:helpDialog.title", keystroke: "?", group: "canvas" }
             ]
         });
-        expect(tools.slice(count + 2)).toEqual([
-            { id: "undo", label: "t:buttons.undo", icon: ICON, isEnabled: true, group: "history" },
-            { id: "redo", label: "t:buttons.redo", icon: ICON, isEnabled: false, group: "history" },
+        expect(tools.slice(count + 4)).toEqual([
+            {
+                id: "undo", label: "t:buttons.undo", icon: ICON, keystroke: "Ctrl+Z",
+                isEnabled: true, group: "history"
+            },
+            {
+                id: "redo", label: "t:buttons.redo", icon: ICON, keystroke: "Ctrl+Shift+Z",
+                isEnabled: false, group: "history"
+            },
             {
                 id: "zoomOut",
                 label: "t:buttons.zoomOut",
                 icon: ICON,
+                keystroke: "Ctrl+-",
                 isEnabled: true,
                 group: "zoom"
             },
             {
-                id: "resetZoom",
-                label: "t:buttons.resetZoom",
+                id: "zoomMenu",
+                label: "canvas.zoom",
                 text: "100%",
                 class: "canvas-drawing-zoom-level",
-                group: "zoom"
+                group: "zoom",
+                children: [
+                    {
+                        id: "zoomToFit", label: "canvas.zoom_to_fit", keystroke: "Shift+1",
+                        isEnabled: false
+                    },
+                    { id: "resetZoom", label: "t:buttons.resetZoom", keystroke: "Ctrl+0" }
+                ]
             },
-            { id: "zoomIn", label: "t:buttons.zoomIn", icon: ICON, isEnabled: true, group: "zoom" }
+            {
+                id: "zoomIn", label: "t:buttons.zoomIn", icon: ICON, keystroke: "Ctrl++",
+                isEnabled: true, group: "zoom"
+            }
         ]);
 
         await act(async () => render(null, container));
@@ -202,24 +272,34 @@ describe("CanvasEmbedTools", () => {
 
         api.change({ activeTool: { type: "frame", locked: true } });
         expect(listener).toHaveBeenCalledTimes(3);
-        expect(getOn()).toEqual([ "lock", "moreTools", "frame" ]);
+        expect(getOn()).toEqual([ "lock", "insert", "frame" ]);
+
+        api.change({ activeTool: { type: "custom", customType: "none", locked: false } });
+        expect(listener).toHaveBeenCalledTimes(4);
+        expect(getOn()).toEqual([ "noTool" ]);
 
         api.change({ zoom: { value: 30 } });
-        expect(listener).toHaveBeenCalledTimes(4);
+        expect(listener).toHaveBeenCalledTimes(5);
         expect(getEnabled()).toEqual([
-            "undo:true", "redo:false", "zoomOut:true", "resetZoom:true", "zoomIn:false"
+            "undo:true", "redo:false", "zoomOut:true", "zoomMenu:true", "zoomIn:false"
         ]);
-        expect(provider.getTools().find((tool) => tool.id === "resetZoom")?.text).toBe("3000%");
+        const getZoomMenu = () => provider.getTools().find((tool) => tool.id === "zoomMenu");
+        expect(getZoomMenu()?.text).toBe("3000%");
+
+        api.setElements([ { type: "line", locked: false, x: 0, y: 0, width: 10, height: 10 } ]);
+        api.change({});
+        expect(listener).toHaveBeenCalledTimes(6);
+        expect(getZoomMenu()?.children?.[0]?.isEnabled).toBe(true);
 
         await act(async () => {
             container.querySelector("[data-testid=button-redo]")?.removeAttribute("disabled");
         });
-        expect(listener).toHaveBeenCalledTimes(5);
+        expect(listener).toHaveBeenCalledTimes(7);
         expect(getEnabled()).toContain("redo:true");
 
         unsubscribe();
         api.change({ zoom: { value: 0.1 } });
-        expect(listener).toHaveBeenCalledTimes(5);
+        expect(listener).toHaveBeenCalledTimes(7);
         expect(getEnabled()).toContain("zoomOut:false");
     });
 
@@ -238,11 +318,11 @@ describe("CanvasEmbedTools", () => {
             id: "fullscreen", label: "common.fullscreen", icon: ICON, group: "zoom"
         });
         // The sizes whose title row has a fullscreen button.
-        const offeredBySize = [ "small", "full", "medium" ].map((size) => {
+        const offeredBySize = [ "compact", "full", "resizable" ].map((size) => {
             embed.dataset.boxSize = size;
             return `${size}:${getLastTool()?.id === "fullscreen"}`;
         });
-        expect(offeredBySize).toEqual([ "small:false", "full:true", "medium:true" ]);
+        expect(offeredBySize).toEqual([ "compact:false", "full:true", "resizable:true" ]);
 
         provider.execute("fullscreen");
         expect(box.requestFullscreen).toHaveBeenCalledOnce();
@@ -253,7 +333,7 @@ describe("CanvasEmbedTools", () => {
     it("offers and runs fullscreen alone without Excalidraw, as for a picture", () => {
         const embed = document.createElement("figure");
         embed.className = "include-note";
-        Object.assign(embed.dataset, { hideTitle: "true", boxSize: "medium" });
+        Object.assign(embed.dataset, { hideTitle: "true", boxSize: "resizable" });
         const box = document.createElement("div");
         box.className = "include-note-content";
         box.requestFullscreen = vi.fn(async () => {});
@@ -281,6 +361,9 @@ describe("CanvasEmbedTools", () => {
         provider.execute("frame");
         expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "frame" });
 
+        provider.execute("noTool");
+        expect(api.setActiveTool).toHaveBeenLastCalledWith(NO_TOOL);
+
         provider.execute("lock");
         expect(api.updateScene).toHaveBeenLastCalledWith({
             appState: { activeTool: expect.objectContaining({ type: "selection", locked: true }) }
@@ -305,15 +388,185 @@ describe("CanvasEmbedTools", () => {
             appState: { scrollX: 210, scrollY: 120, zoom: { value: 1 } }
         });
 
-        provider.execute("magicframe");
-        provider.execute("laser");
-        provider.execute("moreTools");
-        expect(api.setActiveTool).toHaveBeenCalledTimes(2);
+        // Fits the shapes in the 800 × 400 view and centers them, as Excalidraw's zoom to fit does.
+        provider.execute("zoomToFit");
         expect(api.updateScene).toHaveBeenCalledTimes(3);
+        api.setElements([ { type: "line", locked: false, x: 0, y: 0, width: 1600, height: 400 } ]);
+        provider.execute("zoomToFit");
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { zoom: { value: 0.5 }, scrollX: 0, scrollY: 200 }
+        });
+
+        provider.execute("laser");
+        expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "laser" });
+
+        provider.execute("magicframe");
+        provider.execute("insert");
+        provider.execute("moreActions");
+        provider.execute("zoomMenu");
+        expect(api.setActiveTool).toHaveBeenCalledTimes(4);
+        expect(api.updateScene).toHaveBeenCalledTimes(4);
     });
 
-    it("opens the export, the search, the library and the help from the menu", async () => {
+    it("fits the shapes beside the panels that cover the drawing", async () => {
+        const { embed, provider } = await mount();
+        const drawing = embed.querySelector<HTMLElement>(".excalidraw-container");
+        const root = drawing?.parentElement;
+        expect(drawing).not.toBeNull();
+        expect(root).not.toBeNull();
+        const properties = document.createElement("div");
+        properties.className = "App-menu__left";
+        const library = document.createElement("div");
+        library.className = "default-sidebar";
+        root?.append(properties, library);
+        // An 800 × 400 drawing at 100, the properties over its left 200, the library beside it.
+        const placeAt = (element: HTMLElement | null | undefined, left: number, width: number) =>
+            element && vi.spyOn(element, "getBoundingClientRect")
+                .mockReturnValue(new DOMRect(left, 0, width, 400));
+        placeAt(drawing, 100, 800);
+        placeAt(properties, 100, 200);
+        placeAt(library, 910, 300);
+
+        api.setElements([ { type: "line", locked: false, x: 0, y: 0, width: 1200, height: 400 } ]);
+        provider.execute("zoomToFit");
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { zoom: { value: 0.5 }, scrollX: 400, scrollY: 200 }
+        });
+    });
+
+    it("fits the shapes above the properties of a narrow drawing", async () => {
+        const { embed, provider } = await mount();
+        const drawing = embed.querySelector<HTMLElement>(".excalidraw-container");
+        const root = drawing?.parentElement;
+        expect(drawing).not.toBeNull();
+        expect(root).not.toBeNull();
+        const properties = document.createElement("div");
+        properties.className = "App-menu__left";
+        root?.append(properties);
+        // An 800 × 400 drawing at 100, the properties a sheet across it from 240 down.
+        const place = (element: HTMLElement | null | undefined, rect: DOMRect) =>
+            element && vi.spyOn(element, "getBoundingClientRect").mockReturnValue(rect);
+        place(drawing, new DOMRect(100, 0, 800, 400));
+        place(properties, new DOMRect(100, 240, 800, 140));
+
+        api.setElements([ { type: "line", locked: false, x: 0, y: 0, width: 800, height: 400 } ]);
+        provider.execute("zoomToFit");
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: {
+                zoom: { value: 0.6 },
+                scrollX: expect.closeTo(800 / 2 / 0.6 - 400),
+                scrollY: expect.closeTo(240 / 2 / 0.6 - 200)
+            }
+        });
+    });
+
+    it("shows a chosen note in the middle of the view, but not the drawing's own", async () => {
         const { provider } = await mount();
+        // The provider is the `CanvasTools` of the drawing.
+        (provider as InstanceType<typeof CanvasTools>).setNoteId("self");
+
+        chooseNote.mockResolvedValueOnce("other");
+        provider.execute("insertNote");
+        await vi.waitFor(() => {
+            expect(addNoteElements).toHaveBeenCalledExactlyOnceWith(api.api, added);
+        });
+        expect(createNoteElements).toHaveBeenCalledExactlyOnceWith(
+            [ "other" ], 390, 180, { width: 640, height: 320 }
+        );
+
+        chooseNote.mockResolvedValueOnce("self");
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(showMessage).toHaveBeenCalledWith("canvas.insert_note_self"));
+        chooseNote.mockResolvedValueOnce(null);
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(chooseNote).toHaveBeenCalledTimes(3));
+        expect(addNoteElements).toHaveBeenCalledOnce();
+    });
+
+    it("links the selection to a chosen note, or adds a title that links to it", async () => {
+        const { provider } = await mount();
+        addNoteElements.mockClear();
+
+        api.change({ selectedElementIds: { a: true, b: false } });
+        chooseNote.mockResolvedValueOnce("target");
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => {
+            expect(linkElements)
+                .toHaveBeenCalledExactlyOnceWith(api.api, new Set([ "a" ]), "target");
+        });
+        expect(createNoteLinkElement).not.toHaveBeenCalled();
+
+        api.change({ selectedElementIds: {} });
+        chooseNote.mockResolvedValueOnce("target");
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => {
+            expect(addNoteElements).toHaveBeenCalledExactlyOnceWith(api.api, {
+                elements: [ linkText ], files: []
+            });
+        });
+        expect(createNoteLinkElement).toHaveBeenCalledExactlyOnceWith(
+            "target", 390, 180, expect.objectContaining({ selectedElementIds: {} })
+        );
+
+        chooseNote.mockResolvedValueOnce(null);
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => expect(chooseNote).toHaveBeenCalledTimes(3));
+        expect(linkElements).toHaveBeenCalledOnce();
+        expect(addNoteElements).toHaveBeenCalledOnce();
+    });
+
+    it("adds nothing once the editor shows another note", async () => {
+        const { provider } = await mount();
+        const tools = provider as InstanceType<typeof CanvasTools>;
+        const settle = () => new Promise((r) => setTimeout(r));
+        addNoteElements.mockClear();
+        createNoteElements.mockClear();
+        createNoteLinkElement.mockClear();
+
+        // Switched while the note chooser is open.
+        tools.setNoteId("canvasA");
+        let choose: (noteId: string) => void = () => {};
+        chooseNote.mockImplementationOnce(() => new Promise((r) => { choose = r; }));
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(chooseNote).toHaveBeenCalled());
+        tools.setNoteId("canvasB");
+        choose("other");
+        await settle();
+        expect(createNoteElements).not.toHaveBeenCalled();
+
+        // Switched while the chosen note loads.
+        tools.setNoteId("canvasA");
+        let load: (value: typeof added) => void = () => {};
+        createNoteElements.mockImplementationOnce(() => new Promise((r) => { load = r; }));
+        chooseNote.mockResolvedValueOnce("other");
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(createNoteElements).toHaveBeenCalledOnce());
+        tools.setNoteId("canvasB");
+        load(added);
+        await settle();
+
+        // Switched while the title of a linked note loads.
+        tools.setNoteId("canvasA");
+        api.change({ selectedElementIds: {} });
+        let loadLink: (value: typeof linkText) => void = () => {};
+        createNoteLinkElement.mockImplementationOnce(() => new Promise((r) => { loadLink = r; }));
+        chooseNote.mockResolvedValueOnce("target");
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => expect(createNoteLinkElement).toHaveBeenCalledOnce());
+        tools.setNoteId("canvasB");
+        loadLink(linkText);
+        await settle();
+
+        expect(addNoteElements).not.toHaveBeenCalled();
+    });
+
+    it("opens Mermaid, the export, the search, the library and the help", async () => {
+        const { provider } = await mount();
+
+        provider.execute("mermaidToExcalidraw");
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { openDialog: { name: "ttd", tab: "mermaid" } }
+        });
 
         provider.execute("exportImage");
         expect(api.updateScene).toHaveBeenLastCalledWith({
@@ -327,13 +580,15 @@ describe("CanvasEmbedTools", () => {
         });
 
         provider.execute("library");
-        expect(api.toggleSidebar).toHaveBeenLastCalledWith({ name: "default" });
+        expect(api.toggleSidebar).toHaveBeenLastCalledWith({
+            name: "default", tab: "library", force: true
+        });
 
         provider.execute("help");
         expect(api.updateScene).toHaveBeenLastCalledWith({
             appState: { openDialog: { name: "help" } }
         });
-        expect(api.updateScene).toHaveBeenCalledTimes(2);
+        expect(api.updateScene).toHaveBeenCalledTimes(3);
         expect(api.toggleSidebar).toHaveBeenCalledTimes(2);
     });
 
@@ -345,6 +600,17 @@ describe("CanvasEmbedTools", () => {
         expect(api.updateScene).toHaveBeenLastCalledWith({
             appState: { zoom: { value: 1 }, scrollX: 0, scrollY: 0 }
         });
+
+        api.setElements([
+            { type: "image", locked: true, x: 0, y: 0, width: 800, height: 400 },
+            { type: "rectangle", locked: false, x: 800, y: 0, width: 800, height: 400 }
+        ]);
+        api.change({ zoom: { value: 2 }, scrollX: -100, scrollY: -100 });
+        provider.execute("zoomToFit");
+        expect(api.updateScene).toHaveBeenCalledTimes(2);
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { zoom: { value: 1 }, scrollX: 0, scrollY: 0 }
+        });
     });
 
     it("offers and runs only the zoom while the drawing is read-only", async () => {
@@ -352,10 +618,10 @@ describe("CanvasEmbedTools", () => {
         const listener = vi.fn();
         provider.subscribe(listener);
         const getIds = () => provider.getTools().map((tool) => tool.id);
-        expect(getIds()).toEqual([ "zoomOut", "resetZoom", "zoomIn" ]);
+        expect(getIds()).toEqual([ "zoomOut", "zoomMenu", "zoomIn" ]);
         expect(provider.hasEditableFlag).toBe(true);
 
-        for (const id of [ "rectangle", "frame", "lock", "undo", "help", "library" ]) {
+        for (const id of [ "rectangle", "frame", "noTool", "lock", "undo", "help", "library" ]) {
             provider.execute(id);
         }
         expect(api.setActiveTool).not.toHaveBeenCalled();
@@ -371,7 +637,8 @@ describe("CanvasEmbedTools", () => {
         await mount(true);
         expect(listener).toHaveBeenCalledTimes(1);
         expect(getIds()).toEqual([
-            "lock", ...MAIN_TOOL_IDS, "moreTools", "undo", "redo", "zoomOut", "resetZoom", "zoomIn"
+            "lock", "noTool", ...MAIN_TOOL_IDS, "insert", "moreActions", "undo", "redo", "zoomOut",
+            "zoomMenu", "zoomIn"
         ]);
     });
 });
@@ -387,12 +654,13 @@ interface FakeElement {
 }
 
 interface FakeAppState {
-    activeTool: { type: string; locked: boolean };
+    activeTool: { type: string; customType?: string; locked: boolean };
     zoom: { value: number };
     scrollX: number;
     scrollY: number;
     width: number;
     height: number;
+    selectedElementIds?: Record<string, boolean>;
 }
 
 /** An Excalidraw API whose app state the spec changes. */

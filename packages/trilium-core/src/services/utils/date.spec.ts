@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import * as cls from "../context.js";
 import date from "./date.js";
@@ -31,6 +31,36 @@ describe("date utils", () => {
             expect(result).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/);
             // it should describe roughly the current moment
             expect(Math.abs(Date.parse(result.replace(" ", "T")) - Date.now())).toBeLessThan(5000);
+        });
+    });
+
+    describe("parseFixedUtcDateTime", () => {
+        it("reads the form that Becca writes, with either separator, as Date.parse() does", () => {
+            for (let step = 0; step < 2000; step++) {
+                const ms = Date.UTC(1000, 0, 1) + step * 141_998_765_431;
+                const iso = new Date(ms).toISOString();
+                expect(date.parseFixedUtcDateTime(iso, "T")).toBe(ms);
+                expect(date.parseFixedUtcDateTime(iso.replace("T", " "), " ")).toBe(ms);
+            }
+            expect(date.parseFixedUtcDateTime("2024-02-29 23:59:59.999Z", " "))
+                .toBe(Date.parse("2024-02-29T23:59:59.999Z"));
+        });
+
+        it("gives null for other text, a day that does not exist, and a year before 1000", () => {
+            for (const text of [
+                "2026-12-05T12:00:00.000Z", "2026-12-05 12:00:00.000", "2026-12-05 12:00:00Z",
+                "2026/12/05 12:00:00.000Z", "2026-12-05 12-00:00.000Z", "2026-12-05 12:00-00.000Z",
+                "2026-12-05 12:00:00,000Z", "2026-12-05 12:00:00.000+", "2026-1x-05 12:00:00.000Z",
+                "2026-00-05 12:00:00.000Z", "2026-13-05 12:00:00.000Z", "2026-12-00 12:00:00.000Z",
+                "2026-12-32 12:00:00.000Z", "2023-02-29 12:00:00.000Z", "1900-02-29 12:00:00.000Z",
+                "2026-12-05 24:00:00.000Z", "2026-12-05 12:60:00.000Z", "2026-12-05 12:00:60.000Z",
+                "2026-12-05 12:00:00.00xZ", "0999-12-05 12:00:00.000Z", "2026-12-05 1a:00:00.000Z",
+                "2026-12-05 12:0a:00.000Z", "2026-12-05 12:00:0a.000Z", "2026-12-0a 12:00:00.000Z",
+                "202a-12-05 12:00:00.000Z"
+            ]) {
+                expect(date.parseFixedUtcDateTime(text, " "), text).toBeNull();
+            }
+            expect(date.parseFixedUtcDateTime("2000-02-29 12:00:00.000Z", " ")).not.toBeNull();
         });
     });
 
@@ -195,6 +225,19 @@ describe("date utils", () => {
                 return date.localNowDate();
             });
             expect(result).toBe("2023-08-21");
+        });
+
+        it("zero-pads single-digit months and days only", () => {
+            vi.useFakeTimers({ toFake: [ "Date" ] });
+            try {
+                vi.setSystemTime(new Date(2024, 10, 25, 12));
+                expect(cls.init(() => date.localNowDate())).toBe("2024-11-25");
+
+                vi.setSystemTime(new Date(2024, 0, 5, 12));
+                expect(cls.init(() => date.localNowDate())).toBe("2024-01-05");
+            } finally {
+                vi.useRealTimers();
+            }
         });
     });
 });

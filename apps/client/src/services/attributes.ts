@@ -1,4 +1,9 @@
-import { AttributeType, BUILTIN_ATTRIBUTES, type BuiltinLabel, type DefinitionObject, type LabelType, promotedAttributeDefinitionParser } from "@triliumnext/commons";
+import type {
+    AttributeChange, AttributeType, BuiltinLabel, DefinitionObject, LabelType
+} from "@triliumnext/commons";
+import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
+import { isLabelOrTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
+import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 
 import type FAttribute from "../entities/fattribute.js";
 import type FNote from "../entities/fnote.js";
@@ -110,9 +115,18 @@ async function removeAttributeById(noteId: string, attributeId: string) {
     await server.remove(`notes/${noteId}/attributes/${attributeId}`);
 }
 
-export async function removeOwnedAttributesByNameOrType(note: FNote, type: AttributeType, name: string) {
+/**
+ * Removes the attributes of a type and name that the note owns. Inherited ones stay.
+ *
+ * @param value the value to match; without it, attributes of any value are removed.
+ */
+export async function removeOwnedAttributesByNameOrType(
+    note: FNote, type: AttributeType, name: string, value?: string
+) {
     for (const attr of note.getOwnedAttributes()) {
-        if (attr.type === type && attr.name === name) {
+        const isMatch = attr.type === type && attr.name === name
+            && (value === undefined || attr.value === value);
+        if (isMatch) {
             await server.remove(`notes/${note.noteId}/attributes/${attr.attributeId}`);
         }
     }
@@ -155,10 +169,12 @@ async function removeOwnedRelationByName(note: FNote, relationName: string) {
 /**
  * Sets the labels of one name on a note to exactly `values`, for a field holding a set of them.
  *
- * The labels already there are reused in order, so taking a value out of the middle of a set renames
- * the ones after it rather than deleting and recreating the lot — which keeps their positions, and
- * with them the order the set reads in. Only owned labels are touched: an inherited one belongs to
- * the note it is written on.
+ * Writes as few labels as it can while keeping the order the set reads in: a value that stays
+ * keeps its label untouched, a removed value deletes its own label, and a replaced value rewrites
+ * the label in its place. A new label is always created after the others, so a value inserted
+ * before a kept one rewrites the labels that follow it. Each write runs `runOnAttributeChange` on
+ * the label it touches. Only owned labels are touched: an inherited one belongs to the note it is
+ * written on.
  */
 export async function setLabelValues(note: FNote, name: string, values: string[], componentId?: string) {
     await setAttributeValues(note, "label", name, values, componentId);
@@ -175,22 +191,71 @@ export async function setRelationValues(note: FNote, name: string, values: strin
 async function setAttributeValues(note: FNote, type: "label" | "relation", name: string, values: string[], componentId?: string) {
     const existing = type === "label" ? note.getOwnedLabels(name) : note.getOwnedRelations(name);
 
-    for (const [ index, value ] of values.entries()) {
-        const attributeId = existing[index]?.attributeId;
-        if (existing[index]?.value === value) {
-            continue;
+    for (const write of planValueWrites(existing.map((attr) => attr.value), values)) {
+        const attributeId = write.index !== undefined
+            ? existing[write.index].attributeId
+            : undefined;
+        if (write.kind === "remove") {
+            await server.remove(`notes/${note.noteId}/attributes/${attributeId}`, componentId);
+        } else {
+            await server.put(
+                `notes/${note.noteId}/attribute`,
+                { attributeId, type, name, value: write.value },
+                componentId
+            );
         }
-        await server.put(
-            `notes/${note.noteId}/attribute`,
-            { attributeId, type, name, value },
-            componentId
-        );
+    }
+}
+
+type ValueWrite =
+    | { kind: "remove"; index: number }
+    | { kind: "put"; index: number | undefined; value: string };
+
+/**
+ * Lists the fewest writes that turn the attribute values `current` into `wanted`, in order.
+ *
+ * Each existing attribute either keeps its value, is rewritten or is removed, and the attributes
+ * it keeps hold the start of `wanted` in order. The rest of `wanted` is created, since the server
+ * adds a new attribute after the note's other attributes. `cost[i][j]` counts the writes for
+ * `current[i..]` and `wanted[j..]`.
+ */
+function planValueWrites(current: string[], wanted: string[]): ValueWrite[] {
+    const cost = Array.from(
+        { length: current.length + 1 },
+        () => new Array<number>(wanted.length + 1).fill(0)
+    );
+    for (let i = current.length; i >= 0; i--) {
+        for (let j = wanted.length; j >= 0; j--) {
+            if (i === current.length) {
+                cost[i][j] = wanted.length - j;
+            } else if (j === wanted.length) {
+                cost[i][j] = 1 + cost[i + 1][j];
+            } else {
+                const pair = (current[i] === wanted[j] ? 0 : 1) + cost[i + 1][j + 1];
+                cost[i][j] = Math.min(pair, 1 + cost[i + 1][j]);
+            }
+        }
     }
 
-    // Whatever the new set did not fill is no longer held.
-    for (const spare of existing.slice(values.length)) {
-        await server.remove(`notes/${note.noteId}/attributes/${spare.attributeId}`, componentId);
+    const writes: ValueWrite[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < current.length) {
+        const isEqual = current[i] === wanted[j];
+        if (j < wanted.length && cost[i][j] === (isEqual ? 0 : 1) + cost[i + 1][j + 1]) {
+            if (!isEqual) {
+                writes.push({ kind: "put", index: i, value: wanted[j] });
+            }
+            j++;
+        } else {
+            writes.push({ kind: "remove", index: i });
+        }
+        i++;
     }
+    for (const value of wanted.slice(j)) {
+        writes.push({ kind: "put", index: undefined, value });
+    }
+    return writes;
 }
 
 /**
@@ -249,6 +314,15 @@ export async function setAttribute(note: FNote, type: "label" | "relation", name
 }
 
 /**
+ * Sets or removes several attributes that a note owns in one transaction, so that they reach the
+ * widgets in one `entitiesReloaded` event. The server applies `changes` in order, or none of them
+ * when it refuses one.
+ */
+export async function setAttributes(noteId: string, changes: AttributeChange[], componentId?: string) {
+    await server.patch(`notes/${noteId}/attributes`, changes, componentId);
+}
+
+/**
  * @returns - returns true if this attribute has the potential to influence the note in the argument.
  *         That can happen in multiple ways:
  *         1. attribute is owned by the note
@@ -287,6 +361,23 @@ function isAffecting(attrRow: AttributeRow, affectedNote: FNote | null | undefin
 }
 
 /**
+ * Whether a changed attribute can change what `note.getLabelValue(labelName)` returns: the label
+ * itself, or a translation of it, which counts in the note that owns the label in effect.
+ */
+function isAffectingLabelValue(
+    attrRow: AttributeRow, note: FNote | null | undefined, labelName: string
+) {
+    if (attrRow.type !== "label" || !attrRow.name) {
+        return false;
+    }
+    if (attrRow.name === labelName) {
+        return isAffecting(attrRow, note);
+    }
+    const label = isLabelOrTranslation(attrRow.name, labelName) && note?.getLabel(labelName);
+    return !!label && label.noteId === attrRow.noteId;
+}
+
+/**
  * Toggles whether a dangerous attribute is enabled or not. When an attribute is disabled, its name is prefixed with `disabled:`.
  *
  * Note that this work for non-dangerous attributes as well.
@@ -310,12 +401,15 @@ async function toggleDangerousAttribute(note: FNote, type: "label" | "relation",
         const newName = willEnable ? baseName : `disabled:${baseName}`;
         if (newName === attr.name) continue;
 
-        // We are adding and removing afterwards to avoid a flicker (because for a moment there would be no active content attribute anymore) because the operations are done in sequence and not atomically.
-        if (attr.type === "label") {
-            await setLabel(note.noteId, newName, attr.value);
-        } else {
-            await setRelation(note.noteId, newName, attr.value);
-        }
+        // The copy is added before the original is removed, so the note never goes without the
+        // active content attribute in between.
+        await server.post(`notes/${note.noteId}/attributes`, {
+            type: attr.type,
+            name: newName,
+            value: attr.value,
+            isInheritable: attr.isInheritable,
+            position: attr.position
+        });
         await removeAttributeById(note.noteId, attr.attributeId);
     }
 }
@@ -376,6 +470,7 @@ export default {
     setLabel,
     setRelation,
     setAttribute,
+    setAttributes,
     setLabelValues,
     setRelationValues,
     addSelectOption,
@@ -384,6 +479,7 @@ export default {
     removeOwnedLabelByName,
     removeOwnedRelationByName,
     isAffecting,
+    isAffectingLabelValue,
     toggleDangerousAttribute,
     getNameWithoutDangerousPrefix
 };

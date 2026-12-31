@@ -96,6 +96,40 @@ export default class CollapsibleListItems extends Plugin {
     }
 
     /**
+     * A test for whether a block is hidden under a collapsed list item, answered as of now. The
+     * items that Search in note shows for the moment hide nothing.
+     */
+    getHiddenSnapshot(): (block: ModelNode) => boolean {
+        const hiddenByParent = new Map<unknown, Set<ModelNode>>();
+        return (block) => {
+            let hidden = hiddenByParent.get(block.parent);
+            if (!hidden) {
+                hidden = this._getHiddenChildren(block.parent as ModelElement);
+                hiddenByParent.set(block.parent, hidden);
+            }
+            return hidden.has(block);
+        };
+    }
+
+    /** The children of `parent` that a collapsed list item hides. */
+    private _getHiddenChildren(parent: ModelElement): Set<ModelNode> {
+        const hidden = new Set<ModelNode>();
+        let hidingIndent = Infinity;
+        for (const child of parent.getChildren()) {
+            if (!isListBlock(child)) {
+                hidingIndent = Infinity;
+            } else if (getIndent(child) > hidingIndent) {
+                hidden.add(child);
+            } else {
+                const isHiding = !!child.getAttribute(LIST_COLLAPSED_ATTRIBUTE)
+                    && !this._findRevealed.has(child);
+                hidingIndent = isHiding ? getIndent(child) : Infinity;
+            }
+        }
+        return hidden;
+    }
+
+    /**
      * Temporarily reveals a collapsed item's hidden children while a find-in-note highlight sits
      * inside them, re-collapsing once the highlight moves away — the same treatment collapsible
      * `<details>` blocks get. Unlike {@link _enableAutoExpand} (which permanently drops the
@@ -134,6 +168,8 @@ export default class CollapsibleListItems extends Plugin {
             void Promise.resolve().then(() => {
                 this._findClosing = false;
             });
+        } else {
+            this._findClosing = false;
         }
 
         for (const revealed of this._findRevealed) {
@@ -153,7 +189,6 @@ export default class CollapsibleListItems extends Plugin {
     /** Add or remove the view-only "temporarily expanded" class on the collapsed item's `<li>`. */
     private _applyFindReveal(block: ModelElement, reveal: boolean) {
         const viewItem = this.editor.editing.mapper.toViewElement(block)?.findAncestor("li");
-        /* v8 ignore next 3 -- defensive: a rendered collapsed ancestor always maps to its <li>. */
         if (!viewItem) {
             return;
         }
@@ -374,7 +409,6 @@ export default class CollapsibleListItems extends Plugin {
                     }
                 } else if (entry.type === "attribute" && (entry.attributeKey === "listIndent" || entry.attributeKey === "listItemId")) {
                     const node = entry.range.start.nodeAfter;
-                    /* v8 ignore next -- defensive: the differ always reports a list block-attribute change with the affected block as range.start.nodeAfter, so `node` is never null here (the falsy branch is unreachable from any model operation). */
                     if (node && node.is("element") && node.hasAttribute("listItemId")) {
                         changedBlocks.add(node);
                     }
@@ -383,7 +417,9 @@ export default class CollapsibleListItems extends Plugin {
 
             let changed = false;
             for (const block of changedBlocks) {
-                for (const ancestor of getCollapsedAncestors(block)) {
+                // Undo brings back the collapsed state that the change it takes back expanded.
+                const ancestors = writer.batch.isUndo ? [] : getCollapsedAncestors(block);
+                for (const ancestor of ancestors) {
                     // An ancestor inserted in the same change set arrived together with its
                     // hidden children (data load, paste of a collapsed subtree) — keep it.
                     if (insertedNodes.has(ancestor)) {
@@ -430,7 +466,7 @@ export class ToggleListCollapseCommand extends Command {
 }
 
 /** `MouseObserver` covers mousedown/up/over/out, but not the moves the hover feedback needs. */
-class MouseMoveObserver extends DomEventObserver<"mousemove"> {
+export class MouseMoveObserver extends DomEventObserver<"mousemove"> {
 
     public readonly domEventType = ["mousemove"] as const;
 
@@ -440,7 +476,7 @@ class MouseMoveObserver extends DomEventObserver<"mousemove"> {
 
 }
 
-type ViewDocumentMouseMoveEvent = {
+export type ViewDocumentMouseMoveEvent = {
     name: "mousemove";
     args: [data: ViewDocumentDomEventData<MouseEvent>];
 };
@@ -522,15 +558,9 @@ function getListBlockFromViewListItem(editor: Editor, viewItem: ViewElement): Mo
     if (isListBlock(modelPosition.nodeAfter)) {
         return modelPosition.nodeAfter;
     }
-    // To-do case: the position landed inside the block; walk up to the enclosing list item. A
-    // view <li> at offset 0 always maps either to a node-after that is a list block (handled
-    // above) or to a model position whose parent is the list-item block itself (to-do lists), so
-    // the very first iteration always finds `listItemId` and returns (the to-do tests exercise
-    // this). The loop's continuation, its no-listItemId branch, and the trailing `return null` are
-    // defensive only — kept in case CKEditor's view->model mapping ever changes shape — and are
-    // unreachable from any current model/view state, so the whole walk is excluded from coverage.
+    // To-do case: the position landed inside the block; walk up to the enclosing list item. The
+    // `<li>` of a footnote is in no list item.
     let ancestor: typeof modelPosition.parent | null = modelPosition.parent;
-    /* v8 ignore start -- defensive walk-up; the first iteration always resolves the list item (see above). */
     while (ancestor && ancestor.is("element")) {
         if (ancestor.hasAttribute("listItemId")) {
             return ancestor;
@@ -538,7 +568,6 @@ function getListBlockFromViewListItem(editor: Editor, viewItem: ViewElement): Mo
         ancestor = ancestor.parent;
     }
     return null;
-    /* v8 ignore stop */
 }
 
 /** Whether the list item has nested (deeper-indented) items, i.e. there is anything to collapse. */

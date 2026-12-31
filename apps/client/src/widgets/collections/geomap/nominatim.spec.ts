@@ -424,6 +424,31 @@ describe("Nominatim geocoding", () => {
         expect(requestedAt[1] - requestedAt[0]).toBeLessThan(2000);
     });
 
+    it("sends no boundary lookup given up on before it was made", async () => {
+        respondWith([ place() ]);
+        const [ berlin ] = await search("berlin");
+        const fetchMock = respondWith([ { geojson: { type: "Polygon", coordinates: [] } } ]);
+
+        const given = berlin.outline?.(AbortSignal.abort());
+        const wanted = berlin.outline?.();
+        await vi.runAllTimersAsync();
+
+        expect(await given).toBeNull();
+        expect(await wanted).toMatchObject({ type: "Polygon" });
+        expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it("reports a boundary lookup the network failed, nobody having given it up", async () => {
+        respondWith([ place() ]);
+        const [ berlin ] = await search("berlin");
+        vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+
+        const outline = expect(berlin.outline?.(new AbortController().signal))
+            .rejects.toThrow("Failed to fetch");
+        await vi.runAllTimersAsync();
+        await outline;
+    });
+
     it("gives up a boundary lookup already out without reporting it as a failure", async () => {
         respondWith([ place() ]);
         const [ berlin ] = await search("berlin");

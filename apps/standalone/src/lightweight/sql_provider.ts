@@ -374,8 +374,14 @@ export default class BrowserSqlProvider implements DatabaseProvider {
             this.db = new this.sahPoolUtil.OpfsSAHPoolDb(dbName);
             this.sahPoolDbName = dbName;
 
-            // SAHPool supports WAL mode
-            this.db.exec("PRAGMA journal_mode = WAL");
+            // SAHPool has no shared memory, so SQLite accepts WAL only in exclusive locking mode,
+            // which must be set before the first read. Without WAL, every commit waits for the disk.
+            // A build that does not take the lock cannot open the database once it is in WAL mode.
+            this.db.exec("PRAGMA locking_mode = EXCLUSIVE");
+            const journalMode = this.db.selectValue("PRAGMA journal_mode = WAL");
+            if (journalMode !== "wal") {
+                console.warn(`[BrowserSqlProvider] The database stays in "${String(journalMode)}" journal mode instead of WAL.`);
+            }
             this.db.exec("PRAGMA synchronous = NORMAL");
 
             // Performance tuning — SAHPool/OPFS writes on iOS WKWebView are
@@ -482,6 +488,8 @@ export default class BrowserSqlProvider implements DatabaseProvider {
             // Cached statements reference the previous DB and become invalid
             // once we swap connections. Drop them so callers re-prepare.
             this.clearStatementCache();
+            // Closing the replaced database frees the memory of its copy in the WASM heap.
+            this.db?.close();
             this.db = new this.sqlite3!.oo1.DB({ filename: ":memory:", flags: "c" });
             this.sahPoolDbName = undefined;
 
@@ -545,33 +553,37 @@ export default class BrowserSqlProvider implements DatabaseProvider {
 
         // Helper function to execute within a transaction
         const executeTransaction = (beginStatement: string, ...args: unknown[]): T => {
+            const db = self.ensureDb();
+
             // If we're already in a transaction (either tracked via JS flag or via actual SQLite
             // autocommit state), use SAVEPOINTs for nesting — this handles the case where a manual
             // BEGIN was issued directly (e.g. transactionalAsync) without going through transaction().
-            const sqliteInTransaction = self.db?.pointer !== undefined
-                && (self.sqlite3!.capi as any).sqlite3_get_autocommit(self.db!.pointer) === 0;
+            const sqliteInTransaction = db.pointer !== undefined
+                && (self.sqlite3!.capi as any).sqlite3_get_autocommit(db.pointer) === 0;
             if (self._inTransaction || sqliteInTransaction) {
                 const savepointName = `sp_${++savepointCounter}_${Date.now()}`;
-                self.db!.exec(`SAVEPOINT ${savepointName}`);
+                db.exec(`SAVEPOINT ${savepointName}`);
                 try {
                     const result = func.apply(null, args as [Statement]);
-                    self.db!.exec(`RELEASE SAVEPOINT ${savepointName}`);
+                    db.exec(`RELEASE SAVEPOINT ${savepointName}`);
                     return result;
                 } catch (e) {
-                    self.db!.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+                    // A rollback leaves its savepoint open, and an enclosing one can have its name.
+                    db.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+                    db.exec(`RELEASE SAVEPOINT ${savepointName}`);
                     throw e;
                 }
             }
 
             // Not in a transaction, start a new one
             self._inTransaction = true;
-            self.db!.exec(beginStatement);
+            db.exec(beginStatement);
             try {
                 const result = func.apply(null, args as [Statement]);
-                self.db!.exec("COMMIT");
+                db.exec("COMMIT");
                 return result;
             } catch (e) {
-                self.db!.exec("ROLLBACK");
+                db.exec("ROLLBACK");
                 throw e;
             } finally {
                 self._inTransaction = false;
@@ -669,7 +681,7 @@ export default class BrowserSqlProvider implements DatabaseProvider {
         }
     }
 
-    private ensureDb(): void {
+    private ensureDb(): Sqlite3Database {
         this.ensureSqlite3();
         if (!this.db) {
             throw new Error(
@@ -677,6 +689,8 @@ export default class BrowserSqlProvider implements DatabaseProvider {
                 "loadFromSahPool() first."
             );
         }
+
+        return this.db;
     }
 }
 

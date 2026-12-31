@@ -130,7 +130,8 @@ function createFormatItems(editor: Editor): ListDropdownItemDefinition[] {
     }));
 }
 
-function formatNow(editor: Editor, format?: string) {
+/** The current date and time in the Day.js `format`, or in the user's `customDateTimeFormat`. */
+export function formatNow(editor: Editor, format?: string) {
     const formatDateTime = editor.config.get('formatDateTime');
     const now = new Date();
     return formatDateTime ? formatDateTime(now, format) : now.toLocaleString();

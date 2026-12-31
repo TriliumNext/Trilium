@@ -49,7 +49,9 @@ export function pasteNotesMenuItem<T>(handler: () => void): MenuCommandItem<T> {
 function linkedNoteIds(html: string, text: string) {
     const hrefs = html
         ? [ ...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]") ]
+            /* v8 ignore start -- the `a[href]` selector only matches links that have an `href` */
             .map((link) => link.getAttribute("href") ?? "")
+            /* v8 ignore stop */
         : text.split(/[\s,]+/);
 
     const noteIds = new Set<string>();

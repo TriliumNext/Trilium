@@ -1,12 +1,18 @@
-import type { EntityChange } from "@triliumnext/commons";
+import type { BlobRow, EntityChange } from "@triliumnext/commons";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import becca from "../becca/becca.js";
+import BNotification from "../becca/entities/bnotification.js";
+import BNotificationChannelRecord from "../becca/entities/bnotification_channel_record.js";
+import BNotificationMark from "../becca/entities/bnotification_mark.js";
+import BNotificationPrivateText from "../becca/entities/bnotification_private_text.js";
 import dateUtils from "./utils/date.js";
 import entityChangesService from "./entity_changes.js";
 import events from "./events.js";
 import getInstanceId from "./instance_id.js";
 import { getContext } from "./context.js";
+import noteService from "./notes.js";
 import { getSql } from "./sql/index.js";
 
 let counter = 0;
@@ -182,6 +188,21 @@ describe("entity_changes service (real DB)", () => {
                 getSql().getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes")
             );
         });
+
+        it("counts 0 in a database without the table, as on the setup screen", () => {
+            const sql = getSql();
+            sql.execute("ALTER TABLE entity_changes RENAME TO entity_changes_aside");
+            try {
+                entityChangesService.recalculateMaxEntityChangeId();
+                expect(entityChangesService.getMaxEntityChangeId()).toBe(0);
+            } finally {
+                sql.execute("ALTER TABLE entity_changes_aside RENAME TO entity_changes");
+            }
+
+            entityChangesService.recalculateMaxEntityChangeId();
+            expect(entityChangesService.getMaxEntityChangeId())
+                .toBe(sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes"));
+        });
     });
 
     describe("addEntityChangesForSector", () => {
@@ -261,5 +282,141 @@ describe("entity_changes service (real DB)", () => {
             );
             expect(unsyncedBlobs).toBe(0);
         });
+
+        it("rebuilds the entity changes of the four tables of notifications from becca", () => {
+            const at = "2026-11-27 12:00:00.000Z";
+            const later = "2026-11-27 13:00:00.000Z";
+            const entities = getContext().init(() => [
+                new BNotification({
+                    notificationId: "fillSpec0000000000001", id: "spec:fill", raisedAt: at,
+                    tag: null, noteId: null, category: "general", type: "standard",
+                    attentionLevel: "low", isSensitive: false, producer: "client",
+                    content: JSON.stringify({ v: 1 }), utcDateCreated: at, utcDateModified: later
+                }).save(),
+                new BNotificationMark({
+                    markId: "fillSpec0000000000001s", notificationId: "fillSpec0000000000001",
+                    kind: "seen", utcDateCreated: at
+                }).save(),
+                new BNotificationPrivateText({
+                    notificationId: "fillSpec0000000000001", content: JSON.stringify({ v: 1 }),
+                    utcDateCreated: at, utcDateModified: later
+                }).save(),
+                new BNotificationChannelRecord({
+                    recordId: "fillSpecRecord1", channelId: "fillSpecChannel1", kind: "status",
+                    content: "{}", utcDateCreated: at, utcDateModified: later
+                }).save()
+            ]);
+
+            getContext().init(() => entityChangesService.fillAllEntityChanges());
+
+            for (const [ entityName, entityId, entity, date ] of [
+                [ "notifications", "fillSpec0000000000001", entities[0], later ],
+                [ "notification_marks", "fillSpec0000000000001s", entities[1], at ],
+                [ "notification_private_texts", "fillSpec0000000000001", entities[2], later ],
+                [ "notification_channel_records", "fillSpecRecord1", entities[3], later ]
+            ] as const) {
+                expect(readRow(entityName, entityId), entityName).toMatchObject({
+                    hash: entity.generateHash(), isErased: 0, isSynced: 1, utcDateChanged: date
+                });
+            }
+        });
+    });
+
+    describe("edge cases", () => {
+        it("leaves the cached max id alone when the insert reports no row id", () => {
+            const max = entityChangesService.getMaxEntityChangeId();
+            vi.spyOn(getSql(), "replace").mockReturnValueOnce(null);
+
+            getContext().init(() => entityChangesService.putEntityChange(buildEntityChange()));
+
+            expect(entityChangesService.getMaxEntityChangeId()).toBe(max);
+        });
+
+        it("re-records a stored blob, and does nothing for a missing one", () => {
+            const note = createNote();
+            const before = readRow("blobs", note.blobId ?? "");
+            const max = entityChangesService.getMaxEntityChangeId();
+
+            getContext().init(() => {
+                entityChangesService.putBlobEntityChange(note.blobId ?? "");
+                entityChangesService.putBlobEntityChange("noSuchBlob");
+            });
+
+            const after = readRow("blobs", note.blobId ?? "");
+            expect(after?.hash).toBe(before?.hash);
+            expect(after?.changeId).not.toBe(before?.changeId);
+            expect(readRow("blobs", "noSuchBlob")).toBeNull();
+            expect(entityChangesService.getMaxEntityChangeId()).toBe(max + 1);
+        });
+
+        it("dates the extracted text of a blob, so that it wins over the copies without it", () => {
+            const blobId = createNote().blobId ?? "";
+            const past = "2020-01-01 00:00:00.000Z";
+            getContext().init(() => {
+                getSql().execute("UPDATE blobs SET utcDateModified = ? WHERE blobId = ?", [ past, blobId ]);
+                entityChangesService.putBlobEntityChange(blobId);
+            });
+            const before = readRow("blobs", blobId);
+            expect(before?.utcDateChanged).toBe(past);
+
+            getContext().init(() => entityChangesService.putBlobTextRepresentation(blobId, "text of the picture"));
+
+            const after = readRow("blobs", blobId);
+            const blob = getSql().getRow<BlobRow>("SELECT * FROM blobs WHERE blobId = ?", [ blobId ]);
+            expect(blob.textRepresentation).toBe("text of the picture");
+            expect(after?.hash).not.toBe(before?.hash);
+            expect((after?.utcDateChanged ?? "") > past).toBe(true);
+            // Recording the blob again later keeps the date.
+            expect(blob.utcDateModified).toBe(after?.utcDateChanged);
+        });
+
+        it("re-queues the notes using the blobs of a re-queued blob sector", () => {
+            const note = createNote();
+            const blobId = note.blobId ?? "";
+            const before = readRow("notes", note.noteId);
+
+            getContext().init(() => entityChangesService.addEntityChangesForSector("blobs", blobId.charAt(0)));
+
+            expect(readRow("notes", note.noteId)?.changeId).not.toBe(before?.changeId);
+        });
+
+        it("keeps an erased change of an existing entity and stamps entities without a date", () => {
+            const erasedNote = createNote();
+            const undatedNote = createNote();
+            const originalGetEntity = becca.getEntity.bind(becca);
+            vi.spyOn(becca, "getEntity").mockImplementation((entityName, entityId) => (
+                entityId === undatedNote.noteId
+                    ? { generateHash: () => "undatedHash", getUtcDateChanged: () => undefined } as unknown as ReturnType<typeof becca.getEntity>
+                    : originalGetEntity(entityName, entityId)
+            ));
+            getContext().init(() => entityChangesService.putEntityChange(
+                buildEntityChange({ entityId: erasedNote.noteId, hash: "erasedHash", isErased: true })
+            ));
+            const startedAt = dateUtils.utcNowDateTime();
+
+            getContext().init(() => entityChangesService.fillAllEntityChanges());
+
+            expect(readRow("notes", erasedNote.noteId)).toMatchObject({ hash: "erasedHash", isErased: 1 });
+            const undated = readRow("notes", undatedNote.noteId);
+            expect(undated?.hash).toBe("undatedHash");
+            expect((undated?.utcDateChanged ?? "") >= startedAt).toBe(true);
+
+            vi.restoreAllMocks();
+            getContext().init(() => {
+                getSql().execute("DELETE FROM entity_changes WHERE entityName = 'notes' AND entityId IN (?, ?)", [ erasedNote.noteId, undatedNote.noteId ]);
+                entityChangesService.fillAllEntityChanges();
+            });
+            expect(readRow("notes", erasedNote.noteId)?.isErased).toBe(0);
+        });
     });
 });
+
+function createNote() {
+    counter++;
+    return getContext().init(() => noteService.createNewNote({
+        parentNoteId: "root",
+        title: `ec-spec-note-${counter}`,
+        content: `<p>entity changes ${counter}</p>`,
+        type: "text"
+    }).note);
+}

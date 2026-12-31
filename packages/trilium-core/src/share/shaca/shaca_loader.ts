@@ -1,3 +1,5 @@
+import { isReminderServiceLabel } from "@triliumnext/commons";
+
 import eventService from "../../services/events.js";
 import { getLog } from "../../services/log.js";
 import shareRoot from "../share_root.js";
@@ -29,13 +31,13 @@ function load() {
         [shareRoot.SHARE_ROOT_NOTE_ID]
     );
 
-    const noteIdStr = noteIds.map((noteId) => `'${noteId}'`).join(",");
+    const noteIdsJson = JSON.stringify(noteIds);
 
     const rawNoteRows = sql.getRawRows<SNoteRow>(`
         SELECT noteId, title, type, mime, blobId, utcDateModified, isProtected
         FROM notes
         WHERE isDeleted = 0
-        AND noteId IN (${noteIdStr})`);
+        AND noteId IN (SELECT value FROM json_each(?))`, [ noteIdsJson ]);
 
     for (const row of rawNoteRows) {
         new SNote(row);
@@ -45,8 +47,8 @@ function load() {
         SELECT branchId, noteId, parentNoteId, prefix, isExpanded, utcDateModified
         FROM branches
         WHERE isDeleted = 0
-        AND parentNoteId IN (${noteIdStr})
-        ORDER BY notePosition`);
+        AND parentNoteId IN (SELECT value FROM json_each(?))
+        ORDER BY notePosition`, [ noteIdsJson ]);
 
     for (const row of rawBranchRows) {
         new SBranch(row);
@@ -56,17 +58,20 @@ function load() {
         SELECT attributeId, noteId, type, name, value, isInheritable, position, utcDateModified
         FROM attributes
         WHERE isDeleted = 0
-        AND noteId IN (${noteIdStr})`);
+        AND noteId IN (SELECT value FROM json_each(?))`, [ noteIdsJson ]);
 
     for (const row of rawAttributeRows) {
-        new SAttribute(row);
+        // The labels of the reminder service are no content, and no shared page gives them.
+        if (!isReminderServiceLabel(row[3])) {
+            new SAttribute(row);
+        }
     }
 
     const rawAttachmentRows = sql.getRawRows<SAttachmentRow>(`
         SELECT attachmentId, ownerId, role, mime, title, blobId, utcDateModified
         FROM attachments
         WHERE isDeleted = 0
-        AND ownerId IN (${noteIdStr})`);
+        AND ownerId IN (SELECT value FROM json_each(?))`, [ noteIdsJson ]);
 
     for (const row of rawAttachmentRows) {
         // Defense-in-depth for GHSA-xmv9-3v98-7gq8: protected notes cannot be

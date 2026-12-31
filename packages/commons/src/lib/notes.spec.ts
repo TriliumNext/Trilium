@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    CALENDAR_EVENT_ICON, CANVAS_ATTACHMENT_MIME, GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE,
-    getAttachedFileMime, getContentRendererGroup, getDrawingPictureTitle,
-    getImageAttachmentTitle, getMimeIcon, getNoteContentType, getNoteIcon, isFullWidthNoteType,
+    CALENDAR_EVENT_ICON, CANVAS_ATTACHMENT_MIME, CANVAS_LIBRARY_MIME,
+    GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE,
+    getAttachedFileMime, getContentFormat, getContentRendererGroup, getDrawingPictureTitle,
+    getImageAttachmentTitle, getMimeIcon, getNoteContentType, getNoteFileExtension, getNoteIcon,
+    HANDWRITING_MIME,
+    isAlwaysLightNoteType, isCanvasLibrary, isFullWidthNoteType, isHandwritingNote,
     MAP_POSITION_ATTRIBUTE, MAP_SHAPE_ATTRIBUTE, MEETING_RECORDING_ICON, MEETING_RECORDING_LABEL,
-    MERMAID_ATTACHMENT_MIME, NOTE_TYPE_ICONS, NOTE_TYPE_IMAGE_ATTACHMENTS, parseMindMapNoteLink
+    MERMAID_ATTACHMENT_MIME, NOTE_TYPE_ICONS, NOTE_TYPE_IMAGE_ATTACHMENTS, parseMindMapNoteLink,
+    readDrawingFrame
 } from "./notes.js";
 import { NoteType } from "./rows.js";
 
@@ -17,6 +21,7 @@ function buildArgs(overrides: {
     workspaceIconClass?: string | undefined;
     isFolder?: () => boolean;
     getLabelValue?: (name: string) => string | null;
+    pluginIcon?: string;
 }) {
     return {
         noteId: "abc123",
@@ -72,15 +77,59 @@ describe("getDrawingPictureTitle", () => {
     });
 });
 
+describe("readDrawingFrame", () => {
+    it("reads a frame with a size and a scale, and nothing else", () => {
+        const frame = { x: 1, y: 2, width: 3, height: 4, scale: 0.5 };
+        expect(readDrawingFrame(frame)).toEqual(frame);
+        expect(readDrawingFrame({ ...frame, extra: true })).toEqual(frame);
+        const malformed = [
+            null, undefined, "frame", { x: 1, y: 2 }, { ...frame, width: 0 },
+            { ...frame, scale: -1 }, { ...frame, x: "1" }, { ...frame, height: NaN }
+        ];
+        for (const value of malformed) {
+            expect(readDrawingFrame(value)).toBeNull();
+        }
+    });
+});
+
 describe("getNoteIcon", () => {
     it("returns the explicit iconClass when provided", () => {
         const icon = getNoteIcon(buildArgs({ iconClass: "bx bx-custom", workspaceIconClass: "bx bx-ws" }));
         expect(icon).toBe("bx bx-custom");
     });
 
+    it("gives a plugin note the icon of its plugin, after the note's own icon and before the type's", () => {
+        const pluginNote = { type: "plugin" as const, mime: "text/vnd.abc" };
+        expect(getNoteIcon(buildArgs({ ...pluginNote, pluginIcon: "bx bx-music" }))).toBe("bx bx-music");
+        expect(getNoteIcon(buildArgs({ ...pluginNote, pluginIcon: "bx bx-music", iconClass: "bx bx-custom" }))).toBe("bx bx-custom");
+        expect(getNoteIcon(buildArgs(pluginNote))).toBe("bx bx-extension");
+        expect(getNoteIcon(buildArgs({ type: "mermaid", pluginIcon: "bx bx-music" }))).toBe("bx bx-selection");
+    });
+
     it("returns the workspaceIconClass when no iconClass is provided", () => {
         const icon = getNoteIcon(buildArgs({ workspaceIconClass: "bx bx-workspace" }));
         expect(icon).toBe("bx bx-workspace");
+    });
+
+    it("ignores an icon that is not a list of CSS class names", () => {
+        const markup = [
+            "x.png' onerror='alert(1)",
+            "x' onmouseover='alert(1)",
+            "\"><img src=x onerror=alert(1)>",
+            "bx bx-star</span><script>alert(1)</script>",
+            "x/y",
+            "bx bx-star:hover"
+        ];
+        for (const value of markup) {
+            expect(getNoteIcon(buildArgs({ iconClass: value })), value).toBe("bx bx-note");
+            expect(getNoteIcon(buildArgs({ workspaceIconClass: value })), value).toBe("bx bx-note");
+            expect(getNoteIcon(buildArgs({ iconClass: value, workspaceIconClass: "bx bx-ws" })), value)
+                .toBe("bx bx-ws");
+        }
+
+        for (const value of ["bx bx-star", "bxs-star", "  bx   bx-star ", "mdi mdi_home-2", "ic ic-é"]) {
+            expect(getNoteIcon(buildArgs({ iconClass: value })), value).toBe(value);
+        }
     });
 
     it("returns the home icon for the root note", () => {
@@ -316,6 +365,7 @@ describe("getMimeIcon", () => {
         expect(getMimeIcon("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe("bx bx-spreadsheet");
         expect(getMimeIcon("text/csv")).toBe("bx bx-spreadsheet");
         expect(getMimeIcon(CANVAS_ATTACHMENT_MIME)).toBe(NOTE_TYPE_ICONS.canvas);
+        expect(getMimeIcon(CANVAS_LIBRARY_MIME)).toBe("bx bx-library");
         expect(getMimeIcon(MERMAID_ATTACHMENT_MIME)).toBe(NOTE_TYPE_ICONS.mermaid);
         expect(getMimeIcon("text/plain")).toBe("bx bx-file");
     });
@@ -335,17 +385,60 @@ describe("getMimeIcon", () => {
 });
 
 describe("isFullWidthNoteType", () => {
-    it("takes the full width for canvas-like types and for PDF, video and audio files", () => {
+    it("takes the full width for canvas-like types and for PDF, video, audio and workbook files", () => {
         for (const type of [ "code", "image", "mermaid", "book", "canvas", "webView", "mindMap", "spreadsheet" ]) {
             expect(isFullWidthNoteType(type, "")).toBe(true);
         }
         expect(isFullWidthNoteType("file", "application/pdf")).toBe(true);
         expect(isFullWidthNoteType("file", "video/mp4")).toBe(true);
         expect(isFullWidthNoteType("file", "audio/ogg")).toBe(true);
+        expect(isFullWidthNoteType("file", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe(true);
 
         expect(isFullWidthNoteType("text", "text/html")).toBe(false);
         expect(isFullWidthNoteType("file", "application/zip")).toBe(false);
+        expect(isFullWidthNoteType("file", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe(false);
         expect(isFullWidthNoteType("search", "")).toBe(false);
+    });
+});
+
+describe("isAlwaysLightNoteType", () => {
+    it("offers #alwaysLight to the types whose content adapts to a dark theme", () => {
+        expect(isAlwaysLightNoteType("canvas", "application/json")).toBe(true);
+        expect(isAlwaysLightNoteType("spreadsheet", "application/json")).toBe(true);
+        expect(isAlwaysLightNoteType("code", HANDWRITING_MIME)).toBe(true);
+
+        expect(isAlwaysLightNoteType("code", "text/javascript")).toBe(false);
+        expect(isAlwaysLightNoteType("text", "text/html")).toBe(false);
+        expect(isAlwaysLightNoteType("mindMap", "application/json")).toBe(false);
+    });
+});
+
+describe("handwriting notes", () => {
+    it("are code notes of a media type of their own, with the icon, format and picture of handwriting", () => {
+        // The media type is in saved notes and exports, so it is spelled out.
+        expect(HANDWRITING_MIME).toBe("application/vnd.triliumnotes.handwriting+json");
+        expect(isHandwritingNote("code", HANDWRITING_MIME)).toBe(true);
+        expect(isHandwritingNote("file", HANDWRITING_MIME)).toBe(false);
+        expect(isHandwritingNote("code", "application/json")).toBe(false);
+        expect(isHandwritingNote(undefined, null)).toBe(false);
+
+        expect(getNoteIcon(buildArgs({ type: "code", mime: HANDWRITING_MIME }))).toBe(NOTE_TYPE_ICONS.handwriting);
+        expect(getContentFormat("code", HANDWRITING_MIME)).toBe("handwriting");
+        expect(getNoteContentType("code", HANDWRITING_MIME, false)).toBe("handwriting");
+        expect(getImageAttachmentTitle("code", HANDWRITING_MIME)).toBe("handwriting-export.svg");
+        expect(getImageAttachmentTitle("code", "text/plain")).toBeUndefined();
+        expect(isFullWidthNoteType("code", HANDWRITING_MIME)).toBe(true);
+    });
+});
+
+describe("getContentFormat", () => {
+    it("tells Markdown apart from other code, and ignores the language of code", () => {
+        expect(getContentFormat("text", "text/html")).toBe("text");
+        expect(getContentFormat("code", "text/x-markdown")).toBe("markdown");
+        expect(getContentFormat("code", "text/x-gfm")).toBe("markdown");
+        expect(getContentFormat("code", "text/plain")).toBe("code");
+        expect(getContentFormat("code", "application/javascript;env=frontend")).toBe("code");
+        expect(getContentFormat("canvas", "application/json")).toBe("canvas");
     });
 });
 
@@ -397,14 +490,51 @@ describe("getAttachedFileMime", () => {
             getAttachedFileMime("Drawing.excalidraw", "application/json"),
             getAttachedFileMime("data.json", "application/json"),
             getAttachedFileMime("excalidraw", "application/octet-stream"),
-            getAttachedFileMime("Drawing.excalidraw.md", "text/markdown")
+            getAttachedFileMime("Drawing.excalidraw.md", "text/markdown"),
+            getAttachedFileMime("Icons.ExcalidrawLib", "application/octet-stream")
         ]).toEqual([
             CANVAS_ATTACHMENT_MIME,
             CANVAS_ATTACHMENT_MIME,
             CANVAS_ATTACHMENT_MIME,
             "application/json",
             "application/octet-stream",
-            "text/markdown"
+            "text/markdown",
+            CANVAS_LIBRARY_MIME
         ]);
+    });
+
+    it("recognizes an Excalidraw library by its type or by any of its names", () => {
+        expect(isCanvasLibrary(CANVAS_LIBRARY_MIME, "Icons")).toBe(true);
+        const mime = "application/octet-stream";
+        expect(isCanvasLibrary(mime, "Icons", "icons.excalidrawlib")).toBe(true);
+        expect(isCanvasLibrary(mime, "Icons.EXCALIDRAWLIB", null)).toBe(true);
+        expect(isCanvasLibrary(mime, "Icons.excalidraw", undefined)).toBe(false);
+        expect(isCanvasLibrary("application/json")).toBe(false);
+    });
+});
+
+describe("getNoteFileExtension", () => {
+    it("names a note type's own format, and a code note by its language", () => {
+        expect([
+            getNoteFileExtension("text", "text/html"),
+            getNoteFileExtension("canvas", "application/json"),
+            getNoteFileExtension("mermaid", "text/vnd.mermaid"),
+            getNoteFileExtension("spreadsheet", "application/json"),
+            getNoteFileExtension("mindMap", "application/json"),
+            getNoteFileExtension("relationMap", "application/json"),
+            getNoteFileExtension("llmChat", "application/json"),
+            getNoteFileExtension("search", "application/json"),
+            getNoteFileExtension("code", HANDWRITING_MIME),
+            getNoteFileExtension("code", "text/x-python"),
+            getNoteFileExtension("code", "text/x-sqlite;schema=trilium"),
+            getNoteFileExtension("code", "text/markdown")
+        ]).toStrictEqual([ "html", "excalidraw", "mermaid", "triliumsheet", "triliummind", "triliumrelmap", "triliumchat", "json", "triliumink", "py", "sql", "md" ]);
+    });
+
+    it("names nothing for a language without an extension or a type named by its MIME type", () => {
+        expect(getNoteFileExtension("code", "text/x-django")).toBeUndefined();
+        expect(getNoteFileExtension("code", "text/x-unknown-language")).toBeUndefined();
+        expect(getNoteFileExtension("file", "application/pdf")).toBeUndefined();
+        expect(getNoteFileExtension("image", "image/png")).toBeUndefined();
     });
 });

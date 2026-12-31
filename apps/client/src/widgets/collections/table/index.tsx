@@ -3,7 +3,7 @@ import "./index.css";
 import { createPortal } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { DataTreeModule, EditModule, FormatModule, FrozenColumnsModule, InteractionModule, MoveColumnsModule, MoveRowsModule, Options, PersistenceModule, ResizeColumnsModule, RowComponent,SortModule, Tabulator as VanillaTabulator} from 'tabulator-tables';
+import { DataTreeModule, EditModule, FormatModule, FrozenColumnsModule, InteractionModule, MoveColumnsModule, MoveRowsModule, Options, PersistenceModule, ResizeColumnsModule, ResizeTableModule, RowComponent,SortModule, Tabulator as VanillaTabulator} from 'tabulator-tables';
 
 import { t } from "../../../services/i18n";
 import SpacedUpdate from "../../../services/spaced_update";
@@ -12,7 +12,8 @@ import CollectionProperties, {
 } from "../../note_bars/CollectionProperties";
 import Button, { ButtonOrActionButton } from "../../react/Button";
 import { FormListItem } from "../../react/FormList";
-import { useEffectiveReadOnly, useNoteContext, useTriliumEvent } from "../../react/hooks";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
 import { ParentComponent } from "../../react/react_utils";
 import { ViewModeProps } from "../interface";
 import { useContextMenu } from "./context_menu";
@@ -23,11 +24,15 @@ import Tabulator from "./tabulator";
 
 const TableEditing = lazy(() => import("./editing"));
 
-/** What every table shows with; an editable one adds {@link EDITING_MODULES}. */
-const VIEW_MODULES = [ SortModule, FormatModule, InteractionModule, ResizeColumnsModule, FrozenColumnsModule, PersistenceModule, MoveColumnsModule, DataTreeModule ];
+/**
+ * What every table shows with; an editable one adds {@link EDITING_MODULES}. `ResizeTableModule`
+ * redraws a table built while hidden (an embed still collapsed) once it is shown; without it the
+ * rows rendered for a zero-height table stay empty.
+ */
+const VIEW_MODULES = [ SortModule, FormatModule, InteractionModule, ResizeColumnsModule, ResizeTableModule, FrozenColumnsModule, PersistenceModule, MoveColumnsModule, DataTreeModule ];
 const EDITING_MODULES = [ ...VIEW_MODULES, EditModule, MoveRowsModule ];
 
-export default function TableView({ note, noteIds, viewConfig, saveConfig }: ViewModeProps<TableConfig>) {
+export default function TableView({ note, noteIds, viewConfig, saveConfig, isReadOnly: forcedReadOnly }: ViewModeProps<TableConfig>) {
     const tabulatorRef = useRef<VanillaTabulator>(null);
     const parentComponent = useContext(ParentComponent);
     // The scrolled area under the rows, where the "new row" strip is portaled — reached for anew
@@ -40,7 +45,7 @@ export default function TableView({ note, noteIds, viewConfig, saveConfig }: Vie
     const [ handleColWidth, setHandleColWidth ] = useState(0);
 
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const canAddRows = !isReadOnly && note.type !== "search";
     const [ isEditingProperties, setIsEditingProperties ] = useState(false);
 

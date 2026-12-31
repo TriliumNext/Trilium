@@ -27,9 +27,11 @@ The image is drawn as a single picture by the graphics card, which limits how la
 
 Adding, moving and removing markers, drawing shapes, the popup view and the contextual menu work as described for the <a class="reference-link" href="../Geo%20Map.md">Geo Map</a>. The camera stays over the image and can zoom in up to four times past the image's own resolution.
 
+The search bar at the top-left finds the notes and shapes on the image by their title. It works as described in _Searching the map_ for the <a class="reference-link" href="../Geo%20Map.md">Geo Map</a>, except that it never searches online and shows no distances. Notes without a `#mapPosition` or `#mapShape` label are not offered, as they are not on the image.
+
 The features that only make sense on a real map are not available on an image map:
 
-*   Searching the map and searching for places online.
+*   Searching for places online, and going to a latitude and longitude typed in the search bar.
 *   Going to your location.
 *   Adding GPS tracks.
 *   Clicking the places the base map shows.

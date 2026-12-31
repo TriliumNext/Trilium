@@ -2,13 +2,15 @@ import "./MobileNoteNavigator.css";
 
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import {
+    useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState
+} from "preact/hooks";
 
 import type Component from "../../components/component";
+import type { Screen } from "../../components/mobile_screen_switcher";
 import type FNote from "../../entities/fnote";
 import contextMenu from "../../menus/context_menu";
-import { buildTreeContextMenuItems, handleTreeContextMenuSelect } from "../../menus/tree_context_menu";
-import { getReadableTextColor } from "../../services/css_class_manager";
+import cssClassManager from "../../services/css_class_manager";
 import froca from "../../services/froca";
 import hoisted_note from "../../services/hoisted_note";
 import { t } from "../../services/i18n";
@@ -17,26 +19,23 @@ import search from "../../services/search";
 import { onSystemBack, type SystemBackHandler } from "../../services/system_back";
 import tree from "../../services/tree";
 import utils, { isIOS } from "../../services/utils";
-import { NoteContent } from "../collections/legacy/ListOrGridView";
+import { NoteContent } from "../collections/legacy/NoteContent";
 import { useShareState } from "../layout/NoteBadges";
-import { Badge } from "../react/Badge";
+import ActionButton from "../react/ActionButton";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useLongPressContextMenu } from "../react/hooks/dom";
 import {
-    useActiveNoteContext,
-    useChildNotes,
-    useLongPressContextMenu,
-    useNote,
-    useNoteColorClass,
-    useNoteIcon,
-    useNoteLabel,
-    useNoteLabelBoolean,
-    useNoteTitle,
-    useTriliumEvent,
-    useTriliumOptionBool
-} from "../react/hooks";
+    useChildNotes, useNote, useNoteColorClass, useNoteIcon, useNoteLabel, useNoteLabelBoolean
+} from "../react/hooks/note";
+import { useTriliumOptionBool } from "../react/hooks/options";
+import { useActiveNoteContext, useNoteTitle } from "../react/hooks/tree";
 import Icon from "../react/Icon";
 import NoItems from "../react/NoItems";
 import { ParentComponent } from "../react/react_utils";
-import { getLastSegment, getSpotlightedNoteId, getTreeStack, setTabTree } from "./tab_navigation";
+import {
+    enterHoistedNote, getLastSegment, getParentStack, getSpotlightedNoteId, getTreeStack,
+    isSameStack, leaveHoistedNote, opensColumnNoteOnBack, setTabTree, useNavigatorChildren
+} from "./tab_navigation";
 
 /**
  * A touch-native replacement for the Fancytree-based note tree on mobile. Shows one
@@ -56,7 +55,16 @@ export default function MobileNoteNavigator() {
     // so there's no placeholder flash.
     const [nextStack, setNextStack] = useState<string[] | null>(null);
 
-    // Each tab keeps the column its tree was left on, until the tab opens another note or hoists.
+    // Each tab keeps the column its tree was left on, until the tab opens another note or hoists. A
+    // phone reaches the tree back from the note, so while the note shows, the tree stands on the
+    // column listing it.
+    const [activeScreen, setActiveScreen] = useState<Screen>();
+    // With the tree docked, as on a tablet, the note sits next to it: there is nothing to bring
+    // back, entering a folder or going back to one opens it there as well, the column needs no
+    // tile with the folder's preview, and the root lists no bookmarks, which the launch bar's
+    // Bookmarks launcher holds.
+    const [ isStacked, setStacked ] = useState(utils.isTreeStacked);
+    useEffect(() => utils.onTreeStackedChange(() => setStacked(utils.isTreeStacked())), []);
     const tabId = noteContext?.getMainContext().ntxId;
     const treeOwnerRef = useRef({ tabId, notePath: activeNotePath, hoistedNoteId: effectiveHoistedId });
     treeOwnerRef.current = { tabId, notePath: activeNotePath, hoistedNoteId: effectiveHoistedId };
@@ -66,10 +74,19 @@ export default function MobileNoteNavigator() {
         if (tabId) setTabTree(tabId, { ...owner, stack: newStack });
     }, []);
 
+    const nextStackRef = useRef(nextStack);
+    nextStackRef.current = nextStack;
     useEffect(() => {
-        commitStack(getTreeStack(tabId, activeNotePath, effectiveHoistedId));
+        const isNoteShown = utils.isTreeStacked() && activeScreen !== "tree";
+        const target = isNoteShown
+            ? getParentStack(activeNotePath, effectiveHoistedId)
+            : getTreeStack(tabId, activeNotePath, effectiveHoistedId);
+        // With the tree docked, `drillInto()` and `goBack()` open the folder they move to, and
+        // commit that column themselves once its subtree is in.
+        if (nextStackRef.current && isSameStack(nextStackRef.current, target)) return;
+        commitStack(target);
         setNextStack(null);
-    }, [tabId, activeNotePath, effectiveHoistedId, commitStack]);
+    }, [tabId, activeNotePath, effectiveHoistedId, activeScreen, commitStack]);
 
     // Rebuild when Froca reports structural changes that could affect the current column.
     // `useNavigatorChildren` is responsible for loading any newly-added child notes asynchronously.
@@ -98,32 +115,37 @@ export default function MobileNoteNavigator() {
 
     // Froca's initial `tree` response only returns the top of the tree; deeper levels are
     // normally pulled in by Fancytree's lazy-load. The navigator doesn't use Fancytree,
-    // so we pull the subtree ourselves whenever the current parent changes.
+    // so we pull the subtree ourselves whenever the current parent changes. A tablet shows no
+    // preview to wait for, so it pulls the pending column's subtree too and commits once it is in.
     const [loadedParents, setLoadedParents] = useState<Set<string>>(() => new Set());
-    useEffect(() => {
-        if (!currentParentId || loadedParents.has(currentParentId)) return;
+    const loadParent = useCallback((parentId: string | undefined) => {
+        if (!parentId || loadedParents.has(parentId)) return;
         let cancelled = false;
-        froca.loadSubTree(currentParentId).then(() => {
+        froca.loadSubTree(parentId).then(() => {
             if (cancelled) return;
             setLoadedParents((prev) => {
-                if (prev.has(currentParentId)) return prev;
+                if (prev.has(parentId)) return prev;
                 const next = new Set(prev);
-                next.add(currentParentId);
+                next.add(parentId);
                 return next;
             });
         });
         return () => {
             cancelled = true;
         };
-    }, [currentParentId, loadedParents]);
+    }, [loadedParents]);
+    useEffect(() => loadParent(currentParentId), [currentParentId, loadParent]);
+    useEffect(() => (isStacked ? undefined : loadParent(pendingId)), [isStacked, pendingId, loadParent]);
 
     const isLoaded = !!currentParentId && loadedParents.has(currentParentId);
     const spotlightedNoteId = getSpotlightedNoteId(currentParentPath, activeNotePath);
     const children = useNavigatorChildren(parentNote, hideArchived, isLoaded, isParentSubtreeHidden, spotlightedNoteId);
     const canGoBack = stack.length > 1;
+    const backOpensColumnNote = opensColumnNoteOnBack({ isStacked, stack, activeNoteId, spotlightedNoteId });
     const backTargetId = canGoBack ? getLastSegment(stack[stack.length - 2]) : undefined;
     const backTargetParentId = stack.length >= 3 ? getLastSegment(stack[stack.length - 3]) : undefined;
     const backTargetTitle = useNoteTitle(backTargetId, backTargetParentId);
+    const backTitle = backOpensColumnNote ? parentTitle : backTargetTitle;
 
     // The columns shown last keep their rendered preview, so going back to one (in another tab,
     // or a step back) shows it laid out at once. The pending column renders its preview hidden,
@@ -145,7 +167,7 @@ export default function MobileNoteNavigator() {
 
     // Gate the visible body on the content preview being ready to avoid a layout shift
     // when the preview finishes rendering.
-    const previewReady = !!currentParentId && readyPreviewIds.has(currentParentId);
+    const previewReady = !isStacked || (!!currentParentId && readyPreviewIds.has(currentParentId));
     const bodyVisible = previewReady && isLoaded;
 
     // Full-screen spinner only for the very first render — once a body has been shown,
@@ -160,13 +182,14 @@ export default function MobileNoteNavigator() {
     const [commitCounter, setCommitCounter] = useState(0);
 
     useEffect(() => {
-        if (!nextStack || !pendingId || !readyPreviewIds.has(pendingId)) return;
+        const isPendingReady = isStacked ? readyPreviewIds.has(pendingId ?? "") : loadedParents.has(pendingId ?? "");
+        if (!nextStack || !pendingId || !isPendingReady) return;
         commitStack(nextStack);
         setNextStack(null);
         setCommitCounter((c) => c + 1);
-        // Reset scroll so the committed tile is visible at the top of the column.
+        // Reset scroll so the committed column shows from its top.
         if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    }, [nextStack, pendingId, readyPreviewIds, commitStack]);
+    }, [nextStack, pendingId, isStacked, readyPreviewIds, loadedParents, commitStack]);
 
     // Brief slide-in on forward / back so the swap feels directional without blocking the user.
     useLayoutEffect(() => {
@@ -198,18 +221,35 @@ export default function MobileNoteNavigator() {
 
     const goBack = useCallback(() => {
         if (stack.length <= 1) return;
+        if (backOpensColumnNote) {
+            void noteContext?.setNote(currentParentPath);
+            return;
+        }
         directionRef.current = "backward";
-        navigateTo(stack.slice(0, -1));
-    }, [stack, navigateTo]);
+        const parentStack = stack.slice(0, -1);
+        navigateTo(parentStack);
+        if (!isStacked) void noteContext?.setNote(parentStack[parentStack.length - 1]);
+    }, [stack, backOpensColumnNote, currentParentPath, navigateTo, isStacked, noteContext]);
+
+    const unhoist = useCallback(() => {
+        if (tabId) leaveHoistedNote(tabId, activeNotePath, effectiveHoistedId);
+        void hoisted_note.unhoist();
+    }, [tabId, activeNotePath, effectiveHoistedId]);
+
+    const enterWorkspace = useCallback((noteId: string) => {
+        if (tabId) enterHoistedNote(tabId, activeNotePath, noteId);
+        void parentComponent?.triggerCommand("hoistNote", { noteId });
+    }, [tabId, activeNotePath, parentComponent]);
 
     // Registered once, so a menu or dialog opened over the tree later answers back first.
     const isTreeShown = useRef(false);
     useTriliumEvent("activeScreenChanged", ({ activeScreen }) => {
         isTreeShown.current = activeScreen === "tree";
+        setActiveScreen(activeScreen);
     });
     const goBackOnSystemBack = useRef<SystemBackHandler>(() => false);
     goBackOnSystemBack.current = () => {
-        if (!canGoBack || pendingPop || (utils.isNarrowLayout() && !isTreeShown.current)) return false;
+        if (!canGoBack || pendingPop || (utils.isTreeStacked() && !isTreeShown.current)) return false;
         goBack();
         return true;
     };
@@ -232,13 +272,15 @@ export default function MobileNoteNavigator() {
         (childNotePath: string) => {
             directionRef.current = "forward";
             navigateTo([...stack, childNotePath]);
+            if (!isStacked) void noteContext?.setNote(childNotePath);
         },
-        [stack, navigateTo]
+        [stack, navigateTo, isStacked, noteContext]
     );
 
     const isCurrentActive = !!activeNoteId && activeNoteId === currentParentId;
     const isHoisted = effectiveHoistedId !== "root";
-    const showToolbar = canGoBack || isHoisted;
+    const canGoForward = isStacked && !!activeNotePath;
+    const showToolbar = canGoBack || isHoisted || canGoForward || (!isStacked && !!parentNote);
 
     const currentContextHandler = useMemo(
         () => buildNoteContextMenu(currentParentPath, parentComponent),
@@ -250,29 +292,38 @@ export default function MobileNoteNavigator() {
         <div className="mobile-note-navigator">
             {showToolbar && (
                 <div className="mobile-navigator-toolbar">
-                    <button
-                        type="button"
-                        className={clsx("mobile-navigator-back", !canGoBack && "invisible")}
-                        onClick={canGoBack && !pendingPop ? goBack : undefined}
-                        disabled={!canGoBack || pendingPop}
-                        aria-label={t("mobile_note_navigator.back")}
-                    >
-                        <Icon
-                            icon={pendingPop ? "bx bx-loader bx-spin" : "bx bx-chevron-left"}
-                            className="mobile-navigator-back-icon"
-                        />
-                        <span className="mobile-navigator-back-title">
-                            {backTargetTitle ?? ""}
-                        </span>
-                    </button>
-                    <HoistedNoteBadge hoistedNoteId={effectiveHoistedId} />
+                    {canGoBack ? (
+                        <button
+                            type="button"
+                            className="mobile-navigator-toolbar-button mobile-navigator-back"
+                            onClick={pendingPop ? undefined : goBack}
+                            disabled={pendingPop}
+                            aria-label={t("mobile_note_navigator.back")}
+                        >
+                            <Icon
+                                icon={pendingPop ? "bx bx-loader bx-spin" : getChevronIcon("back")}
+                                className="mobile-navigator-toolbar-icon"
+                            />
+                            <span className="mobile-navigator-toolbar-title">
+                                {backTitle ?? ""}
+                            </span>
+                        </button>
+                    ) : isHoisted && (
+                        <UnhoistButton hoistedNoteId={effectiveHoistedId} onUnhoist={unhoist} />
+                    )}
+                    {canGoForward && activeNotePath && <ForwardToNoteButton notePath={activeNotePath} />}
+                    {!isStacked && parentNote && (
+                        <div className="mobile-navigator-toolbar-actions">
+                            <CurrentNoteActions notePath={currentParentPath} onMoreActions={currentContextHandler} />
+                        </div>
+                    )}
                 </div>
             )}
 
             <div ref={scrollRef} className={clsx("mobile-navigator-scroll", showInitialLoader && "is-pending")}>
                 <div ref={bodyRef} className="mobile-navigator-body">
-                    {!isHoisted && currentParentId === "root" && <WorkspaceCards />}
-                    {!isHoisted && currentParentId === "root" && (
+                    {!isHoisted && currentParentId === "root" && <WorkspaceCards onEnter={enterWorkspace} />}
+                    {isStacked && !isHoisted && currentParentId === "root" && (
                         <BookmarkList
                             renderRow={({ note, notePath, parentNoteId }) => (
                                 <NavigatorRow
@@ -291,12 +342,12 @@ export default function MobileNoteNavigator() {
                             )}
                         />
                     )}
-                    {parentNote && (
+                    {isStacked && parentNote && (
                         <div className="mobile-navigator-children-label">
                             {t("mobile_note_navigator.current_note")}
                         </div>
                     )}
-                    {parentNote && (
+                    {isStacked && parentNote && (
                         <div
                             className={clsx("mobile-navigator-current-tile", parentColorClass, {
                                 "is-active": isCurrentActive,
@@ -308,32 +359,12 @@ export default function MobileNoteNavigator() {
                             {...currentContextProps}
                         >
                             <div className="mobile-navigator-current-header">
-                                <Icon icon={parentIcon ?? "bx bx-folder"} className="mobile-navigator-current-icon" />
-                                <TitleWithIndicators note={parentNote} title={parentTitle ?? parentNote.title} className="mobile-navigator-current-title" />
-                                <button
-                                    type="button"
-                                    className="mobile-navigator-current-action"
-                                    aria-label={t("mobile_note_navigator.add_child")}
-                                    title={t("mobile_note_navigator.add_child")}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (currentParentPath) note_create.createNote(currentParentPath);
-                                    }}
-                                >
-                                    <Icon icon="bx bx-plus" />
-                                </button>
-                                <button
-                                    type="button"
-                                    className="mobile-navigator-current-action"
-                                    aria-label={t("mobile_note_navigator.more_actions")}
-                                    title={t("mobile_note_navigator.more_actions")}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        currentContextHandler(e as unknown as MouseEvent);
-                                    }}
-                                >
-                                    <Icon icon="bx bx-dots-horizontal-rounded" />
-                                </button>
+                                <Icon
+                                    icon={parentIcon ?? "bx bx-folder"}
+                                    className={clsx("mobile-navigator-current-icon", parentNote.isProtected && "is-protected")}
+                                />
+                                <TitleWithIndicators note={parentNote} parentNoteId={grandparentId} title={parentTitle ?? parentNote.title} className="mobile-navigator-current-title" />
+                                <CurrentNoteActions notePath={currentParentPath} onMoreActions={currentContextHandler} />
                             </div>
                             <div className="mobile-navigator-current-preview">
                                 {getPreviewNotes(getPreviewNoteIds(previewIds, currentParentId, pendingId)).map((note) => (
@@ -346,10 +377,11 @@ export default function MobileNoteNavigator() {
                                     />
                                 ))}
                             </div>
+                            <OpenNoteFooter />
                         </div>
                     )}
 
-                    {isLoaded && parentNote && children.length > 0 && (
+                    {isLoaded && parentNote && children.length > 0 && (isStacked || isParentSubtreeHidden) && (
                         <div className="mobile-navigator-children-label">
                             {isParentSubtreeHidden
                                 ? t("mobile_note_navigator.children_hidden")
@@ -452,44 +484,117 @@ export function PreviewSlot({ note, shown, hideArchived, onReady }: {
 }
 
 /**
- * Hoisted-note badge (mirrors Breadcrumb.tsx): only shown when hoisted below
- * root; click anywhere on the badge (including the X) to unhoist. Respects
- * workspace icon/color overrides.
+ * The back button at the top of a hoisted tree, where there is no level left to go up to: an exit
+ * pointing toward the leading edge, as the back chevron does, then the hoisted note's title.
+ * Tapping it unhoists the tab.
  */
-function HoistedNoteBadge({ hoistedNoteId }: { hoistedNoteId: string }) {
-    const isHoisted = hoistedNoteId !== "root";
-    const hoistedNote = useNote(isHoisted ? hoistedNoteId : undefined);
-    const hoistedNoteIcon = useNoteIcon(hoistedNote);
-    const hoistedTitle = useNoteTitle(isHoisted ? hoistedNoteId : undefined, undefined);
-    const [isWorkspace] = useNoteLabelBoolean(hoistedNote, "workspace");
-    const [workspaceIconClass] = useNoteLabel(hoistedNote, "workspaceIconClass");
-    const [workspaceColor] = useNoteLabel(hoistedNote, "workspaceTabBackgroundColor");
-
-    if (!isHoisted || !hoistedNote) return null;
+export function UnhoistButton({ hoistedNoteId, onUnhoist }: { hoistedNoteId: string, onUnhoist: () => void }) {
+    const hoistedNote = useNote(hoistedNoteId);
+    const hoistedTitle = useNoteTitle(hoistedNoteId, undefined);
+    const [ workspaceColor ] = useNoteLabel(hoistedNote, "workspaceTabBackgroundColor");
 
     return (
-        <Badge
-            className="mobile-navigator-hoisted-badge"
-            icon={isWorkspace ? (workspaceIconClass || hoistedNoteIcon) : "bx bxs-chevrons-up"}
-            text={<>
-                <span className="mobile-navigator-hoisted-title">{hoistedTitle ?? hoistedNote.title}</span>
-                <Icon icon="bx bx-x" className="mobile-navigator-hoisted-close" />
-            </>}
-            tooltip={t("breadcrumb.hoisted_badge_title")}
-            onClick={() => hoisted_note.unhoist()}
-            style={workspaceColorStyle(workspaceColor)}
-        />
+        <button
+            type="button"
+            className={clsx(
+                "mobile-navigator-toolbar-button mobile-navigator-unhoist",
+                cssClassManager.createClassForColor(workspaceColor ?? null)
+            )}
+            onClick={onUnhoist}
+            aria-label={t("note_tree.unhoist")}
+        >
+            <Icon
+                icon="bx bx-exit"
+                className={clsx("mobile-navigator-unhoist-icon", !glob.isRtl && "bx-flip-horizontal")}
+            />
+            <span className="mobile-navigator-toolbar-title">
+                {hoistedTitle ?? hoistedNote?.title ?? ""}
+            </span>
+        </button>
+    );
+}
+
+/**
+ * The label at the foot of the column's tile, which tells that a tap on the tile opens its note. The
+ * tile itself runs the tap, so the label is not a button of its own.
+ */
+export function OpenNoteFooter() {
+    return (
+        <span className="mobile-navigator-current-open">
+            {t("mobile_note_navigator.open")}
+            <Icon icon={getChevronIcon("forward")} />
+        </span>
+    );
+}
+
+/**
+ * The buttons that add a child to the column's note at `notePath` and open its menu: in the column's
+ * tile on a phone, at the trailing end of the toolbar on a tablet. They stop the tap, so the tile
+ * does not also open the note.
+ */
+export function CurrentNoteActions({ notePath, onMoreActions }: {
+    notePath: string | undefined;
+    onMoreActions: (e: MouseEvent) => void;
+}) {
+    return (
+        <>
+            <ActionButton
+                className="mobile-navigator-current-action"
+                icon="bx bx-plus"
+                text={t("mobile_note_navigator.add_child")}
+                noTooltipOnTouch
+                onClick={(e) => {
+                    e.stopPropagation();
+                    if (!notePath) return;
+                    const isProtected = froca.getNoteFromCache(tree.getNoteIdFromUrl(notePath) ?? "")?.isProtected;
+                    note_create.createNote(notePath, { isProtected });
+                }}
+            />
+            <ActionButton
+                className="mobile-navigator-current-action"
+                icon="bx bx-dots-horizontal-rounded"
+                text={t("mobile_note_navigator.more_actions")}
+                noTooltipOnTouch
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onMoreActions(e as unknown as MouseEvent);
+                }}
+            />
+        </>
+    );
+}
+
+/**
+ * The button at the trailing end of the tree's toolbar that brings back the note at `notePath`,
+ * the one the tab shows, wherever the tree has moved: the note's title, then a chevron pointing
+ * forward, mirroring the back button.
+ */
+export function ForwardToNoteButton({ notePath }: { notePath: string }) {
+    const parentComponent = useContext(ParentComponent);
+    const noteIds = notePath.split("/");
+    const note = useNote(noteIds.at(-1));
+    const title = useNoteTitle(noteIds.at(-1), noteIds.at(-2));
+
+    return (
+        <button
+            type="button"
+            className="mobile-navigator-toolbar-button mobile-navigator-forward"
+            onClick={() => void parentComponent?.triggerCommand("setActiveScreen", { screen: "detail" })}
+            aria-label={t("mobile_note_navigator.forward")}
+        >
+            <span className="mobile-navigator-toolbar-title">{title ?? note?.title ?? ""}</span>
+            <Icon icon={getChevronIcon("forward")} className="mobile-navigator-toolbar-icon" />
+        </button>
     );
 }
 
 /**
  * The workspace notes, as the empty tab lists them, for the root column of a tab that is not
  * hoisted: a heading and a grid of cards, each with the workspace's icon over its title.
- * Tapping one hoists the tab into it.
+ * Tapping one calls `onEnter` with its note ID.
  */
-export function WorkspaceCards() {
+export function WorkspaceCards({ onEnter }: { onEnter: (noteId: string) => void }) {
     const [ workspaceNotes, setWorkspaceNotes ] = useState<FNote[]>([]);
-    const parentComponent = useContext(ParentComponent);
 
     const refresh = useCallback(() => {
         search.searchForNotes("#workspace #!template").then(setWorkspaceNotes);
@@ -511,7 +616,7 @@ export function WorkspaceCards() {
                     <WorkspaceCard
                         key={workspaceNote.noteId}
                         note={workspaceNote}
-                        onClick={() => parentComponent?.triggerCommand("hoistNote", { noteId: workspaceNote.noteId })}
+                        onClick={() => onEnter(workspaceNote.noteId)}
                     />
                 ))}
             </div>
@@ -574,25 +679,17 @@ function WorkspaceCard({ note, onClick }: { note: FNote, onClick: () => void }) 
     const title = useNoteTitle(note.noteId, undefined);
 
     return (
-        <button
-            type="button"
-            className={clsx("mobile-navigator-workspace", { "has-color": !!workspaceColor })}
-            onClick={onClick}
-        >
+        <button type="button" className="mobile-navigator-workspace" onClick={onClick}>
             <Icon
                 icon={workspaceIconClass || icon}
-                className="mobile-navigator-workspace-icon"
-                style={workspaceColorStyle(workspaceColor)}
+                className={clsx(
+                    "mobile-navigator-workspace-icon",
+                    cssClassManager.createClassForColor(workspaceColor ?? null)
+                )}
             />
             <span className="mobile-navigator-workspace-title">{title ?? note.title}</span>
         </button>
     );
-}
-
-/** Paints an element in the workspace's `#workspaceTabBackgroundColor`, with a text color readable on it. */
-function workspaceColorStyle(workspaceColor: string | null | undefined) {
-    if (!workspaceColor) return undefined;
-    return { "--color": workspaceColor, "color": getReadableTextColor(workspaceColor) } as Record<string, string>;
 }
 
 interface NavigatorRowProps {
@@ -639,8 +736,11 @@ function NavigatorRow({ note, parentNoteId, childNotePath, isActive, isPending, 
             onClick={isPending ? undefined : () => (hasChildren ? onDrill(childNotePath) : onOpen(childNotePath))}
             {...contextProps}
         >
-            <Icon icon={icon ?? "bx bx-note"} className="mobile-navigator-row-icon" />
-            <TitleWithIndicators note={note} title={title} className="mobile-navigator-row-title" />
+            <Icon
+                icon={icon ?? "bx bx-note"}
+                className={clsx("mobile-navigator-row-icon", note.isProtected && "is-protected")}
+            />
+            <TitleWithIndicators note={note} parentNoteId={parentNoteId} title={title} className="mobile-navigator-row-title" />
             {showHiddenBadge && (
                 <span
                     className="mobile-navigator-row-hidden-badge"
@@ -655,7 +755,7 @@ function NavigatorRow({ note, parentNoteId, childNotePath, isActive, isPending, 
             {isPending ? (
                 <Icon icon="bx bx-loader bx-spin" className="mobile-navigator-row-chevron" />
             ) : hasChildren ? (
-                <Icon icon="bx bx-chevron-right" className="mobile-navigator-row-chevron" />
+                <Icon icon={getChevronIcon("forward")} className="mobile-navigator-row-chevron" />
             ) : null}
         </div>
     );
@@ -663,15 +763,23 @@ function NavigatorRow({ note, parentNoteId, childNotePath, isActive, isPending, 
 
 /**
  * A note's title followed by the clone and share icons the desktop tree shows. The title
- * shortens with an ellipsis, so the icons stay visible next to it.
+ * shortens with an ellipsis, so the icons stay visible next to it. Until the protected session
+ * starts, a protected note shows a placeholder after its branch prefix instead of its title.
  */
-export function TitleWithIndicators({ note, title, className }: { note: FNote, title: string, className: string }) {
+export function TitleWithIndicators({ note, parentNoteId, title, className }: {
+    note: FNote,
+    parentNoteId: string | undefined,
+    title: string,
+    className: string
+}) {
     const [ isShared ] = useShareState(note);
     const realParents = useRealParentNotes(note);
 
     return (
         <span className="mobile-navigator-title-group">
-            <span className={className}>{title}</span>
+            <span className={className}>
+                {note.isContentAvailable() ? title : <LockedTitle note={note} parentNoteId={parentNoteId} />}
+            </span>
             {realParents.length > 1 && (
                 <Icon
                     icon="bx bxs-directions"
@@ -689,6 +797,16 @@ export function TitleWithIndicators({ note, title, className }: { note: FNote, t
                 />
             )}
         </span>
+    );
+}
+
+function LockedTitle({ note, parentNoteId }: { note: FNote, parentNoteId: string | undefined }) {
+    const prefix = parentNoteId ? froca.getBranch(note.parentToBranch[parentNoteId], true)?.prefix : undefined;
+    return (
+        <>
+            {prefix && `${prefix} - `}
+            <span className="is-locked">{t("protected_session.locked_note_title")}</span>
+        </>
     );
 }
 
@@ -718,62 +836,12 @@ export function getListedChildCount(note: FNote, hideArchived: boolean) {
     return count;
 }
 
-interface NavigatorChild {
-    note: FNote;
-    branchId: string;
-}
-
-export function useNavigatorChildren(
-    parentNote: FNote | null | undefined,
-    hideArchived: boolean,
-    isLoaded: boolean,
-    isParentSubtreeHidden: boolean,
-    spotlightedNoteId: string | undefined
-): NavigatorChild[] {
-    const [children, setChildren] = useState<NavigatorChild[]>([]);
-    // Re-run when the parent's child list mutates in place (e.g., a new branch is added by
-    // froca_updater). The join captures the current ordered noteIds so a real change in the
-    // children set produces a new dep value.
-    const childrenKey = parentNote?.children?.join(",");
-
-    useEffect(() => {
-        if (!parentNote || !isLoaded || (isParentSubtreeHidden && !spotlightedNoteId)) {
-            setChildren([]);
-            return;
-        }
-        let cancelled = false;
-        // A parent with `#subtreeHidden` lists only the child on the active note's path.
-        const branches = parentNote.getChildBranches()
-            .filter((b): b is NonNullable<typeof b> => !!b)
-            .filter((b) => !isParentSubtreeHidden || b.noteId === spotlightedNoteId);
-        // Use the async loader so notes that aren't yet in cache (e.g., freshly created via "+")
-        // are pulled in. `processNoteChange` only updates notes already in froca, so without this
-        // newly-created child notes would be silently skipped.
-        froca.getNotes(branches.map((b) => b.noteId), true).then((notes) => {
-            if (cancelled) return;
-            const noteMap = new Map(notes.map((n) => [n.noteId, n]));
-            const result: NavigatorChild[] = [];
-            for (const branch of branches) {
-                const note = noteMap.get(branch.noteId);
-                if (!note) continue;
-                if (note.noteId === "_hidden") continue;
-                if (hideArchived && note.isArchived) continue;
-                result.push({ note, branchId: branch.branchId });
-            }
-            setChildren(result);
-        });
-        return () => { cancelled = true; };
-    }, [parentNote, childrenKey, hideArchived, isLoaded, isParentSubtreeHidden, spotlightedNoteId]);
-
-    return children;
-}
-
 /**
  * Builds the same rich tree context menu as Fancytree's `TreeContextMenu`, but
  * sourced from a note path so it can be used from the mobile navigator. The
  * heavy lifting (item construction, command dispatch) lives in
- * `tree_context_menu.ts`; this function just resolves `notePath` into the shared
- * `TreeContextMenuContext` and wires up the `contextMenu.show(...)` boilerplate.
+ * `tree_context_menu.ts`, which loads with the first menu; this function just resolves `notePath`
+ * into the shared `TreeContextMenuContext` and wires up the `contextMenu.show(...)` boilerplate.
  */
 function buildNoteContextMenu(notePath: string, parentComponent: Component | null) {
     return async (e: MouseEvent) => {
@@ -813,6 +881,7 @@ function buildNoteContextMenu(notePath: string, parentComponent: Component | nul
             }
         };
 
+        const { buildTreeContextMenuItems, handleTreeContextMenuSelect } = await import("../../menus/tree_context_menu");
         await contextMenu.show({
             x: e.pageX,
             y: e.pageY,
@@ -820,4 +889,13 @@ function buildNoteContextMenu(notePath: string, parentComponent: Component | nul
             selectMenuItemHandler: (item) => handleTreeContextMenuSelect(item, ctx)
         });
     };
+}
+
+/**
+ * The chevron pointing `back` toward the leading edge of the reading direction, or `forward`
+ * toward the trailing one.
+ */
+export function getChevronIcon(direction: "back" | "forward") {
+    const pointsLeft = (direction === "back") !== !!glob.isRtl;
+    return pointsLeft ? "bx bx-chevron-left" : "bx bx-chevron-right";
 }

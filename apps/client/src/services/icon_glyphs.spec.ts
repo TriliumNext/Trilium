@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// The glyph stylesheet loads after the first render; a test holds it back to see what waits for it.
+const glyphStylesheet = vi.hoisted(() => ({ loaded: Promise.resolve() }));
+vi.mock("./icon_pack_glyphs", () => ({ whenIconPackGlyphsLoaded: () => glyphStylesheet.loaded }));
+
 import {
     drawIconGlyph, type IconGlyph, loadIconFonts, renderIconImage, resolveIconGlyphs, warmIconFonts
 } from "./icon_glyphs";
 
-const uncheckedWindow = window as unknown as { glob: { iconRegistry?: unknown } };
+const uncheckedWindow = window as unknown as { glob: { iconPacks?: unknown } };
 
 /**
  * Two characters of the private-use block, which is where every icon pack numbers its icons — from
@@ -33,6 +37,9 @@ function answerWithCanvas(metrics: Partial<TextMetrics> = {}) {
         textAlign: "",
         textBaseline: "",
         scale: vi.fn(),
+        beginPath: vi.fn(),
+        arc: vi.fn(),
+        fill: vi.fn(),
         fillText: vi.fn(),
         measureText: vi.fn(() => ({
             actualBoundingBoxLeft: 0,
@@ -66,7 +73,7 @@ function answerWithFonts(load: (font: string, text?: string) => Promise<unknown>
 afterEach(() => {
     vi.restoreAllMocks();
     Reflect.deleteProperty(document, "fonts");
-    delete uncheckedWindow.glob.iconRegistry;
+    delete uncheckedWindow.glob.iconPacks;
 });
 
 describe("resolveIconGlyphs", () => {
@@ -137,9 +144,7 @@ describe("loadIconFonts", () => {
 
 describe("warmIconFonts", () => {
     it("loads every pack's font, each pack being found by the icon it names itself with", async () => {
-        uncheckedWindow.glob.iconRegistry = {
-            sources: [ { icon: "bx bx-package" }, { icon: "mdi mdi-cube" } ]
-        };
+        uncheckedWindow.glob.iconPacks = [ { icon: "bx bx-package" }, { icon: "mdi mdi-cube" } ];
         answerWith({
             "bx bx-package": { content: `"${FILE_GLYPH}"`, fontFamily: "boxicons" },
             "mdi mdi-cube": { content: `"${CUBE_GLYPH}"`, fontFamily: "trilium-icon-pack-mdi" }
@@ -185,6 +190,30 @@ describe("drawIconGlyph", () => {
         expect(context.textBaseline).toBe("middle");
     });
 
+    it("draws the glyph smaller on a disc of the background", () => {
+        const { canvas, context } = answerWithCanvas();
+        const fills: string[] = [];
+        context.fill.mockImplementation(() => fills.push(context.fillStyle));
+
+        expect(drawIconGlyph(glyph, { size: 40, color: "white", scale: 2, background: "green" }))
+            .toBe("data:image/png;base64,DRAWN");
+        expect([ canvas.width, canvas.height ]).toEqual([ 80, 80 ]);
+        expect(context.arc).toHaveBeenCalledWith(20, 20, 20, 0, 2 * Math.PI);
+        expect(fills).toEqual([ "green" ]);
+        expect(context.font).toBe("22px boxicons");
+        expect(context.fillStyle).toBe("white");
+        expect(context.fillText).toHaveBeenCalledWith(FILE_GLYPH, 20, 20);
+    });
+
+    it("draws a larger glyph on a disc of less than 32 pixels", () => {
+        const fonts = [ 30, 32 ].map((size) => {
+            const { context } = answerWithCanvas();
+            drawIconGlyph(glyph, { size, color: "white", scale: 1, background: "green" });
+            return context.font;
+        });
+        expect(fonts).toEqual([ "21px boxicons", "17.6px boxicons" ]);
+    });
+
     it("says so where there is no canvas to draw on", () => {
         const createElement = document.createElement.bind(document);
         vi.spyOn(document, "createElement").mockImplementation((tagName: string) =>
@@ -212,6 +241,46 @@ describe("renderIconImage", () => {
         await renderIconImage("bx bx-kept", { size: 20, color: "red" });
         expect(resolve).toHaveBeenCalledTimes(4);
         expect(context.fillStyle).toBe("red");
+
+        await renderIconImage("bx bx-kept", { size: 20, color: "red", background: "blue" });
+        expect(resolve).toHaveBeenCalledTimes(5);
+        expect(context.fill).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads an icon only once the glyph stylesheet has applied", async () => {
+        let release = () => {};
+        glyphStylesheet.loaded = new Promise((resolve) => {
+            release = resolve;
+        });
+        const resolve = answerWith({ "bx bx-late": { content: `"${FILE_GLYPH}"`, fontFamily: "boxicons" } });
+        answerWithCanvas();
+        answerWithFonts(() => Promise.resolve([]));
+
+        const image = renderIconImage("bx bx-late", { size: 20 });
+        await Promise.resolve();
+        expect(resolve).not.toHaveBeenCalled();
+
+        release();
+        await expect(image).resolves.toBe("data:image/png;base64,DRAWN");
+        glyphStylesheet.loaded = Promise.resolve();
+    });
+
+    it("draws at the display's density, or at 1 where the window reports none", async () => {
+        answerWith({ "bx bx-dense": { content: `"${FILE_GLYPH}"`, fontFamily: "boxicons" } });
+        const { context } = answerWithCanvas();
+        answerWithFonts(() => Promise.resolve([]));
+        const originalRatio = window.devicePixelRatio;
+        try {
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 });
+            await renderIconImage("bx bx-dense", { size: 20 });
+            expect(context.scale).toHaveBeenLastCalledWith(3, 3);
+
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 0 });
+            await renderIconImage("bx bx-dense", { size: 20 });
+            expect(context.scale).toHaveBeenLastCalledWith(1, 1);
+        } finally {
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: originalRatio });
+        }
     });
 
     it("keeps an icon it could not draw, rather than trying it again per frame", async () => {

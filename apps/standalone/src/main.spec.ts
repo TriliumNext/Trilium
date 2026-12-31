@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     startLocalServerWorker: vi.fn(),
     attachServiceWorkerBridge: vi.fn(),
     registerNativeHttpHandler: vi.fn(),
+    setWorkerEnv: vi.fn(),
     restoreBackup: vi.fn(),
     downloadDatabase: vi.fn(),
     saveDatabase: vi.fn(),
@@ -24,6 +28,7 @@ vi.mock("./local-bridge.js", () => ({
     startLocalServerWorker: mocks.startLocalServerWorker,
     attachServiceWorkerBridge: mocks.attachServiceWorkerBridge,
     registerNativeHttpHandler: mocks.registerNativeHttpHandler,
+    setWorkerEnv: mocks.setWorkerEnv,
     restoreBackup: mocks.restoreBackup,
     downloadDatabase: mocks.downloadDatabase,
     saveDatabase: mocks.saveDatabase,
@@ -191,6 +196,23 @@ describe("bootstrap", () => {
         await vi.waitFor(() => expect(win.standaloneApi?.save?.saveUrl).toBe(mocks.saveUrlToDevice));
     });
 
+    it("tells the worker it runs on an e-ink device when the shell registered the Boox plugin", async () => {
+        setServiceWorker({ controller: {}, register: vi.fn(), ready: Promise.resolve() });
+        const win = window as unknown as WindowWithCapacitor;
+        win.Capacitor = { isPluginAvailable: () => false };
+        await runBootstrap();
+        await vi.waitFor(() => expect(mocks.startLocalServerWorker).toHaveBeenCalled());
+        expect(mocks.setWorkerEnv).not.toHaveBeenCalled();
+
+        mocks.startLocalServerWorker.mockReset();
+        win.Capacitor = { isPluginAvailable: (name: string) => name === "BooxInk" };
+        await runBootstrap();
+        await vi.waitFor(() => expect(mocks.startLocalServerWorker).toHaveBeenCalled());
+        expect(mocks.setWorkerEnv).toHaveBeenCalledWith("TRILIUM_EINK_DEVICE", "true");
+        expect(mocks.setWorkerEnv.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.startLocalServerWorker.mock.invocationCallOrder[0]);
+    });
+
     it("answers through the native request bridge without a SW when the shell provides one", async () => {
         const sw: ServiceWorkerLike = { controller: null, register: vi.fn(), ready: Promise.resolve() };
         setServiceWorker(sw);
@@ -244,6 +266,16 @@ describe("bootstrap", () => {
         await vi.waitFor(() => expect(stuck.unregister).toHaveBeenCalled());
         expect(reloadSpy).not.toHaveBeenCalled();
 
+        // Where the WebView has no service worker support at all, there is nothing to remove.
+        setServiceWorker(undefined);
+        mocks.installNativeRequestBridge.mockClear();
+        await runBootstrap();
+        await vi.waitFor(() => expect(mocks.installNativeRequestBridge).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(console.warn).not.toHaveBeenCalled();
+        expect(reloadSpy).not.toHaveBeenCalled();
+        expect(document.body.innerHTML).toBe("");
+
         // Where the registrations cannot be listed (WebKit on capacitor://), startup carries on.
         setServiceWorker({
             controller: null, register: vi.fn(), ready: Promise.resolve(),
@@ -281,6 +313,22 @@ describe("bootstrap", () => {
         expect(document.body.innerHTML).toBe("");
     });
 
+    it("shows the splash of the page in a browser, but not in the mobile app", () => {
+        const html = readFileSync(join(__dirname, "index.html"), "utf8");
+        const page = new DOMParser().parseFromString(html, "text/html");
+        const splash = page.getElementById("splash");
+        const gate = page.getElementById("splash-gate")?.textContent;
+        if (!splash || !gate) throw new Error("The page has no splash");
+
+        document.body.replaceChildren(document.importNode(splash, true));
+        new Function(gate)();
+        expect(document.getElementById("splash")).not.toBeNull();
+
+        (window as unknown as WindowWithCapacitor).Capacitor = {};
+        new Function(gate)();
+        expect(document.getElementById("splash")).toBeNull();
+    });
+
     it("reports progress on the splash while the SW installs", async () => {
         document.body.innerHTML = `
             <div id="splash">
@@ -296,27 +344,9 @@ describe("bootstrap", () => {
         await vi.waitFor(() => expect(sw.register).toHaveBeenCalled());
         expect(document.getElementById("splash-status")?.textContent)
             .toBe("Setting up offline support…");
-        // Nine weighted phases, the first of which covers 1/20 of the bar.
+        // Seven weighted phases, the first of which covers 1/17 of the bar.
         const fill = document.querySelector<HTMLElement>(".splash-bar-fill");
-        expect(fill?.style.width).toBe("5%");
-    });
-
-    it("lets the worker's phases through after the client reports its own", async () => {
-        document.body.innerHTML = `
-            <div id="splash">
-                <div class="splash-bar"><div class="splash-bar-fill"></div></div>
-                <div id="splash-status"></div>
-            </div>`;
-        setServiceWorker({ controller: {}, register: vi.fn(), ready: Promise.resolve() });
-        await runBootstrap();
-        const { reportSplashPhase } = await import("../../client/src/services/splash.js");
-
-        // On a warm start the client reaches its own "bootstrap" phase while the worker is still
-        // opening the database. That phase is not in the standalone sequence, so the worker's
-        // later steps are still shown rather than being swallowed by the monotonic guard.
-        reportSplashPhase("bootstrap");
-        reportSplashPhase("core");
-        expect(document.getElementById("splash-status")?.textContent).toBe("Loading Trilium…");
+        expect(fill?.style.width).toBe("6%");
     });
 
     it("reloads the page when the SW installs but does not take control", async () => {

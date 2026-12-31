@@ -1,13 +1,14 @@
 [Desktop Entry]
 Name=Trilium Notes
-Comment=Build your personal knowledge base with Trilium Notes
-Keywords=Trillium;
+Comment=Grow your knowledge base
+Keywords=notes;note-taking;knowledge base;wiki;outliner;markdown;journal;Trillium;
 Exec=trilium %U
 Icon=org.triliumnotes.Trilium
 Type=Application
 StartupNotify=true
 StartupWMClass=trilium
 Categories=Office;Utility;
+MimeType=x-scheme-handler/trilium;
 Actions=new-window;
 
 [Desktop Action new-window]

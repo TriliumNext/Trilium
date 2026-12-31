@@ -1,260 +1,197 @@
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const eInkMode = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock("../../services/options.js", () => ({
+    default: { is: (name: string) => name === "eInkMode" && eInkMode.enabled }
+}));
+vi.mock("../../services/utils.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../services/utils.js")>(),
+    isTreeStacked: () => true,
+    onTreeStackedChange: () => () => {}
+}));
 
 import type NoteContext from "../../components/note_context";
-import options from "../../services/options";
-import { handleSystemBack } from "../../services/system_back";
-import SidebarContainer from "./sidebar_container";
-import { getTabNavigation } from "./tab_navigation";
+import SidebarNavigation from "./sidebar_container";
 
-describe("SidebarContainer", () => {
-    let save: MockInstance<typeof options.save>;
+describe("SidebarNavigation", () => {
+    let navigation: SidebarNavigation | undefined;
 
     beforeEach(() => {
-        save = vi.spyOn(options, "save").mockResolvedValue(undefined);
+        vi.stubGlobal("glob", { isRtl: false });
     });
 
     afterEach(() => {
-        vi.restoreAllMocks();
+        navigation?.dispose();
+        navigation = undefined;
+        eInkMode.enabled = false;
+        vi.unstubAllGlobals();
+        document.body.innerHTML = "";
     });
 
-    function render(leftPaneVisible: boolean) {
-        options.set("leftPaneVisible", leftPaneVisible.toString());
-        const sidebar = new SidebarContainer("tree", "column");
-        sidebar.render();
-        return sidebar;
+    function swipeFromLeftEdge(target: Element = document.body) {
+        const sidebar = document.createElement("div");
+        document.body.append(sidebar);
+        const setActiveScreen = vi.fn();
+        navigation = new SidebarNavigation(sidebar, setActiveScreen);
+        for (const [ type, x ] of [ [ "touchstart", 5 ], [ "touchmove", 40 ], [ "touchmove", 300 ] ] as const) {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "touches", { value: [ { clientX: x, clientY: 400 } ] });
+            target.dispatchEvent(event);
+        }
+        target.dispatchEvent(new Event("touchend", { bubbles: true }));
+        return setActiveScreen;
     }
 
-    it("hides in tablet mode like the left pane, sharing its option", () => {
-        expect(render(false).$widget.hasClass("left-pane-hidden")).toBe(true);
+    it("opens the tree with a swipe from the edge, except in E-ink mode", () => {
+        expect(swipeFromLeftEdge()).toHaveBeenCalledExactlyOnceWith("tree");
+        navigation?.dispose();
 
-        const sidebar = render(true);
-        expect(sidebar.$widget.hasClass("left-pane-hidden")).toBe(false);
-
-        // The sidebar toggle in the title row.
-        sidebar.setLeftPaneVisibilityEvent({ leftPaneVisible: null });
-        expect(sidebar.$widget.hasClass("left-pane-hidden")).toBe(true);
-        expect(save).toHaveBeenLastCalledWith("leftPaneVisible", "false");
-
-        sidebar.setLeftPaneVisibilityEvent({ leftPaneVisible: null });
-        expect(sidebar.$widget.hasClass("left-pane-hidden")).toBe(false);
-        expect(save).toHaveBeenLastCalledWith("leftPaneVisible", "true");
-
-        // The "hide/show panel" commands.
-        sidebar.setLeftPaneVisibilityEvent({ leftPaneVisible: false });
-        expect(sidebar.$widget.hasClass("left-pane-hidden")).toBe(true);
-        sidebar.setLeftPaneVisibilityEvent({ leftPaneVisible: true });
-        expect(sidebar.$widget.hasClass("left-pane-hidden")).toBe(false);
-
-        // Showing an already visible sidebar leaves the option alone.
-        save.mockClear();
-        sidebar.setLeftPaneVisibilityEvent({ leftPaneVisible: true });
-        expect(sidebar.$widget.hasClass("left-pane-hidden")).toBe(false);
-        expect(save).not.toHaveBeenCalled();
+        // A palm resting on the edge of an e-paper tablet moves like a swipe.
+        eInkMode.enabled = true;
+        expect(swipeFromLeftEdge()).not.toHaveBeenCalled();
     });
 
-    describe("on a phone", () => {
-        let tree: HTMLElement;
+    it("leaves a swipe that starts in swipeable pages to them", () => {
+        const pages = document.createElement("div");
+        pages.className = "swipe-pages swipe-pages-swipeable";
+        const day = document.createElement("a");
+        pages.append(day);
+        document.body.append(pages);
+
+        expect(swipeFromLeftEdge(day)).not.toHaveBeenCalled();
+    });
+
+    it("leaves a swipe that starts on the buttons of a toast to their scrolling", () => {
+        const toast = document.createElement("div");
+        const buttons = document.createElement("div");
+        buttons.className = "toast-buttons";
+        const button = document.createElement("button");
+        buttons.append(button);
+        toast.append(buttons);
+        document.body.append(toast);
+
+        expect(swipeFromLeftEdge(toast)).toHaveBeenCalledExactlyOnceWith("tree");
+        navigation?.dispose();
+        expect(swipeFromLeftEdge(button)).not.toHaveBeenCalled();
+    });
+
+    describe("a drag in steps", () => {
+        let sidebar: HTMLElement;
         let detail: HTMLElement;
-        let isNarrow: boolean;
-        let onLayoutChange: () => void;
+        const setActiveScreen = vi.fn();
 
         beforeEach(() => {
-            isNarrow = true;
-            onLayoutChange = () => {};
-            vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-                matches: isNarrow && query === "(max-width: 991px)",
-                media: query,
-                addEventListener: (_type: string, listener: () => void) => { onLayoutChange = listener; },
-                removeEventListener: vi.fn()
-            }) as unknown as MediaQueryList);
-
-            const rest = document.body.appendChild(document.createElement("div"));
-            rest.id = "mobile-rest-container";
-            tree = rest.appendChild(document.createElement("div"));
-            tree.id = "mobile-sidebar-wrapper";
-            detail = rest.appendChild(document.createElement("div"));
+            setActiveScreen.mockClear();
+            vi.spyOn(document.body, "getBoundingClientRect")
+                .mockReturnValue({ width: 400 } as DOMRect);
+            sidebar = document.body.appendChild(document.createElement("div"));
+            Object.defineProperty(sidebar, "offsetWidth", { value: 400 });
+            detail = document.body.appendChild(document.createElement("div"));
             detail.id = "detail-container";
         });
 
         afterEach(() => {
-            document.body.innerHTML = "";
+            vi.restoreAllMocks();
         });
 
-        // A transform on the note makes it a stacking context, which traps a dialog the note renders
-        // under Bootstrap's backdrop.
-        it("slides the note off the tree, which lies under it, and leaves no transform on it at rest", () => {
-            const sidebar = render(true);
+        const context = (ntxId: string, isMain = true) => ({
+            ntxId, isMainContext: () => isMain, getMainContext: () => ({ ntxId })
+        }) as unknown as NoteContext;
 
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            expect(detail.style.transform).toBe("translateX(100%)");
-            expect(tree.style.transform).toBe("translateX(0%)");
+        function touch(type: string, clientX = 0) {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "touches", { value: [ { clientX } ] });
+            document.body.dispatchEvent(event);
+            return event;
+        }
 
-            sidebar.activeScreenChangedEvent({ activeScreen: "detail" });
+        it("springs back when the finger lifts too early, and ignores one away from the edge",
+            () => {
+            navigation = new SidebarNavigation(sidebar, setActiveScreen);
+            navigation.activeScreenChanged("detail");
+
+            touch("touchstart", 200);
+            expect(touch("touchmove", 390).defaultPrevented).toBe(false);
+            touch("touchend");
             expect(detail.style.transform).toBe("");
-            expect(tree.style.transform).toBe("translateX(-30%)");
-        });
 
-        it("marks the body while the tree is open", () => {
-            const sidebar = render(true);
-
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            expect(tree.classList.contains("show")).toBe(true);
-            expect(document.body.classList.contains("mobile-sidebar-open")).toBe(true);
-
-            sidebar.activeScreenChangedEvent({ activeScreen: "detail" });
-            expect(document.body.classList.contains("mobile-sidebar-open")).toBe(false);
-        });
-
-        it("marks the tree as dragged while a swipe from the edge reveals it", () => {
-            render(true);
-            const touch = (type: string, clientX: number) => document.dispatchEvent(
-                Object.assign(new Event(type, { cancelable: true }), { touches: [ { clientX } ] }));
+            // Not far enough to move the note yet.
+            touch("touchstart", 5);
+            expect(touch("touchmove", 12).defaultPrevented).toBe(true);
+            expect(sidebar.classList.contains("dragging")).toBe(false);
+            touch("touchend");
+            expect(touch("touchmove", 200).defaultPrevented).toBe(false);
 
             touch("touchstart", 5);
-            touch("touchmove", 40);
-            expect(tree.classList.contains("dragging")).toBe(true);
-
-            touch("touchmove", 80);
-            touch("touchend", 80);
-            expect(tree.classList.contains("dragging")).toBe(false);
-        });
-
-        it("leaves a swipe from the edge of a swipeable launch bar to the tabs", () => {
-            render(true);
-            const bar = document.body.appendChild(document.createElement("div"));
-            bar.id = "launcher-pane";
-            bar.className = "tab-swipe";
-            const launcher = bar.appendChild(document.createElement("button"));
-            const touch = (type: string, clientX: number) => launcher.dispatchEvent(
-                Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [ { clientX } ] }));
+            touch("touchmove", 20);
+            touch("touchmove", 35);
+            expect(detail.style.transform).toBe("translateX(7.5%)");
+            touch("touchend");
+            expect(detail.style.transform).toBe("");
+            expect(sidebar.classList.contains("dragging")).toBe(false);
+            expect(sidebar.classList.contains("show")).toBe(false);
+            expect(setActiveScreen).not.toHaveBeenCalled();
 
             touch("touchstart", 5);
-            touch("touchmove", 40);
-            expect(tree.classList.contains("dragging")).toBe(false);
-            touch("touchend", 40);
+            touch("touchmove", 20);
+            touch("touchmove", 55);
+            touch("touchend");
+            expect(setActiveScreen).toHaveBeenCalledExactlyOnceWith("tree");
+        });
 
-            bar.className = "";
+        it("starts at the right edge in a right-to-left layout, and moves the note left", () => {
+            vi.stubGlobal("glob", { isRtl: true });
+            navigation = new SidebarNavigation(sidebar, setActiveScreen);
             touch("touchstart", 5);
             touch("touchmove", 40);
-            expect(tree.classList.contains("dragging")).toBe(true);
-            touch("touchend", 40);
+            expect(sidebar.classList.contains("dragging")).toBe(false);
+            touch("touchend");
+
+            touch("touchstart", 395);
+            touch("touchmove", 360);
+            touch("touchmove", 195);
+            expect(detail.style.transform).toBe("translateX(-50%)");
+            expect(sidebar.style.transform).toBe("translateX(15%)");
+            touch("touchend");
+            expect(setActiveScreen).toHaveBeenCalledExactlyOnceWith("tree");
         });
 
-        it("goes back from the note to the tree on the system back, and not from the tree", () => {
-            const sidebar = render(true);
-            const triggerCommand = vi.spyOn(sidebar, "triggerCommand").mockImplementation(() => undefined);
-
-            expect(handleSystemBack()).toBe(true);
-            expect(triggerCommand).toHaveBeenCalledWith("setActiveScreen", { screen: "tree" });
-
-            triggerCommand.mockClear();
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            handleSystemBack();
-            expect(triggerCommand).not.toHaveBeenCalled();
+        it("restores a tab's screen when it becomes active, not each time it is reported", () => {
+            navigation = new SidebarNavigation(sidebar, setActiveScreen);
+            navigation.switchToTab(context("one"));
+            navigation.switchToTab(context("one"));
+            expect(setActiveScreen).toHaveBeenCalledExactlyOnceWith("detail");
+            navigation.switchToTab(context("two"));
+            expect(setActiveScreen).toHaveBeenCalledTimes(2);
         });
 
-        it("shows each tab on the screen it was left on", () => {
-            const sidebar = render(true);
-            const triggerCommand = vi.spyOn(sidebar, "triggerCommand").mockImplementation(() => undefined);
-            const switchTo = (ntxId: string) => sidebar.activeContextChangedEvent({
-                noteContext: { getMainContext: () => ({ ntxId }) } as unknown as NoteContext
-            });
+        it("keeps the screen a tab was left on, until the tab is closed", () => {
+            const nav = navigation = new SidebarNavigation(sidebar, setActiveScreen);
+            nav.switchToTab(context("left"));
+            nav.activeScreenChanged("tree");
+            nav.switchToTab(context("other"));
+            nav.switchToTab(context("left"));
+            expect(setActiveScreen).toHaveBeenLastCalledWith("tree");
 
-            switchTo("first");
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-
-            switchTo("second");
-            expect(triggerCommand).toHaveBeenLastCalledWith("setActiveScreen", { screen: "detail" });
-            sidebar.activeScreenChangedEvent({ activeScreen: "detail" });
-
-            switchTo("first");
-            expect(triggerCommand).toHaveBeenLastCalledWith("setActiveScreen", { screen: "tree" });
-
-            // The tab switcher reads the screen of every tab, the active one included.
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            expect(getTabNavigation("first")?.screen).toBe("tree");
-            expect(getTabNavigation("second")?.screen).toBe("detail");
-            sidebar.noteContextRemovedEvent({ ntxIds: [ "first" ] });
-            expect(getTabNavigation("first")).toBeUndefined();
+            nav.switchToTab(context("other"));
+            nav.noteContextsRemoved([ "left" ]);
+            nav.switchToTab(context("left"));
+            expect(setActiveScreen).toHaveBeenLastCalledWith("detail");
         });
 
-        // Restoring tabs at startup and opening a note in a new tab activate the tab without
-        // `activeContextChanged`.
-        it("follows a tab activated together with its note", () => {
-            const sidebar = render(true);
-            const triggerCommand = vi.spyOn(sidebar, "triggerCommand").mockImplementation(() => undefined);
-            const noteContext = { getMainContext: () => ({ ntxId: "opened" }) } as unknown as NoteContext;
-
-            sidebar.noteSwitchedAndActivatedEvent({ noteContext, notePath: "root/note" });
-            expect(triggerCommand).toHaveBeenLastCalledWith("setActiveScreen", { screen: "detail" });
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            expect(getTabNavigation("opened")?.screen).toBe("tree");
-        });
-
-        it("shows the tree of a tab left without a note, but not of a split or a tab in the background", () => {
-            const sidebar = render(true);
-            const triggerCommand = vi.spyOn(sidebar, "triggerCommand").mockImplementation(() => undefined);
-            const context = (ntxId: string, isMainContext = true) => ({
-                ntxId,
-                isMainContext: () => isMainContext,
-                getMainContext: () => ({ ntxId: isMainContext ? ntxId : "blank" })
-            }) as unknown as NoteContext;
-
-            sidebar.activeContextChangedEvent({ noteContext: context("blank") });
-            expect(triggerCommand).toHaveBeenLastCalledWith("setActiveScreen", { screen: "detail" });
-            sidebar.activeScreenChangedEvent({ activeScreen: "detail" });
-
-            // A tab opened in the background, and a split opened empty in the active tab.
-            triggerCommand.mockClear();
-            sidebar.noteSwitchedEvent({ noteContext: context("background"), notePath: null });
-            sidebar.noteSwitchedEvent({ noteContext: context("split", false), notePath: null });
-            sidebar.noteSwitchedEvent({ noteContext: context("blank"), notePath: "root/note" });
-            expect(triggerCommand).not.toHaveBeenCalled();
-
-            sidebar.noteSwitchedEvent({ noteContext: context("blank"), notePath: null });
-            expect(triggerCommand).toHaveBeenLastCalledWith("setActiveScreen", { screen: "tree" });
-            expect(tree.classList.contains("show")).toBe(true);
-        });
-
-        it("swaps the screen in place on a tab switch, and slides it within a tab", () => {
-            const sidebar = render(true);
-            vi.spyOn(sidebar, "triggerCommand").mockImplementation(() => undefined);
-            const rest = tree.parentElement;
-            if (!rest) throw new Error("No container");
-            const flushes: { instant: boolean, transform: string }[] = [];
-            Object.defineProperty(rest, "offsetWidth", { get: () => {
-                flushes.push({ instant: rest.classList.contains("instant-screen-change"), transform: detail.style.transform });
-                return 0;
-            } });
-            const switchTo = (ntxId: string) => sidebar.activeContextChangedEvent({
-                noteContext: { getMainContext: () => ({ ntxId }) } as unknown as NoteContext
-            });
-
-            switchTo("swap-tree");
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            switchTo("swap-note");
-            sidebar.activeScreenChangedEvent({ activeScreen: "detail" });
-            flushes.length = 0;
-
-            switchTo("swap-tree");
-            expect(flushes).toEqual([ { instant: true, transform: "translateX(100%)" } ]);
-            expect(rest.classList.contains("instant-screen-change")).toBe(false);
-
-            flushes.length = 0;
-            sidebar.activeScreenChangedEvent({ activeScreen: "detail" });
-            expect(flushes).toEqual([]);
-            expect(detail.style.transform).toBe("");
-        });
-
-        it("puts the tree back beside the note once the screen widens to a tablet", () => {
-            const sidebar = render(true);
-            sidebar.activeScreenChangedEvent({ activeScreen: "tree" });
-            expect(detail.style.transform).toBe("translateX(100%)");
-
-            isNarrow = false;
-            onLayoutChange();
-            expect(detail.style.transform).toBe("");
-            expect(tree.style.transform).toBe("");
+        it("shows the tree once the active tab is emptied, and for nothing else", () => {
+            const nav = navigation = new SidebarNavigation(sidebar, setActiveScreen);
+            nav.switchToTab(context("active"));
+            setActiveScreen.mockClear();
+            nav.noteSwitched(context("active"), "root/note");
+            nav.noteSwitched(context("background"), null);
+            nav.noteSwitched(context("active", false), null);
+            expect(setActiveScreen).not.toHaveBeenCalled();
+            expect(sidebar.classList.contains("show")).toBe(false);
+            nav.noteSwitched(context("active"), null);
+            expect(setActiveScreen).toHaveBeenCalledExactlyOnceWith("tree");
+            expect(sidebar.classList.contains("show")).toBe(true);
         });
     });
 });

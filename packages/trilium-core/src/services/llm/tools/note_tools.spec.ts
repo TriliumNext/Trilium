@@ -1,4 +1,6 @@
 import becca from "../../../becca/becca.js";
+import BAttribute from "../../../becca/entities/battribute.js";
+import { saveLinks } from "../../../services/notes.js";
 import * as becca_easy_mocking from "../../../test/becca_easy_mocking.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +13,11 @@ const findResultsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../services/notes.js", async (importOriginal) => {
     const actual = await importOriginal<typeof import("../../../services/notes.js")>();
-    return { ...actual, default: { createNewNote: vi.fn() } };
+    return {
+        ...actual,
+        default: { createNewNote: vi.fn() },
+        saveLinks: vi.fn((_note: unknown, content: string | Uint8Array) => ({ forceFrontendReload: false, content }))
+    };
 });
 
 vi.mock("../../../services/search/services/search.js", async (importOriginal) => {
@@ -45,6 +51,41 @@ describe("note_tools — write tools return post-write content", () => {
         vi.clearAllMocks();
     });
 
+    describe("structured note access", () => {
+        it("blocks raw content mutations without saving a revision", () => {
+            const note = buildNote({ id: "sheet", type: "spreadsheet", content: '{"secret":true}' });
+            withMutableContent(note, '{"secret":true}');
+            for (const [name, args] of [
+                ["set_note_content", { content: "bad" }],
+                ["append_to_note", { content: "bad" }],
+                ["edit_note_content", { edits: [{ oldText: "true", newText: "false" }] }]
+            ] as const) {
+                expect(getTool(name).execute({ noteId: "sheet", ...args }))
+                    .toEqual({ error: expect.stringContaining("edit_note_data") });
+            }
+            expect(note.setContent).not.toHaveBeenCalled();
+            expect(note.saveRevision).not.toHaveBeenCalled();
+        });
+
+        it("does not allow a raw update to convert another note to an adapter-backed type", () => {
+            const note = buildNote({ id: "text", type: "text", content: "old" });
+            withMutableContent(note, "old");
+            expect(getTool("set_note_content").execute({ noteId: "text", type: "spreadsheet", content: "{}" }))
+                .toEqual({ error: expect.stringContaining("edit_note_data") });
+            expect(note.setContent).not.toHaveBeenCalled();
+        });
+
+        it("directs raw readers and metadata previews to the structured tool", () => {
+            const note = buildNote({ id: "sheet", type: "spreadsheet", content: '{"secret":true}' });
+            const read = vi.spyOn(note, "getContent");
+            expect(getTool("get_note_content").execute({ noteId: "sheet" }))
+                .toEqual({ noteId: "sheet", content: expect.stringContaining("read_note_data") });
+            expect(getTool("get_note").execute({ noteId: "sheet" }))
+                .toMatchObject({ contentPreview: expect.stringContaining("read_note_data") });
+            expect(read).not.toHaveBeenCalled();
+        });
+    });
+
     describe("set_note_content", () => {
         it("returns the new content for code notes", () => {
             const note = buildNote({ id: "code1", type: "code", mime: "text/plain", content: "old" });
@@ -58,6 +99,17 @@ describe("note_tools — write tools return post-write content", () => {
                 title: note.title,
                 content: "new code"
             });
+        });
+
+        it("stores the content as link scanning rewrote it", () => {
+            const note = buildNote({ id: "code2", type: "code", mime: "text/plain", content: "old" });
+            withMutableContent(note, "old");
+            vi.mocked(saveLinks).mockReturnValueOnce({ forceFrontendReload: true, content: "rewritten" });
+
+            const result = getTool("set_note_content").execute({ noteId: "code2", content: "new code" });
+
+            expect(note.setContent).toHaveBeenLastCalledWith("rewritten", { forceFrontendReload: true });
+            expect(result).toMatchObject({ success: true, content: "rewritten" });
         });
 
         it("returns Markdown for text notes (HTML round-trip)", () => {
@@ -297,7 +349,174 @@ describe("note_tools — write tools return post-write content", () => {
         });
     });
 
+    describe("disableVersioning label", () => {
+        const calls: Array<[string, Record<string, unknown>]> = [
+            ["set_note_content", { content: "new" }],
+            ["append_to_note", { content: "more" }],
+            ["edit_note_content", { edits: [{ oldText: "a", newText: "z" }] }]
+        ];
+
+        for (const [tool, args] of calls) {
+            it(`${tool} snapshots only a note with no own or inherited #disableVersioning`, () => {
+                const codeNote = { type: "code" as const, mime: "text/plain", content: "a\nb" };
+                const owner = buildNote({ id: "ver-owner", ...codeNote, "#disableVersioning": "" });
+                buildNote({ id: "ver-parent", children: [ { id: "ver-heir", ...codeNote } ] });
+                new BAttribute({
+                    attributeId: "ver-parent-label",
+                    noteId: "ver-parent",
+                    type: "label",
+                    name: "disableVersioning",
+                    value: "",
+                    isInheritable: true
+                });
+                const heir = becca.getNoteOrThrow("ver-heir");
+                const plain = buildNote({ id: "ver-plain", ...codeNote });
+
+                for (const note of [ owner, heir, plain ]) {
+                    withMutableContent(note, "a\nb");
+                    expect(getTool(tool).execute({ noteId: note.noteId, ...args })).toMatchObject({ success: true });
+                    expect(note.setContent).toHaveBeenCalled();
+                }
+
+                expect(owner.saveRevision).not.toHaveBeenCalled();
+                expect(heir.saveRevision).not.toHaveBeenCalled();
+                expect(plain.saveRevision).toHaveBeenCalledWith({ source: "llm" });
+            });
+        }
+    });
+
     describe("create_note", () => {
+
+        it("accepts spreadsheet notes in the creation schema", () => {
+            const result = getTool("create_note").inputSchema.safeParse({
+                parentNoteId: "root",
+                title: "Budget",
+                type: "spreadsheet",
+                content: ""
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it("does not enable spreadsheet conversion through set_note_content", () => {
+            const result = getTool("set_note_content").inputSchema.safeParse({
+                noteId: "existing-note",
+                type: "spreadsheet",
+                content: ""
+            });
+
+            expect(result.success).toBe(false);
+        });
+
+        it.each([ undefined, "text/plain" ])(
+            "creates a valid spreadsheet workbook with mime input %s",
+            async (mime) => {
+                buildNote({ id: "sheetparent", title: "Parent" });
+
+                const created = buildNote({
+                    id: "sheetnew",
+                    type: "spreadsheet",
+                    mime: "application/json",
+                    content: ""
+                });
+
+                const { default: noteService } = await import("../../../services/notes.js");
+
+                vi.mocked(noteService.createNewNote).mockImplementationOnce((opts) => {
+                    withMutableContent(created, String(opts.content));
+                    return { note: created } as ReturnType<typeof noteService.createNewNote>;
+                });
+
+                const result = getTool("create_note").execute({
+                    parentNoteId: "sheetparent",
+                    title: "Budget",
+                    type: "spreadsheet",
+                    content: "",
+                    mime
+                }) as { success: boolean; content: string };
+
+                expect(result.success).toBe(true);
+
+                expect(noteService.createNewNote).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        parentNoteId: "sheetparent",
+                        title: "Budget",
+                        type: "spreadsheet",
+                        mime: "application/json"
+                    })
+                );
+
+                expect(result.content).toContain("read_note_data");
+                const data = JSON.parse(String(created.getContent()));
+
+                expect(data.version).toBe(1);
+                expect(data.workbook.sheetOrder).toHaveLength(1);
+                expect(data.workbook.styles).toEqual({});
+
+                const sheetId = data.workbook.sheetOrder[0];
+                const sheet = data.workbook.sheets[sheetId];
+
+                expect(sheet.id).toBe(sheetId);
+                expect(sheet.name).toBe("Sheet1");
+                expect(sheet.rowCount).toBe(1000);
+                expect(sheet.columnCount).toBe(20);
+                expect(sheet.cellData).toEqual({});
+            }
+        );
+
+        it.each([ "not JSON", '{"version":1,"workbook":{}}' ])(
+            "rejects unsupported spreadsheet creation content",
+            async (content) => {
+                buildNote({ id: "sheetparent", title: "Parent" });
+
+                const { default: noteService } = await import("../../../services/notes.js");
+
+                const result = getTool("create_note").execute({
+                    parentNoteId: "sheetparent",
+                    title: "Invalid spreadsheet",
+                    type: "spreadsheet",
+                    content
+                });
+
+                expect(result).toEqual({
+                    error: "Structured note creation requires empty content"
+                });
+
+                expect(noteService.createNewNote).not.toHaveBeenCalled();
+            }
+        );
+
+        it("preserves parent access restrictions for spreadsheet creation", async () => {
+            const { default: noteService } = await import("../../../services/notes.js");
+
+            expect(getTool("create_note").execute({
+                parentNoteId: "missing",
+                title: "Spreadsheet",
+                type: "spreadsheet",
+                content: ""
+            })).toEqual({
+                error: "Parent note not found"
+            });
+
+            const protectedParent = buildNote({
+                id: "protectedparent",
+                title: "Protected"
+            });
+
+            protectedParent.isProtected = true;
+
+            expect(getTool("create_note").execute({
+                parentNoteId: "protectedparent",
+                title: "Spreadsheet",
+                type: "spreadsheet",
+                content: ""
+            })).toEqual({
+                error: "Cannot create note under a protected parent"
+            });
+
+            expect(noteService.createNewNote).not.toHaveBeenCalled();
+        });
+
         it("returns the created note's content", async () => {
             buildNote({ id: "parent1", title: "Parent" });
 
@@ -463,6 +682,23 @@ describe("note_tools — write tools return post-write content", () => {
             withMutableContent(note, "plain");
             expect(getTool("get_note_content").execute({ noteId: "gc" }))
                 .toEqual({ noteId: "gc", content: "plain" });
+        });
+
+        it("distinguishes a custom state with no Markdown symbol from an unchecked task", () => {
+            buildNote({
+                id: "_taskStates",
+                children: [
+                    { title: "Waiting", "#stateId": "wait", "#iconClass": "bx bx-time" },
+                    { title: "Review", "#stateId": "review", "#iconClass": "bx bx-search", "#markdownSymbol": "!" }
+                ]
+            });
+            const content = `<ul class="todo-list"><li data-trilium-task-state="wait" title="Waiting">Approve</li></ul>` +
+                `<p>Other tasks</p><ul class="todo-list"><li data-trilium-task-state="review">Read</li><li>Start</li></ul>`;
+            buildNote({ id: "tasks", type: "text", content });
+
+            const result = getTool("get_note_content").execute({ noteId: "tasks" }) as { content: string };
+            expect(result.content).toContain('data-trilium-task-state="wait"');
+            expect(result.content).toContain("- [!] Read\n- [ ] Start");
         });
 
         it("rejects a missing note and a protected note", () => {

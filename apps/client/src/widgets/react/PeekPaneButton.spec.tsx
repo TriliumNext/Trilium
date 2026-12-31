@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Bootstrap's tooltip machinery is not what is under test here.
 const useStaticTooltipWithKeyboardShortcut = vi.hoisted(() => vi.fn());
-vi.mock("./hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("./hooks")>()),
+vi.mock("./hooks/shortcuts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./hooks/shortcuts")>()),
     useStaticTooltipWithKeyboardShortcut
 }));
 
@@ -42,6 +42,24 @@ describe("PeekPaneButton", () => {
         const openButton = renderButton("start", true, onToggle);
         expect(openButton.getAttribute("aria-label")).toBe("Hide");
         expect(openButton.classList.contains("peek-pane-button-action-collapse")).toBe(true);
+    });
+
+    it("puts its tooltip at the height the pointer entered at, else at the middle", () => {
+        const button = renderButton("end", false, () => {});
+        const { offset, placement } = useStaticTooltipWithKeyboardShortcut.mock.lastCall?.[3] as {
+            offset: () => [number, number], placement: string
+        };
+        expect(placement).toBe("left");
+        button.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
+        const [ middle, distance ] = offset();
+        expect(middle).toBe(0);
+
+        const move = (type: string, clientY: number) =>
+            act(() => void button.dispatchEvent(new MouseEvent(type, { clientY })));
+        move("mouseenter", 150);
+        expect(offset()).toEqual([ -150, distance ]);
+        move("mouseleave", 150);
+        expect(offset()).toEqual([ 0, distance ]);
     });
 
     function arrow(side: PaneSide, isOpen: boolean) {

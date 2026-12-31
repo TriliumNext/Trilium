@@ -1,16 +1,15 @@
 import clsx from "clsx";
-import { createContext } from "preact";
+import { type ComponentChildren, createContext } from "preact";
 import { useContext } from "preact/hooks";
 
 import FNote from "../../entities/fnote";
-import { showLauncherContextMenu } from "../../menus/launcher_button_context_menu";
-import utils from "../../services/utils";
+import type { ContextMenuEvent } from "../../menus/context_menu";
+import type { ShowLauncherContextMenuOptions } from "../../menus/launcher_button_context_menu";
+import { isMobile } from "../../services/utils";
 import ActionButton, { ActionButtonProps } from "../react/ActionButton";
-import Dropdown, { DropdownPanel, DropdownProps } from "../react/Dropdown";
-import { useNoteLabel, useNoteProperty } from "../react/hooks";
+import Dropdown, { DropdownPanel, type DropdownPanelProps } from "../react/Dropdown";
+import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
 import Icon from "../react/Icon";
-
-const cachedIsMobile = utils.isMobile();
 
 // Hoisted so the reference is stable across renders — an inline object would change identity
 // every render and defeat Dropdown's tooltip-config memoization, recreating the tooltip each time.
@@ -55,19 +54,28 @@ export function LaunchBarActionButton({ className, launcherNote, onContextMenu, 
     );
 }
 
-export function LaunchBarDropdownButton({
-    children, icon, launcherNote, parentNoteId, buttonProps, panel, ...props
-}: Pick<
-    DropdownProps, "title" | "children" | "onShown" | "autoClose" | "dropdownRef" | "buttonProps"
-        | "filterable" | "keepOrder"
+type LaunchBarDropdownButtonProps = Pick<
+    DropdownPanelProps, "title" | "children" | "onShown" | "ready" | "autoClose" | "dropdownRef"
+        | "buttonProps" | "filterable" | "keepOrder" | "dropdownContainerClassName"
+        | "keepOpenSelector" | "dropdownContainerRef" | "onHidden" | "onPlaced"
 > & {
-    icon: string,
     launcherNote?: FNote,
     /** The launch bar section that shows the button. See `ShowLauncherContextMenuOptions`. */
     parentNoteId?: string,
     /** Opens a {@link DropdownPanel} rather than a menu, for content other than `FormList` rows. */
     panel?: boolean
-}) {
+} & (
+    | { icon: string, text?: undefined }
+    | {
+        icon?: undefined,
+        /** Shown in place of the icon, by a launcher that draws a state over it. */
+        text: ComponentChildren
+    }
+);
+
+export function LaunchBarDropdownButton({
+    children, icon, text, launcherNote, parentNoteId, buttonProps, panel, ...props
+}: LaunchBarDropdownButtonProps) {
     const { isHorizontalLayout } = useContext(LaunchBarContext);
     const titlePosition = getTitlePosition(isHorizontalLayout);
 
@@ -81,7 +89,7 @@ export function LaunchBarDropdownButton({
             className="right-dropdown-widget"
             buttonClassName="right-dropdown-button launcher-button"
             hideToggleArrow
-            text={<Icon icon={icon} />}
+            text={text ?? <Icon icon={icon} />}
             titlePosition={titlePosition}
             titleOptions={DROPDOWN_TITLE_OPTIONS}
             placement={titlePosition}
@@ -111,9 +119,22 @@ export function useLaunchBarTitlePosition() {
     return getTitlePosition(isHorizontalLayout);
 }
 
+/**
+ * Shows the launch bar menu of `launcherNote`, as `launcher_button_context_menu` does, which it
+ * imports on the first right-click. The browser's own menu is prevented before the import.
+ */
+export async function showLauncherContextMenu<T extends string>(
+    launcherNote: FNote | null | undefined,
+    e: ContextMenuEvent,
+    options?: ShowLauncherContextMenuOptions<T>
+) {
+    e.preventDefault();
+    const menu = await import("../../menus/launcher_button_context_menu");
+    await menu.showLauncherContextMenu(launcherNote, e, options);
+}
+
+/** Beside a vertical bar, above the bottom bar of a phone and below the top bar of a desktop. */
 function getTitlePosition(isHorizontalLayout: boolean) {
-    if (cachedIsMobile) {
-        return "top";
-    }
-    return isHorizontalLayout ? "bottom" : "right";
+    if (!isHorizontalLayout) return "right";
+    return isMobile() ? "top" : "bottom";
 }

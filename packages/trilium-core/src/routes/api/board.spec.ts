@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import becca from "../../becca/becca";
+import { getContext } from "../../services/context.js";
+import { parseReminderState, writeState } from "../../services/reminders/state.js";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
 
@@ -48,6 +50,39 @@ describe("Board API (core)", () => {
         expect(statuses(board.noteId)).toEqual([ "Alpha" ]);
     });
 
+    it("refuses a rename that does not name the attribute the board groups by", async () => {
+        const board = await buildBoard([ "Alpha" ]);
+
+        for (const attribute of [ undefined, " " ]) {
+            const res = await api.put(`/api/notes/${board.noteId}/board/rename-column`,
+                { body: { attribute, oldValue: "Alpha", newValue: "Beta" } });
+            expect(res.status).toBe(400);
+        }
+        expect(statuses(board.noteId)).toEqual([ "Alpha" ]);
+    });
+
+    it("renames the cards of a board with no stored configuration or an unreadable one", async () => {
+        for (const content of [ undefined, "{ truncated" ]) {
+            const board = await createTextNote(api, { title: "Board" });
+            const card = await createTextNote(api, { parentNoteId: board.noteId, title: "Card" });
+            await api.put(`/api/notes/${card.noteId}/set-attribute`,
+                { body: { type: "label", name: "status", value: "Alpha" } });
+            if (content !== undefined) {
+                await api.post(`/api/notes/${board.noteId}/attachments`, {
+                    body: { title: "board.json", role: "viewConfig", mime: "application/json", content }
+                });
+            }
+
+            const res = await api.put<{ cards: number }>(
+                `/api/notes/${board.noteId}/board/rename-column`,
+                { body: { attribute: "status", oldValue: "Alpha", newValue: "Beta" } });
+
+            expect(res.body.cards, String(content)).toBe(1);
+            expect(statuses(board.noteId)).toEqual([ "Beta" ]);
+            expect(attachmentOf(board.noteId)).toBe(content);
+        }
+    });
+
     it("does nothing at all for a column renamed to the name it already has", async () => {
         const board = await buildBoard([ "Alpha" ]);
 
@@ -58,6 +93,26 @@ describe("Board API (core)", () => {
         expect(res.status).toBe(200);
         expect(res.body.cards).toBe(0);
         expect(statuses(board.noteId)).toEqual([ "Alpha" ]);
+    });
+
+    it("renames no label of the reminder service", async () => {
+        const board = await createTextNote(api, { title: "Board" });
+        const card = await createTextNote(api, { parentNoteId: board.noteId, title: "Card" });
+        const value = "k3Jd82LmQp0x 2026-12-14 dismissed 2026-12-13T07:00:00.000Z "
+            + "2026-12-13T07:20:04.512Z";
+        const state = parseReminderState(value);
+        if (!state) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        getContext().init(() => writeState(card.noteId, state));
+
+        const res = await api.put<{ cards: number }>(
+            `/api/notes/${board.noteId}/board/rename-column`,
+            { body: { attribute: "reminder:state", oldValue: value, newValue: "Renamed" } });
+
+        expect(res.status).toBe(200);
+        expect(res.body.cards).toBe(0);
+        expect(becca.getNoteOrThrow(card.noteId).getOwnedLabelValue("reminder:state")).toBe(value);
     });
 
     it("renames a column of a board grouped by a relation", async () => {
@@ -149,6 +204,37 @@ describe("Board API (core)", () => {
             expect(res.status).toBe(200);
             expect(res.body).toMatchObject({ id: "colFirst0001", stored: true });
             expect(configOf(board.noteId).columns?.[0].id).toBe("colFirst0001");
+        });
+
+        it("creates the configuration for a board that has none", async () => {
+            const board = await createTextNote(api, { title: "Board" });
+
+            const res = await api.put<{ id: string, stored: boolean }>(
+                `/api/notes/${board.noteId}/board/column-id`,
+                { body: { value: "Alpha", id: "colAlpha0001" } });
+
+            expect(res.body).toMatchObject({ id: "colAlpha0001", stored: true });
+            const attachment = becca.getNoteOrThrow(board.noteId).getAttachmentByTitle("board.json");
+            expect(attachment?.role).toBe("viewConfig");
+            expect(attachment?.mime).toBe("application/json");
+            expect(configOf(board.noteId).columns).toEqual([ { value: "Alpha", id: "colAlpha0001" } ]);
+        });
+
+        it("replaces an empty stored id with the one offered", async () => {
+            const board = await createTextNote(api, { title: "Board" });
+            await api.post(`/api/notes/${board.noteId}/attachments`, {
+                body: {
+                    title: "board.json", role: "viewConfig", mime: "application/json",
+                    content: JSON.stringify({ columns: [ { value: "Alpha", id: "" } ] })
+                }
+            });
+
+            const res = await api.put<{ id: string, stored: boolean }>(
+                `/api/notes/${board.noteId}/board/column-id`,
+                { body: { value: "Alpha", id: "colAlpha0001" } });
+
+            expect(res.body).toMatchObject({ id: "colAlpha0001", stored: true });
+            expect(configOf(board.noteId).columns).toEqual([ { value: "Alpha", id: "colAlpha0001" } ]);
         });
 
         /** A column drawn from the definition or from its cards has no stored entry to hold an id. */

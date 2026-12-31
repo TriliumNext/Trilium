@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { buildShareNote } from "../../test/shaca_mocking.js";
+import { encodeUtf8 } from "../../services/utils/binary.js";
+import { buildShareNote, stubShareSql } from "../../test/shaca_mocking.js";
 import shaca from "./shaca.js";
 
 describe("shaca", () => {
@@ -43,5 +44,48 @@ describe("shaca", () => {
         expect(shaca.getEntity("child_parent_to_branch", "child-parent")).toBe(branch);
         expect(shaca.getEntity("", "parent")).toBeNull();
         expect(shaca.getEntity("notes", "")).toBeNull();
+    });
+
+    it("reads only what the content reader lets through, and never a protected note", () => {
+        const open = buildShareNote({ id: "open", content: "open text" });
+        const locked = buildShareNote({ id: "locked", content: "locked text" });
+        const image = buildShareNote({
+            id: "image", type: "image", mime: "image/png", content: "png"
+        });
+        const encrypted = buildShareNote({ id: "encrypted", content: "cipher", isProtected: true });
+        buildShareNote({
+            id: "owner",
+            attachments: [ { id: "file" }, { id: "text", mime: "text/plain" } ]
+        });
+        const attachment = shaca.getAttachment("file");
+        const textAttachment = shaca.getAttachment("text");
+        const restoreSql = stubShareSql({ getRow: () => ({ content: encodeUtf8("attached") }) });
+        const read = () => [ open, locked, image, encrypted ].map((note) => note.getContent());
+        const allExcept = (noteId: string) => (note: { noteId: string }) => note.noteId !== noteId;
+        const unscoped = [ "open text", "locked text", "png", "" ];
+        const withoutLocked = [ "open text", "", "png", "" ];
+
+        expect(read()).toEqual(unscoped);
+        expect(shaca.withContentReader(allExcept("locked"), () => [
+            read(),
+            shaca.withContentReader(allExcept("image"), read),
+            read()
+        ])).toEqual([
+            withoutLocked,
+            [ "open text", "locked text", new Uint8Array(), "" ],
+            withoutLocked
+        ]);
+
+        expect(shaca.withContentReader(allExcept("owner"), () => [
+            attachment.getContent(),
+            textAttachment.getContent()
+        ])).toEqual([ new Uint8Array(), "" ]);
+        expect(shaca.withContentReader(allExcept("locked"), () => attachment.getContent()))
+            .toEqual(encodeUtf8("attached"));
+        expect(() => shaca.withContentReader(allExcept("locked"), () => {
+            throw new Error("handler failed");
+        })).toThrow("handler failed");
+        expect(read()).toEqual(unscoped);
+        restoreSql();
     });
 });

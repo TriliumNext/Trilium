@@ -4,7 +4,7 @@ import { t } from "@triliumnext/client/src/services/i18n.js";
 import { getNoteImageUrl } from "@triliumnext/client/src/services/image_urls.js";
 import type NoteMapWidget from "@triliumnext/client/src/widgets/note_map/NoteMap.js";
 import { TYPE_MAPPINGS } from "@triliumnext/client/src/widgets/note_types.js";
-import { useNoteBlob } from "@triliumnext/client/src/widgets/react/hooks.js";
+import { useNoteBlob } from "@triliumnext/client/src/widgets/react/hooks/note.js";
 import { RawHtmlBlock } from "@triliumnext/client/src/widgets/react/RawHtml.js";
 import type RelationMapWidget from "@triliumnext/client/src/widgets/type_widgets/relation_map/RelationMap.js";
 import { type ComponentType, render } from "preact";
@@ -43,6 +43,8 @@ const SHARE_NOTE_VIEWS: Partial<Record<string, () => Promise<SharedView>>> = {
     image: async () => ImageView,
     canvas: async () => ImageView,
     mindMap: async () => ImageView,
+    // The picture that the plugin of the note saved of it. The plugin itself does not run here.
+    plugin: async () => ImageView,
     // Loads the library ahead of the view, which draws with it.
     mermaid: () => import("mermaid").then(() => MermaidView),
     noteMap: async () => {
@@ -139,6 +141,7 @@ function NoteMapView({ app, NoteMap }: { app: HostedApp; NoteMap: typeof NoteMap
                 widgetMode="type"
                 defaultRootNoteId={app.parentNoteId}
                 onOpenNote={app.openNote}
+                depthFixed={window.glob?.isStatic ?? false}
             />
         </div>
     );

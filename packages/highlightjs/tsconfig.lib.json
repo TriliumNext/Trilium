@@ -9,8 +9,7 @@
     "noImplicitOverride": true,
     "noImplicitReturns": true,
     "types": [
-      "node",
-      "vite/client"
+      "node"
     ]
   },
   "include": [

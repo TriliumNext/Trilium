@@ -1,8 +1,6 @@
 import {
-    CANVAS_ATTACHMENT_MIME,
-    CANVAS_ATTACHMENT_TITLE,
-    EMPTY_CANVAS_CONTENT
-} from "@triliumnext/commons";
+    CANVAS_ATTACHMENT_MIME, CANVAS_ATTACHMENT_TITLE, EMPTY_CANVAS_CONTENT
+} from "@triliumnext/commons/src/lib/notes.js";
 import {
     ButtonView,
     createDropdown,
@@ -17,8 +15,8 @@ import {
     type FileInputViewDoneEvent,
     type Locale
 } from "ckeditor5";
+import bxChalkboard from "boxicons/svg/regular/bx-chalkboard.svg?raw";
 import bxLink from "boxicons/svg/regular/bx-link.svg?raw";
-import bxPen from "boxicons/svg/regular/bx-pen.svg?raw";
 import bxShapeSquare from "boxicons/svg/regular/bx-shape-square.svg?raw";
 
 import type { FileUploadOptions } from "./fileuploadcommand.js";
@@ -84,7 +82,7 @@ export default class FileUploadUI extends Plugin {
 
         editor.ui.componentFactory.add("drawingCanvas", (locale) => {
             const button = new ButtonView(locale);
-            button.set({ label: t("Drawing canvas"), icon: bxPen, tooltip: true });
+            button.set({ label: t("Drawing canvas"), icon: bxChalkboard, tooltip: true });
 
             const uploadCommand = editor.commands.get("fileUpload");
             const embedCommand = editor.commands.get("insertContentEmbed");
@@ -118,7 +116,13 @@ export default class FileUploadUI extends Plugin {
             embedButton.bind("isEnabled").to(embedCommand);
             buttons.push(embedButton);
         }
-        buttons.push(this.createListButton(locale, t("Attach file as a link"), bxLink, {}));
+
+        const linkButton = this.createListButton(locale, t("Attach file as a link"), bxLink, {});
+        const uploadCommand = editor.commands.get("fileUpload");
+        if (uploadCommand) {
+            linkButton.bind("isEnabled").to(uploadCommand);
+        }
+        buttons.push(linkButton);
 
         return buttons;
     }
@@ -161,7 +165,7 @@ export function insertDrawingCanvas(editor: Editor) {
     editor.execute("fileUpload", {
         file: [ file ],
         asEmbed: true,
-        boxSize: "medium",
+        boxSize: "resizable",
         hideTitle: true,
         editable: true,
         quiet: true,

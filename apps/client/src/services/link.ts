@@ -1,13 +1,24 @@
-import { ALLOWED_PROTOCOLS, encodeBlockParameter } from "@triliumnext/commons";
+import type { CachedTocResponse } from "@triliumnext/commons";
+import {
+    getContentScopes, resolveBlockReference
+} from "@triliumnext/commons/src/lib/block_reference.js";
+import { ALLOWED_PROTOCOLS } from "@triliumnext/commons/src/lib/shared_constants.js";
 
-import appContext, { type NoteCommandData } from "../components/app_context.js";
+import appContext from "../components/app_context.js";
 import { openInCurrentNoteContext } from "../components/note_context.js";
-import linkContextMenuService from "../menus/link_context_menu.js";
-import { getCachedBlockReferenceLabel, loadBlockReferenceLabel } from "./block_excerpts.js";
+import type FNote from "../entities/fnote.js";
+import {
+    type BlockReferenceLabel, getBlockReferenceLabel, getCachedBlockReferenceLabel,
+    loadBlockReferenceLabel
+} from "./block_excerpts.js";
 import cssClassManager from "./css_class_manager.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import { getNoteImageUrl } from "./image_urls.js";
+import {
+    calculateExtraWindowUrl, calculateHash, parseNavigationStateFromUrl, type ViewMode, type ViewScope
+} from "./navigation_state.js";
+import server from "./server.js";
 import { showError } from "./toast.js";
 import treeService from "./tree.js";
 import utils, { isShare } from "./utils.js";
@@ -15,6 +26,19 @@ import utils, { isShare } from "./utils.js";
 /** The icon a column reference uses when the link carries no `columnIcon`. */
 const DEFAULT_COLUMN_REFERENCE_ICON = "bx bx-columns";
 const MISSING_NOTE_TITLE = "[missing note]";
+/** How many documents the heading titles are kept for. */
+const MAX_CACHED_TOCS = 20;
+/**
+ * The link parameters that the label of a reference link names, the most specific first, in the
+ * order the views land on them: blocks before an anchor in a Markdown note, a heading before a
+ * bookmark in a document preview and before the page in a PDF. The first with a label names it.
+ */
+export const LABELED_TARGET_PARAMS = [ "block", "heading", "bookmark", "page" ] as const;
+
+/** The heading titles of each document by heading id, by its ToC route, with their blob. */
+const headingTitles = new Map<string, { blobId: string; titles: Map<string, string> }>();
+/** The reads of a ToC cache in flight, by ToC route and blob. */
+const tocReads = new Map<string, Promise<CachedTocResponse | null>>();
 
 function getNotePathFromUrl(url: string) {
     const notePathMatch = /#(root[A-Za-z0-9_/]*)$/.exec(url);
@@ -36,99 +60,6 @@ async function getLinkIcon(noteId: string, viewMode: ViewMode | undefined) {
     }
     return icon;
 }
-
-export type ViewMode = "default" | "source" | "attachments" | "contextual-help" | "note-map";
-
-export interface ViewScope {
-    /**
-     * - "source", when viewing the source code of a note.
-     * - "attachments", when viewing the attachments of a note.
-     * - "contextual-help", if the current view represents a help window that was opened to the side of the main content.
-     * - "default", otherwise.
-     */
-    viewMode?: ViewMode;
-    attachmentId?: string;
-    readOnlyTemporarilyDisabled?: boolean;
-    /**
-     * If true, it indicates that the note in the view should be opened in read-only mode (for supported note types such as text or code).
-     *
-     * The reason why we store this information here is that a note can become read-only as the user types content in it, and we wouldn't want
-     * to immediately enter read-only mode.
-     */
-    isReadOnly?: boolean;
-    /**
-     * If true, a text note is edited with the floating toolbar whatever the user's editor-type
-     * option says — the toolbar following the selection rather than standing in a bar of its own.
-     *
-     * For views too narrow to carry a full toolbar, such as the geo map's marker pane: a classic bar
-     * built for the width of a note either spills out of them or eats the room the note is left.
-     */
-    floatingToolbar?: boolean;
-    /** When set, scrolls to a bookmark anchor within the note after navigation. */
-    bookmark?: string;
-    /**
-     * The blocks of a text note a reference points at, `id` or `startId:endId`, which the note
-     * scrolls to and flashes once it renders. Consumed once, as `bookmark` is.
-     */
-    block?: string;
-    /**
-     * Search terms to highlight and jump to after navigating from search results; consumed once
-     * by the destination type widget (mirrors `bookmark` semantics).
-     */
-    searchTerms?: string[];
-    /**
-     * The id of the board column a reference points at, which the board reveals once it has drawn
-     * it. Consumed once, as `bookmark` is.
-     */
-    column?: string;
-    /**
-     * The title, icon and colour a column reference renders as, copied from the board when the
-     * reference was made. Carried in the link because reading them needs the board's own
-     * configuration; {@link column} is what the board resolves, so a rename only dates the label.
-     */
-    columnTitle?: string;
-    columnIcon?: string;
-    columnColor?: string;
-    /**
-     * The note id of the board card a reference points at, revealed the same way {@link column}
-     * is.
-     */
-    card?: string;
-    /**
-     * The PDF page a reference points at, which the PDF viewer turns to once it has opened the
-     * document. Consumed once, as `bookmark` is.
-     */
-    page?: string;
-    /**
-     * The id of the PDF annotation a reference points at, which the viewer scrolls to on
-     * {@link page}. A reference to an annotation always carries its page too, so a deleted
-     * annotation still leaves the reader on the right page.
-     */
-    annotation?: string;
-}
-
-/**
- * The state of a single split pane, as carried by the `splits` hash parameter when a tab is
- * moved or copied into a window of its own.
- */
-export interface HashPane {
-    notePath?: string | null;
-    hoistedNoteId?: string | null;
-    viewScope?: ViewScope;
-}
-
-/** A note path as it may appear in a hash: slash-separated note ids. */
-const NOTE_PATH_PATTERN = /^[_a-z0-9]{4,}(\/[_a-z0-9]{4,})*$/i;
-
-/**
- * How many extra panes a hash is allowed to carry. Well beyond any layout a user would build by
- * hand, but low enough that a hand-written address can't ask the app to open hundreds of panes.
- */
-const MAX_SPLIT_PANES_IN_HASH = 8;
-
-/** Hash parameters that belong to a pane's view scope rather than to the window as a whole. */
-const VIEW_SCOPE_PARAMS = ["viewMode", "attachmentId", "bookmark", "block", "column",
-    "columnTitle", "columnIcon", "columnColor", "card", "page", "annotation"];
 
 interface CreateLinkOptions {
     title?: string;
@@ -254,264 +185,6 @@ async function createLink(notePath: string | undefined, options: CreateLinkOptio
     return $container;
 }
 
-export function calculateHash(
-    { notePath, ntxId, hoistedNoteId, viewScope = {}, splits, activeSplit }: NoteCommandData
-) {
-    notePath = notePath || "";
-    const params = [
-        ntxId ? { ntxId } : null,
-        hoistedNoteId && hoistedNoteId !== "root" ? { hoistedNoteId } : null,
-        viewScope.viewMode && viewScope.viewMode !== "default" ? { viewMode: viewScope.viewMode } : null,
-        viewScope.attachmentId ? { attachmentId: viewScope.attachmentId } : null,
-        viewScope.block ? { block: viewScope.block } : null,
-        viewScope.column ? { column: viewScope.column } : null,
-        viewScope.columnTitle ? { columnTitle: viewScope.columnTitle } : null,
-        viewScope.columnIcon ? { columnIcon: viewScope.columnIcon } : null,
-        viewScope.columnColor ? { columnColor: viewScope.columnColor } : null,
-        viewScope.card ? { card: viewScope.card } : null,
-        viewScope.page ? { page: viewScope.page } : null,
-        viewScope.annotation ? { annotation: viewScope.annotation } : null,
-        viewScope.searchTerms?.length
-            ? { searchTerms: viewScope.searchTerms.map(encodeURIComponent).join(",") }
-            : null,
-        splits?.length ? { splits: splits.map(encodeSplitPane).join(",") } : null,
-        splits?.length && activeSplit ? { activeSplit: String(activeSplit) } : null
-    ].filter((p) => !!p);
-
-    const paramStr = params
-        .map((pair) => {
-            const name = Object.keys(pair)[0];
-            const value = (pair as Record<string, string | undefined>)[name];
-
-            /* v8 ignore next -- `value` is never undefined: every retained pair holds a string. It
-               can be empty, but only for a `splits` list whose panes are all empty. */
-            const encodedValue = name === "block"
-                ? encodeBlockParameter(value || "")
-                : encodeURIComponent(value || "");
-            return `${encodeURIComponent(name)}=${encodedValue}`;
-        })
-        .join("&");
-
-    if (!notePath && !paramStr) {
-        return "";
-    }
-
-    let hash = `#${notePath}`;
-
-    if (paramStr) {
-        hash += `?${paramStr}`;
-    }
-
-    return hash;
-}
-
-/**
- * Serializes one extra pane into an entry of the `splits` parameter: its own hash body, minus the
- * leading `#`. Entries are joined with commas, which is unambiguous because neither a note path nor
- * an encoded parameter value can contain one. A pane holding no note yields an empty entry, so that
- * the pane count of the original tab survives the trip.
- */
-function encodeSplitPane(pane: HashPane) {
-    return calculateHash(pane).slice(1);
-}
-
-/** The subset of `window.location` needed to build a URL, which a plain `URL` also satisfies. */
-interface UrlParts {
-    protocol: string;
-    host: string;
-    pathname: string;
-    search: string;
-}
-
-/**
- * Builds the address of a detached ("extra") window showing the given target.
- *
- * The current query string is carried over rather than replaced. On the server it holds nothing of
- * interest, but in standalone the query *is* the environment (`?safeMode`, `?startNoteId` — see
- * `QUERY_TO_ENV` in the standalone platform provider), so a window that dropped it would boot with
- * different settings than the one it was opened from, and would apply those to every other window
- * should it later inherit the database lock.
- */
-export function calculateExtraWindowUrl(target: NoteCommandData, location: UrlParts = window.location) {
-    const params = new URLSearchParams(location.search);
-    params.set("extraWindow", "1");
-
-    return `${location.protocol}//${location.host}${location.pathname}?${params}${calculateHash(target)}`;
-}
-
-/** Whether the query string of `url` (everything before `hashIdx`) carries the `extraWindow` marker. */
-function isExtraWindowUrl(url: string, hashIdx: number) {
-    return /[?&]extraWindow(?:[=&]|$)/.test(url.slice(0, hashIdx));
-}
-
-/**
- * Parses the navigation state in the hash of `url`. A full URL is internal when it addresses the
- * document at `location` or has an accepted internal form. Any other URL is external: `{}`.
- */
-export function parseNavigationStateFromUrl(
-    url: string | undefined,
-    location: UrlParts = window.location
-) {
-    if (!url) {
-        return {};
-    }
-
-    url = url.trim();
-    const hashIdx = url.indexOf("#");
-    if (hashIdx === -1) {
-        return {};
-    }
-
-    const isExtraWindow = isExtraWindowUrl(url, hashIdx);
-
-    // Exclude external links that contain #
-    if (
-        hashIdx !== 0
-        && !url.includes("/#root")
-        && !url.includes("/#?searchString")
-        && !isExtraWindow
-        && !isSameDocumentUrl(url, hashIdx, location)
-    ) {
-        return {};
-    }
-
-    const hash = url.substr(hashIdx + 1); // strip also the initial '#'
-    const [notePath, paramString] = hash.split("?");
-
-    const viewScope: ViewScope = {
-        viewMode: "default"
-    };
-    let ntxId: string | null = null;
-    let hoistedNoteId: string | null = null;
-    let searchString: string | null = null;
-    let openInPopup = false;
-    let splits: HashPane[] | null = null;
-    let activeSplit = 0;
-
-    for (const [name, value] of parseHashParams(paramString)) {
-        if (name === "ntxId") {
-            ntxId = value;
-        } else if (name === "hoistedNoteId") {
-            hoistedNoteId = value;
-        } else if (name === "searchString") {
-            searchString = value; // supports triggering search from URL, e.g. #?searchString=blabla
-        } else if (name === "searchTerms") {
-            // `value` already went through one decodeURIComponent() in parseHashParams (undoing the
-            // generic pipeline's outer encode); each comma-separated token needs its own inner decode.
-            // A malformed token (corrupted URL, hand-edited link) must not break navigation for
-            // the rest of the link, so drop it rather than letting decodeURIComponent throw.
-            viewScope.searchTerms = value
-                .split(",")
-                .map((token) => {
-                    try {
-                        return decodeURIComponent(token);
-                    } catch {
-                        return null;
-                    }
-                })
-                .filter((token): token is string => token !== null);
-        } else if (VIEW_SCOPE_PARAMS.includes(name)) {
-            (viewScope as any)[name] = value;
-        } else if (name === "popup") {
-            openInPopup = true;
-        } else if (name === "splits") {
-            // Splits lay out the whole window, so they are honoured only while booting a
-            // detached one. A link inside a note reaches this same parser, and no note should
-            // be able to rearrange the panes of the window it is read in.
-            splits = isExtraWindow ? parseSplitPanes(value) : null;
-        } else if (name === "activeSplit") {
-            activeSplit = Number.parseInt(value, 10) || 0;
-        } else {
-            console.warn(`Unrecognized hash parameter '${name}'.`);
-        }
-    }
-
-    if (searchString) {
-        return { searchString };
-    }
-
-    // A hash carrying splits is one we wrote ourselves, so its main pane may hold no note —
-    // that is how a tab whose first pane was empty keeps the rest of its panes.
-    const isEmptyMainPaneWithSplits = !notePath && !!splits?.length;
-
-    if (!isEmptyMainPaneWithSplits && !NOTE_PATH_PATTERN.test(notePath)) {
-        return {};
-    }
-
-    return {
-        notePath,
-        noteId: treeService.getNoteIdFromUrl(notePath),
-        ntxId,
-        hoistedNoteId,
-        viewScope,
-        searchString,
-        openInPopup,
-        splits,
-        activeSplit
-    };
-}
-
-/** Whether `url` addresses the document at `location`, query string included, hash ignored. */
-function isSameDocumentUrl(url: string, hashIdx: number, location: UrlParts) {
-    const documentUrl = url.slice(0, hashIdx);
-
-    const { protocol, host, pathname, search } = location;
-    return documentUrl === `${protocol}//${host}${pathname}${search}`;
-}
-
-/** Iterates the `name=value` pairs of a hash's parameter string, decoding both sides. */
-function parseHashParams(paramString: string | undefined) {
-    if (!paramString) {
-        return [];
-    }
-
-    return paramString.split("&").map((pair) => {
-        const [name, value] = pair.split("=");
-
-        return [decodeURIComponent(name), decodeURIComponent(value ?? "")] as const;
-    });
-}
-
-/**
- * Parses the `splits` parameter — the panes that stood beside the main one, in order. Entries that
- * aren't a well-formed pane are dropped rather than failing the whole hash, so a mangled address
- * still opens what it can.
- */
-function parseSplitPanes(value: string): HashPane[] {
-    return value
-        .split(",")
-        .slice(0, MAX_SPLIT_PANES_IN_HASH)
-        .map(parseSplitPane)
-        .filter((pane) => !!pane);
-}
-
-function parseSplitPane(entry: string): HashPane | null {
-    const [notePath, paramString] = entry.split("?");
-
-    // An empty entry is a pane that held no note; anything else has to be a real note path.
-    if (notePath && !NOTE_PATH_PATTERN.test(notePath)) {
-        return null;
-    }
-
-    const pane: HashPane = {
-        notePath: notePath || null,
-        hoistedNoteId: null,
-        viewScope: { viewMode: "default" }
-    };
-
-    for (const [name, paramValue] of parseHashParams(paramString)) {
-        if (name === "hoistedNoteId") {
-            pane.hoistedNoteId = paramValue;
-        } else if (VIEW_SCOPE_PARAMS.includes(name)) {
-            (pane.viewScope as any)[name] = paramValue;
-        }
-        // Everything else — `ntxId`, `searchString`, a nested `splits` — describes a window rather
-        // than a pane, and has no meaning this far down.
-    }
-
-    return pane;
-}
-
 /**
  * Interactive content that handles its own clicks opts out of link navigation by carrying this class. It is
  * needed where such content sits inside a link — a media player in a collection card, whose card is itself a
@@ -521,7 +194,22 @@ function parseSplitPane(entry: string): HashPane | null {
  */
 const NO_LINK_NAVIGATION_SELECTOR = ".no-link-navigation";
 
+/** The clicks passed to {@link claimLinkClick}. */
+const claimedClicks = new WeakSet<Event>();
+
+/**
+ * Keeps {@link goToLink} from following the link under a click that its host answers itself. The
+ * click still bubbles, as the split around the host activates on it.
+ */
+export function claimLinkClick(evt: MouseEvent) {
+    evt.preventDefault();
+    claimedClicks.add(evt);
+}
+
 function goToLink(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDownEvent) {
+    const nativeEvent = "originalEvent" in evt ? evt.originalEvent : evt;
+    if (nativeEvent && claimedClicks.has(nativeEvent as Event)) return true;
+
     const $target = $(evt.target as any);
     if ($target.closest(NO_LINK_NAVIGATION_SELECTOR).length) {
         return false;
@@ -546,29 +234,59 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
         return true;
     }
 
-    evt?.preventDefault();
-    evt?.stopPropagation();
-
-    if (hrefLink && hrefLink.startsWith("#") && !hrefLink.startsWith("#root/") && $link) {
-        if (handleAnchor(hrefLink, $link)) {
-            return true;
-        }
+    // The preview button of the text editor's link toolbar acts on its clicks alone, and the
+    // editor has handled a click that jumped into the note itself.
+    if (evt && $link?.hasClass("ck-link-toolbar__preview")
+        && (evt.type === "dblclick" || isDefaultPrevented(evt))) {
+        return true;
     }
 
-    const { notePath, viewScope, openInPopup } = parseNavigationStateFromUrl(hrefLink);
+    evt?.preventDefault();
+    evt?.stopPropagation();
 
     const ctrlKey = evt && utils.isCtrlKey(evt);
     const shiftKey = evt?.shiftKey;
     const isLeftClick = !evt || ("which" in evt && evt.which === 1);
     // Right click is handled separately.
     const isMiddleClick = evt && "which" in evt && evt.which === 2;
-    const targetIsBlank = ($link?.attr("target") === "_blank");
+    // The preview button of the text editor's link toolbar opens a note in place, as a link does.
+    const isLinkToolbarPreview = !!$link?.hasClass("ck-link-toolbar__preview");
+    const targetIsBlank = $link?.attr("target") === "_blank" && !isLinkToolbarPreview;
     const isDoubleClick = isLeftClick && evt?.type === "dblclick";
-    const openInNewTab = (isLeftClick && (ctrlKey || targetIsBlank)) || isDoubleClick || isMiddleClick;
+    const isPlainLeftClick = isLeftClick && !ctrlKey && !shiftKey && !isDoubleClick;
+    const isInEditor = !!$link && isInEditableText($link);
+    // In the text being edited, these follow the link as the first button of its toolbar does.
+    const isFollowClick = isInEditor && isLeftClick && !shiftKey && (ctrlKey || isDoubleClick);
+    const openInNewTab = !isFollowClick
+        && ((isLeftClick && (ctrlKey || targetIsBlank)) || isDoubleClick || isMiddleClick);
     const activate = (isLeftClick && ctrlKey && shiftKey) || (isMiddleClick && shiftKey);
     const openInNewWindow = isLeftClick && evt?.shiftKey && !ctrlKey;
 
+    if (hrefLink?.startsWith("#") && !hrefLink.startsWith("#root/") && $link) {
+        // The link toolbar jumps to the anchor, and a footnote shows no toolbar.
+        if (isPlainLeftClick && isInEditor
+            && !$link.closest(".footnote-reference, .footnote-back-link").length) {
+            return true;
+        }
+        if (handleAnchor(hrefLink, $link)) {
+            return true;
+        }
+    }
+
+    const { notePath, noteId, viewScope, openInPopup } = parseNavigationStateFromUrl(hrefLink);
+
     if (notePath) {
+        if (isPlainLeftClick && isInEditor) {
+            // The text editor shows the link toolbar, whose preview button opens the note.
+            return true;
+        }
+
+        // A link to blocks of the note it is in acts as a link within a page.
+        if ((isPlainLeftClick || isFollowClick) && !openInPopup && !targetIsBlank && $link
+            && viewScope?.block && showBlocksInPlace($link, noteId, viewScope.block)) {
+            return true;
+        }
+
         if (isLeftClick && openInPopup) {
             appContext.triggerCommand("openInPopup", { noteIdOrPath: notePath, viewScope });
         } else if (openInNewWindow) {
@@ -583,12 +301,13 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
             openInCurrentNoteContext(evt, notePath, viewScope);
         }
     } else if (hrefLink) {
-        const withinEditLink = $link?.hasClass("ck-link-actions__preview");
-        const outsideOfCKEditor = !$link || $link.closest("[contenteditable]").length === 0;
+        const isInEditedContent = isInEditor
+            || $link?.closest("[contenteditable]").attr("contenteditable") === "true";
 
-        if (openInNewTab || openInNewWindow || (isLeftClick && (withinEditLink || outsideOfCKEditor))) {
+        if (openInNewTab || openInNewWindow || isFollowClick
+            || (isLeftClick && (isLinkToolbarPreview || !isInEditedContent))) {
             if (hrefLink.toLowerCase().startsWith("http") || hrefLink.startsWith("api/")) {
-                window.open(hrefLink, "_blank");
+                window.open(hrefLink, "_blank", "noopener,noreferrer");
             } else if (ALLOWED_PROTOCOLS.some((protocol) => hrefLink.toLowerCase().startsWith(`${protocol}:`))) {
                 // Enable protocols supported by CKEditor 5 to be clickable.
                 if (window.electronApi) {
@@ -609,13 +328,30 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
                         window.electronApi.shell.openExternal(hrefLink);
                     }
                 } else {
-                    window.open(hrefLink, "_blank");
+                    window.open(hrefLink, "_blank", "noopener,noreferrer");
                 }
             }
         }
     }
 
     return true;
+}
+
+/**
+ * Whether `$link` belongs to a text note being edited, in its text or in one of its widgets,
+ * rather than to the read-only content of an embed in it.
+ */
+function isInEditableText($link: JQuery<HTMLElement>) {
+    return $link.closest(".note-detail-editable-text-editor, .include-note-content")
+        .hasClass("note-detail-editable-text-editor");
+}
+
+/**
+ * Marks the document while Ctrl, or Cmd on macOS, is held: a click with it follows a link in the
+ * text being edited, and `EditableText.css` shows a pointer over the link.
+ */
+function setFollowLinkKeyHeld(isHeld: boolean) {
+    document.documentElement.classList.toggle("follow-link-key-held", isHeld);
 }
 
 /**
@@ -627,11 +363,79 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
  * @returns `true` if the link was handled (i.e., the element was found and scrolled to), `false` otherwise.
  */
 function handleAnchor(hrefLink: string, $link: JQuery<HTMLElement>) {
-    const el = $link.closest(".ck-content").find(hrefLink)[0];
-    if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const content = $link.closest(".ck-content")[0];
+    const name = hrefLink.slice(1);
+    // Exact comparison: an anchor name can hold characters that a CSS selector does not allow.
+    const isFound = !!content
+        && Array.from(content.querySelectorAll("[id]")).some((element) => element.id === name);
+    if (isFound) {
+        void loadBlockJump().then(({ showAnchor }) => showAnchor(content, name));
     }
-    return !!el;
+    return isFound;
+}
+
+/**
+ * Scrolls to the blocks `block` of the note `noteId` and flashes them, when `$link` is in the
+ * content of that note that holds them. Returns whether it does.
+ */
+function showBlocksInPlace($link: JQuery<HTMLElement>, noteId: string | null, block: string) {
+    const jump = getBlockJump($link, noteId, block);
+    jump?.show();
+    return !!jump;
+}
+
+/** A jump to blocks of the note a link is in, which stays in that note. */
+export interface BlockJump {
+    /** Whether the blocks are a single heading. */
+    isHeading: boolean;
+    /** Scrolls to the blocks and flashes them. */
+    show(): void;
+}
+
+/**
+ * The jump to the blocks `block` of the note `noteId`, when `$link` is in the content of that note
+ * that holds them, or `null`.
+ */
+function getBlockJump(
+    $link: JQuery<HTMLElement>, noteId: string | null, block: string
+): BlockJump | null {
+    // The content of the note in the split, around the embeds that the link can be in.
+    const page = $link.parents(".ck-content").last()[0];
+    const ntxId = $link.closest("[data-ntx-id]").attr("data-ntx-id");
+    if (!page || !ntxId || !noteId) {
+        return null;
+    }
+
+    // The innermost scope that shows the note: the embed that holds the link, one around it, or
+    // the note of the split.
+    const pageNoteId = appContext.tabManager.getNoteContextById(ntxId).noteId;
+    const scope = getContentScopes<Element>($link[0], page)
+        .find((candidate) => (candidate.noteId ?? pageNoteId) === noteId);
+    if (!scope) {
+        return null;
+    }
+
+    // A broken range is left to the note context, which also shows the error.
+    const { start, end } = resolveBlockReference<Element>(scope.root, block);
+    if (!start || !end) {
+        return null;
+    }
+
+    return {
+        isHeading: start === end && /^H[1-6]$/.test(start.tagName),
+        show: () => void loadBlockJump()
+            .then(({ showBlockReference }) => showBlockReference(scope.root, block))
+    };
+}
+
+/** Whether something before `goToLinkExt()` already took the default action of `evt`. */
+function isDefaultPrevented(evt: NonNullable<Parameters<typeof goToLinkExt>[0]>) {
+    return "isDefaultPrevented" in evt ? evt.isDefaultPrevented() : evt.defaultPrevented;
+}
+
+/** The module that scrolls to blocks and anchors and flashes them, loaded on first use. */
+function loadBlockJump() {
+    return import("@triliumnext/ckeditor5/src/plugins/block_reference/block_reference_read_only.js");
 }
 
 function linkContextMenu(e: PointerEvent) {
@@ -654,21 +458,33 @@ function linkContextMenu(e: PointerEvent) {
         return;
     }
 
+    // The text editor opens the menu of the link toolbar for a link in the text being edited.
+    if (isInEditableText($link) && !$link.closest(".include-note").length) {
+        return;
+    }
+
     e.preventDefault();
 
-    linkContextMenuService.openContextMenu(notePath, e, viewScope, null);
+    // Loaded with the first right-click on a link: the menu imports the other context menus.
+    void import("../menus/link_context_menu.js").then(({ default: linkContextMenuService }) => {
+        linkContextMenuService.openContextMenu(notePath, e, viewScope, null);
+    });
 }
 
 /**
  * Fills `$el` with the label of the reference link to `href`. A link to blocks of `hostNoteId`, the
- * note the link is in, shows only the text of the blocks. A link to a note that does not exist
- * shows `storedTitle`, the title the content holds for it.
+ * note the link is in, shows only the text of the blocks, read from `content` when it holds them,
+ * as an editor does. When `isExcerpt`, `content` holds only some blocks of the note, and the others
+ * are read from the saved note. A link to a note that does not exist shows `storedTitle`, the title
+ * the content holds for it.
  */
 async function loadReferenceLinkTitle(
     $el: JQuery<HTMLElement>,
     href: string | null | undefined = null,
     hostNoteId?: string,
-    storedTitle?: string
+    storedTitle?: string,
+    content?: ParentNode | null,
+    isExcerpt = false
 ) {
     const $link = $el[0].tagName === "A" ? $el : $el.find("a");
 
@@ -690,12 +506,16 @@ async function loadReferenceLinkTitle(
     const subjectId = viewScope?.card || noteId;
     const note = subjectId ? await froca.getNote(subjectId, true) : null;
 
-    if (viewScope?.block && note && noteId === hostNoteId) {
-        const label = await loadBlockReferenceLabel(note, viewScope.block);
+    if (viewScope?.block && note && (content || noteId === hostNoteId)) {
+        const liveLabel = content ? getBlockReferenceLabel(content, viewScope.block) : null;
+        const label = liveLabel && !(liveLabel.isBroken && isExcerpt)
+            ? liveLabel
+            : await loadBlockReferenceLabel(note, viewScope.block) ?? liveLabel;
         if (label) {
-            $el.text(label.text)
-                .toggleClass("block-reference-broken", label.isBroken)
-                .prepend($("<span>").addClass("tn-icon bx bx-paragraph"));
+            $el.text(label.text).toggleClass("block-reference-broken", label.isBroken);
+            if (!label.isHeading) {
+                $el.prepend($("<span>").addClass("tn-icon bx bx-paragraph"));
+            }
             return;
         }
     }
@@ -713,30 +533,15 @@ async function loadReferenceLinkTitle(
     // A column reference renders as "<board>: <column>", the column in a `<small>` below.
     $el.text(viewScope?.columnTitle ? `${title}:` : title);
 
-    if (viewScope?.bookmark) {
-        $el.append($("<small>").append(
-            $("<span>").addClass("bx bx-bookmark"),
-            document.createTextNode(viewScope.bookmark)
-        ));
-    }
-
-    if (viewScope?.block) {
-        const label = await loadBlockReferenceLabel(note, viewScope.block);
-        if (label) {
-            $el.append($("<small>")
-                .toggleClass("block-reference-broken", label.isBroken)
-                .append(
-                    $("<span>").addClass("bx bx-paragraph"),
-                    document.createTextNode(label.text)
-                ));
-        }
-    }
-
-    if (viewScope?.page) {
-        $el.append($("<small>").append(
-            $("<span>").addClass(viewScope.annotation ? "bx bx-comment-detail" : "bx bx-file"),
-            document.createTextNode(getPdfReferenceLabel(viewScope.page, viewScope.annotation))
-        ));
+    /* v8 ignore next -- parseNavigationStateFromUrl() gives a view scope with every note ID */
+    const targetLabel = viewScope ? await loadLinkTargetLabel(note, viewScope) : null;
+    if (targetLabel) {
+        $el.append($("<small>")
+            .toggleClass("block-reference-broken", targetLabel.isBroken)
+            .append(
+                $("<span>").addClass(targetLabel.icon),
+                document.createTextNode(targetLabel.text)
+            ));
     }
 
     if (viewScope?.columnTitle) {
@@ -778,15 +583,27 @@ async function getReferenceLinkTitle(href: string) {
 
 /**
  * The label of the reference link to `href`, from the notes already in froca. A link to a note that
- * is not there gets `storedTitle`, the title the content holds for it.
+ * is not there gets `storedTitle`, the title the content holds for it. A link to blocks of
+ * `content`, the content the link is in, gets their text. When `isExcerpt`, `content` holds only
+ * some blocks of the note, and the others are read from the saved note.
  */
-function getReferenceLinkTitleSync(href: string, storedTitle?: string) {
+function getReferenceLinkTitleSync(
+    href: string, storedTitle?: string, content?: ParentNode | null, isExcerpt = false
+) {
     const { noteId, viewScope } = parseNavigationStateFromUrl(href);
     if (!noteId) {
         return storedTitle || MISSING_NOTE_TITLE;
     }
 
     const note = froca.getNoteFromCache(viewScope?.card || noteId);
+    if (content && viewScope?.block) {
+        const label = getBlockReferenceLabel(content, viewScope.block);
+        const savedLabel = label.isBroken && isExcerpt && note
+            ? getCachedBlockReferenceLabel(note, viewScope.block)
+            : null;
+        return (savedLabel ?? label).text;
+    }
+
     if (!note) {
         return storedTitle || MISSING_NOTE_TITLE;
     }
@@ -805,32 +622,191 @@ function getReferenceLinkTitleSync(href: string, storedTitle?: string) {
         return `${note.title}: ${viewScope.columnTitle}`;
     }
 
-    if (viewScope?.bookmark) {
-        return `${note.title} - ${viewScope.bookmark}`;
-    }
-
-    const blockLabel = viewScope?.block
-        ? getCachedBlockReferenceLabel(note, viewScope.block)
-        : null;
-    if (blockLabel && !blockLabel.isBroken) {
-        return `${note.title} - ${blockLabel.text}`;
-    }
-
-    if (viewScope?.page) {
-        return `${note.title} - ${getPdfReferenceLabel(viewScope.page, viewScope.annotation)}`;
-    }
-
-    return note.title;
+    /* v8 ignore next -- parseNavigationStateFromUrl() gives a view scope with every note ID */
+    const targetLabel = viewScope ? getCachedLinkTargetLabel(note, viewScope) : null;
+    // A broken reference names the note alone.
+    return targetLabel && !targetLabel.isBroken
+        ? `${note.title} - ${targetLabel.text}`
+        : note.title;
 }
 
-/** What a reference to a PDF says after the title: the page, or the annotation on it. */
-function getPdfReferenceLabel(pageNumber: string, annotation: string | undefined) {
-    return t(annotation ? "pdf.annotation_reference" : "pdf.page_reference", { pageNumber });
+/** What a reference link shows after the note title for the place in the note it points at. */
+export interface LinkTargetLabel {
+    text: string;
+    /** The icon, with its `bx` prefix. */
+    icon: string;
+    /** Whether the blocks that the link points at are missing from the note. */
+    isBroken: boolean;
 }
 
-// A shared page hosting an app view keeps its links as plain links to other shared pages.
-/* v8 ignore next -- the `print` device branch is evaluated once at module load; under test glob.device is undefined, so the false arm cannot be exercised */
-if (glob.device !== "print" && !isShare) {
+type LabeledTargetParam = (typeof LABELED_TARGET_PARAMS)[number];
+
+/**
+ * The label of the place in `note`, or in its attachment, that `viewScope` points at: blocks, a
+ * heading of a document, an anchor or a page of a PDF, the first of {@link LABELED_TARGET_PARAMS}
+ * that has one. `null` for a link to the whole note.
+ */
+export async function loadLinkTargetLabel(note: FNote, viewScope: ViewScope) {
+    for (const param of LABELED_TARGET_PARAMS) {
+        const value = viewScope[param];
+        const label = value ? await loadParamLabel(note, viewScope, param, value) : null;
+        if (label) {
+            return label;
+        }
+    }
+    return null;
+}
+
+/**
+ * {@link loadLinkTargetLabel} for a link to a note, from the content and the heading titles that
+ * are loaded already.
+ */
+function getCachedLinkTargetLabel(note: FNote, viewScope: ViewScope) {
+    for (const param of LABELED_TARGET_PARAMS) {
+        const value = viewScope[param];
+        const label = value ? getCachedParamLabel(note, viewScope, param, value) : null;
+        if (label) {
+            return label;
+        }
+    }
+    return null;
+}
+
+/** The label of the link parameter `param` whose value is `value`, read from the saved note. */
+async function loadParamLabel(
+    note: FNote, viewScope: ViewScope, param: LabeledTargetParam, value: string
+) {
+    if (param === "block") {
+        return toBlockLabel(await loadBlockReferenceLabel(note, value));
+    }
+    if (param === "heading") {
+        return toHeadingLabel(await loadLinkedHeadingTitle(note, viewScope, value));
+    }
+    return getCachedParamLabel(note, viewScope, param, value);
+}
+
+/** The label of the link parameter `param` whose value is `value`, from what is loaded already. */
+function getCachedParamLabel(
+    note: FNote, viewScope: ViewScope, param: LabeledTargetParam, value: string
+): LinkTargetLabel | null {
+    switch (param) {
+        case "block":
+            return toBlockLabel(getCachedBlockReferenceLabel(note, value));
+        case "heading":
+            return toHeadingLabel(
+                getCachedHeadingTitle(getTocUrl("notes", note.noteId), note.blobId, value));
+        case "bookmark":
+            return { text: value, icon: "bx bx-bookmark", isBroken: false };
+        case "page": {
+            const { annotation } = viewScope;
+            return {
+                text: t(annotation ? "pdf.annotation_reference" : "pdf.page_reference",
+                    { pageNumber: value }),
+                icon: annotation ? "bx bx-comment-detail" : "bx bx-file",
+                isBroken: false
+            };
+        }
+    }
+}
+
+function toBlockLabel(label: BlockReferenceLabel | null): LinkTargetLabel | null {
+    return label && { text: label.text, icon: "bx bx-paragraph", isBroken: label.isBroken };
+}
+
+function toHeadingLabel(title: string | null): LinkTargetLabel | null {
+    return title ? { text: title, icon: "bx bx-heading", isBroken: false } : null;
+}
+
+/** The ToC route of a note or an attachment, such as `notes/abc/toc`. */
+export function getTocUrl(entityType: "notes" | "attachments", entityId: string) {
+    return `${entityType}/${entityId}/toc`;
+}
+
+/**
+ * Remembers the titles of the headings that the ToC cache of a document lists for its blob
+ * `blobId`, so that the labels of links to them need no request. `tocUrl` is the ToC route of the
+ * document, from {@link getTocUrl}.
+ */
+export function rememberHeadingTitles(
+    tocUrl: string, blobId: string, headings: { id: string; title: string }[]
+) {
+    headingTitles.delete(tocUrl);
+    if (headingTitles.size >= MAX_CACHED_TOCS) {
+        const [ oldest ] = headingTitles.keys();
+        headingTitles.delete(oldest);
+    }
+    const titles = new Map(headings.map(({ id, title }) => [ id, title ]));
+    headingTitles.set(tocUrl, { blobId, titles });
+}
+
+/** The title of the heading `headingId` that is remembered for the blob `blobId`, if any. */
+function getCachedHeadingTitle(tocUrl: string, blobId: string | undefined, headingId: string) {
+    const cached = headingTitles.get(tocUrl);
+    return cached && cached.blobId === blobId ? cached.titles.get(headingId) ?? null : null;
+}
+
+/**
+ * The title of the heading `headingId` of `note`, or of its attachment that `viewScope` names.
+ * `null` when the heading is not found.
+ */
+async function loadLinkedHeadingTitle(note: FNote, viewScope: ViewScope, headingId: string) {
+    if (viewScope.viewMode === "attachments" && viewScope.attachmentId) {
+        const attachment = await froca.getAttachmentOfNote(note.noteId, viewScope.attachmentId);
+        const tocUrl = getTocUrl("attachments", viewScope.attachmentId);
+        return attachment ? loadHeadingTitle(tocUrl, attachment.blobId, headingId) : null;
+    }
+    return loadHeadingTitle(getTocUrl("notes", note.noteId), note.blobId, headingId);
+}
+
+/**
+ * The title of the heading `headingId` of the document whose ToC route is `tocUrl` and whose blob
+ * is `blobId`, read from its ToC cache. The read never builds the cache. Only a cache of the
+ * current blob is remembered; a stale one gives the title once.
+ */
+async function loadHeadingTitle(tocUrl: string, blobId: string | undefined, headingId: string) {
+    const cached = headingTitles.get(tocUrl);
+    if (cached && cached.blobId === blobId) {
+        return cached.titles.get(headingId) ?? null;
+    }
+
+    const response = await readToc(tocUrl, blobId);
+    if (response?.status === "ready") {
+        rememberHeadingTitles(tocUrl, response.blobId, response.headings);
+    }
+    if (response?.status === "ready" || response?.status === "stale") {
+        return response.headings.find(({ id }) => id === headingId)?.title ?? null;
+    }
+    return null;
+}
+
+/** The ToC cache at `tocUrl`, read once for the labels of a blob that wait for it together. */
+function readToc(tocUrl: string, blobId: string | undefined) {
+    const key = `${tocUrl}:${blobId}`;
+    const pending = tocReads.get(key);
+    if (pending) {
+        return pending;
+    }
+
+    const read = server.get<CachedTocResponse>(tocUrl, undefined, false, {
+        silentBadRequest: true, silentNotFound: true
+    })
+        .catch(() => null)
+        .finally(() => tocReads.delete(key));
+    tocReads.set(key, read);
+    return read;
+}
+
+/**
+ * Opens notes from the links of the app: a click, middle click or double click on an `<a>` goes
+ * through {@link goToLink}, a right-click opens the link menu. An entry that shows notes calls it
+ * once at startup. A shared page hosting an app view keeps its links as plain links to other shared
+ * pages, and a printed note keeps them as they are.
+ */
+export function setupLinkHandlers() {
+    if (glob.device === "print" || isShare) {
+        return;
+    }
+
     // TODO: Check why the event is not supported.
     //@ts-ignore
     $(document).on("click", "a", goToLink);
@@ -844,6 +820,12 @@ if (glob.device !== "print" && !isShare) {
     //@ts-ignore
     $(document).on("dblclick", "a", goToLink);
 
+    // Captured at the window, before any widget can stop the key on its way to the editor.
+    for (const type of [ "keydown", "keyup" ] as const) {
+        window.addEventListener(type, (e) => setFollowLinkKeyHeld(!!utils.isCtrlKey(e)), true);
+    }
+    window.addEventListener("blur", () => setFollowLinkKeyHeld(false));
+
     $(document).on("mousedown", "a", (e) => {
         if (e.which === 2) {
             // prevent paste on middle click
@@ -855,6 +837,9 @@ if (glob.device !== "print" && !isShare) {
     });
 }
 
+export { calculateExtraWindowUrl, calculateHash, parseNavigationStateFromUrl } from "./navigation_state.js";
+export type { HashPane, ViewMode, ViewScope } from "./navigation_state.js";
+
 export default {
     getNotePathFromUrl,
     createLink,
@@ -865,5 +850,6 @@ export default {
     getReferenceLinkTitleSync,
     calculateHash,
     calculateExtraWindowUrl,
+    getBlockJump,
     parseNavigationStateFromUrl
 };

@@ -1,4 +1,5 @@
-import { normalizeMimeTypeForCKEditor, SupportedMimeTypes } from "@triliumnext/commons";
+import type { SupportedMimeTypes } from "@triliumnext/commons";
+import { normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
 import type { LanguageFn } from "highlight.js";
 
 type MimeRecord = Record<SupportedMimeTypes, (() => Promise<{ default: LanguageFn}>) | null>;
@@ -89,6 +90,7 @@ export const byMimeType: MimeRecord = {
     "text/x-hcl": () => import("./languages/terraform.js"),
     "text/x-hxml": null,
     "text/x-idl": null,
+    "text/x-ini": () => import("highlight.js/lib/languages/ini"),
     "text/x-java": () => import("highlight.js/lib/languages/java"),
     "text/x-julia": () => import("highlight.js/lib/languages/julia"),
     "text/x-pegjs": null,
@@ -127,6 +129,7 @@ export const byMimeType: MimeRecord = {
     "text/x-puppet": () => import("highlight.js/lib/languages/puppet"),
     "text/x-python": () => import("highlight.js/lib/languages/python"),
     "text/x-q": () => import("highlight.js/lib/languages/q"),
+    "text/x-regex": null,
     "text/x-rpm-changes": null,
     "text/x-rpm-spec": () => import("./languages/rpm-specfile.js"),
     "text/x-rsrc": () => import("highlight.js/lib/languages/r"),

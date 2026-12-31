@@ -48,7 +48,8 @@ describe("buildHiddenSubtreeTemplates", () => {
             "_template_board",
             "_template_presentation_slide",
             "_template_presentation",
-            "_template_dashboard"
+            "_template_dashboard",
+            "_template_tasks"
         ]);
         // No duplicate ids.
         expect(new Set(ids).size).toBe(ids.length);
@@ -65,6 +66,7 @@ describe("buildHiddenSubtreeTemplates", () => {
         expect(viewTypeOf(childById(templates, "_template_board"))).toBe("board");
         expect(viewTypeOf(childById(templates, "_template_presentation"))).toBe("presentation");
         expect(viewTypeOf(childById(templates, "_template_dashboard"))).toBe("dashboard");
+        expect(viewTypeOf(childById(templates, "_template_tasks"))).toBe("tasks");
     });
 
     it("flags collection templates as templates and as collections", () => {
@@ -77,7 +79,8 @@ describe("buildHiddenSubtreeTemplates", () => {
             "_template_geo_map",
             "_template_board",
             "_template_presentation",
-            "_template_dashboard"
+            "_template_dashboard",
+            "_template_tasks"
         ];
 
         for (const id of collectionIds) {
@@ -88,13 +91,14 @@ describe("buildHiddenSubtreeTemplates", () => {
         }
     });
 
-    it("marks the dashboard collection template as beta", () => {
+    it("marks the dashboard and tasks collection templates as beta", () => {
         const templates = buildHiddenSubtreeTemplates();
-        const dashboard = childById(templates, "_template_dashboard");
 
-        const beta = dashboard.attributes?.find((a) => a.name === "beta");
-        expect(beta).toBeDefined();
-        expect(beta?.type).toBe("label");
+        for (const id of [ "_template_dashboard", "_template_tasks" ]) {
+            const beta = childById(templates, id).attributes?.find((a) => a.name === "beta");
+            expect(beta, id).toBeDefined();
+            expect(beta?.type, id).toBe("label");
+        }
     });
 
     it("configures the text snippet template as a text note with promoted description", () => {
@@ -148,11 +152,14 @@ describe("buildHiddenSubtreeTemplates", () => {
             expect(attr?.value, id).toBe("false");
         }
 
-        // The board hides its subtree by default: the cards already list the children.
-        const board = childById(templates, "_template_board");
-        const boardAttr = board.attributes?.find((a) => a.name === "subtreeHidden");
-        expect(boardAttr?.type).toBe("label");
-        expect(boardAttr?.value ?? "").toBe("");
+        // The board, the presentation and the task list hide their subtree by default: the cards,
+        // the slide sidebar or the list already show the children.
+        for (const id of ["_template_board", "_template_presentation", "_template_tasks"]) {
+            const item = childById(templates, id);
+            const attr = item.attributes?.find((a) => a.name === "subtreeHidden");
+            expect(attr?.type, id).toBe("label");
+            expect(attr?.value ?? "", id).toBe("");
+        }
 
         // The list/grid views intentionally do NOT hide their subtree.
         for (const id of ["_template_list_view", "_template_grid_view"]) {
@@ -171,6 +178,11 @@ describe("buildHiddenSubtreeTemplates", () => {
             expect(attr?.isInheritable, name).toBe(true);
             expect(attr?.value, name).toContain("promoted");
         }
+    });
+
+    it("leaves the dates of the calendar unmapped on the task list template", () => {
+        const tasks = childById(buildHiddenSubtreeTemplates(), "_template_tasks");
+        expect(tasks.attributes?.map(({ name }) => name)).toEqual([ "template", "collection", "viewType", "beta", "subtreeHidden" ]);
     });
 
     it("builds the board template with three seeded child notes carrying status labels", () => {
@@ -196,38 +208,28 @@ describe("buildHiddenSubtreeTemplates", () => {
         }
     });
 
-    it("wires the presentation template to its slide template via a child:template relation", () => {
+    it("gives the slides of a presentation no template of their own", () => {
         const templates = buildHiddenSubtreeTemplates();
         const presentation = childById(templates, "_template_presentation");
 
-        const childTemplate = presentation.attributes?.find((a) => a.name === "child:template");
-        expect(childTemplate?.type).toBe("relation");
-        expect(childTemplate?.value).toBe("_template_presentation_slide");
-
-        const slideChildIds = (presentation.children ?? []).map((c) => c.id);
-        expect(slideChildIds).toEqual([
+        expect(presentation.attributes?.some((a) => a.name === "child:template")).toBe(false);
+        expect((presentation.children ?? []).map((c) => c.id)).toEqual([
             "_template_presentation_first",
             "_template_presentation_second"
         ]);
-
         for (const slide of presentation.children ?? []) {
-            expect(slide.type).toBe("text");
-            const templateRelation = slide.attributes?.find((a) => a.name === "template");
-            expect(templateRelation?.type, slide.id).toBe("relation");
-            expect(templateRelation?.value, slide.id).toBe("_template_presentation_slide");
+            expect(slide.type, slide.id).toBe("text");
+            expect(slide.attributes?.some((a) => a.name === "template") ?? false, slide.id).toBe(false);
         }
     });
 
-    it("exposes the presentation slide template with a promoted background color attribute", () => {
+    it("keeps the former slide template as a bare note, for the slides that still link to it", () => {
         const templates = buildHiddenSubtreeTemplates();
         const slide = childById(templates, "_template_presentation_slide");
 
         expect(slide.type).toBe("text");
-        expect(slide.attributes?.some((a) => a.name === "slide")).toBe(true);
-
-        const background = slide.attributes?.find((a) => a.name === "label:slide:background");
-        expect(background?.type).toBe("label");
-        expect(background?.value).toContain("color");
+        expect(slide.attributes ?? []).toEqual([]);
+        expect(slide.icon).toBeUndefined();
     });
 
     it("returns a fresh independent structure on each invocation", () => {

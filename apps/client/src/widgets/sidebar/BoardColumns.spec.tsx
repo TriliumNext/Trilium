@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NoteContextDataMap } from "../../components/note_context";
 import options from "../../services/options";
 import BoardColumns from "./BoardColumns";
+import { NavigatedInNote } from "./RightPanelWidget";
 
 // The board publishes its columns through the note context, which needs the whole app around it,
 // so the panel is handed them directly here.
@@ -12,8 +13,8 @@ const shown = vi.hoisted(() => ({
     board: null as NoteContextDataMap["boardColumns"] | null
 }));
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
-vi.mock("../react/hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../react/hooks")>()),
+vi.mock("../react/hooks/tree", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../react/hooks/tree")>()),
     useGetContextData: () => shown.board
 }));
 
@@ -68,6 +69,25 @@ describe("BoardColumns", () => {
         expect(shown.board?.scrollToColumn).toHaveBeenLastCalledWith("");
     });
 
+    it("tells the mobile panel once the board scrolled to a column", () => {
+        const onNavigated = vi.fn();
+        act(() => render(
+            <NavigatedInNote.Provider value={onNavigated}>
+                <BoardColumns />
+            </NavigatedInNote.Provider>, container));
+        const entries = [ ...container.querySelectorAll<HTMLElement>(".board-column-entry") ];
+
+        entries[1].click();
+        expect(shown.board?.scrollToColumn).toHaveBeenCalledWith("To Do");
+        expect(onNavigated).toHaveBeenCalledTimes(1);
+
+        act(() => {
+            entries[0].dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        expect(onNavigated).toHaveBeenCalledTimes(2);
+    });
+
     it("says so for a board with no columns at all", () => {
         shown.board = { columns: [], scrollToColumn: vi.fn() };
         renderPanel();
@@ -75,6 +95,21 @@ describe("BoardColumns", () => {
         expect(container.querySelector(".board-column-entry")).toBeNull();
         expect(container.querySelector(".no-columns")?.textContent)
             .toBe("board_view.columns-empty");
+    });
+
+    it("answers Space as it does Enter, and leaves the other keys alone", () => {
+        act(() => render(<BoardColumns />, container));
+        const entry = container.querySelectorAll<HTMLElement>(".board-column-entry")[1];
+        const press = (key: string) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            act(() => { entry.dispatchEvent(event); });
+            return event.defaultPrevented;
+        };
+        expect(press("Tab")).toBe(false);
+        expect(shown.board?.scrollToColumn).not.toHaveBeenCalled();
+        // Space would scroll the panel.
+        expect(press(" ")).toBe(true);
+        expect(shown.board?.scrollToColumn).toHaveBeenCalledExactlyOnceWith("To Do");
     });
 });
 

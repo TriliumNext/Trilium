@@ -28,12 +28,15 @@ vi.mock("../../../services/toast", () => ({
     default: { showMessage: vi.fn(), showError: vi.fn() }
 }));
 
-vi.mock("../../react/hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../react/hooks")>()),
+vi.mock("../../react/hooks/options", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/options")>()),
     useTriliumOptionJson: () => [ mocks.enabled, (value: string[]) => void mocks.saved.push(value) ]
 }));
 
 vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
+vi.mock("./keyring/KeyringCards", () => ({
+    default: () => <div className="keyring-cards-stub" />
+}));
 
 import AdvancedSettings from "./advanced";
 
@@ -63,6 +66,14 @@ function open() {
 
 const cardHeadings = () => [ ...host.querySelectorAll(".tn-card-heading") ].map((heading) => heading.textContent);
 const featureSwitches = () => [ ...host.querySelectorAll<HTMLInputElement>("input.switch-toggle") ];
+
+describe("the advanced options", () => {
+    it("end with the cards of the keyring", () => {
+        open();
+        expect(host.firstElementChild?.className).toBe("header-stub");
+        expect(host.lastElementChild?.className).toBe("keyring-cards-stub");
+    });
+});
 
 describe("the experimental features card", () => {
     it("leaves out the features that are switched somewhere better suited to them", () => {

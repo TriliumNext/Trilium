@@ -65,6 +65,8 @@ export interface ICellData {
     t?: number | null;
     s?: IStyleData | string | null;
     f?: string | null;
+    /** Shared formula group ID; the member with f holds its source. */
+    si?: string | null;
     /** Rich-text document payload; carries images anchored inside the cell. */
     p?: ICellDocumentData | null;
 }

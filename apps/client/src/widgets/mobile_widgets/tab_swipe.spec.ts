@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import appContext from "../../components/app_context";
 import type NoteContext from "../../components/note_context";
@@ -183,6 +183,37 @@ describe("TabSwipe", () => {
         await vi.waitFor(() => expect(log).toEqual([ "activateNextTab", "activatePreviousTab" ]));
     });
 
+    it("switches back on a short release after the browser skipped the slide", async () => {
+        const { finished } = fakeTransition({ skipped: true });
+        const short = new TabSwipe("next");
+        await finished;
+        await vi.waitFor(() => expect(isTabSwipeActive()).toBe(false));
+        expect(log).toEqual([ "activateNextTab" ]);
+        short.release(0);
+        expect(log).toEqual([ "activateNextTab", "activatePreviousTab" ]);
+
+        log.length = 0;
+        const far = fakeTransition({ skipped: true });
+        const kept = new TabSwipe("next");
+        await far.finished;
+        await vi.waitFor(() => expect(isTabSwipeActive()).toBe(false));
+        kept.move(0.6);
+        kept.release(0);
+        expect(log).toEqual([ "activateNextTab" ]);
+    });
+
+    it("switches only on release where motion is disabled", () => {
+        document.body.classList.add("motion-disabled");
+        onTestFinished(() => document.body.classList.remove("motion-disabled"));
+        fakeTransition();
+        const swipe = new TabSwipe("next");
+        expect(log).toEqual([]);
+        expect(isTabSwipeActive()).toBe(false);
+        swipe.move(0.6);
+        swipe.release(0);
+        expect(log).toEqual([ "activateNextTab" ]);
+    });
+
     it("switches on release without view transitions, if the swipe went far or fast enough", () => {
         const short = new TabSwipe("previous");
         short.move(0.1);
@@ -329,6 +360,17 @@ describe("TabSwipe", () => {
             new TabSwipe("next");
             expect(startViewTransition).toHaveBeenCalledTimes(2);
             expect(document.documentElement.dataset.tabDrag).toBeUndefined();
+        });
+
+        it("keeps the view transition for a tab with two splits, shown now or next", () => {
+            for (const [ index, tab ] of [ tabs[0], tabs[1] ].entries()) {
+                const single = tab.getSubContexts;
+                tab.getSubContexts = () => [ tab, tab ];
+                new TabSwipe("next");
+                expect(startViewTransition).toHaveBeenCalledTimes(index + 1);
+                expect(document.documentElement.dataset.tabDrag).toBeUndefined();
+                tab.getSubContexts = single;
+            }
         });
     });
 });

@@ -323,6 +323,22 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            actionName: "moveActiveTabLeft",
+            friendlyName: t("keyboard_action_names.move-tab-left"),
+            iconClass: "bx bx-chevrons-left",
+            defaultShortcuts: isElectron() ? ["CommandOrControl+Shift+PageUp"] : [],
+            description: t("keyboard_actions.move-tab-left"),
+            scope: "window"
+        },
+        {
+            actionName: "moveActiveTabRight",
+            friendlyName: t("keyboard_action_names.move-tab-right"),
+            iconClass: "bx bx-chevrons-right",
+            defaultShortcuts: isElectron() ? ["CommandOrControl+Shift+PageDown"] : [],
+            description: t("keyboard_actions.move-tab-right"),
+            scope: "window"
+        },
+        {
             actionName: "openNewWindow",
             friendlyName: t("keyboard_action_names.open-new-window"),
             iconClass: "bx bx-window-open",
@@ -540,6 +556,22 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            friendlyName: t("keyboard_action_names.show-reminder-list"),
+            actionName: "showReminderList",
+            iconClass: "bx bx-alarm-exclamation",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.show-reminder-list"),
+            scope: "window"
+        },
+        {
+            friendlyName: t("keyboard_action_names.toggle-notification-panel"),
+            actionName: "toggleNotificationPanel",
+            iconClass: "bx bx-bell",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.toggle-notification-panel"),
+            scope: "window"
+        },
+        {
             friendlyName: t("keyboard_action_names.show-help"),
             actionName: "showHelp",
             iconClass: "bx bx-help-circle",
@@ -580,7 +612,7 @@ function getDefaultKeyboardActions() {
             friendlyName: t("keyboard_action_names.follow-link-under-cursor"),
             actionName: "followLinkUnderCursor",
             iconClass: "bx bx-link-external",
-            defaultShortcuts: ["CommandOrControl+Enter"],
+            defaultShortcuts: ["Alt+Enter"],
             description: t("keyboard_actions.follow-link-under-cursor"),
             scope: "text-detail"
         },
@@ -772,6 +804,14 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            actionName: "copyNoteLink",
+            friendlyName: t("keyboard_action_names.copy-note-link"),
+            iconClass: "bx bx-link",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.copy-note-link"),
+            scope: "window"
+        },
+        {
             actionName: "openNoteExternally",
             friendlyName: t("keyboard_action_names.open-note-externally"),
             iconClass: "bx bx-file-find",
@@ -927,8 +967,8 @@ function getKeyboardActions() {
     const actions: KeyboardShortcut[] = JSON.parse(JSON.stringify(getDefaultKeyboardActions()));
 
     for (const action of actions) {
-        if ("effectiveShortcuts" in action && action.effectiveShortcuts) {
-            /* v8 ignore next -- no default action pre-defines effectiveShortcuts; defensive seeding */
+        if ("actionName" in action && !action.effectiveShortcuts) {
+            /* v8 ignore next -- every default action defines `defaultShortcuts` */
             action.effectiveShortcuts = action.defaultShortcuts ? action.defaultShortcuts.slice() : [];
         }
     }
