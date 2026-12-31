@@ -334,10 +334,30 @@ function extractHighlightsFromTextEditor(editor: CKTextEditor) {
 function ReadOnlyTextHighlightsList() {
     const { note, noteContext } = useActiveNoteContext();
     const contentEl = useContentElement(noteContext);
-    // The element is the active split's, but it can still show the previous blob.
-    const highlights = contentEl && isPageOfNote(contentEl.dataset.blobId, note)
-        ? extractHighlightsFromStaticHtml(contentEl)
+    const [ snapshot, setSnapshot ] = useState<ContentSnapshot<DomHighlight> | null>(null);
+    // Highlights read from another blob are not this note's.
+    const highlights = snapshot && isPageOfNote(snapshot.source, note)
+        ? snapshot.items
         : null;
+
+    // The page is written into the same element when the note changes, and nothing re-renders
+    // this list when that happens — coming back from a collection note, the element can still
+    // hold the previous page at the render that switches. Watch it, as the outline does,
+    // instead of reading it once during that render.
+    useEffect(() => {
+        if (!contentEl) return;
+        const read = () => setSnapshot({
+            items: extractHighlightsFromStaticHtml(contentEl),
+            ntxId: noteContext?.ntxId,
+            source: contentEl.dataset.blobId
+        });
+        read();
+
+        const observer = new MutationObserver(read);
+        observer.observe(contentEl, { childList: true });
+
+        return () => observer.disconnect();
+    }, [ contentEl, note?.noteId, note?.blobId, noteContext?.ntxId ]);
 
     const scrollToHighlight = useCallback((highlight: DomHighlight) => {
         revealElement(highlight.element);
