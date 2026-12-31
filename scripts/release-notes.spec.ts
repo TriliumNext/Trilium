@@ -645,6 +645,22 @@ describe("renderReleaseNote", () => {
         ].join("\n"));
     });
 
+    it("folds the areas only in a section with more than 15 items", () => {
+        const render = (count: number) => renderReleaseNote("# T\n\n## 🐞 Bugfixes\n\n*   …\n", "v1.0.0",
+            Array.from({ length: count }, (_, index): NoteItem => ({
+                section: "Bugfixes", area: index === 0 ? "Sync" : "Search", date: index,
+                text: `Fix ${index}`, details: [], credits: []
+            })));
+
+        const short = render(15);
+        expect(short).not.toContain("<details>");
+        expect(short).toContain("1.  Sync: Fix 0\n2.  Search\n    1.  Fix 1\n");
+
+        const long = render(16);
+        expect(long).toContain("<summary>Sync (1)</summary>");
+        expect(long).toContain("<summary>Search (15)</summary>");
+    });
+
     it("can drop the preamble, keeping the admonitions", () => {
         const template = [
             "# Release Template",
