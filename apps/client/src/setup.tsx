@@ -5,7 +5,7 @@ import type {
 } from "@triliumnext/commons";
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
 import {
-    MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE
+    LOCAL_NETWORK_BLOCKED_ERROR, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE
 } from "@triliumnext/commons/src/lib/shared_constants.js";
 import clsx from "clsx";
 import { render } from "preact";
@@ -711,7 +711,8 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
 
             const factor = getRefusedFactor(resp.error);
             if (!factor) {
-                raiseError(resp.error);
+                raiseError(resp.error.includes(LOCAL_NETWORK_BLOCKED_ERROR)
+                    ? t("setup.local-network-blocked") : resp.error);
                 return;
             }
 
