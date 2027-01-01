@@ -114,19 +114,21 @@ app.use(session({
 
 ## Authorization
 
-### Single-User Model
+### Users
 
-**Desktop:**
+**Desktop, standalone and mobile:**
 
 *   Single user (owner of device)
-*   No multi-user support
 *   Full access to all notes
 
 **Server:**
 
-*   Single user per installation
-*   Authentication required for all operations
-*   No user roles or permissions
+*   One or several users, who are administrators or members
+*   Authentication required for all operations, except for published notes, custom request handlers and the sign-in
+*   Members can access only their own notes and those they were given access to
+*   Only administrators can manage the server
+
+<a class="reference-link" href="../Concepts/Multiple%20users.md">Multiple users</a> explains how the access is checked, whose scripts can run, and what is still shared by all users.
 
 ### Protected Sessions
 

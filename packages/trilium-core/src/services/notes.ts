@@ -10,7 +10,7 @@ import { parse as parseHtml } from "node-html-parser";
 
 import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
-import BAttribute, { REMINDER_WRITE } from "../becca/entities/battribute.js";
+import BAttribute, { REMINDER_WRITE, startsForeignScript } from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
 import { DetailedConflictError, ValidationError } from "../errors.js";
@@ -1932,8 +1932,9 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             if (attribute.type === "relation" && attribute.value in becca.allNotes && !becca.canSeeNote(attribute.value)) {
                 continue;
             }
-            const isDisabled = scriptAttributes && (isInCopy || scriptAttributes.has(attribute))
-                && attributeService.isAttributeDangerous(attribute.type, attribute.name);
+            const isDisabled = (!isInCopy && startsForeignScript(attribute))
+                || (scriptAttributes && (isInCopy || scriptAttributes.has(attribute))
+                    && attributeService.isAttributeDangerous(attribute.type, attribute.name));
 
             // The Becca indexes an attribute by its name and value when it is constructed.
             const attr = new BAttribute({

@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import FAttribute from "../../entities/fattribute";
 import FNote from "../../entities/fnote";
@@ -110,6 +110,19 @@ describe("the search definition", () => {
         expect(groups).toEqual([
             "bulk_actions.labels", "bulk_actions.relations", "bulk_actions.notes", "bulk_actions.other"
         ]);
+    });
+
+    it("offers the search script only to who can set one", async () => {
+        const { currentUser } = window.glob;
+        onTestFinished(() => void (window.glob.currentUser = currentUser));
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u1", username: "u", avatarHue: 0, isAdmin };
+            const toggle = renderDefinition().querySelector<HTMLButtonElement>(".search-definition-add button");
+            await act(async () => toggle?.click());
+            const menu = [ ...document.querySelectorAll(".action-add-menu") ].at(-1);
+            expect(menu?.textContent).toContain("limit.limit");
+            expect(menu?.textContent?.includes("search_script.title"), String(isAdmin)).toBe(isAdmin);
+        }
     });
 
     it.each([

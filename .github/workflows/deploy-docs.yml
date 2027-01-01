@@ -21,6 +21,7 @@ on:
     branches:
       - main
       - master
+      - "milestone/*"
     paths:
       - 'docs/**'
       - 'apps/edit-docs/**'

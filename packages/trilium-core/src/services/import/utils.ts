@@ -3,6 +3,7 @@ import {
 } from "@triliumnext/commons";
 import { demoteHeadings } from "@triliumnext/commons/src/lib/markdown_renderer.js";
 
+import { startsForeignScript } from "../../becca/entities/battribute.js";
 import type BNote from "../../becca/entities/bnote.js";
 import attributeService from "../attributes.js";
 import { unescapeHtml } from "../utils";
@@ -42,7 +43,10 @@ export function importedAttributeName(
     return isDisabled ? `disabled:${name}` : name;
 }
 
-/** Adds an imported attribute under the name that {@link importedAttributeName} gives it. */
+/**
+ * Adds an imported attribute under the name that {@link importedAttributeName} gives it. A relation
+ * that the user cannot set, as it starts a script of someone else, is disabled too.
+ */
 export function addImportedAttribute(
     note: BNote,
     type: AttributeType,
@@ -52,7 +56,8 @@ export function addImportedAttribute(
 ) {
     const importedName = importedAttributeName(type, name, rules);
     if (importedName !== null) {
-        note.addAttribute(type, importedName, value);
+        const isRefused = startsForeignScript({ type, name: importedName, value });
+        note.addAttribute(type, isRefused ? `disabled:${importedName}` : importedName, value);
     }
 }
 

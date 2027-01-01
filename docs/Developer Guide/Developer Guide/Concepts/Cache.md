@@ -25,6 +25,7 @@ class Becca {
 *   Handles entity relationships and integrity
 *   Provides fast lookups without database queries
 *   Manages entity lifecycle (create, update, delete)
+*   Hides the notes that the current user can't see, on a server with [multiple users](Multiple%20users.md)
 
 **Key Files:**
 

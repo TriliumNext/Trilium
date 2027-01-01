@@ -13,3 +13,4 @@
 | `dateModified` | Text | Non-null |  | Localized modification date (e.g. `2023-11-08 18:43:44.204+0200`) |
 | `utcDateCreated` | Text | Non-null |  | Creation date in UTC format (e.g. `2023-11-08 16:43:44.204Z`) |
 | `utcDateModified` | Text | Non-null |  | Modification date in UTC format (e.g. `2023-11-08 16:43:44.204Z`) |
+| `ownerId` | Text | Nullable | `null` | The ID of the user who [owns](../../../Concepts/Multiple%20users/Access%20to%20notes.md) the note. |

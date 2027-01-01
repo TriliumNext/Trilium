@@ -12,7 +12,7 @@ import { getZipProvider, type ZipSource } from "../zip_provider.js";
 
 import becca from "../../becca/becca.js";
 import BAttachment from "../../becca/entities/battachment.js";
-import BAttribute from "../../becca/entities/battribute.js";
+import BAttribute, { startsForeignScript } from "../../becca/entities/battribute.js";
 import BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import * as cls from "../context.js";
@@ -1189,7 +1189,8 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         for (const attr of attributes) {
             if (attr.type !== "relation" || attr.value in becca.notes) {
                 // The metadata can name an attribute ID, which must not replace a row of this database.
-                const { noteId, type, name, value, position, isInheritable } = attr;
+                const { noteId, type, value, position, isInheritable } = attr;
+                const name = startsForeignScript(attr) ? `disabled:${attr.name}` : attr.name;
                 new BAttribute({ noteId, type, name, value, position, isInheritable }).save();
             } else {
                 getLog().info(`Relation not imported since the target note doesn't exist: ${JSON.stringify(attr)}`);

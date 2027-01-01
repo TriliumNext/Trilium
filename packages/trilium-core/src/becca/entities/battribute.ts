@@ -1,9 +1,10 @@
 "use strict";
 
+import becca from "../becca.js";
 import BNote from "./bnote.js";
 import AbstractBeccaEntity from "./abstract_becca_entity.js";
 import dateUtils from "../../services/utils/date";
-import { isReminderServiceLabel, promotedAttributeDefinitionParser } from "@triliumnext/commons";
+import { BUILTIN_ATTRIBUTES, isReminderServiceLabel, promotedAttributeDefinitionParser } from "@triliumnext/commons";
 import type { AttributeRow, AttributeType } from "@triliumnext/commons";
 import reminderHooks, { type StoredAttributeRow } from "../../services/reminders/hooks.js";
 import { ForbiddenError, ValidationError } from "../../errors.js";
@@ -20,6 +21,11 @@ const OWNER_ONLY_ATTRIBUTES = new Set([
     "inbox", "clipperinbox", "calendarroot", "searchhome", "sqlconsolehome", "llmchathome",
     "workspaceinbox", "workspacecalendarroot", "workspacesearchhome", "workspacellmchathome"
 ]);
+
+/** The relations that start a backend script, such as `runOnNoteChange`, in lower case. */
+const SCRIPT_STARTING_RELATIONS = new Set(BUILTIN_ATTRIBUTES
+    .filter(({ type, name }) => type === "relation" && (name === "searchScript" || name.startsWith("runOn")))
+    .map(({ name }) => name.toLowerCase()));
 
 interface SavingOpts {
     skipValidation?: boolean;
@@ -238,22 +244,45 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
     /**
      * Labels that publish a note, or make it the place where Trilium puts what its owner creates,
-     * take more than write access to the note, as sharing it does.
+     * take more than write access to the note, as sharing it does. Only admins can start a backend
+     * script of someone else through a relation (`startsForeignScript()`).
      */
     protected override ensureWritable(action: "save" | "delete") {
         super.ensureWritable(action);
         const noteId = this.getWriteAccessNoteId(action);
-        if (!noteId || this.becca.allNotes[noteId]?.isBeingDeleted || !this.becca.getView()
-                || this.becca.allNotes[noteId]?.ownerId === getUserId()) {
+        const note = noteId ? this.becca.allNotes[noteId] : undefined;
+        if (!noteId || note?.isBeingDeleted || !this.becca.getView()) {
+            return;
+        }
+
+        const isOwner = note?.ownerId === getUserId();
+        const startsScript = action === "save" && startsForeignScript(this)
+            && !note?.isBeingRestored && !this.isCopiedFromParent();
+        if (isOwner && !startsScript) {
             return;
         }
 
         const before = this.attributeId ? readStoredRow(this.attributeId) : null;
         const isUnchanged = action === "save" && !!before && !before.isDeleted && before.type === this.type && before.name === this.name
             && before.value === this.value && !!before.isInheritable === this.isInheritable;
-        if (!isUnchanged && [ this.name, before?.name ].some((name) => name && isOwnerOnlyAttribute(name))) {
+        if (isUnchanged) {
+            return;
+        }
+        if (startsScript) {
+            throw new ForbiddenError(`Only admins can set the relation '${this.name}' of note '${noteId}' to the script of another user.`, {
+                reason: "admin-only"
+            });
+        }
+        if (!isOwner && [ this.name, before?.name ].some((name) => name && isOwnerOnlyAttribute(name))) {
             throw new ForbiddenError(`Only the owner of note '${noteId}' and admins can change its attribute '${this.name}'.`);
         }
+    }
+
+    /** Whether a parent has this attribute for its new children, as `child:<name>`, which was checked there. */
+    private isCopiedFromParent() {
+        return !!this.becca.allNotes[this.noteId]?.allParents.some((parent) => parent.getAttributes().some((attribute) =>
+            attribute.type === this.type && attribute.name === `child:${this.name}`
+            && attribute.value === this.value && attribute.isInheritable === this.isInheritable));
     }
 
     /**
@@ -373,9 +402,25 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 }
 
-/** Also covers a `child:` attribute, which every new child note gets as its own. */
+/**
+ * Whether a member would start a backend script of someone else through the relation. A script of an
+ * admin runs with the rights of the server, whoever starts it, and one of a member never runs there.
+ */
+export function startsForeignScript({ type, name, value }: Pick<AttributeRow, "type" | "name" | "value">) {
+    if (type !== "relation" || !SCRIPT_STARTING_RELATIONS.has(getCopiedName(name).toLowerCase()) || !becca.getView()) {
+        return false;
+    }
+    const target = becca.allNotes[value ?? ""];
+    return !!target && target.ownerId !== getUserId();
+}
+
+/** The name without `child:`, as every new child note gets such an attribute as its own. */
+function getCopiedName(name: string) {
+    return name.replace(/^(child:)+/, "");
+}
+
 function isOwnerOnlyAttribute(name: string) {
-    const copiedName = name.replace(/^(child:)+/, "");
+    const copiedName = getCopiedName(name);
     return /^share[A-Z]/.test(copiedName) || OWNER_ONLY_ATTRIBUTES.has(copiedName.toLowerCase());
 }
 

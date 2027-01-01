@@ -312,7 +312,8 @@ export function collectScriptRecord(
     }
 
     notes.set(note.noteId, note);
-    for (const child of note.getChildNotes()) {
+    // A backend script includes the same notes whoever starts it, also those they cannot see.
+    for (const child of scriptEnv === "backend" ? note.allChildren : note.getChildNotes()) {
         const childRecord = collectScriptRecord(child, scriptEnv, false, notes);
         if (childRecord) {
             record.children.push(childRecord);

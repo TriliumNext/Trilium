@@ -22,11 +22,13 @@ function runAttachedRelations(note: BNote, relationName: string, originEntity: A
         return;
     }
 
-    // the same script note can get here with multiple ways, but execute only once
+    // The same script note can get here with multiple ways, but execute only once. The target comes
+    // from `allNotes`, since the script also runs for a user who cannot see it: only an admin can have
+    // set a relation to a script that runs (`startsForeignScript()`).
     const notesToRun = new Set(
         note
             .getRelations(relationName)
-            .map((relation) => relation.getTargetNote())
+            .map((relation) => becca.allNotes[relation.value])
             .filter((note) => !!note) as BNote[]
     );
 
