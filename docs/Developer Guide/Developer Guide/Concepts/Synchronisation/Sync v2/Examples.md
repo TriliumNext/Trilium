@@ -42,6 +42,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "scopes": [ "root" ],
     "wrappedKeys": { "root": "…" },
     "segments": [ { "registerKey": "a41f…", "nonce": "…", "ciphertext": "…" } ],
+    "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
     "minReaderVersion": "0.112.0",
     "signature": "…"
 }
@@ -56,7 +57,7 @@ The Durable Object of the document:
 1.  Checks the signature with the public key of `D`, and that `D` can write to the scope `root`.
 2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects. No change after 341, the `seen` of the change, has read `a41f…`.
 3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` and the last read of `e02c…` to 342.
-4.  Adds the change to the running hash of the log.
+4.  Adds the change to the log hash of the scope `root`.
 5.  Answers `D` with `{ "type": "accepted", "clientChangeId": "c_7Hq2vLm0", "seq": 342 }`, and sends the change to the other devices of the scope, here `P`. In the stream of changes of `D`, it puts only the sequence number and the `clientChangeId`.
 
 The relay never saw the title, the note ID or the field. It compared two register keys and two numbers. This costs one incoming message, a 20th of a request, and a few milliseconds.
@@ -73,6 +74,7 @@ The relay never saw the title, the note ID or the field. It compared two registe
 2.  Decrypts the change key with the key of the scope, then the segment. A wrong register key in the associated data would make this fail.
 3.  Writes the title to the note, records the head and sets its cursor to 342.
 4.  Emits `ENTITY_CHANGE_SYNCED`, so that Froca and the note tree show the new title.
+5.  Compares the hashes in the change with its own at 341, the `seen` of the change. Both are the same, so the phone and the desktop received the same log and hold the same data.
 
 This takes less than a second after the push.
 

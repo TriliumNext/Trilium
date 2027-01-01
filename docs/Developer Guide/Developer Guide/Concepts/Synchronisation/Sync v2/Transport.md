@@ -27,7 +27,7 @@ The relay sends the stream in parts. Each part names its range, `from` and `to`,
 
 The range also moves the cursor of a device that holds only quiet scopes. Without it, this device would seem to be behind, and would stop the collection described in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
-The device tells the relay its cursor when it connects and with each push. It sends no message only for its cursor, as the relay uses it just to clean up.
+The device tells the relay its cursor when it connects, together with its log hash (see <a class="reference-link" href="Checks.md">Checks</a>), and with each push. It sends no message only for its cursor, as the relay uses it just to clean up.
 
 ### Retries
 

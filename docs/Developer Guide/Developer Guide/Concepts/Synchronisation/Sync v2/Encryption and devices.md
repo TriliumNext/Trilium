@@ -77,4 +77,6 @@ A relay can't read, forge or move values. It can still:
 *   Reject changes to slow a device down.
 *   Show different histories to different devices.
 
-Devices detect the last one by comparing the running hash of the log among themselves, for example when they pair or meet on the relay. A difference at the same sequence number means that the relay forked the log, and is reported to the user.
+Devices detect the last one, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. An incomplete snapshot is found in the same way, by the state hash. See <a class="reference-link" href="Checks.md">Checks</a>.
+
+A relay that keeps two devices apart completely, so that none of them ever receives a change of the other, can't be detected by this. To the user, it looks like a device that no longer synchronizes.

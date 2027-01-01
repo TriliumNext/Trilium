@@ -27,6 +27,8 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 ## Relay
 
 *   **Moving a document** between a self-hosted relay and the Cloudflare relay, and whether a document can have two relays at different times.
+*   **A relay restored from a backup** gives sequence numbers a second time, and devices past that point would miss the new changes. The log hash finds this when a device connects. What happens then isn't decided: devices that hold the lost changes could bring them back, under a new identity of the log.
+*   **Checks with several users.** In trusted mode, a member receives only what they can see, so the hashes of two members of the same scope differ. Each of them could be checked against the server only.
 *   **A relay on a local network** run by a desktop app: discovery, and what happens when it is off.
 *   **The live layer** over a blind relay: collaborative editing needs the access of the scope, and its hash comparison stays possible, but the editor that saves must hold the key.
 

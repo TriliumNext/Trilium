@@ -72,6 +72,7 @@ A change is a group of register writes that must succeed or fail together. Creat
     scopes: [ scopeId, … ],
     wrappedKeys: { scopeId → change key, encrypted with the key of the scope },
     segments: [ { registerKey, nonce, ciphertext }, … ],
+    checks: { scopeId → { log, state }, the hashes of the device at seen },
     minReaderVersion,
     signature
 }
@@ -83,6 +84,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   `blobRefs` lists the blobs that the change needs. The relay accepts the change only when all of them are stored.
 *   `minReaderVersion` is the oldest version of Trilium that can apply the change. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
+*   `checks` lets the other devices compare the log and the data of this device with their own. See <a class="reference-link" href="Checks.md">Checks</a>.
 *   `signature` is made with the key of the device over the metadata and the hash of each segment, so the relay and the other devices know who made the change.
 
 A register write always holds the whole new value, never a difference. The latest write of a register is therefore its current value, which makes <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a> possible without reading the content.
@@ -113,7 +115,9 @@ With one ciphertext for the whole change, the relay couldn't drop an old value w
 ## On a replica
 
 *   **Writing.** The layer that saves entities compares the old and the new row, and writes one change with the registers that differ into an outbox, in the same transaction as the entity.
+*   **A protected title is compared decrypted.** `getPojoToSave()` encrypts the title again at each save, with a new random IV, so the stored title differs even if the user only edited the content. If the decrypted title is the same, the old ciphertext must be kept. Otherwise, every save of a protected note would write `title`, and conflict with a new title on another device.
 *   **A transaction is one change.** Everything saved in one transaction goes into the same change. `moveBranchToNote()` saves the new branch and deletes the old one separately, and a script can call it without a transaction, so it must open one of its own.
+*   **A table of registers.** The device keeps the head and the hash of the value of each register, from which it takes the base of a change and computes the state hash.
 *   **The outbox keeps the base values.** Each pending write stores the value it replaced, not only the sequence number it is based on. The database already holds the local edit, so a merge after a rejection needs the base from the outbox.
 *   **The outbox keeps its base blobs.** `deleteBlobIfNotUsed()` deletes a blob once no note, attachment or revision refers to it, which happens to the old content as soon as a note is saved. It must also count the base blobs of the outbox, or a merge of content after a rejection has no base.
 *   **A pending write isn't overwritten.** If an accepted change writes a register that also has a write in the outbox, the device keeps the local value in the database, and stores the accepted value and its sequence number in the outbox, for the merge.

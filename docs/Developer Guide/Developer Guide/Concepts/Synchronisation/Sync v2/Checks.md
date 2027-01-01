@@ -1,0 +1,88 @@
+# Checks
+Sync v2 doesn't need checks to make devices agree, as all of them apply the same changes in the same order. Checks exist to find what should never happen: a relay that shows different logs to different devices, a bug, or a damaged database.
+
+These are two different questions, and one hash can't answer both:
+
+|  | Log hash | State hash |
+| --- | --- | --- |
+| Question | Did two devices receive the same changes, in the same order? | Do two devices hold the same data? |
+| Computed from | The accepted changes of a scope, one after the other | The current value of each register of a scope |
+| Finds | A relay that forked its log, or lost a part of it | A change that was applied wrongly, and a snapshot that isn't complete |
+| Doesn't find | A change that arrived and was applied wrongly | A fork that hasn't changed any value yet |
+
+A third check, on each device alone, compares the database with the registers. It finds changes that never reached the outbox, and damaged data.
+
+## The log hash
+
+Each scope has a chain of hashes. Each accepted change, and each erasure, adds one:
+
+```
+logHash(n) = hash( logHash(n - 1), seq, hash of the signed part of the change )
+```
+
+*   **One chain for each scope**, as a device can only compute the hash of changes that it receives. A change in several scopes is added to the chain of each.
+*   **The sequence number is part of it**, so the relay can't number the changes differently for two devices.
+*   **The signed part holds the hash of each segment**, not the segments. Compaction can therefore drop old segments without changing the chain.
+*   **For its own changes**, which the stream only names, a device uses the hash of what it sent. It keeps this hash until the stream confirms the change.
+*   **A new device** can't compute the chain of changes from before its snapshot. The snapshot holds the log hash at its sequence number, and the device continues from there. Until it compared the hash with another device, it has only the word of the relay.
+
+The relay computes the chains too, to give new devices their first value.
+
+## The state hash
+
+The state hash of a scope is the sum, modulo 2^256, of one number for each of its registers that holds a value:
+
+```
+HMAC( documentKey, registerKey, seq of the last write, hash of the value )
+```
+
+*   **It is updated, not computed again.** A write subtracts the number of the old value and adds that of the new one, and an erasure subtracts it. The cost doesn't grow with the document, unlike `getEntityHashes()` in v1, which reads and sorts all of `entity_changes`.
+*   **It doesn't depend on the history.** A device that started from a snapshot has the same state hash as one that applied every change since the beginning.
+*   **The value is hashed as it was received**, after its decryption. A device with an older version of Trilium therefore has the same hash, even for a register that it can't apply yet.
+*   **The value of `content` is the blob ID**, so a device doesn't need to have downloaded the blob.
+*   **Only accepted values count.** For a register with a write in the outbox, the device uses the accepted value, which the outbox holds.
+*   **The HMAC** prevents the relay from testing a guess of the content, as it sees the state hash in each change.
+
+The sum protects against bugs and damage, not against a device that holds the document key and lies about its own state.
+
+## Comparing
+
+Each change carries both hashes of its scopes, as the device had them at `seen`, and the signature covers them:
+
+```
+checks: { scopeId → { log, state } }
+```
+
+A device that receives the change compares them with its own hashes at the same sequence number. For this, it keeps both hashes of each sequence number of the last 90 days, about 70 bytes each.
+
+*   **No message only for checks.** Every change checks the devices against each other, for about 64 bytes in each scope.
+*   **The relay can't forge a match**, as the hashes are signed by the device that computed them. To hide a fork, it would have to keep the devices apart forever: the first change that crosses from one side to the other reveals it.
+*   **A device that only reads** compares the hashes of the others, but the others can't check it, as it sends no changes.
+*   **A device older than the 90 days**, or one that started later, has no hash for that sequence number, and skips the comparison.
+
+When a device connects, it also sends its cursor with its log hash. A relay that has another hash for this sequence number, or doesn't know the number, has lost a part of its log, for example because it was restored from a backup. See <a class="reference-link" href="Open%20questions.md">Open questions</a>.
+
+## The local check
+
+Each device keeps a table with the head and the hash of the value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox are left out.
+
+A difference has one of two causes:
+
+*   **A change that didn't reach the outbox**, because some code wrote to the database without the layer that records changes. Several places use SQL directly today, such as `sortNotes()`.
+*   **Damaged data.**
+
+The table names the exact register, so there is no need to compare sectors, as in v1. Development builds and tests treat a difference as an error.
+
+Blobs that the device has downloaded are checked by their ID, which is a hash of the content. This needs the protected session for the blobs of protected notes.
+
+## When a check fails
+
+| What differs | Meaning | What happens |
+| --- | --- | --- |
+| The log hash | The relay showed different logs, or lost a part of its log. | The device stops pushing and applying, and tells the user. Neither side can know which log is right. |
+| The state hash, with the same log hash | One of the two devices applied something wrongly, or its snapshot wasn't complete. | Both devices run the local check, and compare the heads of their registers with those of the relay. |
+| The database and the table of registers | See [The local check](#the-local-check). | The device tells the user which notes are affected, and offers to keep the local version, which pushes it as a change, or to take the accepted one. |
+
+*   **The relay has the accepted values**, each signed by the device that wrote it. A device that is wrong downloads only the registers that differ, so no device has to trust another, or send its data again.
+*   **A repair runs once.** If the same register differs again, the device only reports it. A repeated difference is a bug, and repairing it in a loop, as v1 can, hides it.
+*   **Nothing is replaced silently.** A local value that differs could be an edit that wasn't recorded, so the user decides.

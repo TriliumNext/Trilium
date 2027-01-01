@@ -3268,6 +3268,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "qwnI5ZggBoYs",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "qwnI5ZggBoYs"
+                                            ],
+                                            "title": "Checks",
+                                            "notePosition": 110,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "checks",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-check-shield",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Checks.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "bscLyLDp66fa",
                                             "notePath": [
                                                 "jdjRLhLV3TtI",
@@ -3277,7 +3313,7 @@
                                                 "bscLyLDp66fa"
                                             ],
                                             "title": "Compatibility between versions",
-                                            "notePosition": 110,
+                                            "notePosition": 120,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3313,7 +3349,7 @@
                                                 "8aNhz2kbWKQl"
                                             ],
                                             "title": "Cloudflare relay",
-                                            "notePosition": 120,
+                                            "notePosition": 130,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3349,7 +3385,7 @@
                                                 "cLr3DpLqfgkD"
                                             ],
                                             "title": "Multiple users",
-                                            "notePosition": 130,
+                                            "notePosition": 140,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3385,7 +3421,7 @@
                                                 "OGMSXTBNHev8"
                                             ],
                                             "title": "Development plan",
-                                            "notePosition": 140,
+                                            "notePosition": 150,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3421,7 +3457,7 @@
                                                 "ON6mdNmKGxWZ"
                                             ],
                                             "title": "Open questions",
-                                            "notePosition": 150,
+                                            "notePosition": 160,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",

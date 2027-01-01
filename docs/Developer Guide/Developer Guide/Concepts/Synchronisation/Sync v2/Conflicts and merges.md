@@ -86,7 +86,7 @@ Two edits **overlap** if they change the same part of the base. They can't both 
 *   **One device resolves each conflict.** The resolution doesn't have to give the same result on every device or version of Trilium, so its code can change freely.
 *   **Applying stays trivial.** A device writes accepted changes in their order.
 *   **The clock doesn't decide.** Dates are only shown.
-*   **A hash of the log checks for corruption.** The relay keeps a running hash of the accepted changes, and a device can compare the state it built at any point. A difference is a bug or damaged data, not something to repair in a loop.
+*   **No repairs are needed to agree.** Devices still compare hashes with each change, but a difference is a bug, damaged data or a relay in bad faith. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 ## Edit conflicts
 

@@ -32,7 +32,7 @@ A marker is the tombstone of Sync v2. Unlike those of v1, described in <a class
 *   **Holding old data resurrects nothing.** A device pushes only the changes of its outbox, never the rows it holds. A change also has the `existence` of every entity it writes in its base, so an edit of an erased entity is rejected.
 *   **The relay knows what each device has seen**, from the cursor of each device.
 *   **A new device starts from a snapshot**, which holds only live data.
-*   **No check compares tombstones.** The hash of the log is computed when a change is accepted, so dropping an old change doesn't alter it, and the state that devices compare holds only live registers.
+*   **No check compares tombstones.** The log hash is computed when a change is accepted, so dropping an old change doesn't alter it, and the state hash holds only live registers. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 ### Collection
 
@@ -72,7 +72,3 @@ A feature that needs to remember that something was removed stores it as live da
 The first device first turns the tombstones of notifications into live data. For each notification ID, it writes the newest erased generation to the register of dismissed notifications. Without this step, a producer could raise a dismissed notification again. The first 12 characters of a `notificationId` are a hash of the ID and the rest is the time of the generation, so the tombstones hold all that is needed, and the register is named by that hash. A generation dated ahead of the clock is left out, as `classifyRaise()` ignores it and it would hide the newest valid one.
 
 The first upload then holds only live data, so converting a document drops all the tombstones of v1. A database with 165,000 entity changes for 12,000 live entities starts Sync v2 with about 12,000, and one register for each dismissed notification.
-
-## The hash of the log
-
-The relay keeps a running hash of the accepted changes. A device compares its state with it at any point. A difference means corruption or a bug, and is reported, not repaired in a loop.

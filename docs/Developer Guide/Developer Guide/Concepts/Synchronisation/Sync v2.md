@@ -45,6 +45,7 @@ sequenceDiagram
 *   <a class="reference-link" href="Sync%20v2/Setting%20up%20a%20document.md">Setting up a document</a>: the first device, adding a device, and converting a v1 document.
 *   <a class="reference-link" href="Sync%20v2/Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>: devices that hold only some subtrees, and sharing with other people.
 *   <a class="reference-link" href="Sync%20v2/Compaction%20and%20erasure.md">Compaction and erasure</a>: how the log stays small, how a new device starts, and how erased data leaves the relay.
+*   <a class="reference-link" href="Sync%20v2/Checks.md">Checks</a>: how devices find a relay that forks its log, a bug or a damaged database.
 *   <a class="reference-link" href="Sync%20v2/Compatibility%20between%20versions.md">Compatibility between versions</a>: devices with different versions of Trilium.
 
 **Hosts and neighbors**
@@ -73,6 +74,8 @@ sequenceDiagram
     *   **Tree conflict**: two devices rearranged the note tree, and both changes together could form a cycle.
 *   **Resolution**: how the device settles a conflict. It merges both versions, keeps one of them, pushes its change again, drops it, or asks the user.
 *   **Merge**: a resolution that combines both edits into one value. Not every conflict can be merged.
+*   **Log hash**: a hash of the accepted changes of a scope, which shows whether two devices received the same log.
+*   **State hash**: a hash of the current values of a scope, which shows whether two devices hold the same data.
 *   **Scope**: a subtree with its own key, which a device can hold or leave out.
 *   **Trusted mode**: a relay that is also a replica, and can read and check the notes.
 *   **Blind mode**: a relay that only sees encrypted changes.
@@ -80,7 +83,7 @@ sequenceDiagram
 ## Goals
 
 *   No edit is lost without the user knowing. A conflict that can't be merged keeps both versions.
-*   All devices converge without checks and repairs after the fact.
+*   All devices converge without checks and repairs after the fact. Checks only find bugs, damage and a relay in bad faith.
 *   Changes reach the other devices within a second.
 *   A relay run by somebody else, such as Cloudflare, can't read the notes.
 *   A device can hold only a part of the document.
