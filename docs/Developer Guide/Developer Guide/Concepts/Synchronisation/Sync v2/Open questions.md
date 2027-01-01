@@ -11,6 +11,7 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **Cycles on a partial device.** A device that doesn't hold the whole tree can't fully check a move for cycles through clones outside its scopes. Exact checks need either a relay that sees the structure of the tree, which costs privacy, or a full replica that reviews moves.
 *   **The `tree` register across scopes.** One register for the whole document serializes all moves, also those of people who share nothing else.
+*   **An edit while its note changes scope.** The relay sends the edit to the new scope, but the edit carries its change key only for the old one, so the devices of the new scope can't decrypt it. Either every change reads the `scopes` of its note, not only one that adds an entity, or a device that holds both scopes adds the missing key.
 
 ## Encryption
 

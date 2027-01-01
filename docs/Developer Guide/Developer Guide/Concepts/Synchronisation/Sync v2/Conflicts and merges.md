@@ -82,11 +82,27 @@ A protected note can only be merged while the protected session is open. A devic
 
 ### Positions
 
-A branch gets a fractional position, a string key between those of its neighbors. Inserting or moving a note writes the `placement` register of that branch only, so concurrent inserts don't conflict. `note_reordering`, which writes the positions of all children, goes away.
+A branch gets a fractional position, a string key between those of its neighbors. Inserting a note or changing its position writes the `placement` register of that branch only, so two devices can add notes under the same parent, or reorder different ones, without a conflict. `note_reordering`, which writes the positions of all children, goes away.
+
+Two devices that insert at the same place can choose the same position. Branches with the same position are ordered by their note ID, so all devices show the same order.
 
 ### Cycles
 
-Moving a note under another and moving the other under the first write different registers, so the heads alone would accept both and create a cycle. Every change of `placement` therefore also writes one register for the whole document, `tree`. Moves are rare, so this costs nothing. The device whose move is rejected checks for a cycle before it pushes again.
+Moving a note under another and moving the other under the first write different registers, so the heads alone would accept both and create a cycle. A change that could close a cycle therefore also writes one register for the whole document, `tree`, so that these changes take turns:
+
+| Change | Writes `tree` | Reason |
+| --- | --- | --- |
+| Moving a note to another parent, or cloning it | Yes | It puts a note that can have children under another one. |
+| Restoring a deleted note or branch | Yes | The notes around it can have moved since the deletion. |
+| Creating a note | No | A new note has no children, so nothing below it can lead back to its parent. |
+| Changing a position under the same parent | No | The parent stays the same. |
+| Deleting a note or a branch | No | It only removes links. |
+
+A change that creates a whole subtree, such as an import, doesn't write `tree` either, unless it also places a note that already exists.
+
+A device whose change is rejected because of `tree` applies the changes it missed, and checks its own change for a cycle again. Without a cycle, which is the common case, it pushes the change again without asking. With a cycle, it drops the change and tells the user.
+
+Creating and reordering notes are the most common changes of the tree, also because `sortNotesIfNeeded()` changes positions when a title or a label changes. If they wrote `tree`, any two devices that add notes at the same time would conflict, and every note created offline would be rejected once.
 
 ## Livelock
 

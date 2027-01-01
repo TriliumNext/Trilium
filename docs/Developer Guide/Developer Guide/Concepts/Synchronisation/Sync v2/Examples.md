@@ -156,7 +156,7 @@ The deletion writes the `existence` register, and the edit writes `content`. Dif
 1.  The deletion is accepted as 610, and the head of `existence` becomes 610.
 2.  The desktop's edit has `existence` at 7 in its base, so the relay rejects it.
 3.  The desktop shows: _"Groceries for Saturday" was deleted on another device._ with _Restore_ and _Discard my changes_.
-4.  _Restore_ pushes a change that writes `existence` and `content`, based on 610. _Discard my changes_ keeps the note deleted, and saves the edit in a revision of the deleted note, which can still be restored from _Recent changes_.
+4.  _Restore_ pushes a change that writes `existence` and `content`, based on 610, and `tree`, as the note returns to its place in the tree. _Discard my changes_ keeps the note deleted, and saves the edit in a revision of the deleted note, which can still be restored from _Recent changes_.
 
 ## Edited while deleted
 
@@ -174,7 +174,7 @@ The relay rejects the deletion in the same way if the phone added a note under _
 
 The notes _Projects_ and _Archive_ are both children of the root. At the same time, the phone moves _Archive_ under _Projects_, and the desktop moves _Projects_ under _Archive_.
 
-Each move writes the `placement` of its own branch, and also the `tree` register of the document.
+Each move writes the `placement` of its own branch, and also the `tree` register of the document. Creating a note or changing its position doesn't write `tree`, so only moves, clones and restored notes wait for each other.
 
 1.  The phone's move is accepted as 700, and the head of `tree` becomes 700.
 2.  The desktop's move, with `tree` at 699 in its base, is rejected.

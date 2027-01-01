@@ -5,7 +5,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 
 | Entity | Registers |
 | --- | --- |
-| Note | `title`, `type` and `mime` together, `content` (a `blobId`), `protection`, `existence` |
+| Note | `title`, `type` and `mime` together, `content` (a `blobId`), `protection`, `scopes` (the scopes that hold the note), `existence` |
 | Branch | `placement` (the parent and the position), `prefix`, `existence` |
 | Attribute | `value`, `position`, `existence`. A new name is a deletion and a creation. |
 | Attachment | Like a note |
@@ -78,6 +78,8 @@ A change reads the `existence` of everything that must not be deleted for the ch
 | Any register of an entity | That entity |
 | An attribute, an attachment or a revision | The note it belongs to |
 | A branch: a new note, a clone, a move or a new position | The note and its parent |
+
+A change that adds an entity to a note, such as a child, an attribute or an attachment, also reads the `scopes` of that note. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 
 A register that the change also writes isn't a read: a deletion writes the `existence` of the note, and a new note writes its own.
 

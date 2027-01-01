@@ -19,7 +19,8 @@ The relay, not the writer, decides which scopes a change reaches.
 
 *   Each change carries the handles of its entities, `HMAC(documentKey, entityId)`, and the relay keeps a table `entityHandle → scopes`.
 *   The relay sends a change according to its current table. An edit that races with a move therefore can't reach the old scope only.
-*   Writers change the table only with explicit scope changes, which go with changes of placement. Those take turns on the `tree` register, so whoever recomputes the membership sees a consistent tree.
+*   Writers change the table only with explicit scope changes, which go with moves and clones. Those take turns on the `tree` register, so whoever recomputes the membership knows all other moves.
+*   A scope change also writes the `scopes` register of every note that it moves. Creating a note doesn't write `tree`, so a device can add a note to a subtree while another device moves that subtree to a new scope. The new note reads the `scopes` of its parent, so the relay rejects whichever of the two comes second: the new note then gets the scopes of its parent, or the move includes the new note.
 
 ## Subscribing
 
