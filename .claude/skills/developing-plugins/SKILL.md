@@ -139,8 +139,12 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never the frame: a
   frame can claim anything. An unknown permission fails the manifest, so a plugin written for a
   newer Trilium is refused rather than run without what it relies on. `downloads` is the only one.
-- **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
-  schema, and the sync assertions in `plugin_manifest.spec.ts`.
+- **A new manifest field is four edits**: the type and the check in `plugin_manifest.ts`, the
+  schema, the sync assertions in `plugin_manifest.spec.ts`, and the database format guide of the
+  Developer Guide. An installed plugin is a note, so other programs find its manifest in the
+  database: _Installed plugins_ on the page _Other note types_ describes it. The update names the
+  version since which the field exists, and it is a mandatory acceptance criterion: see the
+  [index of the guide](../evolving-the-data-model/references/database-format-guide.md).
 
 ## A note type
 

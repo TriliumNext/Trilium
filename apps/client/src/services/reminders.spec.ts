@@ -9,7 +9,11 @@ vi.mock("./ws.js", () => ({
     subscribeToMessages: (handler: MessageHandler) => ws.handlers.add(handler),
     unsubscribeToMessage: (handler: MessageHandler) => ws.handlers.delete(handler)
 }));
+vi.mock("./i18n.js", () => ({
+    t: (key: string, values: object) => `${key} ${JSON.stringify(values)}`
+}));
 
+import { formatDateTime } from "../utils/formatters.js";
 import options from "./options.js";
 import { ensureReminderZone, getReminderStatus } from "./reminders.js";
 import server from "./server.js";
@@ -103,19 +107,25 @@ describe("getReminderStatus", () => {
         vi.restoreAllMocks();
     });
 
-    it("asks once per task, gives times in milliseconds or null, rejects on failure", async () => {
+    it("asks once per task, describes each status or gives null, rejects on failure", async () => {
         const post = vi.spyOn(server, "postWithSilentErrors").mockResolvedValue({
             snoozedNote: { status: "snoozed", time: "2026-12-20 08:00:00.000Z",
                 until: "2026-12-20 08:30:00.000Z" },
-            dueNote: { status: "due", time: "2026-12-20 08:00:00.000Z" }
+            dueNote: { class: "due", status: "due", time: "2026-12-20 08:00:00.000Z" }
         });
         const timeMs = Date.UTC(2026, 11, 20, 8, 0);
-        const snoozed = { status: "snoozed", timeMs, untilMs: timeMs + 30 * 60_000 };
+        const [ time, until ] = [ timeMs, timeMs + 30 * 60_000 ]
+            .map((value) => formatDateTime(value, "medium", "short"));
+        const snoozed = {
+            status: "snoozed",
+            tooltip: "note_tree.reminder-indicator-tooltip-snoozed "
+                + JSON.stringify({ time, until })
+        };
 
         expect(await Promise.all([ getReminderStatus("snoozedNote"),
             getReminderStatus("plainNote"), getReminderStatus("dueNote"),
-            getReminderStatus("snoozedNote") ])).toEqual([ snoozed, null,
-            { status: "due", timeMs, untilMs: null }, snoozed ]);
+            getReminderStatus("snoozedNote") ])).toEqual([ snoozed, null, { status: "due",
+            tooltip: `reminder_classes.due.tree_tooltip ${JSON.stringify({ time })}` }, snoozed ]);
         // Waits one task, so that a second request, if any, has been sent.
         await new Promise((resolve) => setTimeout(resolve));
         expect(post).toHaveBeenCalledExactlyOnceWith("reminders/status",

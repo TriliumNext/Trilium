@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getContext } from "./context.js";
 import { getSql } from "./sql/index.js";
-import consistency_checks from "./consistency_checks.js";
+import consistency_checks, { ConsistencyChecks } from "./consistency_checks.js";
 import entityChangesService from "./entity_changes.js";
 import eraseService from "./erase.js";
 import { getLog } from "./log.js";
@@ -538,6 +538,20 @@ describe("Consistency checks over a corrupted database", () => {
         getContext().init(() => becca_loader.reload("cycle branches known to becca"));
         await getContext().init(() => consistency_checks.runOnDemandChecks(true));
         expect(isLive("branches", "branchId", "CC_br_cy2a_cy2b") && isLive("branches", "branchId", "CC_br_cy2b_cy2a")).toBe(false);
+    });
+
+    it("checks a tree with millions of paths for cycles in time", () => {
+        // Both notes of each level are below both notes of the level above, 2^24 paths in all.
+        const rows = [ { noteId: "CC_level0_0", parentNoteId: "root" }, { noteId: "CC_level0_1", parentNoteId: "root" } ];
+        for (let depth = 1; depth < 24; depth++) {
+            for (const [ child, parent ] of [ [ 0, 0 ], [ 0, 1 ], [ 1, 0 ], [ 1, 1 ] ]) {
+                rows.push({ noteId: `CC_level${depth}_${child}`, parentNoteId: `CC_level${depth - 1}_${parent}` });
+            }
+        }
+        vi.spyOn(sql(), "getRows").mockReturnValueOnce(rows);
+        const start = Date.now();
+        expect(new ConsistencyChecks(false).checkTreeCycles()).toBe(false);
+        expect(Date.now() - start).toBeLessThan(500);
     });
 
     it("runs the entity change checks alone and on a schedule", async () => {

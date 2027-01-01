@@ -8,7 +8,6 @@
     "test": "vitest"
   },
   "dependencies": {
-    "@catppuccin/highlightjs": "1.0.1",
     "@exercism/highlightjs-gdscript": "1.0.1",
     "@triliumnext/commons": "workspace:*",
     "highlight.js": "11.13.0",

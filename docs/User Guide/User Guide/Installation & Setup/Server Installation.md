@@ -6,7 +6,7 @@ This guide outlines the steps to install Trilium on your own server. You might c
 There are several ways to install Trilium on a server, each with its own advantages:
 
 *   **Recommended**: [Docker Installation](Server%20Installation/1.%20Installing%20the%20server/Using%20Docker.md) - Available for **AMD64** and **ARM** architectures.
-*   [Packaged Server Installation](Server%20Installation/1.%20Installing%20the%20server/Packaged%20version%20for%20Linux.md)
+*   Packaged server for [Linux](Server%20Installation/1.%20Installing%20the%20server/Packaged%20version%20for%20Linux.md) and [FreeBSD](Server%20Installation/1.%20Installing%20the%20server/Packaged%20version%20for%20FreeBSD.md)
 *   [PikaPods managed hosting](https://www.pikapods.com/pods?run=trilium-next)
 *   [Manual Installation](Server%20Installation/1.%20Installing%20the%20server/Manually.md)
 *   [Kubernetes](Server%20Installation/1.%20Installing%20the%20server/Using%20Kubernetes.md)

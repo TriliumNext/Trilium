@@ -48,16 +48,27 @@ function fakeMap() {
     const images = new Set<string>();
     const removals: string[] = [];
     const added: AddedLayer[] = [];
+    const styleLoad = new Set<() => void>();
 
     return {
         removals,
+        added,
+        /** Has the style refuse every source. */
+        failing: false,
+        /** The style loading, which is reported again for every style switched to. */
+        fireStyleLoad() {
+            for (const listener of styleLoad) listener();
+        },
         /** Where a layer was asked to be placed, which is what settles what is drawn over what. */
         addedBefore: (id: string) => added.find((entry) => entry.layer.id === id)?.beforeId,
         layer: (id: string) => layers.get(id),
         source: (id: string) => sources.get(id),
         hasImage: (id: string) => images.has(id),
         addImage: (id: string) => { images.add(id); },
-        addSource: (id: string, source: unknown) => { sources.set(id, source); },
+        addSource(id: string, source: unknown) {
+            if (this.failing) throw new Error("Refused");
+            sources.set(id, source);
+        },
         addLayer: (layer: FakeLayer, beforeId?: string) => {
             layers.set(layer.id, layer);
             added.push({ layer, beforeId });
@@ -66,8 +77,8 @@ function fakeMap() {
         getLayer: (id: string) => layers.get(id),
         removeSource: (id: string) => { removals.push(`source:${id}`); sources.delete(id); },
         removeLayer: (id: string) => { removals.push(`layer:${id}`); layers.delete(id); },
-        on: () => {},
-        off: () => {}
+        on: (_event: "style.load", listener: () => void) => { styleLoad.add(listener); },
+        off: (_event: "style.load", listener: () => void) => { styleLoad.delete(listener); }
     };
 }
 
@@ -75,17 +86,19 @@ const containers: HTMLElement[] = [];
 
 /** Puts the pin on a map whose style is ready, and settles the pin image the layer waits for. */
 async function renderMarker(map: ReturnType<typeof fakeMap>, props: {
-    name?: string; isDarkTheme?: boolean; outline?: GeoJSON.Geometry;
+    name?: string; isDarkTheme?: boolean; outline?: GeoJSON.Geometry; styleLoaded?: boolean;
 } = {}) {
     const container = document.createElement("div");
     document.body.appendChild(container);
     containers.push(container);
 
-    async function draw({ name = "Tokyo", isDarkTheme = false, outline }: typeof props) {
+    async function draw({
+        name = "Tokyo", isDarkTheme = false, outline, styleLoaded = true
+    }: typeof props) {
         await act(async () => {
             render(
                 <ParentMap.Provider value={map as unknown as MapLibreGLMap}>
-                    <MapStyleLoaded.Provider value={true}>
+                    <MapStyleLoaded.Provider value={styleLoaded}>
                         <PlaceMarker center={TOKYO} name={name} isDarkTheme={isDarkTheme} outline={outline} />
                     </MapStyleLoaded.Provider>
                 </ParentMap.Provider>,
@@ -180,6 +193,37 @@ describe("geo map PlaceMarker", () => {
 
         expect(map.layer(OUTLINE_FILL_LAYER)).toBeUndefined();
         expect(map.source(OUTLINE_SOURCE)).toBeUndefined();
+    });
+
+    it("waits for the style, and draws once per style however often it is reported", async () => {
+        const map = fakeMap();
+        const { rerender } = await renderMarker(map, { outline: OUTLINE, styleLoaded: false });
+        expect(map.added).toHaveLength(0);
+
+        map.fireStyleLoad();
+        const layers = [ PLACE_LAYER, OUTLINE_FILL_LAYER, OUTLINE_LINE_LAYER ];
+        expect(map.added.map(({ layer }) => layer.id).sort()).toEqual([ ...layers ].sort());
+        // The layers carried over to the next style are not added a second time.
+        map.fireStyleLoad();
+        expect(map.added).toHaveLength(3);
+
+        await rerender({ styleLoaded: true });
+        expect(layers.filter((id) => !map.layer(id))).toEqual([]);
+    });
+
+    it("reports what a ready style would not take, but not what was drawn too early", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const map = fakeMap();
+        map.failing = true;
+        const { rerender } = await renderMarker(map, { outline: OUTLINE, styleLoaded: false });
+        map.fireStyleLoad();
+        expect(warn).not.toHaveBeenCalled();
+
+        await rerender({ styleLoaded: true });
+        // One for the pin and one for the boundary.
+        expect(warn.mock.calls.map(([ , error ]) => error))
+            .toEqual([ expect.any(Error), expect.any(Error) ]);
+        warn.mockRestore();
     });
 
     it("takes the layer and its source away with it, the layer first", async () => {

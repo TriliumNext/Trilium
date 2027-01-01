@@ -343,6 +343,12 @@ describe("hasRenderedPreview", () => {
             buildNote({ title: "Blank page", type: "webView" })
         ].map(hasRenderedPreview)).toEqual([ false, false, false ]);
     });
+
+    it("goes by the MIME type of an attached file, not by its name", () => {
+        expect([ "text/plain", "text/x-ini", "application/octet-stream" ]
+            .map((mime) => buildAttachment({ role: "file", title: "config.ini", mime }))
+            .map(hasRenderedPreview)).toEqual([ true, true, false ]);
+    });
 });
 
 describe("getRenderedContent dispatch", () => {

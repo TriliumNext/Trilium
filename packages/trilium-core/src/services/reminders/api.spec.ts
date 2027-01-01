@@ -2,6 +2,7 @@ import { isReminderServiceLabel, REMINDER_GRANT_LABELS } from "@triliumnext/comm
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import * as shorthand from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -30,7 +31,6 @@ import { readNoteReminders } from "./definitions.js";
 import { walkNoteAttributes } from "./label_walk.js";
 import { getReminderSchedule } from "./schedule.js";
 import { readState, type ReminderState, writeState } from "./state.js";
-import { ReminderZone } from "./zone.js";
 
 const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };
 const ZONE = new ReminderZone(SETTINGS.zone);

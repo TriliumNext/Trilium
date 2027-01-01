@@ -1,5 +1,6 @@
 import type {
-    NotificationCounts, NotificationListResponse, TransientNotification,
+    NotificationCounts, NotificationListResponse, NotificationRenderContext,
+    NotificationRenderFilter, NotificationRenderHook, TransientNotification,
     TransientNotificationPutRequest, TriliumNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import { NOTIFICATION_SCRIPT_HEADER } from "@triliumnext/commons/src/lib/notifications.js";
@@ -1116,6 +1117,104 @@ describe("NotificationStore", () => {
         })) as typeof server.getWithSilentErrors;
         await store.reload();
         expect(store.counts.value).toBeNull();
+    });
+});
+
+describe("render hooks", () => {
+    function hookOf(
+        name: string,
+        overrides: Partial<NotificationRenderHook> = {}
+    ): NotificationRenderHook {
+        return { name, filter: { handler: name }, render: () => null, ...overrides };
+    }
+
+    /** A new store, the names of its hooks, and what it publishes. */
+    function createStore() {
+        const store = new NotificationStore();
+        const publications: StorePublication[] = [];
+        store.subscribe((publication) => publications.push(publication));
+        return {
+            store, publications,
+            names: () => store.renderHooks.value.map(({ name }) => name)
+        };
+    }
+
+    it("keep the order of their registration, and one of a registered name takes its place", () => {
+        const { store, publications, names } = createStore();
+        const removeFirst = store.registerRenderHook(hookOf("spec:first"));
+        const list = store.renderHooks.value;
+        store.registerRenderHook(hookOf("spec:second"));
+        expect(names()).toEqual([ "spec:first", "spec:second" ]);
+        expect(store.renderHooks.value).not.toBe(list);
+        expect(publications).toEqual(Array(2).fill({ cause: "live", isView: false }));
+
+        // A hook can be an object of a class, whose `render()` reads its fields.
+        const removeLater = store.registerRenderHook(new class implements NotificationRenderHook {
+
+            readonly name = "spec:first";
+            readonly filter = { tag: "build" };
+            private readonly title = "Later";
+
+            render({ rendition }: NotificationRenderContext) {
+                return { title: `${rendition.title}, ${this.title}` };
+            }
+
+        }());
+        expect(names()).toEqual([ "spec:first", "spec:second" ]);
+        const [ first ] = store.renderHooks.value;
+        expect(first.filter).toEqual({ tag: "build" });
+        const context = { rendition: { title: "Now", icon: "bx" } } as NotificationRenderContext;
+        expect(first.render(context)).toEqual({ title: "Now, Later" });
+
+        publications.length = 0;
+        removeFirst();
+        expect(names()).toEqual([ "spec:first", "spec:second" ]);
+        expect(publications).toEqual([]);
+        removeLater();
+        removeLater();
+        expect(names()).toEqual([ "spec:second" ]);
+        expect(publications).toEqual([ { cause: "live", isView: false } ]);
+    });
+
+    it("keep a copy of their filter, and are refused when a check fails", () => {
+        const { store, publications } = createStore();
+        const filter: NotificationRenderFilter = { tag: "build" };
+        store.registerRenderHook(hookOf("spec:hook", { filter, isLiveOnly: true }));
+        filter.tag = "changed";
+        const [ registered ] = store.renderHooks.value;
+        expect(registered).toMatchObject({ filter: { tag: "build" }, isLiveOnly: true });
+        expect(Object.isFrozen(registered.filter)).toBe(true);
+
+        publications.length = 0;
+        for (const broken of [
+            hookOf("a b"), hookOf("spec:other", { filter: {} }),
+            hookOf("spec:other", { render: undefined as never })
+        ]) {
+            expect(() => store.registerRenderHook(broken))
+                .toThrow(new NotificationRequestError("invalid-input"));
+        }
+        expect(store.renderHooks.value).toEqual([ registered ]);
+        expect(publications).toEqual([]);
+    });
+
+    it("have fifty distinct filters at most, without those of the hooks that are live only", () => {
+        const { store, publications, names } = createStore();
+        for (let index = 0; index <= 50; index++) {
+            store.registerRenderHook(hookOf(`spec:shared-${index}`, { filter: { tag: "a" } }));
+        }
+        for (let index = 1; index < 50; index++) {
+            store.registerRenderHook(hookOf(`spec:own-${index}`));
+        }
+        const hooks = store.renderHooks.value;
+        publications.length = 0;
+        expect(() => store.registerRenderHook(hookOf("spec:last"))).toThrow(/spec:last.* 50 /);
+        expect(() => store.registerRenderHook(hookOf("spec:shared-3"))).toThrow(/spec:shared-3/);
+        expect(store.renderHooks.value).toBe(hooks);
+        expect(publications).toEqual([]);
+
+        store.registerRenderHook(hookOf("spec:own-3", { filter: { handler: "spec:new" } }));
+        store.registerRenderHook(hookOf("spec:live", { isLiveOnly: true }));
+        expect(names()).toHaveLength(101);
     });
 });
 

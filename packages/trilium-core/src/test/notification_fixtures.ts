@@ -4,6 +4,7 @@
  * Helpers of the notification and reminder specs: they empty the tables between tests, fill the
  * store, read the code that a call throws and make a call fail.
  */
+import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -26,10 +27,12 @@ export function clearTables(tables: readonly string[]) {
     }
 }
 
-/** Deletes every note that owns a `#reminder`, in the context of the caller. */
+/** Deletes every note that owns the flag of a class of reminders, in the context of the caller. */
 export function deleteReminderNotes() {
-    for (const label of becca.findAttributes("label", "reminder")) {
-        becca.notes[label.noteId]?.deleteNote();
+    for (const { name } of REMINDER_CLASSES) {
+        for (const label of becca.findAttributes("label", name)) {
+            becca.notes[label.noteId]?.deleteNote();
+        }
     }
 }
 

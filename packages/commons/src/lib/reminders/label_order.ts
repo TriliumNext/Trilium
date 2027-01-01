@@ -129,7 +129,10 @@ export function createLabelReader(attributes: readonly WalkAttribute[]): LabelRe
 }
 
 /** Orders the attributes of one note as the walk reads them: by position, then by ID. */
-export function byPositionAndId(a: WalkAttribute, b: WalkAttribute) {
+export function byPositionAndId(
+    a: Pick<WalkAttribute, "attributeId" | "position">,
+    b: Pick<WalkAttribute, "attributeId" | "position">
+) {
     return a.position - b.position || compareText(a.attributeId, b.attributeId);
 }
 

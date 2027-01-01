@@ -306,6 +306,40 @@ describe("related notes menu", () => {
     });
 });
 
+describe("the notes with the same attribute on a phone", () => {
+    it("opens them as a menu of the app rather than a dropdown", async () => {
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        vi.resetModules();
+        const host = document.body.appendChild(document.createElement("div"));
+        try {
+            const { default: server } = await import("../../services/server");
+            vi.mocked(server.post).mockResolvedValue({ results: [], count: 3 });
+            const { AttributeForm } = await import("./attribute_detail");
+            const { default: contextMenu } = await import("../../menus/context_menu");
+            const show = vi.spyOn(contextMenu, "show").mockResolvedValue();
+            await act(async () => render(
+                <AttributeForm opts={opts({})} attrType="label" onCancel={() => {}} />, host));
+            const badge = await vi.waitFor(() => {
+                const found = host.querySelector<HTMLElement>(".related-notes-badge");
+                if (!found) throw new Error("no badge");
+                return found;
+            });
+            await act(async () => badge.click());
+            expect(show.mock.calls[0][0].items.at(-1)).toMatchObject({
+                title: "attribute_detail.show_all_in_search"
+            });
+            expect(host.querySelector(".dropdown-menu")).toBeNull();
+        } finally {
+            await act(async () => render(null, host));
+            host.remove();
+            window.glob.device = device;
+            vi.resetModules();
+            vi.restoreAllMocks();
+        }
+    });
+});
+
 describe("the rows the form carries", () => {
     let mounted: HTMLElement | undefined;
 
@@ -420,6 +454,41 @@ describe("dismissing the attribute detail popup", () => {
         expect(onDismiss).toHaveBeenCalledOnce();
 
         render(null, host);
+    });
+
+    it("stays open for a press in the menu of one of its dropdowns", async () => {
+        const { AttributeDetail } = await import("./attribute_detail");
+        const onDismiss = vi.fn();
+        for (const [ name, dropdown ] of [
+            [ "greeting", ".attr-input-language" ], [ "label:mood", ".attr-input-label-type" ]
+        ]) {
+            const host = document.createElement("div");
+            document.body.appendChild(host);
+            await act(async () => {
+                render(
+                    <ParentComponent.Provider value={new Component()}>
+                        <AttributeDetail
+                            opts={opts({ attribute: { type: "label", name, value: "promoted" } })}
+                            onDismiss={onDismiss}
+                            onCancel={() => {}}
+                        />
+                    </ParentComponent.Provider>,
+                    host
+                );
+            });
+            await act(async () => {
+                document.querySelector<HTMLElement>(`${dropdown} button`)?.click();
+            });
+            const item = await vi.waitFor(() => {
+                const found = document.querySelector(".tn-dropdown-portal .dropdown-item");
+                if (!found) throw new Error(`${dropdown} has no menu.`);
+                return found;
+            });
+
+            item.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            expect(onDismiss, dropdown).not.toHaveBeenCalled();
+            await act(async () => render(null, host));
+        }
     });
 });
 

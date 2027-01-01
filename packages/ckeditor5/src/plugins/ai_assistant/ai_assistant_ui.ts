@@ -662,6 +662,11 @@ export default class AiAssistantUI extends Plugin {
             return;
         }
 
+        // The response replaces a whole code block, so the context has to hold all of its code.
+        if (editor.plugins.has("CodeBlockSelection")) {
+            editor.plugins.get("CodeBlockSelection").clear();
+        }
+
         // Capture the context and pin the target before focus moves into the dialog and the
         // document selection stops being trustworthy.
         const model = editor.model;

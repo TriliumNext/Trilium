@@ -1,4 +1,5 @@
 export * from "./lib/i18n.js";
+export * from "./lib/localized_labels.js";
 export * from "./lib/katex_macros.js";
 export * from "./lib/options_interface.js";
 export * from "./lib/keyboard_actions_interface.js";
@@ -7,6 +8,7 @@ export * from "./lib/help_meta.js";
 export * from "./lib/rows.js";
 export * from "./lib/notifications.js";
 export * from "./lib/notification_core_channels.js";
+export * from "./lib/notification_render_hooks.js";
 export * from "./lib/notification_channels.js";
 export * from "./lib/notification_channel_email.js";
 export * from "./lib/keyring.js";
@@ -69,6 +71,7 @@ export * from "./lib/marked_extensions.js";
 // is imported by virtually every client module. Import it via its subpath instead,
 // e.g. "@triliumnext/commons/src/lib/markdown_renderer".
 export * from "./lib/task_states.js";
+export * from "./lib/step_timer.js";
 export * from "./lib/resources.js";
 export * from "./lib/transcript.js";
 export * from "./lib/keyboard_shortcut_display.js";

@@ -907,6 +907,14 @@ describe("Sync API (core)", () => {
         expect(add).toHaveBeenCalledWith("notes", "a");
     });
 
+    it("queueSector queues nothing for a kind that this version does not know", async () => {
+        const add = vi.spyOn(entityChangesService, "addEntityChangesForSector").mockImplementation(() => {});
+
+        const res = await api.post("/api/sync/queue-sector/note_embeddings/y");
+        expect(res.status).toBe(204);
+        expect(add).not.toHaveBeenCalled();
+    });
+
     it("checkEntityChanges runs the consistency checks", async () => {
         const check = vi.spyOn(consistencyChecksService, "runEntityChangesChecks").mockImplementation(() => {});
 

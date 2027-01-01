@@ -168,9 +168,9 @@ For the other keys and commands, see <a class="reference-link" href="Vim%20mode
 
 Vim works with lines, and a text note has none of its own. This is how the two fit together:
 
-*   Each paragraph, heading, paragraph of a list item, paragraph of a table cell and line of a code block is one line, however many lines it takes on the screen. This is sometimes called a _logical line_, as opposed to a _screen line_. `dd`, `yy`, `j` and `k` act on logical lines, while `gj` and `gk` move by screen line.
-*   An image, a diagram, a horizontal rule or an included note is also one line: `j` and `k` stop on it and `dd` deletes it. `i` or `a` enters its caption or its content. To leave an included note, press <kbd>Esc</kbd> in its Normal mode, `k` on its first line or `j` on its last line.
-*   `o` and `O` add what <kbd>Enter</kbd> would add at that place, such as a paragraph, a list item or a code line. `J` joins lines the way <kbd>Backspace</kbd> does. `>>` and `<<` change the level of a list item or the indentation of a paragraph.
+*   Each paragraph, heading, paragraph of a list item and paragraph of a table cell is one line, however many lines it takes on the screen. This is sometimes called a _logical line_, as opposed to a _screen line_. `dd`, `yy`, `j` and `k` act on logical lines, while `gj` and `gk` move by screen line.
+*   An image, a diagram, a code block, a horizontal rule or an included note is also one line: `j` and `k` stop on it and `dd` deletes it. `i` or `a` enters its caption or its content. To leave an included note, press <kbd>Esc</kbd> in its Normal mode, `k` on its first line or `j` on its last line. To leave a code block, use the arrow keys.
+*   `o` and `O` add what <kbd>Enter</kbd> would add at that place, such as a paragraph or a list item. `J` joins lines the way <kbd>Backspace</kbd> does. `>>` and `<<` change the level of a list item or the indentation of a paragraph.
 *   `{`, `}`, `ip` and `ap` work with blocks instead of blank lines: a paragraph, a list item, a quote, a table cell, a code block. On a heading, `ap` is the heading together with its section.
 *   In a table, `h` and `l` stay inside the cell, and `j` and `k` move down and up the column.
 *   A collapsed heading or list item counts as one line for `j` and `k`. Searching also looks inside it, and expands the one that holds a match.

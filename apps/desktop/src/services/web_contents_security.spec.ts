@@ -285,6 +285,14 @@ describe("setupWebContentsSecurity", () => {
         expect(state.errors[0]).toContain("https://evil.example");
     });
 
+    it("denies an attach of anything but a web page", () => {
+        for (const src of [ "file:///etc/passwd", "data:text/html,a", "javascript:alert(1)", "" ]) {
+            const { preventDefault } = attachWebview({}, src, "persist:webview");
+            expect(preventDefault, src).toHaveBeenCalledOnce();
+        }
+        expect(state.errors[0]).toContain("source 'file:///etc/passwd'");
+    });
+
     it("denies an attach requesting a preload script", () => {
         const { preventDefault } = attachWebview({ preload: "/evil.js" } as Electron.WebPreferences, "https://example.com", "persist:webview");
 

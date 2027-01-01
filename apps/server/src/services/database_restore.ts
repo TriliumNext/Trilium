@@ -168,7 +168,8 @@ export function describeSize(bytes: number): string {
     let size = bytes;
     let unit = 0;
 
-    while (size >= 1024 && unit < units.length - 1) {
+    // Rounding to one decimal can reach 1024, so "1024.0 KiB" moves up a unit as well.
+    while ((unit === 0 ? size : Number(size.toFixed(1))) >= 1024 && unit < units.length - 1) {
         size /= 1024;
         unit++;
     }

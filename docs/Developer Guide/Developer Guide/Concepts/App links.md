@@ -94,6 +94,47 @@ Each kind of package declares the scheme in its own way. The scheme is `APP_LINK
 
 Every desktop file already passes the link as `%U` in `Exec=`, and `trilium.sh` (Flathub) forwards its arguments.
 
+## Desktop shortcuts
+
+_Create shortcut on desktop_, in the _Advanced_ submenu of the Note menu and of the context menu of the note tree, creates a file on the desktop of the computer that opens the note with an app link. The [User Guide](https://docs.triliumnotes.org/user-guide/advanced-usage/app-links#desktop-shortcuts) describes it as users see it.
+
+| File | Content |
+| --- | --- |
+| `apps/client/src/services/note_shortcuts.ts` | `createShortcutOnDesktop()` asks for the name, draws the icon and sends the request. The menu items are `DesktopShortcutItem` in `NoteActions.tsx` and a row of `buildTreeContextMenuItems()` in `tree_context_menu.ts`. |
+| `apps/client/src/services/note_icon_picture.ts` | `drawIconPicture()` draws an icon on a disc, for shortcuts and for system notifications. |
+| `apps/desktop/src/services/note_shortcuts/shortcuts.ts` | The part that all systems share: the validation and the approval of a request, the name, the icon file, and the step that puts the shortcut on the desktop. |
+| `windows.ts`, `macos.ts` and `linux.ts` in the same folder | The `ShortcutFormat` of each system. `FORMATS` in `shortcuts.ts` lists them. |
+| `ico.ts` in the same folder | `encodeIco()` encodes a Windows icon file with PNG pictures. |
+
+Each system has its own kind of file:
+
+|  | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| File | `.lnk` | `.inetloc` | `.desktop` |
+| Opens the note through | The executable, with the link as its argument | The registered scheme | The command of the autostart entry, with the link as its argument |
+| Icon | An `.ico` file with 14 sizes | A PNG file, which `osascript` sets on the shortcut | A PNG file, named in `Icon=` |
+| Last step | An exclusive copy | A hard link. If it fails, a new file without the icon. | A hard link. If it fails, a new file. |
+
+Trilium creates a shortcut in these steps:
+
+1.  When the _Advanced_ submenu of the Note menu or the context menu of the note tree opens, the client calls `getIconSizes()`. An empty list hides the menu item. The list is empty in the portable version, in a Flatpak, and on a Linux desktop that shows no files.
+2.  After a click, the client asks for the name, draws the icon in each size and calls `createOnDesktop()`.
+3.  The main process validates the request and asks the user to confirm it in a native dialog.
+4.  It writes the icon file and a draft of the shortcut to the `note-shortcuts` folder in the Electron profile. The name of an icon file is a hash of its content, so equal icons share a file. Trilium never deletes icon files, because a shortcut can still use them.
+5.  `putInPlace()` puts the finished draft on the desktop. If the name is taken, `publish()` tries the next number, up to 99.
+
+### Rules for desktop shortcuts
+
+Any script can run in the window, so the main process must not trust a request. Other programs, such as a sync client, can also change the desktop at any time.
+
+*   The window chooses only the note, the name and the pictures. The main process chooses the program, the scheme and the folder.
+*   Every ID in the note path must pass `isValidEntityId()`, and the note must exist. `getShortcutName()` returns a file name that is valid on every system. `readPicture()` decodes each picture and encodes it again.
+*   Nothing is written before the user approves the request in the native dialog, which a script can't answer. Only one request runs at a time, so a script can't stack dialogs.
+*   Trilium must not open a dialog with the title of a locked note. The end of the protected session aborts the running request, which closes the dialog. If the window knew the title when it asked for the name (`isTitleKnown`) and the note is locked when the request arrives, the request is canceled.
+*   `putInPlace()` is the only step that writes to the desktop, and it must fail if the name is taken. Afterwards, the file must not be changed or deleted by its path, because another program can put a different file there.
+*   On macOS, the service must not read the desktop folder, because the system can ask the user for access to it.
+*   The log contains the code of an error, never a title or a path. The toast doesn't contain the name, because a toast writes its text to the console.
+
 ## What is not built yet
 
 *   **Creating notes** (a `new` verb, quick capture into the inbox), which needs a confirmation in the app.
@@ -103,8 +144,8 @@ Every desktop file already passes the link as `%U` in `Exec=`, and `trilium.sh` 
 ### Unit tests
 
 ```sh
-pnpm --filter desktop test app_links preload.spec main.spec
-pnpm --filter client test desktop_startup services/app_links tab_manager services/clipboard.spec
+pnpm --filter desktop test app_links note_shortcuts preload.spec main.spec
+pnpm --filter client test desktop_startup services/app_links services/note_shortcuts tab_manager services/clipboard.spec
 pnpm --filter @triliumnext/commons test app_links
 pnpm --filter @triliumnext/ckeditor5 test referencelink
 ```
@@ -127,6 +168,9 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 | `apps/client/src/menus/link_context_menu.spec.ts` | _Copy link_ in the menu of an internal link copies a portable link with the place it points to, an anchor included. |
 | `apps/client/src/services/block_reference.spec.ts` | A copied block or tab reference: the address of the page in a browser, an app link in the desktop application, for the link and the plain text. `getClipboardBlockReference()` reads an app link. |
 | `packages/ckeditor5/src/plugins/referencelink.spec.ts` | A pasted app link becomes a link to the note, with the blocks it points to. |
+| `apps/desktop/src/services/note_shortcuts/shortcuts.spec.ts` | The validation, the approval, the names and their numbers, the end of the protected session, and the files of the three systems, with a temporary folder as the desktop. |
+| `apps/desktop/src/services/note_shortcuts/ico.spec.ts` | The entries of a Windows icon file. |
+| `apps/client/src/services/note_shortcuts.spec.ts` | `createShortcutOnDesktop()`: the suggested name, the pictures and the toasts. The name isn't written to the console. |
 
 `app_links.ts` keeps the held links in module state, so `app_links.spec.ts` loads a new copy of the module for each test with `vi.resetModules()`.
 
@@ -155,6 +199,23 @@ The second process exits, and the first one logs `Opening app link: "trilium-dev
 This does not cover macOS, where the link arrives through `open-url` and not as an argument; check that path with a packaged build (below).
 
 There is no end-to-end test yet. `apps/desktop/e2e/support.ts` starts the built application with `electron.launch({ args })`, so a cold start test can add the link to `args` and assert the active tab.
+
+### Checking desktop shortcuts
+
+The specs replace Electron and the desktop, so check desktop shortcuts by hand in a packaged build. A development build creates the files as well, but they don't open the note. On macOS, the app must be in _Applications_.
+
+1.  Create the notes _Parent A_ and _Parent B_. In _Parent A_, create the note _Target_, and clone it to _Parent B_.
+2.  Open _Target_ under _Parent B_ and create a shortcut to it.
+3.  Open _Target_ under _Parent A_, close the other tabs and quit Trilium.
+4.  Open the shortcut. _Target_ must open under _Parent B_.
+5.  Repeat steps 3 and 4 without quitting: once while the window is open, and once while Trilium is hidden in the tray.
+
+Then check these cases:
+
+*   **All systems**: shortcuts to a note with a color, a note without a color and a protected note have the right icon and name. A second shortcut with the same name gets the number 2. The prompt and the native dialog close when the protected session ends, after its timeout and through _Leave protected session_ in another window.
+*   **Windows**: the icon is sharp on the desktop and on the taskbar. After an update of Trilium, an older shortcut still opens its note. The portable version has no menu item.
+*   **macOS**: the system doesn't ask for access to the desktop. The icon is still there after a new login, and the extension is hidden. The shortcut also works on a desktop that iCloud syncs, and after the user renames it in the Finder.
+*   **Linux**: Ubuntu, Xfce and LXQt ask before the first start, as the User Guide describes. KDE Plasma and Cinnamon open the note at once. Notes with the titles _Budget_ and _budget_ give two shortcuts without a number. GNOME on Fedora, the Flathub version and `trilium-portable.sh` have no menu item.
 
 ### Checking a package
 

@@ -461,6 +461,26 @@ describe("importSingleFile dispatch", () => {
         expect(code.importedNote).toMatchObject({ type: "file", mime: "text/x-python" });
     });
 
+    // `testImport()` keeps one task per file name, so each combination of options has its own.
+    it.each([
+        [ "both.ini", { textImportedAsText: true, codeImportedAsCode: true }, "code" ],
+        [ "code_only.ini", { textImportedAsText: false, codeImportedAsCode: true }, "code" ],
+        [ "text_only.ini", { textImportedAsText: true, codeImportedAsCode: false }, "file" ],
+        [ "neither.ini", { textImportedAsText: false, codeImportedAsCode: false }, "file" ]
+    ])("imports %s with its whole text, whatever its encoding", async (fileName, options, type) => {
+        const text = "[server]\r\nport = 143 ; note\r\nname = caf\u{e9} <b>\r\n";
+        for (const [ encoding, buffer ] of [
+            [ "UTF-8", Buffer.from(text) ],
+            [ "UTF-8 with a mark", Buffer.from(`\u{feff}${text}`) ],
+            [ "UTF-16LE with a mark", Buffer.from(`\u{feff}${text}`, "utf16le") ]
+        ] as const) {
+            const { importedNote } = await testImport(fileName, "text/plain", buffer, options);
+            expect(importedNote, encoding)
+                .toMatchObject({ type, mime: "text/x-ini", title: fileName });
+            expect(importedNote.getContent(), encoding).toBe(text);
+        }
+    });
+
     it("falls back to the upload's own mimetype for a code note with an unrecognized extension", async () => {
         const { importedNote } = await testImport("script.unknownext", "text/x-python", Buffer.from("print(1)"));
 

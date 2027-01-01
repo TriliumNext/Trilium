@@ -269,6 +269,27 @@ describe("Markers", () => {
         expect(map.lastFeatures).toHaveLength(1);
     });
 
+    it("draws the notes afresh for a change to one of them, not to a note elsewhere", async () => {
+        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const elsewhere = buildNote({ title: "Elsewhere" });
+        const map = fakeMap();
+        const parent = new Component();
+        await mount([ note ], map, parent);
+        await act(async () => { await settle(); });
+        const reload = async (loadResults: LoadResults) => {
+            await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+            await act(async () => { await settle(); });
+            return map.calls.setData;
+        };
+
+        const drawn = map.calls.setData;
+        expect(await reload(colourChanged(elsewhere))).toBe(drawn);
+
+        const renamed = new LoadResults([]);
+        renamed.addNote(note.noteId, "comp-1");
+        expect(await reload(renamed)).toBeGreaterThan(drawn);
+    });
+
     it("redraws rather than rebuilds when a note changes", async () => {
         const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
         const map = fakeMap();

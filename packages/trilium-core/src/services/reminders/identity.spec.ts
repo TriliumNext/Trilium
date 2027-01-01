@@ -12,6 +12,7 @@ import {
 } from "./identity.js";
 
 const BIRTHDAY: ReminderKeyInput = {
+    reminderClass: "reminder",
     anchorId: null,
     start: "2026-12-14T09:00",
     recurrence: "RRULE:FREQ=WEEKLY",
@@ -74,13 +75,13 @@ describe("the identity of a reminder", () => {
 
     it("gives the key of a notification about the end fixed values, apart from the start", () => {
         const meeting: ReminderKeyInput = {
-            anchorId: null, start: "2027-03-16T10:00", recurrence: null,
+            reminderClass: "reminder", anchorId: null, start: "2027-03-16T10:00", recurrence: null,
             leadTime: { days: 0, minutes: 0 }, end: "2027-03-16T11:30"
         };
         expect(getReminderKey(meeting)).toBe("9MjwJ3tk1lDC");
         expect(getReminderKey({ ...BIRTHDAY, end: "2026-12-14T10:00" })).toBe("HTXXopNQJpWE");
         expect(getReminderKey({
-            anchorId: null, start: "2027-01-01", recurrence: null,
+            reminderClass: "reminder", anchorId: null, start: "2027-01-01", recurrence: null,
             leadTime: { days: 30, minutes: 0 }, end: "2027-12-31"
         })).toBe("1I1UqiwnmF41");
 
@@ -96,5 +97,46 @@ describe("the identity of a reminder", () => {
             getActivationAttributeId("johnSmith001", "end", false),
             getActivationAttributeId("johnSmith001", "longhand", true)
         ]).toEqual([ "g0GQB3mCVxmMG4buTUK6", "RRTSXXpYXKp8c1FRXOJX", "yk6TbAwluyhq8PmPaUka" ]);
+    });
+
+    it("gives the reminders of each class fixed keys and IDs of their own", () => {
+        const due: ReminderKeyInput = {
+            reminderClass: "due", anchorId: null, start: "2026-12-25", recurrence: null,
+            leadTime: { days: 0, minutes: 0 }, end: null
+        };
+        const rows: [ ReminderKeyInput, string ][] = [
+            [ { ...due, reminderClass: "reminder" }, "6VS46iJNkCsQ" ],
+            [ due, "gevispsAxOGp" ],
+            [ { ...due, leadTime: { days: 1, minutes: 0 } }, "8Sf9WaJ4vZO5" ],
+            [ { ...due, start: "2026-12-25T17:00", leadTime: { days: 0, minutes: 120 } },
+                "oHXQXYMnGuTo" ],
+            [ { ...BIRTHDAY, reminderClass: "due" }, "91bGl4kawp7O" ],
+            [ { ...due, start: "2027-03-16T10:00", end: "2027-03-16T11:30" }, "2IMxB35Fcz8K" ]
+        ];
+        for (const [ input, key ] of rows) {
+            expect(getReminderKey(input), JSON.stringify(input)).toBe(key);
+        }
+
+        const ids = [ "6VS46iJNkCsQ", "gevispsAxOGp" ].map((key) => getReminderNotificationId({
+            noteId: "johnSmith001", key, zone: "Europe/Bucharest", allDayTime: "09:00" }));
+        expect(ids).toEqual([
+            "trilium:reminders:w8ZtCQuFaSbBuJbFkVEK", "trilium:reminders:wJ2ssVlOgPNxlhhUbODE"
+        ]);
+        expect(getStateAttributeId("johnSmith001", "gevispsAxOGp")).toBe("pD0ArPblJL17IzBwma9X");
+    });
+
+    it("gives fixed attribute IDs to the records of the class due and of a closing", () => {
+        const rows: [ string, boolean, string ][] = [
+            [ "due:longhand", true, "Qg9mVxj5g8Rc4jWPmtvy" ],
+            [ "due:longhand", false, "nuGlYX60jRa3IZYYQl22" ],
+            [ "due:start", true, "QOPXWqeSPVKv6945ElX9" ],
+            [ "closing-began 2026-12-27T11:00:00.000Z", false, "ksrHkoVgdGlHGNU74Jfs" ],
+            [ "closing-ended 2026-12-27T11:00:00.000Z 2026-12-28T11:00:00.000Z", false,
+                "YiwQYckRIxVmPpWvy18v" ]
+        ];
+        for (const [ record, isInheritable, attributeId ] of rows) {
+            expect(getActivationAttributeId("johnSmith001", record, isInheritable), record)
+                .toBe(attributeId);
+        }
     });
 });

@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { convertIndentation } from "./reindentation";
+import { convertIndentation, isIndentedWithTabs } from "./reindentation";
+
+describe("isIndentedWithTabs", () => {
+    it("tells which character indents most of the lines", () => {
+        expect(isIndentedWithTabs("a\n\tb\n\t\tc\n    d")).toBe(true);
+        expect(isIndentedWithTabs("a\n  b\n    c\n\td")).toBe(false);
+    });
+
+    it("tells nothing about code without indentation, or with as many lines of each", () => {
+        expect(isIndentedWithTabs("")).toBeUndefined();
+        expect(isIndentedWithTabs("a\nb\tc  d")).toBeUndefined();
+        expect(isIndentedWithTabs("\ta\n    b")).toBeUndefined();
+        // The space before the asterisks of a block comment.
+        expect(isIndentedWithTabs("/**\n * a\n */")).toBeUndefined();
+    });
+});
 
 describe("convertIndentation", () => {
     it("returns content unchanged when source and target match", () => {

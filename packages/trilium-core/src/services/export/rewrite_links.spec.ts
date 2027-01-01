@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { NoteMeta } from "../../meta.js";
 import {
-    getArchivedLinkSuffix, getLinkAttachmentId, getLinkTargetParameters, rewriteMarkdownContentLinks
+    getArchivedLinkSuffix, getLinkAttachmentId, getLinkTargetParameters, mapStartTags,
+    rewriteMarkdownContentLinks
 } from "./rewrite_links.js";
 
 function buildNoteMeta(attachments: Array<{ attachmentId: string; dataFileName: string }>): NoteMeta {
@@ -64,6 +65,18 @@ describe("getLinkAttachmentId", () => {
             .toBe("a_1");
         expect(getLinkAttachmentId("?attachmentId=a2")).toBe("a2");
         expect(getLinkAttachmentId("?viewMode=attachments&xattachmentId=a3")).toBeUndefined();
+    });
+});
+
+describe("mapStartTags", () => {
+    it("changes the start tags and leaves the text and the end tags alone", () => {
+        const mark = (tag: string) => tag.replaceAll("x", "y");
+
+        expect(mapStartTags(`<b class="x">x &lt;x="x"&gt;</b><x/> 1 < x > 0`, mark))
+            .toBe(`<b class="y">x &lt;x="x"&gt;</b><y/> 1 < x > 0`);
+        expect(mapStartTags(`<a t="1 > x" u='"> x' x>x</a>`, mark))
+            .toBe(`<a t="1 > y" u='"> y' y>x</a>`);
+        expect(mapStartTags(`<a title="x never closed>x`, mark)).toBe(`<a title="x never closed>x`);
     });
 });
 
@@ -214,6 +227,15 @@ describe("rewriteMarkdownContentLinks", () => {
                 content, buildNoteMeta([]), getNoteTargetUrl, ownerAttachmentUrl
             )).toBe(content);
         });
+    });
+
+    it("leaves links in code and comments alone", () => {
+        const link = "[note](#root/note1) ![photo](api/attachments/att1/image/a.png)";
+        const content = `${link}\n\n\`${link}\`\n\n<!-- ${link} -->\n\n~~~\n${link}\n~~~`;
+        const noteMeta = buildNoteMeta([ { attachmentId: "att1", dataFileName: "Note_a b.png" } ]);
+
+        expect(rewriteMarkdownContentLinks(content, noteMeta, () => "Note.md", nullAttachmentUrl))
+            .toBe(content.replace(link, "[note](Note.md) ![photo](Note_a b.png)"));
     });
 
     describe("non-Trilium URLs", () => {

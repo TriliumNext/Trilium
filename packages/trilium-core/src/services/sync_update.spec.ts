@@ -1,4 +1,5 @@
 import type {
+    BlobRow,
     EntityChange,
     EntityChangeRecord,
     EntityRow,
@@ -13,6 +14,7 @@ import { MemoryKeyring } from "../test/memory_keyring.js";
 import contentHashService from "./content_hash.js";
 import * as cls from "./context.js";
 import { getCrypto } from "./encryption/crypto.js";
+import entityChangesService from "./entity_changes.js";
 import events from "./events.js";
 import getInstanceId from "./instance_id.js";
 import { createUnavailableKeyring, initKeyring } from "./keyring/keyring.js";
@@ -304,6 +306,102 @@ describe("sync_update service (real DB)", () => {
 
         expect(String(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]))).toBe("full content");
         expect(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ nulledBlobId ])).toBeNull();
+    });
+
+    describe("the extracted text of a blob", () => {
+        const DATE = "2026-01-01 00:00:00.000Z";
+        const LATER = "2026-01-02 00:00:00.000Z";
+
+        /** Stores a blob with content, as this instance recorded it at {@link DATE}. */
+        function storeBlob(blobId: string, textRepresentation: string | null) {
+            cls.init(() => {
+                getSql().execute(
+                    "INSERT INTO blobs (blobId, content, textRepresentation, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?, ?)",
+                    [ blobId, textRepresentation, DATE, DATE ]);
+                entityChangesService.putBlobEntityChange(blobId);
+            });
+        }
+        const readBlob = (blobId: string) => getSql().getRow<BlobRow>("SELECT * FROM blobs WHERE blobId = ?", [ blobId ]);
+        const remoteRow = (blobId: string, content: string, textRepresentation: string | null, date: string) =>
+            ({ blobId, content, textRepresentation, dateModified: date, utcDateModified: date }) as unknown as EntityRow;
+
+        it("is taken from a blob that comes without its content, which stays", () => {
+            const blobId = "su_blob_ocr_taken";
+            storeBlob(blobId, null);
+
+            apply([ {
+                entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash: "hash-with-text", utcDateChanged: LATER }),
+                entity: remoteRow(blobId, "", "text of the picture", LATER)
+            } ]);
+
+            const blob = readBlob(blobId);
+            expect(String(blob.content)).toBe("full content");
+            expect(blob).toMatchObject({ textRepresentation: "text of the picture", utcDateModified: LATER });
+            // The hash is what the content check compares.
+            expect(localHash("blobs", blobId)).toBe("hash-with-text");
+            expect(localDateChanged("blobs", blobId)).toBe(LATER);
+        });
+
+        it("survives a copy of the same date without text, which gets it back", () => {
+            for (const [ blobId, content ] of [ [ "su_blob_ocr_stub", "" ], [ "su_blob_ocr_full", encodeBase64("full content") ] ]) {
+                storeBlob(blobId, "text of the picture");
+                const hash = localHash("blobs", blobId);
+                const maxIdBefore = maxEntityChangeId();
+
+                apply([ {
+                    entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash: "hash-without-text", utcDateChanged: DATE }),
+                    entity: remoteRow(blobId, content, null, DATE)
+                } ]);
+
+                expect(readBlob(blobId).textRepresentation, blobId).toBe("text of the picture");
+                expect(localHash("blobs", blobId), blobId).toBe(hash);
+                expect(requeuedSince(maxIdBefore, "blobs", blobId), blobId).toBe(true);
+            }
+        });
+
+        it("is not sent back to a copy of the same date and hash without text", () => {
+            const blobId = "su_blob_ocr_same_hash";
+            storeBlob(blobId, "text of the picture");
+            const hash = localHash("blobs", blobId);
+            const maxIdBefore = maxEntityChangeId();
+
+            apply([ {
+                entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash, utcDateChanged: DATE }),
+                entity: remoteRow(blobId, encodeBase64("full content"), null, DATE)
+            } ]);
+
+            expect(readBlob(blobId).textRepresentation).toBe("text of the picture");
+            expect(localHash("blobs", blobId)).toBe(hash);
+            expect(requeuedSince(maxIdBefore, "blobs", blobId)).toBe(false);
+        });
+
+        it("gives way to a later copy without text", () => {
+            const blobId = "su_blob_ocr_cleared";
+            storeBlob(blobId, "text of the picture");
+
+            apply([ {
+                entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash: "hash-without-text", utcDateChanged: LATER }),
+                entity: remoteRow(blobId, "", "", LATER)
+            } ]);
+
+            expect(readBlob(blobId).textRepresentation).toBe("");
+            expect(localHash("blobs", blobId)).toBe("hash-without-text");
+        });
+
+        it("leaves the blob as it is when the copy without content has no other columns", () => {
+            const blobId = "su_blob_ocr_bare";
+            storeBlob(blobId, "text of the picture");
+
+            apply([ {
+                entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash: "hash-of-bare-stub", utcDateChanged: LATER }),
+                entity: { blobId, content: "" } as unknown as EntityRow
+            } ]);
+
+            const blob = readBlob(blobId);
+            expect(String(blob.content)).toBe("full content");
+            expect(blob).toMatchObject({ textRepresentation: "text of the picture", utcDateModified: DATE });
+            expect(localHash("blobs", blobId)).toBe("hash-of-bare-stub");
+        });
     });
 
     it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {

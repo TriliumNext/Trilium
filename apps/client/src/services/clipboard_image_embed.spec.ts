@@ -1,7 +1,9 @@
 import { TRILIUM_SRC_ATTRIBUTE } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setupClipboardImageEmbed } from "./clipboard_image_embed.js";
+import {
+    getSelectionWithCode, setCopiedCode, setupClipboardImageEmbed
+} from "./clipboard_image_embed.js";
 import { embedReferenceImageAsDataUrl, resetImageEmbedBudget } from "./image_embed.js";
 import options from "./options.js";
 
@@ -129,6 +131,16 @@ describe("clipboard image embed", () => {
             expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
         });
 
+        it("leaves the event alone without clipboard data", () => {
+            renderAndSelect(`<div class="ck-content"><p>text <img src="${REFERENCE}"></p></div>`);
+
+            const event = new Event("copy", { bubbles: true, cancelable: true });
+            document.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(false);
+            expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
+        });
+
         it("leaves a selection inside a single text node to the browser", () => {
             const container = render(`<div class="ck-content"><p>plain text</p></div>`);
             const text = container.querySelector("p")?.firstChild;
@@ -215,6 +227,150 @@ describe("clipboard image embed", () => {
             const { store } = fireDragStart(document.querySelector("#dragged") as HTMLImageElement);
 
             expect(store).toEqual({});
+        });
+    });
+
+    describe("with code in an editor", () => {
+        const CODE = "<b>$&</b>\ntwo\nthree";
+        /** Draws the line numbers and only the first line of the code. */
+        const EDITOR = `<pre class="code-embed-editor"><div class="cm-editor">
+            <div class="cm-gutters">123</div><div class="cm-line">one</div>
+        </div></pre>`;
+        const CODE_BLOCK = `<figure class="include-note extended-code-block">`
+            + `<div style="display: none">Exit</div>${EDITOR}</figure>`;
+        const COPIED_CODE = `<pre><code class="language-text-x-sh">`
+            + `&lt;b&gt;$&amp;&lt;/b&gt;\ntwo\nthree</code></pre>`;
+
+        function renderCode(html: string) {
+            const container = render(html);
+            const editors = [ ...document.querySelectorAll(".cm-editor") ];
+            for (const [ index, editor ] of editors.entries()) {
+                const text = index ? `${CODE} ${index}` : CODE;
+                setCopiedCode(editor, () => ({ text, language: "text-x-sh" }));
+            }
+            return container;
+        }
+
+        it("copies the whole code instead of what the editor draws, and keeps the page", () => {
+            // The option is about images only.
+            vi.mocked(options.get).mockReturnValue("false");
+            const list = `<ul><li>item${CODE_BLOCK}</li></ul>`;
+            const container = renderCode(
+                `<div class="ck-content"><p>above</p>${CODE_BLOCK}${list}</div>`);
+            const html = container.innerHTML;
+            selectContentsOf(container);
+
+            const { store, defaultPrevented } = fireClipboardEvent("copy");
+
+            const second = COPIED_CODE.replace("three", "three 1");
+            expect(store["text/html"]).toBe(
+                `<p>above</p>${COPIED_CODE}<ul><li>item${second}</li></ul>`);
+            expect(store["text/plain"]).toBe(`aboveExit${CODE}itemExit${CODE} 1`);
+            expect(defaultPrevented).toBe(true);
+            expect(container.innerHTML).toBe(html);
+            expect(fireDragStart(container).store).toEqual(store);
+        });
+
+        it("keeps the images and the embed around the code of an included note", () => {
+            const embed = `<figure class="include-note" data-note-id="n1">`;
+            renderCode(`<div class="ck-content"><p><img src="${REFERENCE}"></p>
+                ${embed}<button>Exit</button>${EDITOR}</figure>
+            </div>`);
+            selectContentsOf(document.body);
+
+            const { store } = fireClipboardEvent("copy");
+
+            expect(store["text/html"]).toContain(`src="${DATA_URI}"`);
+            expect(store["text/html"]).toContain(`${embed}${COPIED_CODE}</figure>`);
+        });
+
+        it("adds no line breaks or indentation of Firefox to the code", () => {
+            const container = renderCode(`<div class="ck-content"><p>above</p>${CODE_BLOCK}</div>`);
+            selectContentsOf(container);
+            const selection = window.getSelection();
+            if (!selection) throw new Error("Expected a selection.");
+            const toString = selection.toString.bind(selection);
+            vi.spyOn(selection, "toString").mockImplementation(
+                () => toString().replace("aboveExit", "above\r\n\r\n    "));
+
+            expect(fireClipboardEvent("copy").store["text/plain"]).toBe(`above\n\n${CODE}`);
+
+            // A browser can end the text of a selection that ends with the code by a line break.
+            vi.spyOn(selection, "toString").mockImplementation(() => `${toString()}\r\n`);
+            expect(fireClipboardEvent("copy").store["text/plain"]).toBe(`aboveExit${CODE}`);
+        });
+
+        it("reads the selection for a menu, with the images as references", () => {
+            const image = `<img src="${REFERENCE}">`;
+            const container = renderCode(
+                `<div class="ck-content"><p>${image}above</p>${CODE_BLOCK}</div>`);
+            selectContentsOf(container);
+            expect(getSelectionWithCode()).toEqual({
+                html: `<p>${image}above</p>${COPIED_CODE}`, text: `aboveExit${CODE}`
+            });
+            expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
+
+            renderAndSelect(`<div class="ck-content"><p>${image}above</p></div>`);
+            expect(getSelectionWithCode()).toBeNull();
+        });
+
+        it("leaves a part of the code, and an editor without known code, to the browser", () => {
+            const container = renderCode(`<div class="ck-content"><p>above</p>${CODE_BLOCK}</div>`);
+            const line = container.querySelector(".cm-line")?.firstChild;
+            if (!line) throw new Error("Expected the line.");
+            window.getSelection()?.setBaseAndExtent(container, 0, line, 2);
+            expect(fireClipboardEvent("copy")).toEqual({ store: {}, defaultPrevented: false });
+
+            selectContentsOf(line.parentElement as HTMLElement);
+            expect(fireClipboardEvent("copy")).toEqual({ store: {}, defaultPrevented: false });
+
+            renderAndSelect(`<div class="ck-content"><p>above</p>${CODE_BLOCK}</div>`);
+            expect(fireClipboardEvent("copy")).toEqual({ store: {}, defaultPrevented: false });
+        });
+
+        it("copies only the note when the whole page is selected, as Firefox selects all", () => {
+            const included = `<div class="ck-content">included</div>`;
+            const note = `<p>note</p>${COPIED_CODE}${included}`;
+            const text = `noteExit${CODE}included`;
+            const page = (visible: string) => `<div><div class="tree">Tree</div>
+                <div style="display: none">
+                    <div class="ck-editor__editable ck-content">Tab</div>
+                </div>
+                <div class="ck-content" id="note"><p>note</p>${CODE_BLOCK}${included}</div>
+                ${visible}</div>`;
+
+            renderCode(page(""));
+            selectContentsOf(document.body);
+            expect(fireClipboardEvent("copy").store)
+                .toEqual({ "text/html": note, "text/plain": text });
+
+            // From the end of the page back to the middle of the note.
+            const start = document.querySelector("p")?.firstChild;
+            if (!start) throw new Error("Expected the text.");
+            const selection = window.getSelection();
+            selection?.setBaseAndExtent(document.body, 1, start, 2);
+            expect(fireClipboardEvent("copy").store).toEqual({
+                "text/html": note.replace("no", ""), "text/plain": text.replace("no", "")
+            });
+            expect([ selection?.anchorNode, selection?.anchorOffset ])
+                .toEqual([ document.body, 1 ]);
+            expect([ selection?.focusNode, selection?.focusOffset ]).toEqual([ start, 2 ]);
+
+            const editor = `<div class="ck-editor__editable ck-content">Editor</div>`;
+            const otherNote = `<div class="ck-content">Another note</div>`;
+            for (const other of [ editor, otherNote ]) {
+                renderCode(page(other));
+                selectContentsOf(document.body);
+                expect(fireClipboardEvent("copy").store).toEqual({});
+            }
+
+            // The other note is on the page, but not in the selection.
+            const shownNote = document.querySelector("#note");
+            if (!shownNote) throw new Error("Expected the note.");
+            window.getSelection()?.setBaseAndExtent(document.body, 0, shownNote, 2);
+            expect(fireClipboardEvent("copy").store).toEqual({
+                "text/html": note.replace(included, ""), "text/plain": text.replace("included", "")
+            });
         });
     });
 

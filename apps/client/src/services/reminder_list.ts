@@ -80,6 +80,15 @@ export async function loadReminderList(
 }
 
 /**
+ * Counts the entries that the list has in a day (`YYYY-MM-DD`), month (`YYYY-MM`) or year
+ * (`YYYY`), in every status and in the subtree of the active tab.
+ */
+export async function countReminders(period: string, signal?: AbortSignal) {
+    const { counts } = await loadReminderList({ period, statuses: [] }, signal);
+    return counts.upcoming + counts.overdue + counts.dismissed + counts.off;
+}
+
+/**
  * The time until the page's `validUntil` on the backend: from `evaluatedAtMs` to `validUntilMs`,
  * less the time since the answer came, from 0 to `MAX_TIMER_DELAY_MS`; `null` without one.
  */

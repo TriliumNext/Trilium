@@ -1,4 +1,4 @@
-import { randomString } from "../../services/utils";
+import { escapeHtml, randomString } from "../../services/utils";
 
 /**
  * A formatted run of text, as the highlights sidebar consumes it. Every producer — the text
@@ -101,7 +101,7 @@ function record(
  * the safe answer there.
  */
 export function htmlForRun(element: HTMLElement, data: string): string {
-    return element.textContent?.trim() === data.trim() ? element.innerHTML : data;
+    return element.textContent?.trim() === data.trim() ? element.innerHTML : escapeHtml(data);
 }
 
 /**

@@ -3,7 +3,7 @@ import "./item_picker.css";
 import type { Tooltip } from "bootstrap";
 import clsx from "clsx";
 import type { RefObject } from "preact";
-import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { hostItemPickers } from "../../services/notification_presses";
@@ -11,7 +11,7 @@ import { escapeRegExp } from "../../services/utils";
 import { Card } from "../react/Card";
 import { PanelPopup } from "../react/DropdownPopups";
 import { FilterProvider, filterRoleClass, useFilterMatch, useFilterState } from "../react/filter";
-import { useDebouncedValue } from "../react/hooks/dom";
+import { useDebouncedValue, useUniqueName } from "../react/hooks/dom";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useStaticTooltip } from "../react/hooks/tooltip";
 import Icon from "../react/Icon";
@@ -27,6 +27,12 @@ export interface PickerItem {
     caption: string;
     /** An icon class, `bx` prefix included. */
     icon?: string;
+    /** A class for the icon, such as one of `cssClassManager.createClassForColor()`. */
+    iconClassName?: string;
+    /** Text below the caption, whose line breaks show. The search does not read it. */
+    detail?: string;
+    /** Marks the item that is set now with a check. */
+    isCurrent?: boolean;
     /** HTML shown in a tooltip while the item is hovered. */
     tooltip?: string;
 }
@@ -42,6 +48,10 @@ export interface PickerItemGroup {
 export interface ItemPickerOptions {
     /** The title of the dialog. A popup gives it to assistive technology instead. */
     title?: string;
+    /** What the choice is about, below the title. A popup gives it to assistive technology too. */
+    description?: string;
+    /** A text above the items, in the dialog and in a popup. Its line breaks show. */
+    notice?: string;
     /**
      * What can be picked: either items or groups of them, never mixed. Used as given, so the
      * caller assembles them before opening the picker.
@@ -94,16 +104,54 @@ export default function ItemPickerDialog() {
     const opts = useRef<ItemPickerDialogOptions | undefined>(undefined);
     /** The item picked, reported in `onHidden` rather than while the dialog is closing. */
     const picked = useRef<PickerItem | null>(null);
+    const isClosing = useRef(false);
+    /** The request that came while the dialog was closing. */
+    const waiting = useRef<ItemPickerDialogOptions | undefined>(undefined);
     const pickerRef = useRef<HTMLDivElement>(null);
+    const introId = useUniqueName("item-picker-intro");
     const [ shown, setShown ] = useState(false);
+    const [ requestCount, setRequestCount ] = useState(0);
+    const [ closedCount, setClosedCount ] = useState(0);
 
     useTriliumEvent("showItemPickerDialog", (options) => {
         // On a phone, a dropdown such as the notification panel (3000) is above the dialog.
         closeOpenPopups();
+        // A request takes the place of the one before. Bootstrap does not open a dialog that is
+        // closing, so a request waits until it has closed.
+        if (isClosing.current) {
+            waiting.current?.callback?.(null);
+            waiting.current = options;
+        } else {
+            opts.current?.callback?.(null);
+            show(options);
+        }
+    });
+
+    function show(options: ItemPickerDialogOptions) {
         opts.current = options;
         picked.current = null;
+        setRequestCount((count) => count + 1);
         setShown(true);
-    });
+    }
+
+    function onHidden() {
+        setShown(false);
+        setClosedCount((count) => count + 1);
+        opts.current?.callback?.(picked.current);
+        opts.current = undefined;
+    }
+
+    // `Modal` opens again only after it was drawn as closed.
+    useEffect(() => {
+        isClosing.current = false;
+        if (waiting.current) {
+            show(waiting.current);
+            waiting.current = undefined;
+        }
+    }, [ closedCount ]);
+
+    // `onShown` runs once, also when the open dialog shows another request.
+    useEffect(() => focusItemPicker(pickerRef.current), [ requestCount ]);
 
     const isSearchable = opts.current?.isSearchable ?? true;
 
@@ -111,6 +159,7 @@ export default function ItemPickerDialog() {
         <Modal
             className={clsx("item-picker-dialog", { "item-picker-searchable": isSearchable })}
             title={opts.current?.title ?? t("item_picker.title")}
+            ariaDescribedBy={getIntroIds(introId, opts.current)}
             size="sm"
             scrollable
             isFullPageOnMobile
@@ -118,18 +167,20 @@ export default function ItemPickerDialog() {
             show={shown}
             stackable
             onShown={() => focusItemPicker(pickerRef.current)}
-            onHidden={() => {
-                setShown(false);
-                opts.current?.callback?.(picked.current);
-                opts.current = undefined;
+            onHide={() => {
+                isClosing.current = true;
             }}
+            onHidden={onHidden}
         >
             {opts.current && (
                 <ItemPicker
+                    key={requestCount}
                     pickerRef={pickerRef}
+                    introId={introId}
                     options={opts.current}
                     onPick={(item) => {
                         picked.current = item;
+                        isClosing.current = true;
                         setShown(false);
                     }}
                 />
@@ -145,6 +196,7 @@ export default function ItemPickerDialog() {
 export function ItemPickerPopup({ anchor, options, onClose }: ItemPickerPopupProps) {
     const popupRef = useRef<HTMLDivElement>(null);
     const pickerRef = useRef<HTMLDivElement>(null);
+    const introId = useUniqueName("item-picker-intro");
     // Bootstrap's focus trap of a modal under the popup moves the focus back into the modal. A
     // layout effect suspends it before `onPlaced` focuses the picker.
     useLayoutEffect(() => suspendModalFocusTraps(), []);
@@ -167,16 +219,25 @@ export function ItemPickerPopup({ anchor, options, onClose }: ItemPickerPopupPro
             reveal
             portalClassName="tn-dropdown-portal"
             className={clsx("dropdown-menu show tn-dropdown-menu item-picker-popup", {
-                "item-picker-searchable": options.isSearchable ?? true
+                "item-picker-searchable": options.isSearchable ?? true,
+                "item-picker-detailed": asGroups(options.items).flatMap(({ items }) => items)
+                    .some((item) => getDetailLines(item).length > 0)
             })}
             role="dialog"
             aria-label={options.title ?? t("item_picker.title")}
+            aria-describedby={getIntroIds(introId, options)}
             elementRef={popupRef}
             onDismiss={() => close(null)}
             onPlaced={() => focusItemPicker(pickerRef.current)}
         >
             <div className="tn-panel-scroll">
-                <ItemPicker pickerRef={pickerRef} options={options} onPick={close} />
+                <ItemPicker
+                    pickerRef={pickerRef}
+                    introId={introId}
+                    options={options}
+                    isDescriptionHidden
+                    onPick={close}
+                />
             </div>
         </PanelPopup>
     );
@@ -184,8 +245,9 @@ export function ItemPickerPopup({ anchor, options, onClose }: ItemPickerPopupPro
 
 /**
  * Registers the button of `buttonRef` with `hostItemPickers()` while it is mounted, and draws the
- * item picker that its handler opened, below the button. A request while a picker is open closes
- * it, as a second press of a dropdown's toggle closes the dropdown.
+ * item picker that its handler opened, below the button. A press of the button while `isOpen`
+ * calls `close`, as a second press of a dropdown's toggle closes the dropdown. A second request of
+ * a handler takes the place of the first.
  */
 export function useItemPickerHost(buttonRef: RefObject<HTMLElement | null>) {
     const [ picker, setPicker ] = useState<HostedPicker | null>(null);
@@ -204,16 +266,11 @@ export function useItemPickerHost(buttonRef: RefObject<HTMLElement | null>) {
             return;
         }
 
-        const stopHosting = hostItemPickers(button, (options) => {
-            if (pickerRef.current) {
-                close(null);
-                return Promise.resolve(null);
-            }
-            return new Promise((resolve) => {
-                pickerRef.current = { options, resolve };
-                setPicker(pickerRef.current);
-            });
-        });
+        const stopHosting = hostItemPickers(button, (options) => new Promise((resolve) => {
+            pickerRef.current?.resolve(null);
+            pickerRef.current = { options, resolve };
+            setPicker(pickerRef.current);
+        }));
         return () => {
             stopHosting();
             pickerRef.current?.resolve(null);
@@ -223,6 +280,7 @@ export function useItemPickerHost(buttonRef: RefObject<HTMLElement | null>) {
     const anchor = buttonRef.current;
     return {
         isOpen: !!picker,
+        close: () => close(null),
         popup: picker && anchor && (
             <ItemPickerPopup anchor={anchor} options={picker.options} onClose={close} />
         )
@@ -237,26 +295,45 @@ interface HostedPicker {
 
 interface ItemPickerProps {
     pickerRef: RefObject<HTMLDivElement | null>;
+    /** The ID that the elements of the description and of the notice start theirs with. */
+    introId: string;
     options: ItemPickerOptions;
+    isDescriptionHidden?: boolean;
     onPick: (item: PickerItem) => void;
 }
 
 /**
- * What the dialog and the popup show: the search field of a searchable picker over the groups of
- * items.
+ * What the dialog and the popup show: the description, the notice and the search field of a
+ * searchable picker over the groups of items.
  *
  * {@link FilterProvider} narrows the list, as it does in the settings search. Each item collapses
  * instead of unmounting, which keeps the change animatable.
  */
-function ItemPicker({ pickerRef, options, onPick }: ItemPickerProps) {
+function ItemPicker({
+    pickerRef, introId, options, isDescriptionHidden, onPick
+}: ItemPickerProps) {
     const [ query, setQuery ] = useState("");
     const groups = useMemo(() => asGroups(options.items), [ options.items ]);
     const settled = useDebouncedValue(query.trim(), DEBOUNCE_MS);
+    const { description, notice, isSearchable = true } = options;
 
     return (
         <div className="item-picker" ref={pickerRef}>
+            {description && (
+                <p
+                    id={`${introId}-description`}
+                    className="item-picker-description"
+                    hidden={isDescriptionHidden}
+                >
+                    {description}
+                </p>
+            )}
+            {notice && (
+                <p id={`${introId}-notice`} className="item-picker-notice">{notice}</p>
+            )}
+
             {/* The same search field the settings pages use over their own lists. */}
-            {(options.isSearchable ?? true) && (
+            {isSearchable && (
                 <SettingsSearch
                     query={query}
                     onChange={setQuery}
@@ -267,7 +344,7 @@ function ItemPicker({ pickerRef, options, onPick }: ItemPickerProps) {
             <FilterProvider query={settled}>
                 {/* The empty state is laid over this, so it holds still as the list collapses. */}
                 <div className="item-picker-results">
-                    <PickerGroups groups={groups} onPick={onPick} />
+                    <PickerGroups groups={groups} isFoldable={isSearchable} onPick={onPick} />
 
                     <NoItems
                         className="item-picker-empty"
@@ -280,15 +357,23 @@ function ItemPicker({ pickerRef, options, onPick }: ItemPickerProps) {
     );
 }
 
+/** The IDs of the texts above the items, for `aria-describedby`. */
+function getIntroIds(introId: string, options: ItemPickerOptions | undefined) {
+    return clsx(options?.description && `${introId}-description`,
+        options?.notice && `${introId}-notice`) || undefined;
+}
+
 interface PickerGroupsProps {
     groups: PickerItemGroup[];
+    /** Whether a search can fold the items. */
+    isFoldable: boolean;
     onPick: (item: PickerItem) => void;
 }
 
 /**
  * The groups of items. A component of its own so that the tooltip attaches when the list mounts.
  */
-function PickerGroups({ groups, onPick }: PickerGroupsProps) {
+function PickerGroups({ groups, isFoldable, onPick }: PickerGroupsProps) {
     const groupsRef = useRef<HTMLDivElement>(null);
     useStaticTooltip(groupsRef, ITEM_TOOLTIP);
 
@@ -298,7 +383,12 @@ function PickerGroups({ groups, onPick }: PickerGroupsProps) {
             {groups.map((group) => (
                 <Card key={group.key} heading={group.groupHeader || undefined}>
                     {group.items.map((item) => (
-                        <PickerRow key={item.key} item={item} onPick={onPick} />
+                        <PickerRow
+                            key={item.key}
+                            item={item}
+                            isFoldable={isFoldable}
+                            onPick={onPick}
+                        />
                     ))}
                 </Card>
             ))}
@@ -306,30 +396,54 @@ function PickerGroups({ groups, onPick }: PickerGroupsProps) {
     );
 }
 
+interface PickerRowProps extends Pick<PickerGroupsProps, "isFoldable" | "onPick"> {
+    item: PickerItem;
+}
+
+/** The lines of an item's detail. An item of a script can hold data of its own in the field. */
+function getDetailLines({ detail }: PickerItem) {
+    return typeof detail === "string" && detail ? detail.split("\n") : [];
+}
+
 /** One item. Rendered whether or not it matches, collapsing when it does not. */
-function PickerRow({ item, onPick }: { item: PickerItem, onPick: (item: PickerItem) => void }) {
+function PickerRow({ item, isFoldable, onPick }: PickerRowProps) {
     const matched = useFilterMatch(item.caption);
+    const detailLines = getDetailLines(item);
 
     return (
-        <section
+        <div
             // Marks the card as matching, which keeps the group rendered while an item shows.
             className={clsx("tn-card-section tn-card-highlight-on-hover item-picker-item",
-                filterRoleClass(matched ? "match" : undefined),
-                { "item-picker-folded": !matched })}
+                filterRoleClass(matched ? "match" : undefined), {
+                    "item-picker-wrapping": !isFoldable || detailLines.length > 0,
+                    "item-picker-folded": !matched
+                })}
+            role="button"
             tabIndex={matched ? 0 : -1}
+            data-list-item={matched ? "" : undefined}
             aria-hidden={!matched}
+            aria-current={item.isCurrent ? "true" : undefined}
             data-tooltip={item.tooltip}
             onClick={() => onPick(item)}
             onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    onPick(item);
+                    // The press that opened the picker can still be held.
+                    if (!event.repeat) {
+                        onPick(item);
+                    }
                 }
             }}
         >
-            {item.icon && <Icon icon={item.icon} />}
-            <Marked text={item.caption} />
-        </section>
+            {item.icon && <Icon icon={item.icon} className={item.iconClassName} />}
+            <span className="item-picker-text">
+                <Marked text={item.caption} />
+                {detailLines.map((line, index) => (
+                    <span key={index} className="item-picker-detail">{line}</span>
+                ))}
+            </span>
+            {item.isCurrent && <Icon icon="bx bx-check" className="item-picker-check" />}
+        </div>
     );
 }
 

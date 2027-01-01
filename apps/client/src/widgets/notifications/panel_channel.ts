@@ -13,6 +13,7 @@ import { t } from "../../services/i18n";
 import {
     type FrontendNotificationChannel, type FrontendNotificationPort, registerCoreChannel
 } from "../../services/notification_core_channels";
+import protectedSessionHolder from "../../services/protected_session_holder";
 import toastService from "../../services/toast";
 
 export const PANEL_CHANNEL_ID = "trilium:panel";
@@ -33,6 +34,8 @@ const EMPTY_FEED: NotificationFeed = Object.freeze({
 export const panelFeed = signal<NotificationFeed>(EMPTY_FEED);
 /** Grows each time a handler is registered, so that a card shows its buttons again. */
 export const handlersVersion = signal(0);
+/** Whether a protected session was open when the feed came, on which the text of a card depends. */
+export const isSessionOpen = signal(false);
 /** Counts the shakes of the bell in this tab. The bell icon shakes each time it grows. */
 export const bellShakes = signal(0);
 export const pendingCount = computed(() => panelFeed.value.pendingCount);
@@ -52,9 +55,9 @@ const panelChannel: FrontendNotificationChannel = {
     alertRank: 0,
     connect(givenPort) {
         port = givenPort;
-        panelFeed.value = givenPort.getFeed();
+        takeFeed(givenPort.getFeed());
         return givenPort.subscribe((change) => {
-            panelFeed.value = change.feed;
+            takeFeed(change.feed);
             if (change.areHandlersChanged) {
                 handlersVersion.value++;
             }
@@ -102,6 +105,11 @@ export async function pressNotification(
 /** Shakes the bell icon of this tab once. */
 export function shakeBell() {
     bellShakes.value++;
+}
+
+function takeFeed(feed: NotificationFeed) {
+    panelFeed.value = feed;
+    isSessionOpen.value = protectedSessionHolder.isProtectedSessionAvailable();
 }
 
 async function loadAlerts() {

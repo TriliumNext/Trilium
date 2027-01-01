@@ -268,6 +268,7 @@ vi.mock("./services/app_links", () => ({
     unregisterAppLinkScheme: (...a: unknown[]) => h.unregisterAppLinkScheme(...a)
 }));
 vi.mock("./services/shell", () => ({ setupShellHandlers: vi.fn() }));
+vi.mock("./services/note_shortcuts/shortcuts", () => ({ setupNoteShortcuts: vi.fn() }));
 vi.mock("./services/onenote", () => ({ setupOneNoteHandlers: vi.fn() }));
 // Reaches the server's restore session, and through it the data directory, which this spec does not have.
 vi.mock("./services/restore", () => ({ setupRestoreHandlers: vi.fn() }));
@@ -412,6 +413,8 @@ describe("main() bootstrap", () => {
         expect(setupStartupMetricsIpc).toHaveBeenCalled();
         const systemNotifications = await import("./services/system_notifications/channel.js");
         expect(systemNotifications.setupSystemNotifications).toHaveBeenCalled();
+        const noteShortcuts = await import("./services/note_shortcuts/shortcuts.js");
+        expect(noteShortcuts.setupNoteShortcuts).toHaveBeenCalled();
         for (const phase of ["main-process-start", "database-opened", "core-initialized", "server-started"]) {
             expect(markStartupMetric).toHaveBeenCalledWith(phase);
         }

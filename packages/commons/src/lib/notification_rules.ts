@@ -21,6 +21,8 @@ import {
 import { isPlainObject, isValidEntityId } from "./utils.js";
 
 export const MAX_ACTIONS = 5;
+/** The digits of a time in a `notificationId` and in the tag of a reminder's card. */
+export const TIME_KEY_LENGTH = 9;
 
 /** IDs, tags, producers, handlers and action IDs. */
 const TOKEN = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -295,6 +297,11 @@ export function isToken(value: unknown): value is string {
  */
 export function isPathSafeId(value: unknown): value is string {
     return isToken(value) && value !== "." && value !== "..";
+}
+
+/** A time in milliseconds as nine digits of base 36, which sort as the times do. */
+export function formatTimeKey(timeMs: number) {
+    return timeMs.toString(36).padStart(TIME_KEY_LENGTH, "0");
 }
 
 /** Whether a notification matches each field that the filter gives. */

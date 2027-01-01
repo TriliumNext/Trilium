@@ -5,7 +5,7 @@ import type { CustomMenuItem, MenuCommandItem, MenuItem } from "../../menus/cont
 import { t } from "../../services/i18n";
 import { clearLabelOnNotes, setLabelOnNotes, type Shared, shared } from "../../services/note_set";
 import { isMobile, menuName, NARROW_LAYOUT } from "../../services/utils";
-import { joinDateValue, readTimeValue, splitDateValue } from "../../utils/date_text";
+import { joinDateValue, readTimeValue, splitDateValue, withTime } from "../../utils/date_text";
 import { promotedAttributeIcon } from "../attribute_widgets/attribute_types";
 import DatePicker from "../react/DatePicker";
 import { useMediaQuery } from "../react/hooks/dom";
@@ -102,7 +102,7 @@ export function buildAttributeMenuItems<T>({
  * move that ends with them agreeing.
  */
 function buildBooleanItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const state = shared(notes, (note) => note.getLabelValue(attribute.name) === TRUE);
+    const state = shared(notes, (note) => note.getLabel(attribute.name)?.value === TRUE);
     const isSet = state.agreed && state.value;
 
     return {
@@ -122,7 +122,7 @@ function buildBooleanItem<T>(notes: FNote[], attribute: PromotedAttribute): Menu
 function buildSelectItem<T>(
     notes: FNote[], attribute: PromotedAttribute, options: string[]
 ): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return {
         ...attributeEntry<T>(attribute),
@@ -145,7 +145,7 @@ function buildSelectItem<T>(
  * items hold, and nothing where they disagree. A pick writes the date.
  */
 function buildDateItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return buildPickerItem<T>(notes, attribute, current, () => DatePicker({
         value: current.agreed ? current.value || undefined : undefined,
@@ -156,7 +156,7 @@ function buildDateItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCom
 
 /** A `datetime`, with Not set and then a {@link DateTimeMenuPicker} in a submenu. */
 function buildDateTimeItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return buildPickerItem<T>(notes, attribute, current, () => DateTimeMenuPicker({
         value: current.agreed ? current.value : null,
@@ -166,7 +166,7 @@ function buildDateTimeItem<T>(notes: FNote[], attribute: PromotedAttribute): Men
 
 /** A `time`, with Not set and then a {@link TimeMenuPicker} in a submenu. */
 function buildTimeItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return buildPickerItem<T>(notes, attribute, current, () => TimeMenuPicker({
         value: current.agreed ? current.value : null,
@@ -220,7 +220,8 @@ interface MenuPickerProps {
 /**
  * The {@link DatePicker} of a `datetime`. Picks wait for _Done_, which passes the shown date and
  * time to `onDone` when they differ from `value`. A day without a time gets the midnight that the
- * columns show. _Done_ without a day and _Cancel_ change nothing.
+ * columns show, and a time without a day gets today. _Done_ without a pick and _Cancel_ change
+ * nothing.
  */
 function DateTimeMenuPicker({ value, onDone }: MenuPickerProps) {
     const held = splitDateValue(value);
@@ -232,7 +233,7 @@ function DateTimeMenuPicker({ value, onDone }: MenuPickerProps) {
         onChange: (date) => setDraft((current) => ({ ...current, date })),
         hasTime: true,
         time: draft.time,
-        onTimeChange: (time) => setDraft((current) => ({ ...current, time })),
+        onTimeChange: (time) => setDraft((current) => withTime(current, time)),
         // The bottom sheet of a phone has no room for the time beside the days.
         isTimeSeparate: isMobile() && isNarrow,
         onDone: () => {

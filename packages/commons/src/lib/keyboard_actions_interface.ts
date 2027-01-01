@@ -67,6 +67,7 @@ const enum KeyboardActionNamesEnum {
     showBackendLog,
     showSpaceUsage,
     showReminderList,
+    toggleNotificationPanel,
     showCheatsheet,
     showShortcutHints,
     showHelp,

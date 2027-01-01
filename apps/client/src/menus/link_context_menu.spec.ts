@@ -38,10 +38,6 @@ vi.mock("./text_editor_context_menu", async (importOriginal) => ({
     ...await importOriginal<typeof import("./text_editor_context_menu")>(),
     getTextEditorContaining: mocks.getTextEditorContaining
 }));
-// `text_editor_context_menu` imports `options`, which fails against the partial `utils` mock.
-vi.mock("../services/experimental_features", () => ({
-    isExperimentalFeatureEnabled: () => false
-}));
 
 vi.mock("../services/content_renderer", () => ({
     getEmbedBoxDefaults: mocks.getEmbedBoxDefaults,
@@ -526,6 +522,25 @@ describe("openContextMenu", () => {
 
         items[7].handler();
         expect(download).toHaveBeenCalledOnce();
+    });
+
+    it("appends the items a view adds after the note's own", async () => {
+        const extra = { title: "Due date", uiIcon: "bx bx-calendar" };
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), {}, null, [ { kind: "separator" }, extra ]);
+
+        const { items } = mocks.show.mock.calls[0][0];
+        expect(items.slice(-2)).toEqual([ { kind: "separator" }, extra ]);
+    });
+
+    it("tells its host of an item picked, before the choice runs", async () => {
+        const order: string[] = [];
+        mocks.triggerCommand.mockImplementationOnce((name: string) => void order.push(name));
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), {}, null, [],
+            () => order.push("selected"));
+        const { selectMenuItemHandler } = mocks.show.mock.calls[0][0];
+        expect(order).toEqual([]);
+        selectMenuItemHandler({ command: "openNoteInPopup" });
+        expect(order).toEqual([ "selected", "openInPopup" ]);
     });
 
     it("asks for the actions of a read-only note in a pane showing one", async () => {
@@ -1157,6 +1172,12 @@ describe("openContextMenu", () => {
         await linkContextMenu.openContextMenu("root/p1/n1", contextMenuEvent(), { bookmark: "setup" });
         mocks.show.mock.calls[1][0].items.at(-1).handler();
         expect(copy).toHaveBeenLastCalledWith("#root/p1/n1?bookmark=setup", { isPortable: true });
+
+        await linkContextMenu.openContextMenu(
+            "root/p1/n1", contextMenuEvent(), { viewMode: "source", bookmark: "a&b" });
+        mocks.show.mock.calls[2][0].items.at(-1).handler();
+        expect(copy).toHaveBeenLastCalledWith(
+            "#root/p1/n1?viewMode=source&bookmark=a%26b", { isPortable: true });
         copy.mockRestore();
     });
 

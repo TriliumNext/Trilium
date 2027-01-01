@@ -99,7 +99,9 @@ Notre documentation est disponible sous plusieurs formats :
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Navigation rapide et facile entre les
@@ -370,8 +372,6 @@ les liens décrits dans la section "Discuter avec nous" ci-dessus.
   l’internationalisation.
 * [Thomas Frei](https://github.com/thfrei) pour son travail original sur le
   Canvas.
-* [antoniotejada](https://github.com/nriver) pour le widget de coloration
-  syntaxique original.
 * [Tabler Icons](https://tabler.io/icons) pour les icônes de la barre d'état
   système.
 *   The application icons in the import dialog are from:

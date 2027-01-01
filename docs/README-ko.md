@@ -83,14 +83,15 @@ Trilium Notes(‘Trillium Notes’로 잘못 표기되기도 함)는 대규모 �
   지도](https://docs.triliumnotes.org/user-guide/note-types/relation-map), [노트
   지도](https://docs.triliumnotes.org/user-guide/note-types/note-map), 내장 [PDF
   뷰어](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)로 볼 수 있는 파일
-* [컬렉션](https://docs.triliumnotes.org/user-guide/collections)은 여러 노트를
-  [캘린더](https://docs.triliumnotes.org/user-guide/collections/calendar),
+* [컬렉션](https://docs.triliumnotes.org/user-guide/collections)을 사용하면 여러 노트를
+  [달력](https://docs.triliumnotes.org/user-guide/collections/calendar),
   [표](https://docs.triliumnotes.org/user-guide/collections/table), [칸반
-  보드](https://docs.triliumnotes.org/user-guide/collections/kanban-board), 위치 핀과
-  GPX 트랙이 있는 [지도](https://docs.triliumnotes.org/user-guide/collections/geomap),
-  또는
-  [프레젠테이션](https://docs.triliumnotes.org/user-guide/collections/presentation)으로
-  보여 줍니다
+  보드](https://docs.triliumnotes.org/user-guide/collections/kanban-board), 마감일과
+  미리 알림이 있는 [할 일
+  목록](https://docs.triliumnotes.org/user-guide/collections/task-list), 위치 핀과 GPX
+  경로를 표시하는 [지도](https://docs.triliumnotes.org/user-guide/collections/geomap) 또는
+  [프레젠테이션](https://docs.triliumnotes.org/user-guide/collections/presentation)
+  형태로 볼 수 있습니다
 * [노트 간 빠르고 편리한
   탐색](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   전체 텍스트 검색 및 [노트 루트
@@ -327,7 +328,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein)은 애플리케이션 아이콘을 디자인했습니다.
 * [nriver](https://github.com/nriver)는 국제화 작업에 기여했습니다.
 * [Thomas Frei](https://github.com/thfrei)는 캔버스의 초기 구현에 기여했습니다.
-* [antoniotejada](https://github.com/nriver)는 최초의 구문 강조 위젯을 만들었습니다.
 * [Tabler Icons](https://tabler.io/icons)는 시스템 트레이 아이콘을 제공합니다.
 *   가져오기 대화 상자에 사용된 애플리케이션 아이콘의 출처:
     *   OneNote, Google Keep, Evernote에는 [Material Design

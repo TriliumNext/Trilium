@@ -493,8 +493,8 @@ export function isHtmlEmpty(html: string) {
         !html.includes("link-mention") &&
         // A block with an id is content: references point at it.
         !html.includes(BLOCK_ID_ATTRIBUTE) &&
-        // the line below will actually attempt to load images so better to check for images first
-        $("<div>").html(html).text().trim().length === 0
+        // An inert document loads no media and runs no handlers of the unsanitized markup.
+        !new DOMParser().parseFromString(html, "text/html").documentElement.textContent?.trim()
     );
 }
 
@@ -555,6 +555,19 @@ function copySelectionToClipboard() {
     }
 }
 
+/** The position in the page of the caret nearest to `x` and `y` in the window, or `null`. */
+export function caretFromPoint(x: number, y: number): { node: Node; offset: number } | null {
+    if (typeof document.caretPositionFromPoint === "function") {
+        const caret = document.caretPositionFromPoint(x, y);
+        return caret?.offsetNode ? { node: caret.offsetNode, offset: caret.offset } : null;
+    }
+    // Older versions of Safari only have the WebKit variant.
+    const { caretRangeFromPoint } = document as Document & {
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    const range = caretRangeFromPoint?.call(document, x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+}
 
 function timeLimit<T>(promise: Promise<T>, limitMs: number, errorMessage?: string) {
     if (!promise || !promise.then) {
@@ -1015,6 +1028,22 @@ export function reuseAcrossHotReloads<T>(hot: ViteHotContext | undefined, create
     }
     data.instance ??= create();
     return data.instance;
+}
+
+/**
+ * Returns a function that calls `load` once and keeps the promise, unless the load fails. Use it
+ * for an `import()` that repeats: even one of a loaded module takes a task in Chromium, so the
+ * page can paint before it resolves, while the kept promise resolves in a microtask.
+ */
+export function loadOnce<T>(load: () => Promise<T>) {
+    let loading: Promise<T> | undefined;
+    return () => {
+        loading ??= load().catch((error: unknown) => {
+            loading = undefined;
+            throw error;
+        });
+        return loading;
+    };
 }
 
 export function replaceHtmlEscapedSlashes(str: string) {

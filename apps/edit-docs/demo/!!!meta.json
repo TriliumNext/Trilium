@@ -6604,6 +6604,336 @@
                                 },
                                 {
                                     "isClone": false,
+                                    "noteId": "kd9Pl7JQ95AU",
+                                    "notePath": [
+                                        "root",
+                                        "rvaX6hEaQlmk",
+                                        "E6IV3DYUnkgm",
+                                        "kd9Pl7JQ95AU"
+                                    ],
+                                    "title": "Before the trip",
+                                    "notePosition": 25,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "book",
+                                    "mime": "",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "collection",
+                                            "value": "",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "viewType",
+                                            "value": "tasks",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "tasks:groupBy",
+                                            "value": "priority",
+                                            "isInheritable": false,
+                                            "position": 30
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-task",
+                                            "isInheritable": false,
+                                            "position": 40
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "hidePromotedAttributes",
+                                            "value": "",
+                                            "isInheritable": false,
+                                            "position": 50
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "subtreeHidden",
+                                            "value": "",
+                                            "isInheritable": false,
+                                            "position": 60
+                                        }
+                                    ],
+                                    "attachments": [],
+                                    "dirFileName": "Before the trip",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "Ul7cCRTEH1b4",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "Ul7cCRTEH1b4"
+                                            ],
+                                            "title": "Tell the bank about the trip",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskPriority",
+                                                    "value": "high",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Tell the bank about the trip.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "INhIvAGysVb1",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "INhIvAGysVb1"
+                                            ],
+                                            "title": "Book the Colosseum tickets",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskPriority",
+                                                    "value": "high",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskState",
+                                                    "value": "doing",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Book the Colosseum tickets.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "LqZRHaUAYxiD",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "LqZRHaUAYxiD"
+                                            ],
+                                            "title": "Water the plants",
+                                            "notePosition": 30,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [],
+                                            "format": "html",
+                                            "dataFileName": "Water the plants.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "9hV1k4jOCiOK",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "9hV1k4jOCiOK"
+                                            ],
+                                            "title": "Download an offline map",
+                                            "notePosition": 40,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskPriority",
+                                                    "value": "low",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Download an offline map.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "qRQIcJfxkqio",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "qRQIcJfxkqio"
+                                            ],
+                                            "title": "Check in for the flight",
+                                            "notePosition": 50,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskPriority",
+                                                    "value": "medium",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Check in for the flight.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "xbsH9tbygAgb",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "xbsH9tbygAgb"
+                                            ],
+                                            "title": "Pack the suitcase",
+                                            "notePosition": 60,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [],
+                                            "format": "html",
+                                            "dataFileName": "Pack the suitcase.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "fCADdrHVnY0S",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "fCADdrHVnY0S"
+                                            ],
+                                            "title": "Rent bikes for Villa Borghese",
+                                            "notePosition": 70,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskState",
+                                                    "value": "maybe",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Rent bikes for Villa Borghese.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "NsJqyGOip2cx",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "NsJqyGOip2cx"
+                                            ],
+                                            "title": "Reserve the Borghese Gallery",
+                                            "notePosition": 80,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskState",
+                                                    "value": "done",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskCompletedDate",
+                                                    "value": "2026-04-18T20:15:00+03:00",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Reserve the Borghese Gallery.html",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "3QaGYec3AkbN",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "kd9Pl7JQ95AU",
+                                                "3QaGYec3AkbN"
+                                            ],
+                                            "title": "Find someone to feed the cat",
+                                            "notePosition": 90,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskState",
+                                                    "value": "done",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "taskCompletedDate",
+                                                    "value": "2026-04-14T09:30:00+03:00",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "html",
+                                            "dataFileName": "Find someone to feed the cat.html",
+                                            "attachments": []
+                                        }
+                                    ]
+                                },
+                                {
+                                    "isClone": false,
                                     "noteId": "aVyB7ObaHITe",
                                     "notePath": [
                                         "root",

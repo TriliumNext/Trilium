@@ -11,7 +11,11 @@
 
 import { compareText, type WebSocketMessage } from "@triliumnext/commons";
 import type { ReminderListStatus } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { EVENT_LABELS } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    REMINDER_CLASSES,
+    type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { FNV1A_OFFSET_BASIS, fnv1aUpdate, normalize } from "@triliumnext/commons/src/lib/utils.js";
 
 import becca from "../../becca/becca.js";
@@ -25,7 +29,10 @@ import { whenDatabaseFree } from "../platform.js";
 import { getStackFrames, randomString } from "../utils/index.js";
 import {
     addVisibilityReach,
+    type CardEntry,
+    collectPausableNotes,
     collectReminderNotes,
+    createSharedRowTest,
     IndexedWakeQueue,
     LabelReach,
     type MarkedRow,
@@ -65,7 +72,6 @@ import {
     toTarget
 } from "./status.js";
 import { isFixedReadName, isReminderReadRow, type SyncWait } from "./sync_wait.js";
-import { getReminderZone, type ReminderZone } from "./zone.js";
 
 /** The message comes this long after the first change that no message answered, at the latest. */
 export const MESSAGE_MAX_WAIT_MS = 5000;
@@ -85,6 +91,7 @@ const FLAG_OFF = 8;
 export interface IndexedReminder {
     /** The notification ID, or the `off:` ID of a reminder whose notifications are off. */
     id: string;
+    reminderClass: ReminderClassName;
     noteId: string;
     /** `null` for a silent entry. */
     status: ReminderListStatus | null;
@@ -215,12 +222,15 @@ export class ReminderIndex {
     private readonly groupsByMember = new Map<string, Set<string>>();
     private searchNotes = new Set<string>();
     private readonly typeChecks = new Set<string>();
-    private readonly titles = new Map<string, { title: string; normalized: string }>();
+    /** The titles that a search has read, `null` for a protected note, whose title is not kept. */
+    private readonly titles = new Map<string, { title: string; normalized: string } | null>();
     private readonly token = randomString(8);
     private revisionCount = 0;
     private lastReadClockMs = -Infinity;
     private lastFullReadMs = -Infinity;
     private isEveryNoteMarked = false;
+    /** Whether a changed definition of a task state marks the notes that depend on it. */
+    private isPausableMarked = false;
     private isReloadPending = false;
     /** The notes that had entries when a failure took them. */
     private readonly failedNotes = new Set<string>();
@@ -232,12 +242,16 @@ export class ReminderIndex {
     private tickAtMs = 0;
     private messageTimer: ReturnType<typeof setTimeout> | null = null;
     private messageFirstMs: number | null = null;
+    /** The highest entity change at the last look at a change of the notifications. */
+    private heardChangeId = 0;
     private isBackgroundQueued = false;
     private unsubscribers: (() => void)[] = [];
     private tail: Promise<unknown> = Promise.resolve();
     private pass: LabelWalkPass = createLabelWalkPass();
     private settings: IndexSettings = readSettings();
     private wholeReads: string[] = [];
+    private readonly markedWalk = new SetWalk(this.marked);
+    private readonly verifyWalk = new SetWalk(this.verify);
 
     constructor(dependencies: ReminderIndexDependencies) {
         this.deps = {
@@ -317,8 +331,8 @@ export class ReminderIndex {
         event: "created" | "changed" | "deleted", entityName: string,
         entity: MarkedRow & { name?: string }
     ) {
-        if (entityName === "branches") {
-            this.takeRows("branches", [ entity ]);
+        if (entityName === "branches" || entityName === "note_reordering") {
+            this.takeRows(entityName, [ entity ]);
         } else if (entityName === "notes" && event === "deleted") {
             this.onNoteDeleted(entity.noteId);
         } else if (entityName === "notes" && event === "changed") {
@@ -374,15 +388,46 @@ export class ReminderIndex {
         this.onMark();
     }
 
-    /** A note's row changed: its title, its protection or its type. It marks no note. */
+    /**
+     * A note's row changed. It marks no note, and arms the message for what an answer can have
+     * read of the row: the title, by a search, and whether the note is a saved search.
+     */
     private onNoteRowChange(row: MarkedRow) {
         const noteId = row.noteId;
         if (!this.isListening() || !noteId) {
             return;
         }
-        this.titles.delete(noteId);
-        this.typeChecks.add(noteId);
-        if (this.byNote.has(noteId) || row.type === "search" || this.searchNotes.has(noteId)) {
+        const isTypeChanged = (becca.notes[noteId]?.type === "search")
+            !== this.searchNotes.has(noteId);
+        if (isTypeChanged) {
+            this.typeChecks.add(noteId);
+        }
+        if (isTypeChanged || this.isReadTitleChanged(noteId)) {
+            this.titles.delete(noteId);
+            this.armMessage();
+        }
+    }
+
+    /** Whether a search has read another title of a note, or the one of a protected note. */
+    private isReadTitleChanged(noteId: string) {
+        const read = this.titles.get(noteId);
+        if (!read) {
+            return read === null;
+        }
+        const note = becca.notes[noteId];
+        return !note || note.isProtected || note.title !== read.title;
+    }
+
+    /** A change of the notifications. It arms the message when it names a card of a reminder. */
+    private onNotificationsChanged() {
+        const maxId = store.getMaxEntityChangeId();
+        const isHistoryCut = maxId < this.heardChangeId;
+        const changes = store.getChangesSince(this.heardChangeId, LOOK_LIMIT);
+        this.heardChangeId = maxId;
+        // A history that went back, and more changes than a look reads, can hide a card.
+        if (isHistoryCut || changes.length === LOOK_LIMIT
+            || changes.some(({ entityName, entityId }) =>
+                entityName === "notifications" && this.findCard(entityId) !== null)) {
             this.armMessage();
         }
     }
@@ -400,12 +445,18 @@ export class ReminderIndex {
     }
 
     /** Records the notes of rows for the next task; a relation row makes the takers stale. */
-    private takeRows(entityName: string, rows: ((MarkedRow & { name?: string }) | null)[]) {
+    private takeRows(
+        entityName: string, rows: (MarkedRow | null)[], getSharedSource = createSharedRowTest()
+    ) {
         if (!this.isListening()) {
             return;
         }
         let isMarked = false;
         for (const row of rows) {
+            if (getSharedSource(entityName, row) !== null) {
+                this.isPausableMarked = true;
+                isMarked = true;
+            }
             if (!row?.noteId) {
                 continue;
             }
@@ -451,9 +502,10 @@ export class ReminderIndex {
     private beginBuild() {
         this.state = "building";
         if (this.unsubscribers.length === 0) {
+            this.heardChangeId = store.getMaxEntityChangeId();
             this.unsubscribers.push(
                 this.deps.getSyncWait().subscribeRows((changes) => this.onSyncedRows(changes)),
-                this.deps.notifications.subscribeToChanges(() => this.armMessage()));
+                this.deps.notifications.subscribeToChanges(() => this.onNotificationsChanged()));
         }
         this.cardsStamp = null;
         this.cardsPaging = null;
@@ -465,8 +517,9 @@ export class ReminderIndex {
     }
 
     private onSyncedRows(changes: TouchedChange[]) {
+        const getSharedSource = createSharedRowTest();
         for (const { entityName, before, after } of changes) {
-            this.takeRows(entityName, [ before, after ]);
+            this.takeRows(entityName, [ before, after ], getSharedSource);
         }
     }
 
@@ -542,6 +595,12 @@ export class ReminderIndex {
         }
         const isCardsDone = this.refreshCards(nowMs, budgetEnd);
         this.expandPendingReach();
+        if (this.isPausableMarked) {
+            this.isPausableMarked = false;
+            for (const noteId of collectPausableNotes(this.takersOf)) {
+                this.marked.add(noteId);
+            }
+        }
         if (this.isEveryNoteMarked) {
             this.isEveryNoteMarked = false;
             for (const noteId of [ ...this.byNote.keys(), ...this.failedNotes,
@@ -567,7 +626,7 @@ export class ReminderIndex {
     }
 
     private findWork(nowMs: number): { noteId: string; isWhole: boolean } | null {
-        const [ marked ] = this.marked;
+        const marked = this.markedWalk.next();
         if (marked !== undefined) {
             return { noteId: marked, isWhole: true };
         }
@@ -622,7 +681,7 @@ export class ReminderIndex {
         sourceHash: number, nowMs: number
     ) {
         const { reminders, off } = readLocatedReminders(noteId, list, this.settings.definitions,
-            toKept(old, isSameSource));
+            { pass: this.pass, kept: toKept(old, isSameSource) });
         const entries: IndexedReminder[] = [];
         for (const { definition, sourceId } of reminders) {
             const reading = this.readEntryAt(definition, false, nowMs);
@@ -646,7 +705,7 @@ export class ReminderIndex {
         nowMs: number
     ): IndexedReminder[] | null {
         const definitions = readSourceDefinitions(noteId, list, this.settings.definitions,
-            old.map(toLocator), toKept(old, true));
+            old.map(toLocator), { pass: this.pass, kept: toKept(old, true) });
         const entries: IndexedReminder[] = [];
         for (const entry of old) {
             const definition = definitions.get(entry.id);
@@ -790,7 +849,9 @@ export class ReminderIndex {
         this.messageTimer = setTimeout(() => {
             this.messageTimer = null;
             this.messageFirstMs = null;
-            this.deps.sendToClients({ type: "reminder-list-changed" });
+            this.deps.sendToClients({
+                type: "reminder-list-changed", revision: this.getRevision()
+            });
         }, Math.max(0, atMs - nowMs));
     }
 
@@ -864,11 +925,11 @@ export class ReminderIndex {
             if (!this.prepareTask(nowMs, budgetEnd)) {
                 return;
             }
-            for (let isFirst = true; this.verify.size > 0; isFirst = false) {
-                if (!isFirst && performance.now() >= budgetEnd) {
+            for (let isFirst = true; isFirst || performance.now() < budgetEnd; isFirst = false) {
+                const noteId = this.verifyWalk.next();
+                if (noteId === undefined) {
                     break;
                 }
-                const [ noteId ] = this.verify;
                 if (this.readNote(noteId, true, nowMs)) {
                     this.armMessage();
                 }
@@ -1082,19 +1143,25 @@ export class ReminderIndex {
         }
     }
 
-    /** An entity change of a generation: the ID by its row, or by the hash that starts its key. */
+    /** Gathers the card that an entity change of a generation names, if any. */
     private gatherChange(notificationId: string) {
+        const card = this.findCard(notificationId);
+        if (card) {
+            this.setOwner(card.id, card.noteId);
+            this.gatherCard(card.id, card.noteId);
+        }
+    }
+
+    /** The card of a generation: by its row, or by the hash that starts its key once it is gone. */
+    private findCard(notificationId: string): Pick<CardEntry, "id" | "noteId"> | null {
         const row = store.getNotification(notificationId);
         const entry = row ? readCardEntry(row) : null;
         if (entry) {
-            this.setOwner(entry.id, entry.noteId);
-            this.gatherCard(entry.id, entry.noteId);
-            return;
+            return entry;
         }
-        const id = this.idsByHash.get(notificationId.substring(0, ID_HASH_LENGTH));
-        if (id) {
-            this.gatherCard(id, this.ownerById.get(id));
-        }
+        const id = this.idsByHash.get(notificationId.substring(0, ID_HASH_LENGTH)) ?? "";
+        const noteId = this.ownerById.get(id);
+        return noteId ? { id, noteId } : null;
     }
 
     /** Puts an ID that a change named into `cardMarks` under its note, and copies it later. */
@@ -1185,22 +1252,17 @@ export class ReminderIndex {
         return members;
     }
 
-    /** The normalized title of a note, kept for a note that is not protected. */
+    /** The normalized title of a note, `""` for one that is protected without a session. */
     private getTitle(note: BNote) {
-        if (!note.isContentAvailable()) {
-            return "";
-        }
-        if (note.isProtected) {
-            return normalize(note.title);
-        }
-        const known = this.titles.get(note.noteId);
-        if (known?.title === note.title) {
+        const { noteId, title, isProtected } = note;
+        const known = this.titles.get(noteId);
+        if (!isProtected && known?.title === title) {
             return known.normalized;
         }
-        const normalized = normalize(note.title);
+        const normalized = note.isContentAvailable() ? normalize(title) : "";
         /* v8 ignore next 3 -- the list reads the titles of the notes in `turn.notes` */
-        if (this.byNote.has(note.noteId)) {
-            this.titles.set(note.noteId, { title: note.title, normalized });
+        if (this.byNote.has(noteId)) {
+            this.titles.set(noteId, isProtected ? null : { title, normalized });
         }
         return normalized;
     }
@@ -1219,7 +1281,7 @@ export class ReminderIndex {
             /* v8 ignore next 3 -- the list reads the definitions of the notes in `turn.notes` */
             readDefinitions: (noteId, list, entries) => readSourceDefinitions(noteId, list,
                 this.settings.definitions, entries.map(toLocator),
-                toKept(this.byNote.get(noteId) ?? entries, true)),
+                { pass: this.pass, kept: toKept(this.byNote.get(noteId) ?? entries, true) }),
             readEntry: (definition, isOff) => this.readEntryAt(definition, isOff, nowMs),
             readWhole: (noteIds) => {
                 for (const noteId of noteIds) {
@@ -1227,6 +1289,30 @@ export class ReminderIndex {
                 }
             }
         };
+    }
+
+}
+
+/**
+ * Goes through a set of notes that leave it once they are read. It keeps one iterator, as each new
+ * one first steps over every note that has left. A note that stays comes again after the others.
+ */
+class SetWalk {
+
+    private iterator: Iterator<string>;
+
+    constructor(private readonly noteIds: Set<string>) {
+        this.iterator = noteIds.values();
+    }
+
+    /** The next note, or `undefined` for an empty set. */
+    next(): string | undefined {
+        let step = this.iterator.next();
+        if (step.done) {
+            this.iterator = this.noteIds.values();
+            step = this.iterator.next();
+        }
+        return step.done ? undefined : step.value;
     }
 
 }
@@ -1292,7 +1378,7 @@ export function hasFlag(entry: Pick<IndexedReminder, "flags">,
     return (entry.flags & bits[flag]) !== 0;
 }
 
-const CALENDAR_ALIASES = new Set(EVENT_LABELS.map((name) => `calendar:${name}`));
+const CALENDAR_ALIASES = new Set(REMINDER_CLASSES.flatMap(({ renameLabels }) => renameLabels));
 
 function readSettings(): IndexSettings {
     const definitions = readDefinitionSettings();
@@ -1325,6 +1411,7 @@ function toIndexed(
     const isBoth = definition.hasStartNotification && definition.hasEndNotification;
     return {
         id,
+        reminderClass: definition.reminderClass,
         noteId: definition.noteId,
         status: reading.status,
         timeMs: reading.timeMs,
@@ -1345,6 +1432,7 @@ function toIndexed(
 function toLocator(entry: IndexedReminder): ReminderLocator {
     return {
         id: entry.id,
+        reminderClass: entry.reminderClass,
         sourceId: entry.sourceId,
         isLonghand: (entry.flags & FLAG_LONGHAND) !== 0,
         isOff: (entry.flags & FLAG_OFF) !== 0
@@ -1356,7 +1444,7 @@ function toKept(entries: readonly IndexedReminder[], isSameSource: boolean): Kep
     for (const entry of entries) {
         if (entry.lastOccurrence !== null) {
             kept.push({
-                id: entry.id, sourceId: entry.sourceId,
+                id: entry.id, reminderClass: entry.reminderClass, sourceId: entry.sourceId,
                 isLonghand: (entry.flags & FLAG_LONGHAND) !== 0,
                 lastOccurrence: entry.lastOccurrence
             });

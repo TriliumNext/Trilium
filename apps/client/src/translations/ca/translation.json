@@ -230,7 +230,6 @@
   },
   "text-editor": {
     "validation-errors": {
-      "missing-title": "Falta el títol",
       "missing-icon": "Falta la icona",
       "invalid-symbol": "el símbol de markdown hauria de ser un sol caràcter, exceptuant \"[\", \" \", \"X\", i \"]\"",
       "duplicate-symbol": "Simbol de markdown duplicat"

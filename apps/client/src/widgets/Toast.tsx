@@ -56,7 +56,7 @@ function Toast({
         <div
             class={clsx(
                 "toast", !title && "no-title", dismissible === false && "not-dismissible",
-                wide && "wide", onClick && "clickable"
+                wide && "wide", buttons && "has-buttons", onClick && "clickable"
             )}
             role="alert" aria-live="assertive" aria-atomic="true"
             id={`toast-${id}`}

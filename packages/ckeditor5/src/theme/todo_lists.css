@@ -97,7 +97,7 @@
 
         content: "";
         position: absolute;
-        inset: 0;
+        inset: var(--_checkbox-inset, 0);
         border-radius: var(--task-checkbox-border-radius);
         background: var(--_task-checkbox-background, var(--task-checkbox-without-state-background));
     }
@@ -109,7 +109,7 @@
         align-items: center;
         justify-content: center;
         position: absolute;
-        inset: 0;
+        inset: var(--_checkbox-inset, 0);
         content: var(--task-state-glyph);
         font-family: var(--task-state-glyph-font-family, inherit);
         /* Em box == checkbox box: the flex centering has zero leftover

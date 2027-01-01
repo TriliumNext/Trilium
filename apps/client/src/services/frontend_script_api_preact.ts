@@ -2,8 +2,10 @@
 // components `defaultProps` and their numeric styles a `px` unit.
 import "preact/compat";
 
-import { createContext, Fragment, h, VNode } from "preact";
+import type { Trans as ScriptTrans } from "@triliumnext/commons/src/lib/script_api_preact.js";
+import { type ComponentProps, createContext, Fragment, h, VNode } from "preact";
 import * as hooks from "preact/hooks";
+import { Trans } from "react-i18next";
 
 import NoteColorPicker from "../menus/custom-items/NoteColorPicker";
 import Calendar from "../widgets/collections/calendar/calendar";
@@ -52,6 +54,7 @@ import SegmentedChoice from "../widgets/react/SegmentedChoice";
 import Slider from "../widgets/react/Slider";
 import { SortableCard } from "../widgets/react/SortableCard";
 import RightPanelWidget from "../widgets/sidebar/RightPanelWidget";
+import { t } from "./i18n";
 
 export interface WidgetDefinition {
     parent: "left-pane" | "center-pane" | "note-detail-pane" | "right-pane",
@@ -126,6 +129,7 @@ export const preactAPI = Object.freeze({
     Slider,
     SortableCard,
     Table,
+    Trans: TranslatedText as typeof ScriptTrans,
 
     // Specialized widgets
     RightPanelWidget,
@@ -146,6 +150,22 @@ export const preactAPI = Object.freeze({
     ...hooksTooltip,
     ...hooksTree
 });
+
+/**
+ * `Trans` for scripts. A tag in the text only names an element: its attributes are removed, because
+ * `Trans` gives them precedence over the props that the script sets.
+ */
+function TranslatedText({
+    t: translate = (key, options) => t(key, { ...options }), ...props
+}: ComponentProps<typeof ScriptTrans>) {
+    return h(Trans as unknown as typeof ScriptTrans, {
+        ...props,
+        t: (key, options) => translate(key, options).replace(TAG, "<$1$2>")
+    });
+}
+
+/** A tag in a text. The last one can lack its `>`, as `Trans` adds a closing tag at the end. */
+const TAG = /<(\/?[\w-]+)[^>]*?(\/?)(?:>|$)/g;
 
 // --- Drift guard ------------------------------------------------------------
 // The shared `trilium:preact` component surface lives in @triliumnext/commons

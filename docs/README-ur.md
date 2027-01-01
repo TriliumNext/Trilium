@@ -99,7 +99,9 @@ personal knowledge bases.
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * نوٹس کے درمیان [آسان اور تیز
@@ -367,7 +369,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
   کے لیے۔
 * [nriver](https://github.com/nriver) بین الاقوامی کاری پر کام کرنے کے لیے۔
 * [Thomas Frei](https://github.com/thfrei) Canvas پر اصل کام کرنے کے لیے۔
-* [antoniotejada](https://github.com/nriver) اصل سنٹیکس ہائی لائٹ وجٹ کے لیے۔
 * [Tabler Icons](https://tabler.io/icons) سسٹم ٹرے آئیکنز کے لیے۔
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

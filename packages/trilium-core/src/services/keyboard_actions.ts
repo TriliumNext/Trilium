@@ -564,6 +564,14 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            friendlyName: t("keyboard_action_names.toggle-notification-panel"),
+            actionName: "toggleNotificationPanel",
+            iconClass: "bx bx-bell",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.toggle-notification-panel"),
+            scope: "window"
+        },
+        {
             friendlyName: t("keyboard_action_names.show-help"),
             actionName: "showHelp",
             iconClass: "bx bx-help-circle",

@@ -4,7 +4,7 @@
  * The host of core notification channels in this window. It keeps the channels, gives each one a
  * port bound to its text scope, builds the feed of each scope from the notification store, offers
  * each alert to the channels one turn at a time, after what the core channels of the backend
- * claimed, and runs a press. The run of a press and `describe()` load on first use.
+ * claimed, and runs a press. The run of a press, `describe()` and `render()` load on first use.
  */
 import type {
     ActionOutcome, ActionRef, AlertBody, AlertOffer, AlertPresentation, CoreChannelTextScope,
@@ -12,12 +12,16 @@ import type {
     NotificationAction, NotificationActionHandler, NotificationAlert, NotificationClearResult,
     NotificationDismissResponse, NotificationFeed, NotificationFeedChange, NotificationFeedDiff,
     NotificationFeedLimits, NotificationFilter, NotificationMarkState, NotificationReach,
-    NotificationRef, ShownNotification, WebSocketMessage
+    NotificationRef, NotificationRenderFilter, NotificationRenderHook, NotificationRendition,
+    ShownNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
     canRunHandler, diffNotificationFeeds, isSameNotification, isShownNotification,
     summarizeFeed, toPublicNotification
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import {
+    getRenderFilters
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import { NOTIFICATION_LIVE_LIMIT } from "@triliumnext/commons/src/lib/notifications.js";
 
 import type { NotificationDescription } from "./notification_display.js";
@@ -28,8 +32,15 @@ import options from "./options.js";
 import { isElectron } from "./utils.js";
 import { logError, subscribeToMessages } from "./ws.js";
 
+/** What a listener of a port in a window gets at each wake of the host. */
+export interface FrontendFeedChange extends NotificationFeedChange {
+    /** Whether a render hook was registered, replaced or removed. */
+    areRenderHooksChanged: boolean;
+}
+
 /** The port of a channel in a window: the port of the contract, with promises and more. */
 export interface FrontendNotificationPort extends CoreNotificationPort {
+    subscribe(listener: (change: FrontendFeedChange) => void): () => void;
     setState(refs: Iterable<NotificationRef>, state: NotificationMarkState): Promise<void>;
     dismiss(
         refs: Iterable<NotificationRef>,
@@ -64,6 +75,16 @@ export interface FrontendNotificationPort extends CoreNotificationPort {
     setSilent(isSilent: boolean): Promise<void>;
     /** The names of the handlers that this window has registered. */
     getHandlerNames(): string[];
+    /**
+     * What the render hooks of this window make of a base, in the text scope of the channel, for a
+     * surface that does not draw the notification again as time passes.
+     */
+    render(
+        notification: ShownNotification,
+        base: NotificationRendition
+    ): Promise<NotificationRendition>;
+    /** The distinct filters of the render hooks that `render()` applies. */
+    getRenderHookFilters(): NotificationRenderFilter[];
 }
 
 /** What a surface of this window adds to a press. */
@@ -94,7 +115,7 @@ interface Wake {
 /** A listener of a port, with the channel that it belongs to. */
 interface Subscription {
     channelId: string;
-    listener: (change: NotificationFeedChange) => void;
+    listener: (change: FrontendFeedChange) => void;
 }
 
 /** The feed of a text scope and the listeners of the ports of that scope. */
@@ -115,6 +136,7 @@ export class CoreChannelHost {
     private readonly publicCopies = new WeakMap<ShownNotification, ShownNotification>();
     private readonly explained = new Set<string>();
     private lastHandlers: ReadonlyMap<string, NotificationActionHandler>;
+    private lastRenderHooks: readonly NotificationRenderHook[];
     private isDelivering = false;
     private readonly queuedWakes: Wake[] = [];
     private isStarted = false;
@@ -123,6 +145,7 @@ export class CoreChannelHost {
 
     constructor(private readonly store: NotificationStore) {
         this.lastHandlers = store.actionHandlers.value;
+        this.lastRenderHooks = store.renderHooks.value;
         store.subscribe((publication) => this.onPublication(publication));
         options.subscribe((key) => {
             if (key === "notificationsSilent") {
@@ -246,14 +269,16 @@ export class CoreChannelHost {
                 .catch((e: unknown) => {
                     logError(`A notification request failed: silent, ${getErrorCode(e)}.`);
                 }),
-            getHandlerNames: () => [ ...store.actionHandlers.value.keys() ]
+            getHandlerNames: () => [ ...store.actionHandlers.value.keys() ],
+            render: (notification, base) => this.render(scope, notification, base),
+            getRenderHookFilters: () => getRenderFilters(store.renderHooks.value)
         };
     }
 
     private subscribe(
         scope: CoreChannelTextScope,
         channelId: string,
-        listener: (change: NotificationFeedChange) => void
+        listener: (change: FrontendFeedChange) => void
     ) {
         const subscription: Subscription = { channelId, listener };
         const { subscriptions } = this.getScope(scope);
@@ -305,6 +330,9 @@ export class CoreChannelHost {
         const handlers = this.store.actionHandlers.value;
         const areHandlersChanged = handlers !== this.lastHandlers;
         this.lastHandlers = handlers;
+        const renderHooks = this.store.renderHooks.value;
+        const areRenderHooksChanged = renderHooks !== this.lastRenderHooks;
+        this.lastRenderHooks = renderHooks;
         for (const [ scope, state ] of this.scopes) {
             const previous = state.feed;
             const isFailed = wake.cause === "failed";
@@ -312,9 +340,9 @@ export class CoreChannelHost {
             const diff: NotificationFeedDiff = isFailed
                 ? { notifications: [], transients: [] }
                 : diffNotificationFeeds(previous, state.feed);
-            const change: NotificationFeedChange = {
+            const change: FrontendFeedChange = {
                 feed: state.feed, cause: wake.cause, isViewWake: wake.isViewWake, ...diff,
-                areHandlersChanged
+                areHandlersChanged, areRenderHooksChanged
             };
             if (isFailed) {
                 change.error = wake.error;
@@ -403,7 +431,19 @@ export class CoreChannelHost {
         return describeNotification(notification, {
             scope,
             actions: this.getActions(notification),
-            isClickable: this.hasDefaultAction(notification)
+            isClickable: this.hasDefaultAction(notification),
+            hooks: this.store.renderHooks.value
+        });
+    }
+
+    private async render(
+        scope: CoreChannelTextScope,
+        notification: ShownNotification,
+        base: NotificationRendition
+    ) {
+        const { renderNotification } = await import("./notification_display.js");
+        return renderNotification(notification, base, {
+            scope, isLive: false, nowMs: Date.now(), hooks: this.store.renderHooks.value
         });
     }
 

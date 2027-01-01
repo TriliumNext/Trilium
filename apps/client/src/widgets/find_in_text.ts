@@ -8,7 +8,6 @@ import MergedFind, {
     type HostFindTarget, toFindResult
 } from "./merged_find";
 import type { ScrollRailTarget } from "./scroll_rail_markers";
-import { watchEmbedFindTargets } from "./type_widgets/text/content_embed_tools";
 import { EDITOR_ROOT_SELECTOR } from "./type_widgets/text/nested_editor";
 
 /** "Search in note" in an editable text note, with the content of its embeds. */
@@ -126,7 +125,7 @@ export default class FindInText {
 
         const root = textEditor.editing.view.getDomRoot();
         if (!this.stopWatching && root) {
-            const stopWatchingEmbeds = watchEmbedFindTargets(root,
+            const stopWatchingEmbeds = this.find.watchEmbeds(root,
                 (reason) => this.parent.invalidateResults(reason));
             const stopWatchingText = this.find.watchContent(
                 () => this.parent.invalidateResults("content")

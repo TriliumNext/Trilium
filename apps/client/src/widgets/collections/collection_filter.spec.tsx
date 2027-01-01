@@ -349,6 +349,29 @@ describe("useCollectionFilter", () => {
         expect([ ...(currentFilter?.shownNoteIds ?? []) ]).toEqual([ "newer" ]);
     });
 
+    it("ignores the failure of a run that a newer one replaced", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        const first = deferred<ReturnType<typeof matchResponse>>();
+        searchInSubtree.mockReturnValueOnce(first)
+            .mockResolvedValueOnce(matchResponse([ "newer" ]))
+            .mockRejectedValueOnce(new Error("offline"));
+        await mount({});
+
+        await act(async () => { currentFilter?.setQuery("#first"); });
+        await act(async () => { currentFilter?.setQuery("#second"); });
+        await act(async () => {
+            first.reject(new Error("offline"));
+            await flushMicrotasks();
+        });
+        expect(consoleError).toHaveBeenCalledTimes(1);
+        expect(currentFilter?.error).toBeNull();
+
+        await act(async () => { currentFilter?.setQuery("#third"); });
+        await settle();
+        expect(currentFilter?.error).toBe("collection_filter.fetch-error");
+        consoleError.mockRestore();
+    });
+
     it("re-runs an active filter, debounced, when a change touches the collection", async () => {
         vi.useFakeTimers();
         searchInSubtree.mockResolvedValue(matchResponse([ "n1" ]));
@@ -581,5 +604,14 @@ describe("CollectionFilterInput", () => {
 
         expect(view.state.doc.toString()).toBe("#kept");
         expect(filter.setQuery).not.toHaveBeenCalled();
+
+        // With nothing left to give up, the key goes on to the view.
+        const passedOn = vi.fn();
+        container.addEventListener("keydown", (e) => passedOn(e.defaultPrevented));
+        await act(async () => press(view, "Escape"));
+        expect(passedOn).toHaveBeenLastCalledWith(false);
+        await act(async () => type(view, "#typed"));
+        await act(async () => press(view, "Escape"));
+        expect(passedOn).not.toHaveBeenLastCalledWith(false);
     });
 });

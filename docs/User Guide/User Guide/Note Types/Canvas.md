@@ -16,6 +16,7 @@ The controls of a canvas float over the drawing, in the same places as in a <a c
 *   The <span class="tn-icon bx bx-undo"></span> undo and <span class="tn-icon bx bx-redo"></span> redo buttons are at the bottom left.
 *   The zoom is at the bottom right: zoom out, the zoom level, which resets the zoom when pressed, zoom in, <span class="tn-icon bx bx-target-lock"></span> zoom to fit, which brings the whole drawing into view, and <span class="tn-icon bx bx-fullscreen"></span> fullscreen. On a phone, pinch to zoom instead. The _Show shortcut hints_ button before them, shown when the canvas is wide enough, lists the keyboard shortcuts of the canvas; <kbd>?</kbd> opens Excalidraw's own list of every shortcut.
 *   The <span class="tn-icon bx bx-library"></span> library button at the top right opens the shape library (see _Library_ below).
+*   The <span class="tn-icon bx bx-palette"></span> _Properties_ button next to it hides or shows the properties panel, which has the colors, stroke, font and layer of the selected shapes or of the current tool. In a narrow canvas, the button is below the library button and the panel is at the bottom. Each device remembers whether the panel is hidden. While it is hidden, <kbd>S</kbd> (stroke color), <kbd>G</kbd> (background color) and <kbd>Shift</kbd>+<kbd>F</kbd> (font) still open their pickers, and the panel shows until the picker closes.
 *   <kbd>Ctrl</kbd>+<kbd>F</kbd> or _Find_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> opens the search of the canvas in its sidebar, which finds the text of the drawing.
 *   The note can be toggled [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>. A read-only canvas shows only the zoom.
 
@@ -35,9 +36,24 @@ The pen draws at half the _Stroke width_ picked in the properties panel, which s
 
 ## Library
 
-The library holds shapes and drawings to reuse, saved with the canvas. To add shapes to it, select them, right-click them and choose _Add to library_. To place an item, open the library with the <span class="tn-icon bx bx-library"></span> button and drag the item onto the canvas.
+The library holds shapes and drawings to reuse. To open it, press the <span class="tn-icon bx bx-library"></span> button. To place an item, click it, or drag it onto the canvas.
 
-To add a library published by the Excalidraw community, press _Browse libraries_ in the library. Trilium lists the libraries of [libraries.excalidraw.com](https://libraries.excalidraw.com) with a preview, their authors, the number of downloads and the dates they were created and updated. Search by name, description or author, then press _Add_ to put a library into the canvas. The list needs a connection to libraries.excalidraw.com.
+The library has two sections:
+
+*   _Personal Library_ holds the shapes added from this canvas, and is saved with it. To add shapes, select them, right-click them and choose _Add to library_.
+*   _Excalidraw Library_ holds the items of the library files (`.excalidrawlib`) in the database. They are available in every canvas, and also when drawing in a <a class="reference-link" href="Text.md">Text</a> note.
+
+### Adding a library
+
+To add a library published by the Excalidraw community, press _Browse libraries_ in the library. Trilium lists the libraries of [libraries.excalidraw.com](https://libraries.excalidraw.com) with a preview, their authors, the number of downloads and the dates they were created and updated. Search by name, description or author, then press _Add_. The list needs a connection to libraries.excalidraw.com.
+
+To add a library file of your own, drag it into the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>.
+
+### Managing libraries
+
+Press the <span class="tn-icon bx bx-cog"></span> button at the top of the _Browse libraries_ list to open _Content Manager_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>, where the libraries can be turned off or deleted. Shapes that were already placed on a canvas are not affected.
+
+If you remove an item of a library file in the library itself, it will be displayed again the next time the library opens.
 
 ## Embedding notes
 

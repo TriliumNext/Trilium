@@ -3,6 +3,8 @@
 // CSS, which loads ahead of the stylesheets `loadStylesheets()` appends.
 import "./content.css";
 
+import { StepTimer } from "@triliumnext/commons/src/lib/step_timer.js";
+
 import { requestCatalogues } from "./services/catalogue_requests";
 import { loadIconPackGlyphs } from "./services/icon_pack_glyphs";
 import { createFontPreloadLink, createFontStylesheet } from "./services/font";
@@ -29,12 +31,16 @@ const LOCAL_BOOTSTRAP_TIMEOUT_MS = 270_000;
 const USE_LOCAL_FETCH = import.meta.env.VITE_DISABLE_LOCAL_FETCH !== "true";
 
 async function bootstrap() {
+    // From the time origin, so the first step covers the navigation and loading this script.
+    const timer = new StepTimer("Client startup", "page load", 0);
     // Only iOS sets `navigator.standalone`, and only for a web app added to the home screen.
     const isIosWebApp = (navigator as Navigator & { standalone?: boolean }).standalone === true;
     document.documentElement.classList.toggle("ios-web-app", isIosWebApp && extendsUnderStatusBar());
+    timer.step("bootstrap");
     await setupGlob();
     requestStartupCatalogues();
     requestStartupApiData();
+    timer.step("styles");
     await Promise.all([
         initJQuery(),
         loadBootstrapCss()
@@ -51,10 +57,11 @@ async function bootstrap() {
     if (debugSafeAreaInsets) {
         (await import("./services/debug_safe_area")).default(debugSafeAreaInsets);
     }
-    // Standalone's splash covers the page until hideSplash(); server and desktop pages have none.
+    // Standalone's splash covers the page in a browser until hideSplash(); the other pages have none.
     reportSplashPhase("application");
-    await loadScripts();
+    await loadScripts(timer);
     hideSplash();
+    console.info(`[Startup] Client ready in ${timer.finish()}`);
 }
 
 /**
@@ -217,7 +224,9 @@ function loadIcons() {
     // scan walks all of them on every keyboard focus, freezing the app for seconds.
     styleEl.textContent = window.glob.iconPackCss;
     document.head.appendChild(styleEl);
-    return loadIconPackGlyphs(window.glob.iconPackGlyphCssUrl);
+    // While the notes load, `iconPackCss` has the characters of the built-in icons, and
+    // `note_bootstrap_items.ts` loads the rest.
+    return glob.areNotesLoading ? undefined : loadIconPackGlyphs(glob.iconPackGlyphCssUrl);
 }
 
 function setBodyAttributes() {
@@ -248,8 +257,10 @@ function setBodyAttributes() {
     document.body.dir = currentLocale.rtl ? "rtl" : "ltr";
 }
 
-async function loadScripts() {
+async function loadScripts(timer: StepTimer) {
+    timer.step("entry");
     const entry = await importEntry();
+    timer.step("entry ready");
 
     // The desktop and mobile entries render their layout while they evaluate. The other pages
     // render after it and export a `ready` that settles once they have.
@@ -258,7 +269,8 @@ async function loadScripts() {
 
 /**
  * Starts fetching the catalogues of the page {@link importEntry} loads, in its language, so they
- * download while its modules do. Printing translates nothing.
+ * download while its modules do. The print page only loads them for a script, in
+ * `ensurePrintLocale()`.
  */
 function requestStartupCatalogues() {
     const locale = glob.currentLocale?.id ?? "en";

@@ -14,14 +14,20 @@ vi.mock("@triliumnext/commons/src/lib/reminders/local_time.js", async (importOri
     };
 });
 
+vi.mock("../../../utils/formatters", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../../utils/formatters")>();
+    return { ...original, formatDateTime: vi.fn(original.formatDateTime) };
+});
+
 import type { ReminderListItem } from "../../../services/reminder_list";
 import options from "../../../services/options";
 import { listItem } from "../../../test/reminder_list_fixtures";
 import { withTimeZone } from "../../../test/time_zone";
+import { formatDateTime } from "../../../utils/formatters";
 import type { TimelineGroup, TimelineGrouping } from "../../react/Timeline";
 import {
-    buildReminderGroups, findNowIndex, getReminderDotClass, NOW_KEY, type ReminderGroupsOptions,
-    type ReminderRow, WallClockCache
+    buildReminderGroups, findNowIndex, getReminderDotClass, isNowBelow, NOW_KEY,
+    type ReminderGroupsOptions, type ReminderRow, WallClockCache
 } from "./timeline_model";
 
 const ZONE = "Europe/Bucharest";
@@ -128,6 +134,21 @@ describe("buildReminderGroups", () => {
         });
     });
 
+    it("writes the times of an entry when its row reads them", () => {
+        options.set("formattingLocale", "en-US");
+        const entries = Array.from({ length: 50 }, (_, index) =>
+            listItem(`e${index}`, `2027-03-16T08:${String(index).padStart(2, "0")}`));
+        const format = vi.mocked(formatDateTime);
+        format.mockClear();
+        const [ { items } ] = build(entries, at("2027-03-16T07:00"), ENDS);
+        expect(items).toHaveLength(51);
+        // The label of the group is the one text that every load needs.
+        expect(format).toHaveBeenCalledTimes(1);
+        expect([ items[1].time, items[1].timeTitle ].map(plain))
+            .toEqual([ "10:00 AM", "Tuesday, March 16, 2027 at 10:00 AM" ]);
+        expect(format).toHaveBeenCalledTimes(3);
+    });
+
     it("marks the entry that a jump went to", () => {
         const entries = [ listItem("a", "2027-03-16T08:00"), listItem("b", "2027-03-16T10:00") ];
         const cache = new WallClockCache();
@@ -151,6 +172,27 @@ describe("buildReminderGroups", () => {
             "reminder-dot-off", "reminder-dot-snoozed", "reminder-dot-overdue"
         ]);
     });
+});
+
+describe("isNowBelow", () => {
+    it("places Now by the items in view, or by the loaded entries where Now is not among them",
+        () => {
+            const entries = [ listItem("a", "2027-03-16T08:00"),
+                listItem("b", "2027-03-16T10:00") ];
+            const range = (firstItem: number, lastItem: number) =>
+                ({ firstItem, lastItem, itemCount: 3, reachableCount: 3 });
+            const now = at("2027-03-16T09:00");
+            expect(isNowBelow(1, range(2, 2), entries, now)).toBe(false);
+            expect(isNowBelow(1, range(0, 0), entries, now)).toBe(true);
+            expect(isNowBelow(1, null, entries, now)).toBe(false);
+
+            // Every loaded entry after the clock, as after a jump into the future.
+            expect(isNowBelow(-1, range(0, 1), entries, at("2027-03-16T07:00"))).toBe(false);
+            // Every loaded entry at or before the clock.
+            expect(isNowBelow(-1, range(0, 1), entries, at("2027-03-16T11:00"))).toBe(true);
+            expect(isNowBelow(-1, range(0, 1), entries, at("2027-03-16T08:00"))).toBe(true);
+            expect(isNowBelow(-1, null, [], now)).toBe(false);
+        });
 });
 
 describe("WallClockCache", () => {

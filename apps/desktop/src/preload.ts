@@ -7,7 +7,12 @@ import type {
     ElectronContextMenuParams,
     NativeDirectoryPickResult,
     NativeImportOptions,
+    NoteShortcutRequest,
+    NoteShortcutResult,
     NotificationIconRequest,
+    NotificationRenderFilter,
+    NotificationRenderPatch,
+    NotificationRenderRequest,
     OneNoteLoginResult,
     RelayedPress,
     RendererStartupMetric,
@@ -294,7 +299,7 @@ contextBridge.exposeInMainWorld("electronApi", {
     },
 
     notifications: {
-        reportState(state: { handlers: string[] }) {
+        reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }) {
             ipcRenderer.send("notification-surface-state", state);
         },
         onPress(callback: (press: RelayedPress) => void) {
@@ -317,6 +322,15 @@ contextBridge.exposeInMainWorld("electronApi", {
         sendIcon(requestId: string, dataUrl: string | null) {
             ipcRenderer.send("notification-icon-result", requestId, dataUrl);
         },
+        onRenderRequest(callback: (request: NotificationRenderRequest) => void) {
+            const listener = (_event: unknown, request: NotificationRenderRequest) =>
+                callback(request);
+            ipcRenderer.on("notification-render-request", listener);
+            return () => ipcRenderer.removeListener("notification-render-request", listener);
+        },
+        sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null) {
+            ipcRenderer.send("notification-render-result", requestId, patch);
+        },
         getStatus(): Promise<SystemNotificationStatus> {
             return ipcRenderer.invoke("notification-surface-status");
         },
@@ -335,6 +349,15 @@ contextBridge.exposeInMainWorld("electronApi", {
             const listener = (_event: unknown, message: unknown) => callback(message);
             ipcRenderer.on("trilium-ws-message", listener);
             return () => ipcRenderer.removeListener("trilium-ws-message", listener);
+        }
+    },
+
+    noteShortcuts: {
+        getIconSizes(): number[] {
+            return ipcRenderer.sendSync("note-shortcut-icon-sizes");
+        },
+        createOnDesktop(request: NoteShortcutRequest): Promise<NoteShortcutResult> {
+            return ipcRenderer.invoke("note-shortcut-create", request);
         }
     },
 

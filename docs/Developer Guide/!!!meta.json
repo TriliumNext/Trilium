@@ -3410,6 +3410,1857 @@
                             "format": "markdown",
                             "dataFileName": "Trilium Backup Container (.tnbackup) file format.md",
                             "attachments": []
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "ygtabbC13W80",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "HMrVxa1lJBKv",
+                                "ygtabbC13W80"
+                            ],
+                            "title": "Trilium database format",
+                            "notePosition": 60,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "trilium-database-format",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-data",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Trilium database format.md",
+                            "attachments": [],
+                            "dirFileName": "Trilium database format",
+                            "children": [
+                                {
+                                    "isClone": false,
+                                    "noteId": "yrHN1VY9Ewe2",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "yrHN1VY9Ewe2"
+                                    ],
+                                    "title": "Attribute reference",
+                                    "notePosition": 10,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "attribute-reference",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-purchase-tag-alt",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Attribute reference.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "mifA99f405eZ",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "mifA99f405eZ"
+                                    ],
+                                    "title": "Attributes",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "attributes",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-purchase-tag",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Attributes.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "GmlGsLPB9sXP",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "GmlGsLPB9sXP"
+                                    ],
+                                    "title": "Built-in notes",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "built-in-notes",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-low-vision",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Built-in notes.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "MLx8iIdWZaAo",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "MLx8iIdWZaAo"
+                                    ],
+                                    "title": "Calendars, tasks and reminders",
+                                    "notePosition": 40,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "calendars-tasks-and-reminders",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-calendar",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Calendars, tasks and reminders.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "VdONeoS8V0N2",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "VdONeoS8V0N2"
+                                    ],
+                                    "title": "Content storage",
+                                    "notePosition": 50,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "content-storage",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-package",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Content storage.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "TWiPu2MRIvVI",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "TWiPu2MRIvVI"
+                                    ],
+                                    "title": "Database file",
+                                    "notePosition": 60,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "database-file",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-hdd",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Database file.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "Qurns04bRbHM",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "Qurns04bRbHM"
+                                    ],
+                                    "title": "Deleting and erasing",
+                                    "notePosition": 70,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "deleting-and-erasing",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-trash",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Deleting and erasing.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "QGQGPdMVjgpr",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "QGQGPdMVjgpr"
+                                    ],
+                                    "title": "Entity changes",
+                                    "notePosition": 80,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "entity-changes",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-sync",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Entity changes.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "o0iBLsvzzScP",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "o0iBLsvzzScP"
+                                    ],
+                                    "title": "Note types",
+                                    "notePosition": 90,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "note-types",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-category",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Note types.md",
+                                    "attachments": [],
+                                    "dirFileName": "Note types",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "KDjVWgEmpMye",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "KDjVWgEmpMye"
+                                            ],
+                                            "title": "AI chats",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "ai-chats",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-bot",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "AI chats.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "tE6orIamImFT",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "tE6orIamImFT"
+                                            ],
+                                            "title": "Canvas",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "canvas",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-chalkboard",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Canvas.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "hwVEhMbef0gQ",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "hwVEhMbef0gQ"
+                                            ],
+                                            "title": "Code notes",
+                                            "notePosition": 30,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "code-notes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-code",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Code notes.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "K4fBtpZa4vGg",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "K4fBtpZa4vGg"
+                                            ],
+                                            "title": "Collections",
+                                            "notePosition": 40,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "collections",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-book",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Collections.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "HptGGN0t44UJ",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "HptGGN0t44UJ"
+                                            ],
+                                            "title": "Files and images",
+                                            "notePosition": 50,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "files-and-images",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-file",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Files and images.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "EgcxGlyLn9Et",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "EgcxGlyLn9Et"
+                                            ],
+                                            "title": "Handwriting",
+                                            "notePosition": 60,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "handwriting",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-pencil",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Handwriting.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "MFHCiDzj8Kdl",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "MFHCiDzj8Kdl"
+                                            ],
+                                            "title": "Links and embeds",
+                                            "notePosition": 70,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "links-and-embeds",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-link",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Links and embeds.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "LiCyaT26FcBg",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "LiCyaT26FcBg"
+                                            ],
+                                            "title": "Mind maps",
+                                            "notePosition": 80,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "mind-maps",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-sitemap",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Mind maps.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "nuKefwAXgIDF",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "nuKefwAXgIDF"
+                                            ],
+                                            "title": "Other note types",
+                                            "notePosition": 90,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "other-note-types",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-extension",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Other note types.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "O1NHQIkGnWcy",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "O1NHQIkGnWcy"
+                                            ],
+                                            "title": "Relation maps",
+                                            "notePosition": 100,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "relation-maps",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-shape-polygon",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Relation maps.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "wTwkf3LMjc5G",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "wTwkf3LMjc5G"
+                                            ],
+                                            "title": "Saved searches",
+                                            "notePosition": 110,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "saved-searches",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-file-find",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Saved searches.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "46AxVLGByggU",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "46AxVLGByggU"
+                                            ],
+                                            "title": "Spreadsheets",
+                                            "notePosition": 120,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "spreadsheets",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-table",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Spreadsheets.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "dSz52OGVE6V5",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "ygtabbC13W80",
+                                                "o0iBLsvzzScP",
+                                                "dSz52OGVE6V5"
+                                            ],
+                                            "title": "Text notes",
+                                            "notePosition": 130,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "text-notes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-note",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Text notes.md",
+                                            "attachments": []
+                                        }
+                                    ]
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "vfVdr7soLiUb",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "vfVdr7soLiUb"
+                                    ],
+                                    "title": "Notes and branches",
+                                    "notePosition": 100,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "notes-and-branches",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-git-branch",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notes and branches.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "RTJ0bN7t2n86",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "RTJ0bN7t2n86"
+                                    ],
+                                    "title": "Option reference",
+                                    "notePosition": 110,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "option-reference",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-list-ul",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Option reference.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "vBiee7NEe9Em",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "vBiee7NEe9Em"
+                                    ],
+                                    "title": "Options",
+                                    "notePosition": 120,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "options",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-cog",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Options.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "pvgDT8pOiTxy",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "pvgDT8pOiTxy"
+                                    ],
+                                    "title": "Protected notes",
+                                    "notePosition": 130,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "protected-notes",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-lock-alt",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Protected notes.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "y05nXm5N1Eg9",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "y05nXm5N1Eg9"
+                                    ],
+                                    "title": "Reading a database",
+                                    "notePosition": 140,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reading-a-database",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-book-reader",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reading a database.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "j3xq4y48Bc3N",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "j3xq4y48Bc3N"
+                                    ],
+                                    "title": "Sorted children",
+                                    "notePosition": 150,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "sorted-children",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-sort-a-z",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Sorted children.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "gzp1W4VECNGo",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "gzp1W4VECNGo"
+                                    ],
+                                    "title": "Tables",
+                                    "notePosition": 160,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "tables",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-table",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Tables.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "MpBjZ4ZZ9fjy",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "MpBjZ4ZZ9fjy"
+                                    ],
+                                    "title": "Values",
+                                    "notePosition": 170,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "values",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-text",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Values.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "8FS2jWzFnV5E",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "8FS2jWzFnV5E"
+                                    ],
+                                    "title": "Version change log",
+                                    "notePosition": 180,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "version-change-log",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-history",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Version change log.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "KuZ9ekKbRDmy",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "ygtabbC13W80",
+                                        "KuZ9ekKbRDmy"
+                                    ],
+                                    "title": "Writing to a database",
+                                    "notePosition": 190,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "writing-to-a-database",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-edit",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Writing to a database.md",
+                                    "attachments": []
+                                }
+                            ]
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "uRuCJbBI8mV7",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "HMrVxa1lJBKv",
+                                "uRuCJbBI8mV7"
+                            ],
+                            "title": "Trilium ZIP export format",
+                            "notePosition": 70,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "trilium-zip-export-format",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bxs-file-archive",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Trilium ZIP export format.md",
+                            "attachments": [],
+                            "dirFileName": "Trilium ZIP export format",
+                            "children": [
+                                {
+                                    "isClone": false,
+                                    "noteId": "iRHbUDSHuvZH",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "iRHbUDSHuvZH"
+                                    ],
+                                    "title": "Archive layout",
+                                    "notePosition": 10,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "archive-layout",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-folder-open",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Archive layout.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "jGoH2N2r0KLM",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "jGoH2N2r0KLM"
+                                    ],
+                                    "title": "Importing an archive",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "importing-an-archive",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-import",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Importing an archive.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "QsyTcIJZR6nZ",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "QsyTcIJZR6nZ"
+                                    ],
+                                    "title": "JSON Schemas",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "json-schemas",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-code-curly",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "JSON Schemas.md",
+                                    "attachments": [],
+                                    "dirFileName": "JSON Schemas",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "yx44AYt7J3aO",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "yx44AYt7J3aO"
+                                            ],
+                                            "title": "AI chats",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "ai-chats",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-bot",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "AI chats.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "3ExOgPF20g8s",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "3ExOgPF20g8s"
+                                            ],
+                                            "title": "Canvas",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "canvas",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-chalkboard",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Canvas.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "2yNSS7210WBq",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "2yNSS7210WBq"
+                                            ],
+                                            "title": "Collections",
+                                            "notePosition": 30,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "collections",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-book",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Collections.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "tktn1sdCJGrR",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "tktn1sdCJGrR"
+                                            ],
+                                            "title": "Handwriting notes",
+                                            "notePosition": 40,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "handwriting-notes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-pencil",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Handwriting notes.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "jAnBwzELO7fz",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "jAnBwzELO7fz"
+                                            ],
+                                            "title": "Mind maps",
+                                            "notePosition": 50,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "mind-maps",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-sitemap",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Mind maps.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "HBpGaM4Qg9yb",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "HBpGaM4Qg9yb"
+                                            ],
+                                            "title": "Relation maps",
+                                            "notePosition": 60,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "relation-maps",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-shape-polygon",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Relation maps.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "6cEQvThmv8Os",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "6cEQvThmv8Os"
+                                            ],
+                                            "title": "Spreadsheets",
+                                            "notePosition": 70,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "spreadsheets",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-table",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Spreadsheets.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "Khv8HwqiKP6W",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "HMrVxa1lJBKv",
+                                                "uRuCJbBI8mV7",
+                                                "QsyTcIJZR6nZ",
+                                                "Khv8HwqiKP6W"
+                                            ],
+                                            "title": "Transcripts and icon packs",
+                                            "notePosition": 80,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "transcripts-and-icon-packs",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-microphone",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Transcripts and icon packs.md",
+                                            "attachments": []
+                                        }
+                                    ]
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "1BRFaJnNhCFK",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "1BRFaJnNhCFK"
+                                    ],
+                                    "title": "Links in an archive",
+                                    "notePosition": 40,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "links-in-an-archive",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-link",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Links in an archive.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "nLNeiETaGfkt",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "nLNeiETaGfkt"
+                                    ],
+                                    "title": "Metadata file",
+                                    "notePosition": 50,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "metadata-file",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-detail",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Metadata file.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "jV2My2ImYMWi",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "jV2My2ImYMWi"
+                                    ],
+                                    "title": "Note content",
+                                    "notePosition": 60,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "note-content",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-note",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Note content.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "FNbUA1NKGZD9",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "FNbUA1NKGZD9"
+                                    ],
+                                    "title": "Reading an archive",
+                                    "notePosition": 70,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reading-an-archive",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-book-reader",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reading an archive.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "2vmTVBAspWpK",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "2vmTVBAspWpK"
+                                    ],
+                                    "title": "Static website",
+                                    "notePosition": 80,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "static-website",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-globe",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Static website.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "OS9O03tnnSCB",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "OS9O03tnnSCB"
+                                    ],
+                                    "title": "Version change log",
+                                    "notePosition": 90,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "version-change-log",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-history",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Version change log.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "ia62SXQGXc7E",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "ia62SXQGXc7E"
+                                    ],
+                                    "title": "Writing an archive",
+                                    "notePosition": 100,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "writing-an-archive",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-edit",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Writing an archive.md",
+                                    "attachments": []
+                                }
+                            ]
                         }
                     ]
                 }

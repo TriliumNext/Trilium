@@ -94,7 +94,6 @@ export default function SplitEditor({ note, noteContext, error, previewStale, sp
                     : <EditableCode
                         note={note}
                         noteContext={noteContext}
-                        lineWrapping={false}
                         updateInterval={750} debounceUpdate
                         {...editorProps}
                     />)}

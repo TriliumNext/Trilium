@@ -42,20 +42,22 @@ export async function readFileIfExists(filePath: string): Promise<string | null>
 }
 
 /**
- * Writes a text file so that a crash leaves the old text or the new one: a temporary file created
+ * Writes a file so that a crash leaves the old content or the new one: a temporary file created
  * with mode `0600`, which the rename keeps, flushed and renamed over the file, then the folder
  * flushed where the platform allows.
  *
  * @throws when the file cannot be written, naming the file and the code of the error only.
  */
-export async function writeFileAtomically(filePath: string, text: string): Promise<void> {
+export async function writeFileAtomically(
+    filePath: string, content: string | Uint8Array
+): Promise<void> {
     const temporaryPath = `${filePath}.tmp`;
     try {
         // `wx` creates the file with the mode, which an existing file would keep from before.
         await fs.promises.rm(temporaryPath, { force: true });
         const handle = await fs.promises.open(temporaryPath, "wx", 0o600);
         try {
-            await handle.writeFile(text, "utf-8");
+            await handle.writeFile(content, "utf-8");
             await handle.sync();
         } finally {
             await handle.close();

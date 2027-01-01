@@ -5,6 +5,7 @@ import {
     NOTIFICATION_CATEGORIES, NOTIFICATION_SOUND_MAX_BYTES, NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCategory, RESOURCES_NOTE_ID
 } from "@triliumnext/commons/src/lib/notifications.js";
+import { isKnownTimeZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -346,17 +347,9 @@ function getZoneError(zone: string) {
     if (!zone) {
         return t("notification_settings.reminder_time_zone_missing");
     }
-    return isKnownZone(zone) ? undefined : t("notification_settings.reminder_time_zone_unknown");
-}
-
-/** Whether the browser knows a zone, tested as the backend tests it. */
-function isKnownZone(name: string) {
-    try {
-        new Intl.DateTimeFormat("en-US", { timeZone: name });
-        return true;
-    } catch {
-        return false;
-    }
+    return isKnownTimeZone(zone)
+        ? undefined
+        : t("notification_settings.reminder_time_zone_unknown");
 }
 
 function getFailureMessage(error: unknown, isUpload: boolean, maxSize: string) {

@@ -1,14 +1,17 @@
 /**
  * @module
  *
- * `note.reminder = <range>`: the notes with a reminder that has an occurrence in the range, by its
- * span or by an advance time. The reminders are those that the reminder service reads, through
- * `collectReminderNotes()` and `readNoteReminders()`, without the answers and `effectiveSince`.
+ * `note.hasReminderFor(<dates>)`: the notes with a reminder that has an occurrence in the range, by
+ * its span or by an advance time. The reminders are those of the class `reminder` that the
+ * reminder service reads, through `collectReminderNotes()` and `readNoteReminders()`, without the
+ * answers, `effectiveSince` and the state of a task.
  * A query of reminders runs the same comparison with its own options, and keeps the occurrence
  * that it found for each reminder.
  */
 
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import { collectReminderNotes } from "../../reminders/candidates.js";
 import {
@@ -19,24 +22,31 @@ import {
     type ReminderDefinition
 } from "../../reminders/definitions.js";
 import { createLabelWalkPass, type LabelWalkPass } from "../../reminders/label_walk.js";
-import { findOccurrenceInRange, matchesRange } from "../../reminders/schedule.js";
+import {
+    findOccurrenceInRange, isRetired, matchesRange, type ScheduleDefinition, type SeriesContext
+} from "../../reminders/schedule.js";
 import { readState } from "../../reminders/state.js";
 import NoteSet from "../note_set.js";
-import {
-    type ProcessClock,
-    readProcessClock,
-    type ReminderRange
-} from "../services/reminder_range.js";
+import { type DateRange, type ProcessClock, readProcessClock } from "../services/date_range.js";
 import Expression from "./expression.js";
 
 /** What the reminders of notes are read with: the two options and one pass of the walk. */
 interface ReminderReader {
     settings: DefinitionSettings;
+    zone: ReminderZone | null;
     allDayTime: number;
     pass: LabelWalkPass;
 }
 
-/** The options of a query of reminders beyond the range. The search takes every occurrence. */
+/** What a comparison takes: the reminders of one class, and the options of a query. */
+export interface ReminderComparisonOptions {
+    /** `null` for the reminders of every class. */
+    reminderClass: ReminderClassName | null;
+    /** Without them, the comparison is that of the search, which takes every occurrence. */
+    query?: ReminderQueryOptions;
+}
+
+/** The options of a query of reminders beyond the range and the class. */
 export interface ReminderQueryOptions {
     includeDismissed: boolean;
     includeAdvanceNotification: boolean;
@@ -79,6 +89,16 @@ export class ReminderQueryState {
         return this.getReader().allDayTime;
     }
 
+    /** The zone in which the closings of tasks are read, `null` while none is set. */
+    getZone() {
+        return this.getReader().zone;
+    }
+
+    /** The walk pass of the query. */
+    getPass() {
+        return this.getReader().pass;
+    }
+
     getReminders(noteId: string) {
         let reminders = this.reminders.get(noteId);
         if (reminders === undefined) {
@@ -98,16 +118,16 @@ export class ReminderQueryState {
 
 class ReminderComparisonExp extends Expression {
 
-    private readonly range: ReminderRange;
+    private readonly range: DateRange;
     private readonly state: ReminderQueryState;
-    private readonly options: ReminderQueryOptions | null;
+    private readonly options: ReminderComparisonOptions;
     /** Whether a note matches, by note ID, kept for a second pass and for several relations. */
     private readonly answers = new Map<string, boolean>();
     /** The reminders that a query found, by note ID, for the notes that match. */
     private readonly found = new Map<string, QueriedReminder[]>();
 
     constructor(
-        range: ReminderRange, state: ReminderQueryState, options: ReminderQueryOptions | null = null
+        range: DateRange, state: ReminderQueryState, options: ReminderComparisonOptions
     ) {
         super();
         this.range = range;
@@ -134,9 +154,14 @@ class ReminderComparisonExp extends Expression {
         let answer = this.answers.get(noteId);
         if (answer === undefined) {
             const allDayTime = this.state.getAllDayTime();
-            const reminders = this.state.getReminders(noteId);
-            if (this.options) {
-                const found = queryReminders(reminders, allDayTime, this.range, this.options);
+            const { reminderClass, query } = this.options;
+            const reminders = this.state.getReminders(noteId).filter((definition) =>
+                reminderClass === null || definition.reminderClass === reminderClass);
+            if (query) {
+                const zone = this.state.getZone();
+                const { nowMs } = this.state.getClock();
+                const found = queryReminders(reminders,
+                    { zone, allDayTime, nowMs }, this.range, query);
                 if (found.length > 0) {
                     this.found.set(noteId, found);
                 }
@@ -158,12 +183,13 @@ class ReminderComparisonExp extends Expression {
  * it, or those before a snoozed one.
  */
 function queryReminders(
-    reminders: ReminderDefinition[], allDayTime: number, range: ReminderRange,
+    reminders: ReminderDefinition[], context: QueryContext, range: DateRange,
     { includeDismissed, includeAdvanceNotification, startsAfter }: ReminderQueryOptions
 ): QueriedReminder[] {
+    const { allDayTime } = context;
     const found: QueriedReminder[] = [];
     for (const definition of reminders) {
-        const firstOpen = readFirstOpen(definition);
+        const firstOpen = readFirstOpen(definition, context);
         let cutoff = startsAfter === null ? null : startsAfter + 1;
         if (!includeDismissed && firstOpen !== null) {
             cutoff = Math.max(cutoff ?? firstOpen, firstOpen);
@@ -179,24 +205,44 @@ function queryReminders(
     return found;
 }
 
+/** The clock and the zone that the answers of a query are read by. */
+type QueryContext = Omit<SeriesContext, "zone"> & { zone: ReminderZone | null; nowMs: number };
+
 /**
  * The first occurrence that the last answer of a reminder leaves open: the one after a dismissed
- * occurrence, or a snoozed one. `null` without a state that counts.
+ * occurrence, or a snoozed one. A snooze that came back while the task was closed, and so did not
+ * notify, counts as a dismissal. `null` without a state that counts.
  */
-function readFirstOpen({ noteId, key }: ReminderDefinition) {
+function readFirstOpen({ noteId, key, schedule }: ReminderDefinition, context: QueryContext) {
     const state = readState(noteId, key);
     const occurrence = state ? parseLocalDateTime(state.occurrence) : null;
     if (!state || occurrence === null) {
         return null;
     }
-    return state.kind === "dismissed" ? occurrence + 1 : occurrence;
+    const isDismissed = state.untilMs === null
+        || isSnoozeLost(schedule, { occurrence, untilMs: state.untilMs }, context);
+    return isDismissed ? occurrence + 1 : occurrence;
+}
+
+/**
+ * Whether a snooze will not return, or did not. While the task is closed, a snooze that has not
+ * ended is not lost: it returns if the task is opened again before.
+ */
+function isSnoozeLost(
+    schedule: ScheduleDefinition, snooze: { occurrence: number; untilMs: number },
+    { zone, allDayTime, nowMs }: QueryContext
+) {
+    const pauses = schedule.pauses?.filter(({ untilMs }) =>
+        untilMs !== null || snooze.untilMs <= nowMs);
+    return !!zone && isRetired({ ...schedule, pauses }, snooze, { zone, allDayTime });
 }
 
 /** Reads the options as `ReminderService` reads them. */
 function createReader(): ReminderReader {
     const settings = readDefinitionSettings();
     return {
-        settings, allDayTime: readAllDayTime(settings.allDayTime), pass: createLabelWalkPass()
+        settings, zone: getReminderZone(settings.zone),
+        allDayTime: readAllDayTime(settings.allDayTime), pass: createLabelWalkPass()
     };
 }
 

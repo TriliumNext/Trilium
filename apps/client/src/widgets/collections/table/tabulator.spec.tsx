@@ -1,15 +1,21 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
+import type { Module, Tabulator as VanillaTabulator } from "tabulator-tables";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../../../components/component";
+import { ParentComponent } from "../../react/react_utils";
 import Tabulator from "./tabulator";
 
 const calls: string[] = [];
 const eventHandlers = new Map<string, Function[]>();
+const registered: unknown[] = [];
+let tableOptions: { footerElement?: HTMLElement } = {};
 
 vi.mock("tabulator-tables", () => ({
     Tabulator: class {
-        static registerModule() {}
+        static registerModule(module: unknown) { registered.push(module); }
+        constructor(_element: HTMLElement, options: typeof tableOptions) { tableOptions = options; }
         on(event: string, callback: Function) {
             const handlers = eventHandlers.get(event) ?? [];
             handlers.push(callback);
@@ -23,7 +29,7 @@ vi.mock("tabulator-tables", () => ({
                 if (idx !== -1) handlers.splice(idx, 1);
             }
         }
-        destroy() {}
+        destroy() { calls.push("destroy"); }
         setColumns() { calls.push("setColumns"); }
         replaceData() { calls.push("replaceData"); }
     }
@@ -35,7 +41,44 @@ describe("Tabulator", () => {
     afterEach(() => {
         render(null, container);
         calls.length = 0;
+        registered.length = 0;
         eventHandlers.clear();
+    });
+
+    it("hands the built table over with its modules and footer, and destroys it", async () => {
+        class SortModule {}
+        const tabulatorRef = { current: null as VanillaTabulator | null };
+        const onReady = vi.fn(() => expect(tabulatorRef.current).not.toBeNull());
+        await act(async () => render(
+            <ParentComponent.Provider value={new Component()}>
+                <Tabulator
+                    tabulatorRef={tabulatorRef} onReady={onReady} columns={[]} data={[]}
+                    modules={[ SortModule as unknown as new () => Module ]}
+                    footerElement={<b>Footer</b>}
+                />
+            </ParentComponent.Provider>, container));
+
+        expect(registered).toEqual([ SortModule ]);
+        expect(onReady).toHaveBeenCalledTimes(1);
+        expect(tableOptions.footerElement?.textContent).toBe("Footer");
+
+        expect(calls).not.toContain("destroy");
+        act(() => render(null, container));
+        expect(calls).toContain("destroy");
+    });
+
+    it("listens with the events it is given last", async () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        const show = (events?: { cellEdited: () => void }) => act(async () =>
+            render(<Tabulator columns={[]} data={[]} events={events} />, container));
+
+        await show({ cellEdited: first });
+        expect(eventHandlers.get("cellEdited")).toEqual([ first ]);
+        await show({ cellEdited: second });
+        expect(eventHandlers.get("cellEdited")).toEqual([ second ]);
+        await show();
+        expect(eventHandlers.get("cellEdited")).toEqual([]);
     });
 
     it("sets new columns before new data, so the rows render after the scroll resets", async () => {
