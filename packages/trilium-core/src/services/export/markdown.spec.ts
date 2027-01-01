@@ -82,6 +82,20 @@ describe("Markdown export", () => {
         }
     });
 
+    it("escapes a run of tildes in text but leaves a lone tilde alone", () => {
+        expect(markdownExportService.toMarkdown("<p>a ~~x~~ b and ~/path</p>"))
+            .toBe("a \\~\\~x\\~\\~ b and ~/path");
+        expect(markdownExportService.toMarkdown("<p><s>a</s>~~</p>")).toBe("~~a~~\\~\\~");
+        expect(markdownExportService.toMarkdown("<p>~~~ not a fence</p>")).toBe("\\~\\~\\~ not a fence");
+        // GFM keeps a backslash in a bare URL, where it would change the address.
+        expect(markdownExportService.toMarkdown("<p>see https://example.com/a~~b and ~~</p>"))
+            .toBe("see https://example.com/a~~b and \\~\\~");
+        // The text of a link is not linked again; the URL after the link is.
+        expect(markdownExportService.toMarkdown(
+            '<p><a href="https://example.com/a~~b">https://example.com/a~~b</a> https://example.com/a~~b</p>'
+        )).toBe("[https://example.com/a\\~\\~b](https://example.com/a~~b) https://example.com/a~~b");
+    });
+
     it("joins touching inline elements of the same kind", () => {
         expect(markdownExportService.toMarkdown("<p><em>a</em><em>b</em> and <code>c</code><code>d</code></p>"))
             .toBe("_ab_ and `cd`");
