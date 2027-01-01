@@ -68,7 +68,7 @@ After such a rejection, the device applies the changes it missed, and looks at w
 
 *   **Only its own changes.** A device that edits a note and then deletes it offline pushes both, and the deletion is rejected because of the edit. The device pushes the deletion again with a new `seen`, without asking.
 *   **Nothing the user would miss**, such as a new position, or a note that was moved out of the deleted subtree. The device builds the deletion again from the current tree, and pushes it without asking.
-*   **An edit, or a new note, attribute or attachment.** The device drops the whole deletion, which restores the notes on it, and tells the user what changed. _Delete anyway_ makes a new deletion, which has seen the edit.
+*   **An edit, a move of the deleted note itself, or a new note, attribute or attachment.** The device drops the whole deletion, which restores the notes on it, and tells the user what changed. _Delete anyway_ makes a new deletion, which has seen the edit.
 
 The edit wins because a deletion can be repeated with one click, and because a server or a script that deletes notes has nobody to ask.
 
@@ -82,9 +82,27 @@ A protected note can only be merged while the protected session is open. A devic
 
 ### Positions
 
-A branch gets a fractional position, a string key between those of its neighbors. Inserting a note or changing its position writes the `placement` register of that branch only, so two devices can add notes under the same parent, or reorder different ones, without a conflict. `note_reordering`, which writes the positions of all children, goes away.
+A branch gets a fractional position, a string key between those of its neighbors. Inserting a note or changing its position writes the `position` register of an existing branch, or the registers of a new one, and nothing of the other children, so two devices can add notes under the same parent, or reorder different ones, without a conflict. `note_reordering`, which writes the positions of all children, goes away.
 
 Two devices that insert at the same place can choose the same position. Branches with the same position are ordered by their note ID, so all devices show the same order.
+
+### Moves
+
+A move deletes one branch and creates another, as described in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. A move that meets another change of the same note is settled as follows:
+
+| The other change | Result |
+| --- | --- |
+| A move to another parent | The accepted move stays. The second device drops its own, and tells the user where the note is. |
+| A move to the same parent | The second move has nothing left to do, and is dropped without a message. |
+| A clone to another parent | Both are kept. |
+| A new prefix of the old branch | The note moves, and the new branch gets the new prefix. |
+| A new position of the old branch | The note moves, and the position is dropped, as it only had a meaning under the old parent. |
+| The deletion of the old branch of a note with several parents | The note is removed from the old parent, and placed under the new one. |
+| The deletion of the note | The same as for an edit. If the deletion was accepted first, the user is asked whether to restore the note. If the move was accepted first, the note stays, and the user is told. |
+
+Only two of these depend on the order: for two moves to different parents, the first one stays, and for the deletion of the note, the second device is the one that asks or tells its user.
+
+If the second of two moves only created its new branch, the note would end up under both parents, although each user moved it to one place.
 
 ### Cycles
 

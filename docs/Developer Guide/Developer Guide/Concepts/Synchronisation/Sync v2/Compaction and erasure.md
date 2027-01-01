@@ -19,7 +19,7 @@ Deleting a note writes "deleted" to its `existence` register. The note stays res
 
 ## Erasure
 
-Erasing an entity, after `eraseDeletedNotesAfterTimeInSeconds` or by hand, drops every segment of the entity and its unreferenced blobs on the relay. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 40 bytes. Erasing a note also erases its branches, attributes and revisions, each with a marker of its own.
+Erasing an entity, after `eraseEntitiesAfterTimeInSeconds` or by hand, drops every segment of the entity and its unreferenced blobs on the relay. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 40 bytes. Erasing a note also erases its branches, attributes and revisions, each with a marker of its own.
 
 In v1, the erasure of blobs isn't synchronized at all.
 
@@ -45,6 +45,15 @@ A device that the relay hasn't seen for **90 days** is stale, and collection doe
 ### The horizon
 
 The relay keeps a horizon: the highest sequence number whose markers it dropped. A push whose base has a sequence number below the horizon, for a register the relay doesn't know, comes from a stale device, and the relay rejects it as such. A base of 0 names a register that doesn't exist yet, so the relay still accepts the creation of an entity.
+
+### Creating an erased entity again
+
+Most IDs are random, and never return after an erasure. Some are fixed: the ID of a branch is made of its parent and its note, and built-in notes and options have the same ID on every device. Moving a note back to a parent that it left long ago therefore creates a branch whose marker the relay can still hold.
+
+A device that applied the erasure no longer has a head for these registers, so its change has 0 in its base. The relay compares the marker with the `seen` of the change:
+
+*   **The marker isn't later than `seen`.** The device knew about the erasure and creates the entity again. The relay accepts the change, and drops the marker.
+*   **The marker is later than `seen`.** The device didn't know about it. The relay rejects the change, and the device pushes it again after it applied the erasure, if it still makes sense.
 
 ### A stale device returns
 

@@ -6,7 +6,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 | Entity | Registers |
 | --- | --- |
 | Note | `title`, `type` and `mime` together, `content` (a `blobId`), `protection`, `scopes` (the scopes that hold the note), `existence` |
-| Branch | `placement` (the parent and the position), `prefix`, `existence` |
+| Branch | `position`, `prefix`, `existence`. The note and the parent identify the branch, so they never change. |
 | Attribute | `value`, `position`, `existence`. A new name is a deletion and a creation. |
 | Attachment | Like a note |
 | Synced option | `value`. Device options never leave the device. |
@@ -24,6 +24,19 @@ A register is a value whose parts only make sense together, and that the user ed
 *   **Too coarse**, such as the whole row in v1, and unrelated edits conflict.
 *   **Too fine**, and edits that must stay consistent are accepted separately: `type` and `mime` are one register, as two could combine into a code note with the MIME type of a canvas. Each change also carries more register keys, and the relay learns more about which fields change together.
 *   A title is one register, not one per word or character. Two edits of a short string accepted separately produce a title that nobody wrote. A conflict is settled by a merge that sees both versions instead. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+
+### Branches and moves
+
+The ID of a branch is made of its parent and its note, `<parentNoteId>_<noteId>`, as `BBranch.beforeSaving()` sets it. A branch therefore can't change its parent. As today, moving a note deletes its branch and creates another one:
+
+| Branch | Registers that the move writes |
+| --- | --- |
+| The old one | `existence`: deleted |
+| The new one | `existence`, `position` and `prefix` |
+
+*   **The move is one change**, which also writes the `tree` register. Another device never sees the note in both places, or in none.
+*   **The ID is the same on every device.** Two devices that clone a note to the same parent write the same registers, so the second is rejected instead of creating a duplicate.
+*   **A branch can come back.** Moving a note to another parent and back writes the `existence` of the first branch again, based on its deletion. If the branch was erased in the meantime, it is created again. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
 ### Protection
 
@@ -77,7 +90,7 @@ A change reads the `existence` of everything that must not be deleted for the ch
 | --- | --- |
 | Any register of an entity | That entity |
 | An attribute, an attachment or a revision | The note it belongs to |
-| A branch: a new note, a clone, a move or a new position | The note and its parent |
+| A branch: a new note, a clone, a move or a new position | The note and its parent. For a move, the new parent. |
 
 A change that adds an entity to a note, such as a child, an attribute or an attachment, also reads the `scopes` of that note. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 
@@ -92,6 +105,7 @@ With one ciphertext for the whole change, the relay couldn't drop an old value w
 ## On a replica
 
 *   **Writing.** The layer that saves entities compares the old and the new row, and writes one change with the registers that differ into an outbox, in the same transaction as the entity.
+*   **A transaction is one change.** Everything saved in one transaction goes into the same change. `moveBranchToNote()` saves the new branch and deletes the old one separately, and a script can call it without a transaction, so it must open one of its own.
 *   **The outbox keeps the base values.** Each pending write stores the value it replaced, not only the sequence number it is based on. The database already holds the local edit, so a merge after a rejection needs the base from the outbox.
 *   **The outbox keeps its base blobs.** `deleteBlobIfNotUsed()` deletes a blob once no note, attachment or revision refers to it, which happens to the old content as soon as a note is saved. It must also count the base blobs of the outbox, or a merge of content after a rejection has no base.
 *   **Applying.** A replica applies accepted changes in the order of the relay, without writing changes of its own, and emits the same `ENTITY_CHANGE_SYNCED` and `ENTITY_DELETE_SYNCED` events as today. Froca and the interface stay as they are.

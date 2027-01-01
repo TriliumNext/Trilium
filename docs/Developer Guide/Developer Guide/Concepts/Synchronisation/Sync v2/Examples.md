@@ -174,9 +174,24 @@ The relay rejects the deletion in the same way if the phone added a note under _
 
 The notes _Projects_ and _Archive_ are both children of the root. At the same time, the phone moves _Archive_ under _Projects_, and the desktop moves _Projects_ under _Archive_.
 
-Each move writes the `placement` of its own branch, and also the `tree` register of the document. Creating a note or changing its position doesn't write `tree`, so only moves, clones and restored notes wait for each other.
+Each move deletes the branch under the root, creates one under the new parent, and writes the `tree` register of the document. Creating a note or changing its position doesn't write `tree`, so only moves, clones and restored notes wait for each other.
 
 1.  The phone's move is accepted as 700, and the head of `tree` becomes 700.
 2.  The desktop's move, with `tree` at 699 in its base, is rejected.
 3.  The desktop applies 700, and checks its move again: _Projects_ under _Archive_, which is now under _Projects_, would be a cycle.
 4.  The desktop drops its move, and shows: _"Projects" wasn't moved, as "Archive" was moved under it on another device._
+
+## Two moves of the same note
+
+_Groceries_ is under _Inbox_. The phone moves it to _Home_, and the desktop, offline, moves it to _Shopping_. Both devices start from 800.
+
+|  | Phone | Desktop |
+| --- | --- | --- |
+| Deletes the branch | _Inbox_ → _Groceries_ | _Inbox_ → _Groceries_ |
+| Creates the branch | _Home_ → _Groceries_ | _Shopping_ → _Groceries_ |
+
+1.  The phone's move is accepted as 801. It becomes the head of `tree`, and of the `existence` of both of its branches.
+2.  The desktop's move is rejected: `tree` and the `existence` of _Inbox_ → _Groceries_ are at 801.
+3.  The desktop applies 801, and finds that the branch it wanted to move was moved to _Home_.
+4.  It drops its move, so that the note isn't in two places, and shows: _"Groceries" was moved to "Home" on another device._ with _Move to "Shopping"_.
+5.  _Move to "Shopping"_ pushes a new move, from _Home_ to _Shopping_, based on 801.
