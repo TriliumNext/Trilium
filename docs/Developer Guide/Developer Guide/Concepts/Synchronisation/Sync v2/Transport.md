@@ -8,6 +8,14 @@ Sync v2 keeps a WebSocket open between a device and its relay. The relay sends e
 *   A device that connects names its cursor, the last sequence number it applied, and receives the changes after it.
 *   A device pushes a few seconds after the last local change, not at every keystroke.
 
+### The cursor
+
+Only the stream of changes moves the cursor of a device, never the acceptance of a push. The relay sends the stream in order, and a device moves its cursor in the same transaction as the change it applies.
+
+An acceptance can arrive before an earlier change. With the [HTTP fallback](#http-fallback), the reply that accepts 342 can overtake the waiting request that brings 341. A device that moved its cursor to 342 and then lost its connection would never receive 341. It can't detect the gap either, as a missing number can also be a change in a scope that it doesn't receive.
+
+The stream therefore also names the changes of the device itself, with only their sequence number and `clientChangeId`. The device moves its cursor past them without writing anything, so a newer local edit isn't overwritten. If the acceptance was lost, this entry confirms the change instead.
+
 ### Not the WebSocket of the interface
 
 Trilium already has a WebSocket, but it connects the backend to its own interface: `MessagingProvider` sends entity changes from core to the client. It exists only on the server (`WebSocketMessagingProvider`), and is replaced by IPC on the desktop (`IpcMessagingProvider`) and by `postMessage` in the standalone version (`WorkerMessagingProvider`). Its connections are authenticated by the session cookie and the CSRF token of a page.

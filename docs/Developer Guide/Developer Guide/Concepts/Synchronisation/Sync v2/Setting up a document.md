@@ -35,7 +35,7 @@ The document key never passes through the relay in plain text.
 The new device must be empty: merging two documents that were created separately isn't possible, as in v1.
 
 1.  It downloads the compacted state of its scopes as a snapshot over HTTP, from R2 on the Cloudflare relay. A snapshot is split into parts listed by a manifest, so that an interrupted download continues where it stopped.
-2.  It decrypts and writes the snapshot into its database, and sets the heads of the registers and its cursor to the sequence number of the snapshot.
+2.  It decrypts and writes the snapshot into its database, and sets its cursor to the sequence number of the snapshot. The head of each register is the sequence number of its own last write, which the snapshot holds next to the value. A snapshot at 342 can hold a title last written at 118, and the relay accepts an edit of that title only with 118 as its base.
 3.  It downloads the blobs that are needed at startup, such as those of the hidden subtree and the launchers. The database is then ready, and the interface opens.
 4.  It connects over the WebSocket from its cursor, and receives the changes made since the snapshot.
 5.  It downloads the other blobs in the background, or when a note is opened, according to what the device keeps offline.
@@ -63,7 +63,7 @@ A document that synchronizes with v1 converts once all its devices run a version
 
 1.  On one device, the user chooses to convert the document. This device is the first device: it creates the document on the relay and uploads its state, as above.
 2.  v1 stops for the document on that device.
-3.  Each other device pairs with the new document. It already holds the data, so it compares its local state with the snapshot instead of downloading it: a register whose value matches is kept, and only the others are downloaded. Blob IDs are computed from the content, so a device can compute them for its own blobs and skip the downloads of those it holds.
+3.  Each other device pairs with the new document. It already holds the data, so it compares its local state with the snapshot instead of downloading it: a register whose value matches is kept and takes its head from the snapshot, and only the values of the others are downloaded. Blob IDs are computed from the content, so a device can compute them for its own blobs and skip the downloads of those it holds.
 4.  Before it pairs, each device pushes its last v1 changes to the v1 sync server, so that the first device receives them before the conversion. A change made on a device after the conversion started and before it paired is kept in its outbox, and pushed after the pairing.
 
 A device that isn't updated stays on v1 and no longer receives changes from the others. It shows that the document was converted.

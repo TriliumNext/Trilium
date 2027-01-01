@@ -60,7 +60,9 @@ A feature that needs to remember that something was removed stores it as live da
 
 ### Converting a v1 document
 
-The first upload holds only live data, so converting a document drops all the tombstones of v1. A database with 165,000 entity changes for 12,000 live entities starts Sync v2 with about 12,000.
+The first device first turns the tombstones of notifications into live data. For each notification ID, it writes the newest erased generation to the register of dismissed notifications. Without this step, a producer could raise a dismissed notification again. The first 12 characters of a `notificationId` are a hash of the ID and the rest is the time of the generation, so the tombstones hold all that is needed, and the register is named by that hash. A generation dated ahead of the clock is left out, as `classifyRaise()` ignores it and it would hide the newest valid one.
+
+The first upload then holds only live data, so converting a document drops all the tombstones of v1. A database with 165,000 entity changes for 12,000 live entities starts Sync v2 with about 12,000, and one register for each dismissed notification.
 
 ## The hash of the log
 

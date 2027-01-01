@@ -56,13 +56,13 @@ The Durable Object of the document:
 2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects.
 3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` to 342.
 4.  Adds the change to the running hash of the log.
-5.  Answers `D` with `{ "type": "accepted", "clientChangeId": "c_7Hq2vLm0", "seq": 342 }`, and sends the change to the other devices of the scope, here `P`.
+5.  Answers `D` with `{ "type": "accepted", "clientChangeId": "c_7Hq2vLm0", "seq": 342 }`, and sends the change to the other devices of the scope, here `P`. In the stream of changes of `D`, it puts only the sequence number and the `clientChangeId`.
 
 The relay never saw the title, the note ID or the field. It compared two register keys and two numbers. This costs one incoming message, a 20th of a request, and a few milliseconds.
 
 ### 4\. The desktop confirms
 
-`D` removes the change from its outbox, and records 342 as the head of the title and as its cursor.
+`D` removes the change from its outbox, and records 342 as the head of the title. The acceptance doesn't move its cursor: `D` sets it to 342 when it reaches that number in its stream of changes, after any earlier change of another device. See _The cursor_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
 ### 5\. The phone applies it
 
