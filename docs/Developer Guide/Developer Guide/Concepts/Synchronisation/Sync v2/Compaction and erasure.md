@@ -5,7 +5,7 @@ Every register write holds the whole new value, so the current state of a docume
 
 The relay keeps, for each register key, only the latest accepted write, and drops the segments of older writes once no device needs them. A change whose segments are all dropped disappears, except for its `deviceId`, `clientChangeId` and sequence number, which stay until the cursor of its device has passed it. The relay needs them to recognize a change that is sent again. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. The signature of a change covers the hashes of its segments, so the segments that remain can still be verified.
 
-Compaction happens for each scope, and after a rotation of keys, a device uploads the compacted state encrypted with the new keys.
+Compaction happens for each scope, and needs no key. It goes on unchanged after a revocation, as stored segments aren't encrypted again. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 
 ## A new device
 

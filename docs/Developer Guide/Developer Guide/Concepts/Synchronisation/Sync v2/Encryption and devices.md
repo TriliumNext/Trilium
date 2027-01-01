@@ -3,18 +3,43 @@ In Sync v2, devices encrypt every change and blob before it leaves them, and ide
 
 ## Keys
 
-| Key | Purpose |
-| --- | --- |
-| Document key | A random key for the document. It derives the register keys and the entity handles, and encrypts the system scope. |
-| Scope key | A random key for each <a class="reference-link" href="Scopes%20and%20partial%20sync.md">scope</a>. A document with one scope uses the document key. |
-| Change key | A random key for each change, which encrypts its values. It is stored once for each scope, encrypted with the key of the scope. |
-| Device key | An Ed25519 key pair for each device. It signs changes and the challenge of the relay. |
+| Key | One for each | Changes | Purpose |
+| --- | --- | --- | --- |
+| Name key | Document | Never | Names registers and entities for the relay |
+| Blob name key | Scope | Never | Names blobs for the relay |
+| Scope key | Scope | With each revocation | Encrypts the change keys and blob keys of the scope |
+| Change key | Note that a change writes | Never, as each change has new ones | Encrypts the values of the change |
+| Blob key | Blob | Never | Encrypts the content of the blob |
+| Device keys | Device | Never | A signing pair (Ed25519) for changes and the challenge of the relay, and an encryption pair (X25519) to receive keys |
+
+There is no key for the whole document that opens everything. A key either names things or encrypts them, never both:
+
+*   **Names must stay the same.** The relay compares them with those it stored years ago. If a revocation changed them, every head, every handle and every base in an outbox would become invalid.
+*   **Keys that encrypt must be replaceable**, or a revoked device could read everything written later.
+*   **Names must be shared more widely.** Somebody who receives one scope needs the same names as everybody else, but must not be able to open the other scopes.
 
 The content of protected notes keeps its own encryption with the password inside this one, until private subtrees replace it.
 
+### The name key
+
+A note can be in several scopes, but the relay keeps only one head for each register. The name of a register must therefore be the same in all scopes, so the name key belongs to the document, and everybody who holds any of its scopes has it.
+
+It opens nothing. Somebody who has it can only compute the name of an entity whose ID they already know. Note IDs are random, but those of built-in notes and options are not. A person who received one scope, or a revoked device, could therefore find out together with the relay when an option was changed, but not its value.
+
+Blobs have a name key for each scope, as the ID of a blob is made from its content. With one key for the whole document, a person who received one scope could find out together with the relay whether another scope contains a known file.
+
 ### Envelope encryption
 
-A change is encrypted once, with its change key. Only the change key is encrypted for each scope. Moving an entity to another scope therefore encrypts small keys again, not the content.
+A change is encrypted once, and its keys are encrypted for each scope:
+
+1.  Each note that the change writes gets a change key. It encrypts all values of the note, its branches, its attributes and its attachments, which are always in the same scopes.
+2.  Each change key is encrypted with the current key of each scope that holds the note.
+
+Moving a note to another scope therefore encrypts small keys again, not the content.
+
+One key for the whole change would be simpler, but a change can write notes of different scopes. Somebody who holds one of the scopes could then open the values of the others, and only the relay, which doesn't send them, would prevent it.
+
+The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. They need no signature: each is authenticated with the scope key, and its associated data holds the scope, the `deviceId` and the `clientChangeId`. If the relay replaced one, the decryption would fail.
 
 ### Segments
 
@@ -29,11 +54,13 @@ Each write of a change is a segment of its own, encrypted with the change key an
 
 The title and the content of a protected note are encrypted with the key of protected notes, as today, and that ciphertext is the value of the segment. A protected title is therefore encrypted twice.
 
-The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the key of the scope before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
+The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the blob key before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
 
 ### Blobs
 
-A blob is encrypted like a change. Its ID on the relay is `HMAC(scopeKey, local blobId)`, so the relay can't confirm that it holds a known file. Blobs with the same content still share one ID inside a scope, but not across scopes.
+A blob is encrypted with a blob key of its own. Its ID on the relay is `HMAC(blobNameKey, local blobId)`, so the relay can't confirm that it holds a known file. Blobs with the same content share one ID inside a scope, but not across scopes.
+
+The relay keeps the ID apart from the stored file. For each ID, it has an entry with the file and the blob key, encrypted with the scope key. If a note is in two scopes, or moves to another one, the device only adds an entry for the same file. Nothing is uploaded again.
 
 The local blob ID is already a hash of the content: `hashedBlobId()` of the content, and for a protected blob of `PROTECTED_BLOB_PREFIX` and the decrypted content. Taking it as the input:
 
@@ -43,9 +70,21 @@ The local blob ID is already a hash of the content: `hashedBlobId()` of the cont
 
 ## Pairing a device
 
-*   An existing device shows a QR code with the URL of the relay, the ID of the document, a single-use invitation and the document key. The document key never passes through the relay.
-*   As an alternative, a short code typed on the new device agrees on a key over the relay with PAKE.
-*   The relay stores the public key of the new device.
+The new device needs the keys of the document, and the other devices need its public keys. Both pass through the relay, which must not be able to read the first or replace the second.
+
+1.  An existing device creates a random secret for the invitation, and registers only a hash of it on the relay.
+2.  It shows a QR code with the URL of the relay, the ID of the document, the secret and its own public signing key.
+3.  The new device creates its key pairs, and sends the public keys to the relay, together with their HMAC with the secret. The relay can't replace them, as it doesn't know the secret.
+4.  The existing device verifies the HMAC. It adds the public keys to the list of devices, in a change that it signs, and encrypts the name key and the keys of the scopes for the new device.
+5.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
+
+As an alternative to the QR code, a short code typed on the new device agrees on the secret over the relay with PAKE.
+
+The QR code holds no key of the document. A photo of it is useless once the invitation was used or has expired. The existing device must stay open until the pairing ends.
+
+### The list of devices
+
+The relay stores the list to check signatures, but the devices don't take it from the relay. Each entry is signed by the device that added it, back to the first device of the document. Otherwise, the relay could add a device of its own, and the next new scope key would be encrypted for it.
 
 ## Signing in to the relay
 
@@ -53,9 +92,27 @@ The relay sends a challenge, and the device signs it with its key. The relay kno
 
 ## Revoking a device
 
-An existing device removes the revoked device from the relay, and rotates the document key and the keys of its scopes, which starts a new epoch. The next compaction encrypts the stored state with the new keys.
+1.  An existing device removes the revoked device from the relay, which then refuses its connections. It also writes this to the list of devices.
+2.  It creates a new **generation** of the key of each scope that the revoked device held.
+3.  It encrypts each new key for the encryption key of every remaining device, and signs the result.
+4.  It also encrypts the previous key of the scope with the new one. A device that has the newest key can therefore open all older ones, and a new device needs only the newest.
+5.  From then on, the relay accepts only changes whose keys are encrypted with the new generation.
 
-A revoked device keeps what it has already downloaded. This is true of any device that was offline, in either mode.
+What stays as it is:
+
+*   **The names.** Register keys, handles, blob IDs, heads and the bases in every outbox stay valid.
+*   **The stored data.** Old changes and blobs aren't encrypted again. The revoked device was allowed to read them, and can have copies of them.
+*   **Changes that wait in an outbox.** A device encrypts the change keys when it sends a change. If a change arrives with an old generation, the relay rejects it for this reason. The device gets the new key, encrypts the change keys again, and sends the change again. This isn't a conflict.
+
+A device that was offline finds its copy of the new key on the relay when it returns.
+
+### Two devices revoke at the same time
+
+A new generation names the one that it replaces and the last entry of the list of devices that its author knew. The relay accepts it only if both are current. Otherwise, a device that was added or revoked in the meantime could be forgotten, and the second device starts again from the current state.
+
+### What a revoked device keeps
+
+It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name keys, which open nothing. See [The name key](#the-name-key).
 
 ## Crypto in core
 
@@ -63,7 +120,7 @@ Encryption goes through `getCrypto()`, so that core stays free of Node built-ins
 
 ## Lost keys
 
-If every device of a document is lost, its data is lost with them, unless a recovery key was exported. In trusted mode, an admin can hold such a key for the members, which is explicit trust.
+If every device of a document is lost, its data is lost with them, unless a recovery key was exported. A recovery key can be an encryption pair in the list of devices that belongs to no device, so that it receives every new generation too. In trusted mode, an admin can hold such a key for the members, which is explicit trust.
 
 ## What the relay still sees
 

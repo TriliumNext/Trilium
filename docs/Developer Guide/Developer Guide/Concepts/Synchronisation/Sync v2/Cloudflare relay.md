@@ -5,7 +5,7 @@ The Cloudflare relay is a blind relay on Cloudflare Workers, Durable Objects and
 
 *   **Worker.** It checks the signature of a device, routes a document to its Durable Object, and creates the signed URLs for R2.
 *   **One Durable Object for each document.** It handles one request at a time, so accepting a whole change is atomic. Its SQLite database holds the tables below. WebSockets use the Hibernation API.
-*   **R2.** It holds blobs as `docs/<documentId>/<blobId>`, with multipart uploads for large files, and the snapshots for new devices.
+*   **R2.** It holds blobs as `docs/<documentId>/<fileId>`, with a random file ID, with multipart uploads for large files, and the snapshots for new devices.
 
 ```mermaid
 flowchart LR
@@ -20,15 +20,18 @@ flowchart LR
 | Table | Columns |
 | --- | --- |
 | `changes` | `seq`, `deviceId`, `clientChangeId`, `ciphertext`, `size`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again |
+| `change_keys` | `seq`, `index`, `scopeId`, `generation`, `encryptedKey`. A move to another scope adds rows. |
 | `writes` | `seq`, `registerKey` |
 | `heads` | `registerKey`, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
 | `scope_log` | `scopeId`, `seq`, `logHash`, kept until all active devices have passed it |
 | `entity_scopes` | `entityHandle`, `scopeId` |
-| `devices` | `deviceId`, `publicKey`, `revoked`, `lastSeen` (for the lease of 90 days) |
+| `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey`, and the previous generation encrypted with this one |
+| `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days) |
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
 | `state` | `horizon`, the highest sequence number whose markers were collected |
 | `device_scopes` | `deviceId`, `scopeId`, `canWrite`, `cursor` |
-| `blobs` | `blobId`, `size`, `refs` |
+| `blobs` | `blobId`, `scopeId`, `fileId`, `generation`, `encryptedKey`, `refs` |
+| `files` | `fileId`, `size`. A file is deleted with the last blob ID that names it. |
 
 ## Cost
 

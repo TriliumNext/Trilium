@@ -7,7 +7,7 @@ Sync v2 is the planned successor of the current synchronization protocol, descri
 ## The idea in short
 
 *   A **relay** puts every change into one order and stores it. It can't read the changes, which are encrypted on the devices.
-*   Every device is a **replica**: it holds the document key, reads the notes and writes changes.
+*   Every device is a **replica**: it holds the keys of the document, reads the notes and writes changes.
 *   A change says which version of each field it is based on. If another device changed that field in the meantime, the relay rejects the change, and the device merges the two versions and sends the result.
 *   Every device applies the accepted changes in the same order, so all devices hold the same data. Nothing has to find and repair differences afterwards.
 *   The relay sends accepted changes to the other devices at once, over a WebSocket.
@@ -60,7 +60,7 @@ sequenceDiagram
 
 ## Terms
 
-*   **Replica**: a full Trilium that holds the document key, such as a desktop app, the mobile app, the standalone version or a server with its web interface.
+*   **Replica**: a full Trilium that holds the keys of its scopes, such as a desktop app, the mobile app, the standalone version or a server with its web interface.
 *   **Relay**: the service that orders, stores and forwards changes, and stores blobs.
 *   **Register**: one field of an entity that is a unit of conflict, such as the title of a note.
 *   **Change**: a group of register writes that the relay accepts or rejects as a whole.
@@ -77,6 +77,8 @@ sequenceDiagram
 *   **Log hash**: a hash of the accepted changes of a scope, which shows whether two devices received the same log.
 *   **State hash**: a hash of the current values of a scope, which shows whether two devices hold the same data.
 *   **Scope**: a subtree with its own key, which a device can hold or leave out.
+*   **Name key**: the key that turns the IDs of registers and entities into names for the relay. It never changes, and opens nothing.
+*   **Scope key**: the key that opens the changes and blobs of a scope. Revoking a device creates a new **generation** of it.
 *   **Trusted mode**: a relay that is also a replica, and can read and check the notes.
 *   **Blind mode**: a relay that only sees encrypted changes.
 

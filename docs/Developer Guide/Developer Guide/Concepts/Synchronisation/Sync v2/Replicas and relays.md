@@ -1,7 +1,7 @@
 # Replicas and relays
 The current sync server has two jobs: it is a web application, and it is the hub of synchronization. Sync v2 separates them into two roles.
 
-*   A **replica** is a full Trilium. It holds the document key, reads and shows the notes, merges conflicts and writes changes. Desktop apps, the mobile app, the standalone version and a server with its web interface are replicas.
+*   A **replica** is a full Trilium. It holds the keys of its scopes, reads and shows the notes, merges conflicts and writes changes. Desktop apps, the mobile app, the standalone version and a server with its web interface are replicas.
 *   A **relay** orders the changes, stores them, sends them to the other devices and stores blobs. In blind mode it sees only encrypted data.
 
 The same relay protocol has several hosts:

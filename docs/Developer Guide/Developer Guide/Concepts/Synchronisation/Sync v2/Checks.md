@@ -7,10 +7,10 @@ These are two different questions, and one hash can't answer both:
 | --- | --- | --- |
 | Question | Did two devices receive the same changes, in the same order? | Do two devices hold the same data? |
 | Computed from | The accepted changes of a scope, one after the other | The current value of each register of a scope |
-| Finds | A relay that forked its log, or lost a part of it | A change that was applied wrongly, and a snapshot that isn't complete |
-| Doesn't find | A change that arrived and was applied wrongly | A fork that hasn't changed any value yet |
+| Finds | A relay that forked its log, or lost a part of it | A change that was skipped or applied out of order, and a snapshot that isn't complete |
+| Doesn't find | A change that arrived and was skipped | A fork that hasn't changed any value yet |
 
-A third check, on each device alone, compares the database with the registers. It finds changes that never reached the outbox, and damaged data.
+A third check, on each device alone, compares the database with the registers. It finds values that were written wrongly, changes that never reached the outbox, and damaged data.
 
 ## The log hash
 
@@ -33,17 +33,16 @@ The relay computes the chains too, to give new devices their first value.
 The state hash of a scope is the sum, modulo 2^256, of one number for each of its registers that holds a value:
 
 ```
-HMAC( documentKey, registerKey, seq of the last write, hash of the value )
+hash( registerKey, seq of the last write, hash of the encrypted segment )
 ```
 
 *   **It is updated, not computed again.** A write subtracts the number of the old value and adds that of the new one, and an erasure subtracts it. The cost doesn't grow with the document, unlike `getEntityHashes()` in v1, which reads and sorts all of `entity_changes`.
 *   **It doesn't depend on the history.** A device that started from a snapshot has the same state hash as one that applied every change since the beginning.
-*   **The value is hashed as it was received**, after its decryption. A device with an older version of Trilium therefore has the same hash, even for a register that it can't apply yet.
-*   **The value of `content` is the blob ID**, so a device doesn't need to have downloaded the blob.
-*   **Only accepted values count.** For a register with a write in the outbox, the device uses the accepted value, which the outbox holds.
-*   **The HMAC** prevents the relay from testing a guess of the content, as it sees the state hash in each change.
+*   **It is made from the encrypted segment**, as the relay sent it. All devices therefore have the same hash, even if an older version of Trilium can't apply a register yet, or a blob wasn't downloaded. Nothing encrypts a segment again, neither a new scope key nor a move to another scope, so its hash never changes.
+*   **Only accepted values count.** For a register with a write in the outbox, the device uses the accepted segment.
+*   **It needs no key and reveals nothing.** The relay already has everything that it is made from. A hash of the decrypted values would need a secret, as the relay could test guesses of short titles with it.
 
-The sum protects against bugs and damage, not against a device that holds the document key and lies about its own state.
+The sum protects against bugs and damage, not against a device that lies about its own state.
 
 ## Comparing
 
@@ -64,11 +63,12 @@ When a device connects, it also sends its cursor with its log hash. A relay that
 
 ## The local check
 
-Each device keeps a table with the head and the hash of the value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox are left out.
+Each device keeps a table with the head, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox are left out.
 
-A difference has one of two causes:
+A difference has one of these causes:
 
 *   **A change that didn't reach the outbox**, because some code wrote to the database without the layer that records changes. Several places use SQL directly today, such as `sortNotes()`.
+*   **A value that was written wrongly**, because of a bug in the code that applies changes.
 *   **Damaged data.**
 
 The table names the exact register, so there is no need to compare sectors, as in v1. Development builds and tests treat a difference as an error.

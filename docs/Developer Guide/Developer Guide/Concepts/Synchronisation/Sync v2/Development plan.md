@@ -29,7 +29,7 @@ On top of step 1, in two hosts: `apps/server` behind the flag, as the relay of i
 
 ### 4\. Crypto and device keys
 
-The document key, envelope encryption, Ed25519 device keys and pairing, through `getCrypto()`. This step also checks which targets support the algorithms in WebCrypto.
+The name keys, scope keys with their generations, envelope encryption, device keys, pairing and revocation, through `getCrypto()`. This step also checks which targets support the algorithms in WebCrypto.
 
 ### 5\. Shadow mode
 
@@ -40,7 +40,7 @@ On real devices, v2 derives register writes from the `entity_changes` of v1 and 
 
 ### 6\. v2 in charge of test documents
 
-_Convert this document to v2_: one device creates the document key and uploads the latest write of every register as the start of the log. Then the other devices pair. The merges for each note type come in this step, code and text first, the text editor last.
+_Convert this document to v2_: one device creates the keys of the document and uploads the latest write of every register as the start of the log. Then the other devices pair. The merges for each note type come in this step, code and text first, the text editor last.
 
 ### 7\. Release
 

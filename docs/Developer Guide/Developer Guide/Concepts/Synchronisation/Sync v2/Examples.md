@@ -25,9 +25,9 @@ Alice renames the note to _Groceries for Saturday_ on her desktop, while her pho
 
 A few seconds after the last local change, the desktop prepares the push:
 
-1.  The register key is `HMAC(documentKey, "note:Kx8mW2pQr4Tn/title")`, for example `a41f…`.
+1.  The register key is `HMAC(nameKey, "note:Kx8mW2pQr4Tn/title")`, for example `a41f…`.
 2.  A random change key encrypts the value, padded to 64 bytes, with the register key, `D` and `c_7Hq2vLm0` as associated data.
-3.  The change key is encrypted with the key of the scope.
+3.  The change key is encrypted with the scope key of `root`, which is in its first generation.
 4.  The device key of `D` signs the metadata and the hash of the segment.
 
 ```json
@@ -40,8 +40,8 @@ A few seconds after the last local change, the desktop prepares the push:
     "writes": [ "a41f…" ],
     "entityHandles": [ "91bd…" ],
     "scopes": [ "root" ],
-    "wrappedKeys": { "root": "…" },
-    "segments": [ { "registerKey": "a41f…", "nonce": "…", "ciphertext": "…" } ],
+    "changeKeys": [ { "root": { "generation": 1, "key": "…" } } ],
+    "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
     "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
     "minReaderVersion": "0.112.0",
     "signature": "…"
@@ -94,6 +94,16 @@ Meanwhile, Alice changes the title again, to _Groceries for Sunday_. As the firs
 4.  `D` pushes `c_9Tz4kRw1`, now based on 342. It is accepted as 343.
 
 If the relay had never received the first push, the stream would be empty, and `D` would send both changes, with the same `clientChangeId` as before. If the first push then arrived twice, the relay would answer the second one with 342 again.
+
+### If a device was revoked in the meantime
+
+Alice loses her tablet, and revokes it from the phone while the desktop is offline with a change in its outbox.
+
+1.  The phone creates the second generation of the scope key of `root`, encrypted for the phone and for the desktop, and the first generation encrypted with the second.
+2.  The desktop connects, finds the new key on the relay, and opens it with its encryption key.
+3.  It encrypts the change key of its waiting change with the second generation, signs the change and pushes it. The register key `a41f…` and the base 118 are still valid, as the name key didn't change.
+
+The tablet can't connect any more. If it got the new change in another way, it couldn't open it.
 
 ## A conflict on the title that merges
 

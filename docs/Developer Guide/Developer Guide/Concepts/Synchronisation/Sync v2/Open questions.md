@@ -17,7 +17,8 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **WebCrypto support** for Ed25519 and X25519 in the WebViews of Android and iOS, and which library covers a gap without weighing on the standalone bundle.
 *   **Recovery.** Whether a recovery key is offered when a document is created, and where it is kept.
-*   **Rotation after a revocation** in a document with many scopes, and its cost on the relay.
+*   **Keys of members in trusted mode.** A member sees only some notes, which don't have to form a scope. Either their devices hold the scope key and the server alone keeps the other notes from them, or the server encrypts the change keys for each member.
+*   **Shared scopes in the other person's Trilium.** Whether a received scope is a document of its own, or appears inside theirs, and which built-in notes and options it uses.
 
 ## Interface
 
