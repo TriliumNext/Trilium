@@ -104,13 +104,16 @@ La documentación está disponible en varios formatos:
   [calendario](https://docs.triliumnotes.org/user-guide/collections/calendar),
   una [tabla](https://docs.triliumnotes.org/user-guide/collections/table), un
   [tablero
-  Kanban](https://docs.triliumnotes.org/user-guide/collections/kanban-board), un
-  [mapa geográfico](https://docs.triliumnotes.org/user-guide/collections/geomap)
-  con marcadores de ubicación y rutas GPX, o una
+  Kanban](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
+  una [lista de
+  tareas](https://docs.triliumnotes.org/user-guide/collections/task-list) con
+  fechas de vencimiento y recordatorios, un [mapa
+  geográfico](https://docs.triliumnotes.org/user-guide/collections/geomap) con
+  marcadores de ubicación y rutas GPX, o una
   [presentación](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [Navegación entre
   notas](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)
-  rápida y sencilla, búsqueda de texto completo y [elevación de
+  rápida y sencilla, búsqueda de texto completo y [enfoque de
   notas](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
 * Flujo continuo de [versionado de
   notas](https://docs.triliumnotes.org/user-guide/concepts/notes/note-revisions)
@@ -180,8 +183,8 @@ encuentre!
     [XMPP](xmpp:discuss@trilium.thisgreat.party?join)
 - [Discusiones de GitHub](https://github.com/TriliumNext/Trilium/discussions)
   (para discusiones asincrónicas.)
-- [Github Issues](https://github.com/TriliumNext/Trilium/issues) (para reportes
-  de errores y solicitudes de funciones.)
+- [Github Issues](https://github.com/TriliumNext/Trilium/issues) (para informar
+  de errores y solicitar funciones.)
 
 ## 🏗 Instalación
 
@@ -219,8 +222,8 @@ Si utiliza una instalación en servidor (véase más abajo), puede acceder
 directamente a la interfaz web, que es prácticamente idéntica a la aplicación de
 escritorio.
 
-Actualmente, solo se soportan (y han sido probadas) las últimas versiones de
-Chrome y Firefox.
+Actualmente, solo se admiten (y se han probado) las últimas versiones de Chrome
+y Firefox.
 
 ### Móvil
 

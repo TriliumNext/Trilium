@@ -172,6 +172,8 @@
         "server-totp-token": "일회용 비밀번호 또는 복구 코드(선택 사항)",
         "totp-required": "이 서버는 일회용 비밀번호 또는 복구 코드가 필요합니다.",
         "wrong-totp": "일회용 비밀번호 또는 복구 코드가 올바르지 않습니다. 다시 시도해 주세요.",
-        "unlock-no-password": "이 지식 베이스에는 비밀번호가 없어 네트워크를 통해 설정 잠금을 해제할 수 없습니다. 앱으로 돌아가려면 Trilium을 다시 시작하세요."
+        "unlock-no-password": "이 지식 베이스에는 비밀번호가 없어 네트워크를 통해 설정 잠금을 해제할 수 없습니다. 앱으로 돌아가려면 Trilium을 다시 시작하세요.",
+        "local-network-blocked": "Android에서 Trilium이 로컬 네트워크의 기기에 연결하지 못하도록 차단하고 있습니다. Android의 Trilium 앱 설정에서 “근처 기기” 권한을 허용한 후 다시 시도하세요.",
+        "open-android-settings": "Android 설정 열기"
     }
 }
