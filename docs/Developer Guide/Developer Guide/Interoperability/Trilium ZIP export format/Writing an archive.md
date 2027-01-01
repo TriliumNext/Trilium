@@ -159,7 +159,7 @@ Give the children of each note the positions 10, 20, 30 and so on, in their orde
 
 ## Unused attachments
 
-The content of a note uses an attachment as a picture, a link or an embed. In a Markdown note, an embed doesn't count as a use, so also write a link to the file, as in `[text](path)`. A link in another note doesn't count either, because the other note gets [a copy of the attachment](Links%20in%20an%20archive.md?bookmark=what-the-import-changes). [Trilium removes](https://docs.triliumnotes.org/user-guide/concepts/notes/attachments) an attachment that the content doesn't use. This rule applies to the roles `image`, `file`, `favicon` and `coverImage`, and depends on the note:
+The content of a note uses an attachment as a picture, a link or an embed. In a Markdown note, an embed doesn't count as a use, so also write a link to the file, as in `[text](path)`. A link in another note doesn't count either, because the other note gets [a copy of the attachment](Links%20in%20an%20archive.md?bookmark=what-the-import-changes). [Trilium removes](../Trilium%20database%20format/Content%20storage.md?bookmark=attachments-that-are-no-longer-used) an attachment that the content doesn't use. This rule applies to the roles `image`, `file`, `favicon` and `coverImage`, and depends on the note:
 
 | Note | When Trilium removes an attachment that isn't used |
 | --- | --- |

@@ -552,11 +552,17 @@ function parse({ fulltextTokens, expressionTokens, searchContext, leadingOperato
 export function applySearchContext(
     searchContext: SearchContext, expressions: (Expression | null | undefined)[]
 ) {
-    let exp = AndExp.of([
-        searchContext.includeArchivedNotes ? null : new PropertyComparisonExp(searchContext, "isarchived", "=", "false"),
-        getAncestorExp(searchContext),
-        ...expressions
-    ]);
+    const archivedExp = searchContext.includeArchivedNotes
+        ? null
+        : new PropertyComparisonExp(searchContext, "isarchived", "=", "false");
+    const ancestorExp = getAncestorExp(searchContext);
+    const { lookups, rest } = splitLeadingLookups(expressions);
+
+    // The archived and hidden filters check every note they get, so the lookups run before them.
+    // `AncestorExp` reorders its input, so it stays ahead of the lookups, whose order a limit cuts.
+    let exp = AndExp.of(lookups.length > 0 && ancestorExp instanceof AncestorExp
+        ? [ ancestorExp, ...lookups, archivedExp, ...rest ]
+        : [ ...lookups, archivedExp, ancestorExp, ...rest ]);
 
     if (searchContext.limit && !searchContext.orderBy) {
         const filterExp = exp;
@@ -581,6 +587,29 @@ export function applySearchContext(
     }
 
     return exp;
+}
+
+/**
+ * Splits off the label and relation lookups that `expressions` starts with. They read an index and
+ * only narrow their input, so they can run before other filters. Other expressions cannot: the
+ * result of `RelationWhereExp`, for example, depends on the notes already filtered out.
+ */
+function splitLeadingLookups(expressions: (Expression | null | undefined)[]) {
+    const [ first, ...others ] = expressions.filter((exp) => !!exp);
+    const conditions = first instanceof AndExp ? first.subExpressions : first ? [ first ] : [];
+    const firstOther = conditions.findIndex((exp) =>
+        !(exp instanceof AttributeExistsExp || exp instanceof LabelComparisonExp));
+    const count = firstOther === -1 ? conditions.length : firstOther;
+
+    if (count === 0) {
+        return { lookups: [], rest: expressions };
+    }
+
+    const remaining = conditions.slice(count);
+    return {
+        lookups: conditions.slice(0, count),
+        rest: [ remaining.length > 0 ? AndExp.of(remaining) : null, ...others ]
+    };
 }
 
 function getAncestorExp({ ancestorNoteId, ancestorDepth, includeHiddenNotes }: SearchContext) {

@@ -88,7 +88,6 @@ jobs:
               - 'packages/ckeditor5/**'
               - 'packages/codemirror/**'
               - 'packages/share-theme/**'
-              - 'packages/splitjs/**'
             # Narrowest closure of the three: the aggregate depends only on
             # commons. Note this filter does not guard the t()/translation-key
             # contract — apps/client/src/services/i18n.spec.ts reads

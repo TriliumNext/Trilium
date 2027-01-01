@@ -58,6 +58,15 @@ describe("PromptDialog", () => {
         expect(first).toHaveBeenCalledOnce();
     });
 
+    it("names its button as the caller asks", async () => {
+        const label = () => container.querySelector(".btn-primary")?.textContent;
+        await ask({ okLabel: "Create shortcut" });
+        expect(label()).toContain("Create shortcut");
+        await report("hidden");
+        await ask({});
+        expect(label()).not.toContain("Create shortcut");
+    });
+
     it("hands its elements to the script that opened it, once shown", async () => {
         const shown = vi.fn();
         await ask({ message: "Name", readOnly: true, shown });

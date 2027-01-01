@@ -69,6 +69,35 @@
         }
     }
 
+    .task-item .task-state-checkbox:enabled {
+        --task-state-area-background: color-mix(in srgb, var(--main-text-color) 2%, transparent);
+        --_checkbox-inset: calc(50% - var(--_checkbox-size) / 2) var(--card-padding-inline);
+
+        align-self: stretch;
+        width: calc(var(--_checkbox-size) + 2 * var(--card-padding-inline));
+        height: auto;
+        margin-block: calc(-1 * var(--card-padding-block));
+        margin-inline: calc(-1 * var(--card-padding-inline)) 10px;
+        border-inline-end: 1px solid var(--card-border-color, var(--main-border-color));
+        background: var(--task-state-area-background);
+        transition: background-color .2s ease-out;
+
+        &:focus-visible {
+            outline: 2px solid var(--link-color);
+            outline-offset: -2px;
+        }
+
+        &:active {
+            --task-state-area-background: color-mix(in srgb, var(--main-text-color) 16%, transparent);
+        }
+
+        @media (hover: hover) {
+            &:hover:not(:active) {
+                --task-state-area-background: color-mix(in srgb, var(--main-text-color) 10%, transparent);
+            }
+        }
+    }
+
     .task-item-title {
         white-space: nowrap;
         overflow: hidden;
@@ -81,6 +110,7 @@
 
     .task-item {
         scroll-margin-block: var(--content-margin-inline);
+        overflow: clip;
     }
 
     .task-item:focus-visible {
@@ -131,6 +161,7 @@
             grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 
             .task-state-checkbox {
+                grid-row: 1 / span 2;
                 grid-column: 1;
             }
 

@@ -768,7 +768,7 @@ function withoutCode(md) {
     return md.split("\n").map((line) => {
         if (/^\s*```/.test(line)) { fenced = !fenced; return ""; }
         return fenced ? "" : line.replace(codeSpan, (text, delimiter) => (delimiter ? "" : text));
-    }).join("\n");
+    }).join("\n").replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/g, "");
 }
 
 function childrenDir(page) {

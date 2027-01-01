@@ -73,7 +73,7 @@
     #mobile-sidebar-wrapper {
         --navigator-backdrop: var(--left-pane-background-color);
         flex-shrink: 0;
-        width: clamp(200px, var(--mobile-sidebar-width, max(25%, 280px)), 60%);
+        width: clamp(200px, var(--side-pane-width, max(25%, 280px)), 60%);
         transform: none !important;
         background-color: var(--navigator-backdrop) !important;
     }
@@ -120,9 +120,6 @@
 
 .mobile-sidebar-gutter {
     position: relative;
-    flex-shrink: 0;
-    width: 5px;
-    touch-action: none;
 
     &::before {
         content: "";

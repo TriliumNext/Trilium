@@ -200,6 +200,11 @@
     font-weight: 500;
 }
 
+.attribute-list-panel .attribute-translation-badge {
+    --color: var(--muted-text-color);
+    flex-shrink: 0;
+}
+
 .attribute-list-panel .attribute-value {
     flex: 1;
     min-width: 0;

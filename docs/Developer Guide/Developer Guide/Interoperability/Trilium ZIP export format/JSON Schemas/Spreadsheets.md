@@ -1,5 +1,5 @@
 # Spreadsheets
-The data file of a note with the type `spreadsheet` has a workbook in the format of [Univer](https://docs.univer.ai/).
+The data file of a note with the type `spreadsheet` has a workbook in the format of [Univer](https://docs.univer.ai/). The page about [spreadsheets in the database format](../../Trilium%20database%20format/Note%20types/Spreadsheets.md) explains the meaning of the fields.
 
 A simple table doesn't need this JSON. The data file of a note with the type `spreadsheet` can also be a CSV file or an Excel file, which the import converts. The `mime` of the note is then `text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
 

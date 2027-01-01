@@ -13,7 +13,6 @@ vi.mock("../services/utils.js", async (importOriginal) => ({
 vi.mock("../services/keyboard_actions", () => ({
     default: { getAction: vi.fn().mockResolvedValue({ effectiveShortcuts: [] }), updateDisplayedShortcuts: vi.fn() }
 }));
-vi.mock("../services/resizer", () => ({ default: { setupLeftPaneResizer: vi.fn() } }));
 // A Preact widget for each slot of the layout, and a legacy one for each note split.
 vi.mock("../services/bundle.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("../services/bundle.js")>();
@@ -288,10 +287,12 @@ describe("DesktopLayout", () => {
         expect(detail).toBeInstanceOf(HTMLElement);
         expect(detail?.previousElementSibling?.classList.contains("title-actions")).toBe(true);
         expect(detail?.nextElementSibling?.classList.contains("note-list-widget")).toBe(true);
-        // The search results follow the note list, and the scroll padding ends the scroller.
+        // The search results follow the note list, then the scroll padding and the empty host of the page buttons.
         const searchResults = detail?.nextElementSibling?.nextElementSibling;
         expect(searchResults?.classList.contains("search-result-host")).toBe(true);
-        expect(searchResults?.nextElementSibling).toBe(scroller?.lastElementChild);
+        expect(searchResults?.nextElementSibling?.nextElementSibling).toBe(scroller?.lastElementChild);
+        expect(scroller?.lastElementChild?.classList.contains("page-buttons-host")).toBe(true);
+        expect(scroller?.lastElementChild?.childElementCount).toBe(0);
         // Under the scroller, the note type switcher's bar, then the find bar. The hosts of the custom
         // widgets sit around each of them.
         const partClasses = [ "title-row", "scrolling-container", "note-type-switcher-bar", "find-replace-widget" ];

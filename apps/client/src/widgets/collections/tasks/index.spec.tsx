@@ -27,6 +27,7 @@ vi.mock("./TaskDetailPane", () => ({
         : null
 }));
 
+import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
 import FBranch from "../../../entities/fbranch";
 import type FNote from "../../../entities/fnote";
@@ -36,6 +37,7 @@ import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import { executeBulkActions } from "../../../services/bulk_action";
 import froca from "../../../services/froca";
+import link from "../../../services/link";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
 import server from "../../../services/server";
@@ -81,6 +83,7 @@ describe("TasksView", () => {
             { title: "Buy milk", hasIcon: true, hasMenu: true },
             { title: "Call the plumber", hasIcon: false, hasMenu: true }
         ]));
+        expect(container.querySelector(".note-book-title")?.classList).toContain("no-tooltip-preview");
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.querySelector(".task-input-bar")).not.toBeNull();
@@ -484,6 +487,42 @@ describe("TasksView", () => {
         expect(selected()).toEqual([ false, false ]);
     });
 
+    it("keeps the app from opening a task whose title is clicked, but not its split from the click", async () => {
+        const setNote = vi.fn(async () => undefined);
+        const openTab = vi.fn();
+        vi.spyOn(appContext, "tabManager", "get").mockReturnValue({
+            getActiveContext: () => ({ ntxId: "main", setNote }),
+            activateNoteContext: vi.fn(),
+            openTabWithNoteWithHoisting: openTab
+        } as unknown as typeof appContext.tabManager);
+        $(document).on("click", "a", link.goToLink as never);
+        onTestFinished(() => { $(document).off("click", "a", link.goToLink as never); });
+
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "titleClicked", title: "Clicked" } ]
+        }));
+        await vi.waitFor(() => expect(container.querySelector(".task-item a")).not.toBeNull());
+        const onSplitClick = vi.fn();
+        container.addEventListener("click", onSplitClick);
+        const click = (init: MouseEventInit = {}) => act(async () => {
+            const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+            // happy-dom leaves out `which`, which the link handler reads.
+            Object.defineProperty(event, "which", { value: 1 });
+            container.querySelector(".task-item a")?.dispatchEvent(event);
+        });
+
+        await click();
+        expect(container.querySelector(".task-pane-stub")?.textContent).toBe("titleClicked");
+        expect(onSplitClick).toHaveBeenCalledOnce();
+        expect(setNote).not.toHaveBeenCalled();
+
+        await click({ ctrlKey: true });
+        expect(openTab).toHaveBeenCalledOnce();
+    });
+
     it("closes the pane once its task leaves the collection", async () => {
         const collection = buildNote({
             title: "Tasks",
@@ -778,6 +817,7 @@ describe("TasksView", () => {
         expect(editableCall[0]).toBe("menuTasks/menuTask");
         const taskItems = [
             { kind: "separator" },
+            expect.objectContaining({ title: "tasks_view.rename", shortcut: "F2", enabled: true }),
             expect.objectContaining({ title: "tasks_view.status" }),
             expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" }),
             expect.objectContaining({ uiIcon: "bx bx-sort", title: "tasks_view.priority" }),
@@ -956,6 +996,66 @@ describe("TasksView", () => {
         expect(moveBefore).toHaveBeenCalledOnce();
     });
 
+    it("renames a task in its row by F2 or its menu, saving on Enter or blur and canceling on Escape", async () => {
+        const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const container = await renderKeyboardTasks("ren");
+        const row = container.querySelectorAll<HTMLElement>(".task-item")[1];
+        const editor = () => {
+            const input = row.querySelector<HTMLInputElement>(".task-title-editor");
+            if (!input) throw new Error("the title is not being edited");
+            return input;
+        };
+        const type = (value: string) => act(async () => {
+            editor().value = value;
+            editor().dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const startByKey = async () => {
+            row.focus();
+            await act(async () => { press("F2"); });
+        };
+
+        await startByKey();
+        expect(document.activeElement).toBe(editor());
+        expect(editor().value).toBe("B");
+        // The keys of the list and a click in the field stay with the field.
+        await act(async () => {
+            for (const key of [ "ArrowDown", "Home", " ", "Delete" ]) {
+                expect(press(key).defaultPrevented).toBe(false);
+            }
+            editor().click();
+        });
+        expect(document.activeElement).toBe(editor());
+        expect(container.querySelector(".task-pane-stub")).toBeNull();
+
+        await type("  Renamed ");
+        await act(async () => { press("Enter"); });
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/renB/title", { title: "Renamed" });
+        await vi.waitFor(() => expect(row.querySelector(".task-title-editor")).toBeNull());
+        expect(focusedTask()).toBe("renB");
+
+        put.mockClear();
+        await startByKey();
+        await type("Dropped");
+        await act(async () => { expect(press("Escape").defaultPrevented).toBe(true); });
+        expect(focusedTask()).toBe("renB");
+        await startByKey();
+        await type("   ");
+        await act(async () => { press("Enter"); });
+        expect(put).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(row.querySelector(".task-title-editor")).toBeNull());
+
+        row.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+        const items = (openMenu.mock.calls[0]?.[4] ?? []) as MenuCommandItem<string>[];
+        const rename = items.find((item) => "title" in item && item.title === "tasks_view.rename");
+        await act(async () => { rename?.handler?.(rename, new MouseEvent("click") as never); });
+        await type("From the menu");
+        await act(async () => { editor().blur(); });
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/renB/title", { title: "From the menu" });
+        await vi.waitFor(() => expect(row.querySelector(".task-title-editor")).toBeNull());
+    });
+
     it("deletes the focused task by Delete, moving the focus on only if it was deleted", async () => {
         const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(false);
         const container = await renderKeyboardTasks("del");
@@ -1009,12 +1109,14 @@ describe("TasksView", () => {
 
         await act(async () => {
             press(" ");
+            press("F2");
             press("Delete");
             press("ArrowDown", { ctrlKey: true });
         });
         expect(setAttributes).not.toHaveBeenCalled();
         expect(deleteNotes).not.toHaveBeenCalled();
         expect(moveAfter).not.toHaveBeenCalled();
+        expect(container.querySelector(".task-title-editor")).toBeNull();
         press("ArrowDown");
         expect(focusedTask()).toBe("roB");
         await act(async () => { press("Enter"); });
@@ -1026,7 +1128,7 @@ describe("TasksView", () => {
         const editableHost = new Component();
         await renderKeyboardTasks("rw", {}, editableHost);
         expect(hintKeys(editableHost)).toEqual(
-            [ "Up", "Down", "Home", "End", "Enter", "Space", "Ctrl+Up", "Ctrl+Down", "Delete" ]);
+            [ "Up", "Down", "Home", "End", "Enter", "Space", "F2", "Ctrl+Up", "Ctrl+Down", "Delete" ]);
     });
 
     it("duplicates and deletes a saved search's task in its real parent, not in the search", async () => {

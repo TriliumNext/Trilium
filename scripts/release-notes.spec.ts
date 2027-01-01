@@ -567,6 +567,11 @@ describe("markdownToHtml", () => {
                 + "<code>&lt;kbd&gt;</code> and &lt;b&gt;");
     });
 
+    it("escapes dollar signs that the docs sync would read as a formula", () => {
+        expect(markdownToHtml("Write $x$ or `$y$`, not $5 or $6"))
+            .toBe("Write &#36;x&#36; or <code>&#36;y&#36;</code>, not $5 or $6");
+    });
+
     it("continues the text with its details and nests their list items", () => {
         expect(markdownToHtml("**Title**  ", [ "Body text.", "1.  One", "2.  Two", "After" ]))
             .toBe("<strong>Title</strong><br>Body text.<ol><li>One</li><li>Two</li></ol> After");
@@ -643,6 +648,22 @@ describe("renderReleaseNote", () => {
             "1.  Safer",
             ""
         ].join("\n"));
+    });
+
+    it("folds the areas only in a section with more than 15 items", () => {
+        const render = (count: number) => renderReleaseNote("# T\n\n## 🐞 Bugfixes\n\n*   …\n", "v1.0.0",
+            Array.from({ length: count }, (_, index): NoteItem => ({
+                section: "Bugfixes", area: index === 0 ? "Sync" : "Search", date: index,
+                text: `Fix ${index}`, details: [], credits: []
+            })));
+
+        const short = render(15);
+        expect(short).not.toContain("<details>");
+        expect(short).toContain("1.  Sync: Fix 0\n2.  Search\n    1.  Fix 1\n");
+
+        const long = render(16);
+        expect(long).toContain("<summary>Sync (1)</summary>");
+        expect(long).toContain("<summary>Search (15)</summary>");
     });
 
     it("can drop the preamble, keeping the admonitions", () => {

@@ -327,6 +327,7 @@ function mountMarkdown(contextOverrides: Partial<NoteContext> = {}) {
     const note = buildNote({ title: "Readme", type: "code", mime: "text/x-markdown" });
     const noteContext = {
         noteId: note.noteId, notePath: "root/readme", viewScope: {}, setContextData() {},
+        getContextData() {}, clearContextData() {},
         ...contextOverrides
     } as unknown as NoteContext;
     const component = new Component();

@@ -15,6 +15,8 @@ flowchart TD
     child --> grandchild["Old project<br>inherits #archived"]
 ```
 
+If the label has [translations](Labels.md), the child notes also use them. This works even if the translations themselves are not inheritable.
+
 Standard inheritance forces all the notes that are children (and sub-children) of a note to have that particular label or relation. If there is a need to have some notes not inherit one of the labels, then _copying inheritance_ or _template inheritance_ needs to be used instead.
 
 ## Copying Inheritance
@@ -29,7 +31,7 @@ flowchart TD
     child -->|"new child note"| grandchild["New note<br>gets nothing"]
 ```
 
-Similarly, for relations use `~child:myRelation`.
+Similarly, for relations use `~child:myRelation`. For the [translation](Labels.md) of a label, use its full name, such as `#child:locale:ro:myLabel`.
 
 Due to the way it's designed, copying inheritance cannot be used to cascade infinitely within a hierarchy. For that use case, consider using either standard inheritance or templates.
 

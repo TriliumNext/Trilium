@@ -502,13 +502,17 @@ export interface NoteSaveBase {
 }
 
 /**
- * An attachment that a save writes. With `attachmentId` it replaces that attachment, in a save with
- * a base only while the attachment is at `blobId`. Without it, a save with a base creates an
- * attachment of its `title`, and is refused when one exists; a save without a base replaces it.
+ * An attachment that a save writes or deletes. With `attachmentId` it replaces that attachment,
+ * in a save with a base only while the attachment is at `blobId`. Without it, a save with a base
+ * creates an attachment of its `title`, and is refused when one exists at another blob than
+ * `blobId`; a save without a base replaces it.
  */
 export interface SavedAttachmentRow {
     attachmentId?: string;
-    /** The blob that the attachment was read at. */
+    /**
+     * The blob that the attachment was read at. An empty text in a row without `attachmentId`
+     * says that the editor knows of no attachment of this title.
+     */
     blobId?: string;
     role: string;
     title: string;
@@ -517,6 +521,8 @@ export interface SavedAttachmentRow {
     position?: number;
     /** `"base64"` when `content` is binary data in base64, which is decoded before it is stored. */
     encoding?: "base64";
+    /** Deletes the attachment instead, if the note has it. */
+    isDeleted?: boolean;
 }
 
 /** An attachment as a save left it. */
@@ -1202,6 +1208,15 @@ export interface UserFont {
     blobId: string;
 }
 
+/** An Excalidraw library in the database, as `/api/canvas-libraries` lists it. */
+export interface CanvasLibraryFile {
+    entityName: "notes" | "attachments";
+    entityId: string;
+    title: string;
+    /** Changes with the content of the file. */
+    blobId: string;
+}
+
 /** A CSS note carrying `#appTheme`, as `/api/options/user-themes` lists it. */
 export interface UserTheme {
     /** The value of the `theme` option that selects this theme. */
@@ -1592,11 +1607,21 @@ export type BootstrapDefinition = {
      */
     options?: Record<string, string>;
     /**
+     * Whether the notes are still loading, which standalone does not wait for. The
+     * {@link NoteBootstrapItems} then cover the built-in icon packs only, and the client asks
+     * `/api/bootstrap/notes` for the complete ones.
+     */
+    areNotesLoading?: boolean;
+    /**
      * Whether the app runs under x64 emulation on an ARM CPU, once the server has found out; absent
      * until then, and the client asks `/api/system-checks` instead.
      */
     isCpuArchMismatch?: boolean;
 };
+
+/** The items of {@link BootstrapDefinition} that are read from notes. */
+export type NoteBootstrapItems = Pick<BootstrapDefinition,
+    "iconPacks" | "iconPackCss" | "iconPackGlyphCssUrl" | "appCssNoteIds">;
 
 /**
  * What the setup screen may be busy with. Each of these builds the database from nothing, so only

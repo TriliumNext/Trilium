@@ -174,6 +174,52 @@ describe("editing in the attribute form", () => {
         expect(container.querySelector(".attr-input-inverse-relation")).toBeNull();
     });
 
+    it("turns a label into a translation and back by its language", async () => {
+        const attribute: Attribute = { type: "label", name: "greeting", value: "Salut" };
+        const { container, onAttributesChanged } = await renderForm(attribute);
+        expect(languageOf(container)).toBe("attribute_detail.translation_language_default");
+
+        await pickLanguage(container, "Română");
+        expect(attribute).toMatchObject({ name: "locale:ro:greeting", value: "Salut" });
+        expect(languageOf(container)).toBe("Română");
+        expect(fieldOf(container, ".attr-input-name").value).toBe("greeting");
+        // The language stays while the name is edited.
+        await type(container, ".attr-input-name", "welcome");
+        expect(attribute.name).toBe("locale:ro:welcome");
+
+        await pickLanguage(container, "attribute_detail.translation_language_default");
+        expect(attribute.name).toBe("welcome");
+        expect(onAttributesChanged).toHaveBeenCalledTimes(3);
+    });
+
+    it("offers a language only for a label that can have translations", async () => {
+        const offers = async (attribute: Attribute, isOwned = true) => {
+            const { container } = await renderForm(attribute, { isOwned });
+            return !!container.querySelector(".attr-input-language");
+        };
+        expect(await offers({ type: "label", name: "executeTitle", value: "Start" })).toBe(true);
+        expect(await offers({ type: "label", name: "color", value: "red" })).toBe(false);
+        expect(await offers({ type: "label", name: "label:mood", value: "promoted" })).toBe(false);
+        expect(await offers({ type: "relation", name: "author", value: "" })).toBe(false);
+        expect(await offers({ type: "label", name: "greeting", value: "" }, false)).toBe(false);
+
+        // A translation given the name of a setting becomes that setting.
+        const attribute: Attribute = { type: "label", name: "locale:ro:greeting", value: "Salut" };
+        const { container } = await renderForm(attribute);
+        await type(container, ".attr-input-name", "color");
+        expect(attribute.name).toBe("color");
+        expect(container.querySelector(".attr-input-language")).toBeNull();
+    });
+
+    it("shows the language of an inherited translation without a way to change it", async () => {
+        const { container } = await renderForm(
+            { type: "label", name: "locale:ro:greeting", value: "Salut" }, { isOwned: false });
+        expect(fieldOf(container, ".attr-input-name").value).toBe("greeting");
+        expect(languageOf(container)).toBe("Română");
+        const button = container.querySelector<HTMLButtonElement>(".attr-input-language button");
+        expect(button?.disabled).toBe(true);
+    });
+
     it("shows an inherited attribute without a way to change it", async () => {
         const owner = buildNote({ title: "Owner" });
         const attribute: Attribute =
@@ -398,7 +444,20 @@ async function toggle(container: Element, name: string) {
 }
 
 async function pickType(container: Element, title: string) {
-    await click(container, ".attr-input-label-type button");
+    await pickFrom(container, ".attr-input-label-type", title);
+}
+
+async function pickLanguage(container: Element, name: string) {
+    await pickFrom(container, ".attr-input-language", name);
+}
+
+function languageOf(container: Element) {
+    return container.querySelector(".attr-input-language button")?.textContent?.trim();
+}
+
+/** Picks an item of a dropdown by its title. */
+async function pickFrom(container: Element, dropdown: string, title: string) {
+    await click(container, `${dropdown} button`);
     const item = await vi.waitFor(() => {
         const found = menuItems().find((entry) => entry.textContent?.includes(title));
         if (!found) throw new Error(`The menu has no ${title}.`);

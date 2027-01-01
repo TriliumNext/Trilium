@@ -5,6 +5,7 @@ import {
 } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
+import becca from "../../becca/becca.js";
 import attributeService from "../../services/attributes.js";
 import config from "../../services/config.js";
 import { changeLanguage } from "../../services/i18n.js";
@@ -15,6 +16,8 @@ import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
 import syncOptions from "../../services/sync_options.js";
 import { ValidationError } from "../../errors.js";
+
+const BACKEND_SCRIPT_MIME = "application/javascript;env=backend";
 
 // options allowed to be updated directly in the Options dialog
 const ALLOWED_OPTIONS = new Set<OptionNames>([
@@ -80,13 +83,16 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "imagePngHandling",
     "imageConversionQuality",
     "leftPaneWidth",
+    "leftPaneWidthInPixels",
     "mobileLeftPaneWidth",
     "leftPaneVisible",
     "rightPaneWidth",
+    "rightPaneWidthInPixels",
     "rightPaneCollapsedItems",
     "rightPaneSelectedTab",
     "rightPaneVisible",
     "presentationSidebarVisible",
+    "canvasPropertiesVisible",
     "nativeTitleBarVisible",
     "headingStyle",
     "autoCollapseNoteTree",
@@ -150,6 +156,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "textNoteLinkTitleRetrievalEnabled",
     "textNoteLinkDetailsRetrievalEnabled",
     "textNoteStickyTableHeadersEnabled",
+    "textNoteWordCountEnabled",
+    "textNoteWordCountUnit",
     "textNoteHtmlSupportEnabled",
     "textNoteVimModeEnabled",
     "handwritingFingerDrawing",
@@ -256,11 +264,7 @@ function getOptions() {
         !syncServerHost && optionMap.syncIncomplete === "true" ? "true" : "false";
     resultMap["isSecondFactorLegacy"] = optionMap.secondFactorState === "legacy" ? "true" : "false";
 
-    // Detect if the user has any backend scripts with #run labels (backendStartup, hourly, daily).
-    // Filter by MIME type since #run can also appear on frontend scripts.
-    const hasUserBackendScripts = attributeService.getNotesWithLabel("run")
-        .some((note) => note.mime === "application/javascript;env=backend");
-    resultMap["hasUserBackendScripts"] = hasUserBackendScripts ? "true" : "false";
+    resultMap["hasUserBackendScripts"] = hasUserBackendScripts() ? "true" : "false";
 
     // if database is read-only, disable editing in UI by setting 0 here
     if (config.General.readOnly) {
@@ -270,6 +274,22 @@ function getOptions() {
     }
 
     return resultMap;
+}
+
+/**
+ * Whether a backend script has a `#run` label (`backendStartup`, `hourly`, `daily`), which can also
+ * be on frontend scripts. Before Becca loads the notes, the database tells, without the inherited
+ * labels, as `/bootstrap` can include the options that early.
+ */
+function hasUserBackendScripts() {
+    if (!becca.loaded) {
+        return !!getSql().getValue(/*sql*/`
+            SELECT 1 FROM attributes JOIN notes USING (noteId)
+            WHERE attributes.type = 'label' AND attributes.name = 'run' AND attributes.isDeleted = 0
+                AND notes.mime = ? AND notes.isDeleted = 0
+            LIMIT 1`, [ BACKEND_SCRIPT_MIME ]);
+    }
+    return attributeService.getNotesWithLabel("run").some((note) => note.mime === BACKEND_SCRIPT_MIME);
 }
 
 async function updateOption(req: Request<{ name: string; value: string }>) {

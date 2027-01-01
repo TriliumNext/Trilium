@@ -482,6 +482,27 @@ describe("StatusBar panels", () => {
             }
         });
 
+        it("shows the word count after the language, while it is on", async () => {
+            const counter = {
+                watch(listener: (statistics: object) => void) {
+                    listener({ words: 2, characters: 7, charactersWithoutSpaces: 6 });
+                    return () => {};
+                }
+            };
+            contextData.set("textCounters", { text: counter, selection: counter });
+            options.load({ textNoteWordCountEnabled: "true", textNoteWordCountUnit: "words" });
+            await renderFor({ title: "Text", type: "text" });
+            const count = await waitForElement(".actions-row > .word-count");
+            expect(count.previousElementSibling?.querySelector(".bx-globe")).not.toBeNull();
+            expect(count.nextElementSibling?.querySelector(".bx-directions")).not.toBeNull();
+
+            options.load({ textNoteWordCountEnabled: "false", textNoteWordCountUnit: "words" });
+            act(() => render(null, container));
+            await renderFor({ title: "Text", type: "text" });
+            button("button:has(.bx-globe)");
+            expect(container.querySelector(".word-count")).toBeNull();
+        });
+
         it("opens the attachments of the note from their count", async () => {
             vi.spyOn(FNote.prototype, "getAttachments").mockResolvedValue([
                 { attachmentId: "a", role: "file", mime: "application/pdf", title: "a.pdf" }

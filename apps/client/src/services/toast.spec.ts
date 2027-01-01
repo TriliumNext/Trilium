@@ -12,7 +12,7 @@ vi.mock("../components/app_context.js", () => ({
 const dialogInfo = vi.hoisted(() => vi.fn());
 vi.mock("./dialog.js", () => ({ default: { info: dialogInfo } }));
 
-import toast, { removeToastFromStore, showError, showErrorForScriptNote, showUnhandledError, toasts } from "./toast.js";
+import toast, { removeToastFromStore, showError, showErrorForScriptNote, showSyncStopped, showUnhandledError, toasts } from "./toast.js";
 
 /** Flattens the text of a JSX tree, so a test can assert on what a dialog body actually says. */
 function collectText(node: any): string {
@@ -173,6 +173,17 @@ describe("toast store", () => {
         const created = toasts.value.find(t => t.id === "unhandled-error");
         expect(created?.message).toBe("Unknown Error");
         expect(created?.buttons).toBeUndefined();
+    });
+
+    it("showSyncStopped keeps one toast when sync reports the same problem twice", () => {
+        showSyncStopped([ "blobs/6" ]);
+        showSyncStopped([ "blobs/6", "blobs/o" ]);
+
+        expect(toasts.value).toHaveLength(1);
+        expect(toasts.value[0]).toMatchObject({ id: "sync-stopped", timeout: 50 * 60000 });
+
+        showSyncStopped();
+        expect(toasts.value).toHaveLength(1);
     });
 
     it("showErrorForScriptNote renders the message monospace when requested", () => {

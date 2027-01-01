@@ -1056,6 +1056,42 @@ export interface ElectronNotificationsApi {
     sendTest(): Promise<SystemNotificationTestOutcome>;
 }
 
+/** A request to create a shortcut to a note on the desktop of the system. */
+export interface NoteShortcutRequest {
+    /** The path of the note, as in `NoteContext.notePath`. */
+    notePath: string;
+    /** The name to show. The main process removes what is not valid in a file name. */
+    name: string;
+    /**
+     * Whether the window knew the title of the note when it asked for the name. If so, the name can
+     * be that title, and the request is canceled if the note is locked by the time it arrives.
+     */
+    isTitleKnown: boolean;
+    /**
+     * The icon as `data:image/png` URLs, one for each size of `getIconSizes()`, or `null` for a
+     * default icon.
+     */
+    pictures: string[] | null;
+}
+
+/**
+ * The outcome of a {@link NoteShortcutRequest}. It is `canceled` if the user declined, if the name
+ * can be the title of a note that is locked by now, if the protected session ended while the
+ * request waited for the approval, or if another request was running.
+ */
+export type NoteShortcutResult = "created" | "canceled" | "failed";
+
+/** Shortcuts to notes on the desktop of the system. */
+export interface ElectronNoteShortcutsApi {
+    /**
+     * The sizes of the pictures that the icon of a shortcut needs on this system, in pixels. The
+     * list is empty where this copy of Trilium cannot create shortcuts.
+     */
+    getIconSizes(): number[];
+    /** Creates a shortcut, once the user has approved it in a native dialog. */
+    createOnDesktop(request: NoteShortcutRequest): Promise<NoteShortcutResult>;
+}
+
 /**
  * The complete surface exposed to the renderer as `window.electronApi` via
  * `contextBridge`. The renderer must access Electron-only functionality through
@@ -1106,4 +1142,6 @@ export interface ElectronApi {
     transcription: ElectronTranscriptionApi;
     /** System notifications: their state, a test, their presses, icons and render hooks. */
     notifications: ElectronNotificationsApi;
+    /** Shortcuts to notes on the desktop of the system. */
+    noteShortcuts: ElectronNoteShortcutsApi;
 }

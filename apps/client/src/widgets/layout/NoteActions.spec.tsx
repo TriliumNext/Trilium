@@ -38,6 +38,8 @@ vi.mock("../../plugins/plugins", async (importOriginal) => ({
     isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc",
     isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc"
 }));
+const createShortcutOnDesktop = vi.hoisted(() => vi.fn());
+vi.mock("../../services/note_shortcuts", () => ({ createShortcutOnDesktop }));
 vi.mock("../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 
 // The rows are read by their keys.
@@ -806,12 +808,13 @@ describe("the actions of the note menu", () => {
     }
 
     /** Opens the menu of `note`, and returns a lookup of its rows by their key. */
-    async function openMenu(note: FNote, isReadOnly = false) {
+    async function openMenu(note: FNote, isReadOnly = false, notePath?: string) {
         act(() => render(null, host));
         const noteContext = new NoteContext("ntx-actions");
         noteContext.noteId = note.noteId;
         noteContext.viewScope = { viewMode: "default" };
         noteContext.isReadOnly = async () => isReadOnly;
+        noteContext.notePath = notePath;
         parentComponent = new Component();
         await act(async () => render((
             <ParentComponent.Provider value={parentComponent}>
@@ -1068,6 +1071,36 @@ describe("the actions of the note menu", () => {
         const locked = buildChild({ type: "file", mime });
         locked.isProtected = true;
         expect((await openMenu(locked)).findRow("note_actions.convert_to_text")).toBeUndefined();
+    });
+
+    it("offers a desktop shortcut first in Advanced, where the system has them", async () => {
+        const label = "note_actions.create_desktop_shortcut";
+        const note = buildChild({});
+        const path = `root/${note.noteId}`;
+        const getIconSizes = vi.fn((): number[] => [ 256 ]);
+        window.electronApi = { noteShortcuts: { getIconSizes } } as never;
+        onTestFinished(() => {
+            delete window.electronApi;
+        });
+        const openAdvanced = async (notePath?: string) => {
+            const menu = await openMenu(note, false, notePath);
+            // The main process is asked only once the submenu opens.
+            expect(getIconSizes).not.toHaveBeenCalled();
+            await menu.openSubmenu("note_actions.advanced");
+            const source = await menu.row("note_actions.note_source");
+            getIconSizes.mockClear();
+            return { ...menu, first: source.parentElement?.querySelector("li") };
+        };
+
+        const menu = await openAdvanced(path);
+        expect(menu.first?.textContent).toContain(label);
+        await menu.click(label);
+        await vi.waitFor(() =>
+            expect(createShortcutOnDesktop).toHaveBeenCalledExactlyOnceWith(note, path));
+
+        expect((await openAdvanced()).first?.classList.contains("disabled")).toBe(true);
+        getIconSizes.mockReturnValue([]);
+        expect((await openAdvanced(path)).findRow(label)).toBeUndefined();
     });
 
     it("opens the note on the server only from a desktop app that syncs with one", async () => {

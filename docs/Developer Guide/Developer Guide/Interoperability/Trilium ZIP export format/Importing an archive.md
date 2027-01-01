@@ -1,5 +1,5 @@
 # Importing an archive
-During an import, Trilium creates the notes of an archive below the _selected note_. The user selects it in the app, and a request to ETAPI has its identifier in the address. The rules below determine the result of an import into Trilium v0.109.0, and other programs can import archives in the same way.
+During an import, Trilium creates the notes of an archive below the _selected note_. The user selects it in the app, and a request to ETAPI has its identifier in the address. The rules below determine the result of an import into Trilium v0.110.0, and other programs can import archives in the same way.
 
 ## How Trilium imports an archive
 
@@ -129,7 +129,7 @@ Only these attributes and styles stay:
 | [Safe import](#safe-import) | On by default | Never |
 | Files [outside the metadata](#files-outside-the-metadata) | Notes of all types in [this table](#archives-without-metadata) | Image, Mermaid or file notes |
 | Notes with the relation `~template` | The import adds nothing from the template. | A note without children gets a copy of the children of its template. A note without content gets the content, the type and the MIME type of the template. For a collection with a built-in template, only the children make a difference. |
-| [Definitions](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/promoted-attributes) of relations with an inverse relation | Only the relations of the archive are created. | The import also creates the inverse relation, if the definition comes before the relation in the metadata. An archive from Trilium already has both directions, so one of them is duplicated after the import. |
+| [Definitions](../Trilium%20database%20format/Attributes.md?bookmark=definitions) of relations with an inverse relation | Only the relations of the archive are created. | The import also creates the inverse relation, if the definition comes before the relation in the metadata. An archive from Trilium already has both directions, so one of them is duplicated after the import. |
 | Notes with the label `#sorted` in the archive | The children keep their positions, until a later change sorts them. | The import sorts the children. |
 | Scripts that react to new notes, such as `~runOnChildNoteCreation` of the selected note | They run, if [backend scripts are enabled](https://docs.triliumnotes.org/user-guide/scripts/security). | They run under the same condition. |
 | Scripts that react to new attributes | They don't run. | They run under the same condition. |

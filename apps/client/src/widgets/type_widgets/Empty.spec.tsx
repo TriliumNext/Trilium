@@ -86,7 +86,7 @@ describe("the search of an empty tab", () => {
 });
 
 describe("the workspaces of an empty tab", () => {
-    it("hoists the workspace that is clicked", async () => {
+    it("hoists the workspace that is clicked, in its own split", async () => {
         const work = buildNote({
             title: "Work", "#workspace": "", "#iconClass": "bx bx-briefcase"
         });
@@ -99,7 +99,9 @@ describe("the workspaces of an empty tab", () => {
         expect(entries[0].querySelector(".workspace-icon")?.classList.contains("bx-briefcase"))
             .toBe(true);
         entries[1].click();
-        expect(trigger).toHaveBeenCalledExactlyOnceWith("hoistNote", { noteId: home.noteId });
+        expect(trigger).toHaveBeenCalledExactlyOnceWith("hoistNote", {
+            noteId: home.noteId, ntxId: "pane"
+        });
     });
 });
 

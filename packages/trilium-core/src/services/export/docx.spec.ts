@@ -124,6 +124,140 @@ describe("renderTextNoteToDocx", () => {
         expect(styles).toMatch(/<w:style [^>]*w:styleId="TableText">.*<w:spacing w:after="0"\/>/s);
     });
 
+    it("sets code in Consolas, and the text around it in the font of the document", async () => {
+        const note = buildNote({ type: "text", title: "Fonts" });
+
+        const xml = await renderXml(note, `<p>Text <code>inline</code>, <kbd>Ctrl</kbd>, `
+            + `<samp>output</samp></p><pre>preformatted</pre>`
+            + `<pre><code class="language-text-plain">block</code></pre>`);
+
+        for (const text of [ "inline", "Ctrl", "output", "preformatted", "block" ]) {
+            expect(runOf(xml, text)).toContain(`w:ascii="Consolas"`);
+        }
+        expect(runOf(xml, "Text ")).toBeDefined();
+        expect(runOf(xml, "Text ")).not.toContain("<w:rFonts");
+        expect(xml).not.toContain("Courier New");
+    });
+
+    it("colors the code blocks, with their fonts, colors and bookmarks", async () => {
+        const note = buildNote({ type: "text", title: "Code" });
+
+        const xml = await renderXml(note, `<p><a href="#snippet">Jump</a></p><ul><li><p>Item</p>`
+            + `<pre><code class="language-text-x-python" id="snippet" style="font-size:15pt;`
+            + `font-family:Menlo;color:#663399">def f(a):\n\t# why\n\tpass</code></pre>`
+            + `</li></ul>`);
+
+        const font = `w:ascii="Menlo".*<w:color w:val="`;
+        expect(runOf(xml, "def")).toMatch(new RegExp(`${font}0756D7"/>.*<w:sz w:val="30"/>`));
+        expect(runOf(xml, "def")).toContain("<w:b/>");
+        expect(runOf(xml, "# why")).toMatch(new RegExp(`${font}0F6F0D"/>.*<w:sz w:val="30"/>`));
+        expect(runOf(xml, "(")).toMatch(new RegExp(`${font}663399"/>.*<w:sz w:val="30"/>`));
+        expect(xml.match(/<w:tab\/>/g)).toHaveLength(2);
+        expect(xml).toContain(`w:anchor="snippet"`);
+        expect(xml).toMatch(/<w:bookmarkStart [^>]*w:name="snippet"/);
+    });
+
+    it("hides hidden text in code, keeps the text of its links, and drops its images", async () => {
+        vi.spyOn(becca, "getAttachment").mockReturnValue({
+            mime: "image/png", isContentAvailable: () => true, getContent: () => PNG
+        } as unknown as BAttachment);
+        const note = buildNote({ type: "text", title: "Markup" });
+        const python = (code: string) => renderXml(note,
+            `<pre><code class="language-text-x-python">def a(): ${code}</code></pre>`);
+
+        const hidden = await python(`b<span style="display:none">SECRET</span>`);
+        expect(hidden).toContain("def a(): b</w:t>");
+        expect(hidden).not.toContain("SECRET");
+        expect(hidden).not.toContain("<w:color");
+
+        const link = await python(`<a href="https://example.com">b</a>()`);
+        expect(runOf(link, "def")).toContain("<w:color");
+        expect(runOf(link, "b")).toBeDefined();
+        expect(link).not.toContain("<w:hyperlink");
+
+        const image = await python(`b<img src="api/attachments/att1/image/chart.png">`);
+        expect(runOf(image, "def")).toContain("<w:color");
+        expect(image).not.toContain("<w:drawing");
+    });
+
+    it("keeps the line breaks and the footnotes of code", async () => {
+        const note = buildNote({ type: "text", title: "Structure" });
+        const python = (code: string, style = "") => `<pre><code class="language-text-x-python"`
+            + `${style}>def a(): b${code}</code></pre>`;
+
+        const lines = await renderXml(note, python("<br>  c = 1"));
+        expect(runOf(lines, "def")).toContain("<w:color");
+        expect(textOf(lines)).toBe("def a(): b\n  c = 1");
+
+        const collapsed = await renderXml(note,
+            python("<br>  c\n  = 1", ` style="white-space:normal"`));
+        expect(runOf(collapsed, "def")).toContain("<w:color");
+        expect(textOf(collapsed)).toBe("def a(): b\nc = 1");
+
+        const hidden = await renderXml(note, python("<br hidden>  c = 1"));
+        expect(textOf(hidden)).toBe("def a(): b  c = 1");
+
+        // The last two IDs read like the path of a note.
+        for (const id of [ "fn1", "root/fn1", "root&#47;fn1" ]) {
+            const link = `<a href="#${id.replace("&#47;", "/")}">1</a>`;
+            const files = unzipSync(await renderTextNoteToDocx(note, `${python(link)}<p>After</p>`
+                + `<aside role="doc-footnote" id="${id}"><p>The note</p></aside>`));
+            const document = strFromU8(files["word/document.xml"]);
+            expect(document.match(/<w:footnoteReference /g)).toHaveLength(1);
+            expect(textOf(document)).toBe("def a(): bAfter");
+            expect(textOf(strFromU8(files["word/footnotes.xml"]))).toContain("The note");
+        }
+    });
+
+    it("leaves the text around links and images in code as it is", async () => {
+        const image = `<img src="api/attachments/att1/image/a.png">`;
+        vi.spyOn(becca, "getAttachment").mockReturnValue({
+            mime: "image/png", isContentAvailable: () => true, getContent: () => PNG
+        } as unknown as BAttachment);
+        const note = buildNote({ type: "text", title: "Text" });
+        const python = (code: string) => renderXml(note,
+            `<pre><code class="language-text-x-python">${code}</code></pre>`);
+
+        for (const [ code, text ] of [
+            [ `return "&<a href="https://example.com">#65;</a>"`, `return "&#65;"` ],
+            [ `return "&${image}lt;"`, `return "&lt;"` ],
+            [ `return "&amp;<a href="https://example.com">#65;</a>"`, `return "&#65;"` ]
+        ]) {
+            const xml = await python(code);
+            expect(xml).toContain("<w:color");
+            expect(unescapeXml(textOf(xml))).toBe(text);
+        }
+
+        // As with an image that cannot be loaded, a last line that only has an image goes with it.
+        expect(textOf(await python(`def a():\n${image}\n    b\n${image}`)))
+            .toBe("def a():\n\n    b");
+        expect(textOf(await python(`def a():<br>${image}`))).toBe("def a():");
+    });
+
+    it("keeps the capital letters of code", async () => {
+        const note = buildNote({ type: "text", title: "Capitals" });
+        for (const [ style, code, text ] of [
+            [ "text-transform:&#99;apitalize", `{"a":true}`, `{"a":true}` ],
+            [ "text-transform:/**/capitalize", `{"a":true}`, `{"a":true}` ],
+            [ "text-transform:lowercase", `x = "Σ" + ΑΣ.Α`, `x = "σ" + ασ.α` ]
+        ]) {
+            const xml = await renderXml(note, `<pre><code class="language-`
+                + `${style.endsWith("lowercase") ? "text-x-python" : "application-json"}" `
+                + `style="${style}">${code}</code></pre>`);
+            expect(unescapeXml(textOf(xml))).toBe(text);
+        }
+    });
+
+    it("keeps the text of a note whose stylesheet has angle brackets", async () => {
+        const note = buildNote({ type: "text", title: "Stylesheet" });
+        for (const language of [ "text-plain", "text-x-python" ]) {
+            const xml = await renderXml(note, `<style>p::after { content: "<pre>"; }</style>`
+                + `<p>Before</p><pre><code class="language-${language}">def a(): pass</code></pre>`
+                + `<p>After</p>`);
+            expect(xml).toMatch(/Before.*def a\(\): pass.*After/s);
+        }
+    });
+
     it("logs what Word cannot hold, and leaves it out", async () => {
         const info = vi.spyOn(getLog(), "info");
         const note = buildNote({ type: "text", title: "Embed" });
@@ -150,6 +284,28 @@ describe("renderTextNoteToDocx", () => {
         expect(paragraphOf("Bare")).toContain(`<w:pStyle w:val="TableText"/>`);
     });
 });
+
+/** The XML of the document that `html` is exported to. */
+async function renderXml(note: BNote, html: string) {
+    return strFromU8(unzipSync(await renderTextNoteToDocx(note, html))["word/document.xml"]);
+}
+
+/** The run of the document `xml` whose text is `text`. */
+function runOf(xml: string, text: string) {
+    return [ ...xml.matchAll(/<w:r>.*?<\/w:r>/gs) ]
+        .map(([ run ]) => run)
+        .find((run) => run.includes(`>${text}</w:t>`));
+}
+
+/** The text of the document `xml`, with its line breaks. */
+function textOf(xml: string) {
+    return Array.from(xml.matchAll(/<w:br\/>|<w:t(?: [^>]*)?>([^<]*)/g),
+        ([ , text = "\n" ]) => text).join("");
+}
+
+function unescapeXml(text: string) {
+    return text.replaceAll("&lt;", "<").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+}
 
 describe("resolveImage", () => {
     afterEach(() => {

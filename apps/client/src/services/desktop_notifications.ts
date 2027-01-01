@@ -15,10 +15,9 @@ import type {
 import {
     getRenderPatch
 } from "@triliumnext/commons/src/lib/notification_render_hooks.js";
-import Color, { type ColorInstance } from "color";
 
-import { getHue, parseColor } from "./css_class_manager.js";
 import { t } from "./i18n.js";
+import { drawIconPicture } from "./note_icon_picture.js";
 import {
     type FrontendNotificationPort, registerCoreChannel
 } from "./notification_core_channels.js";
@@ -31,14 +30,6 @@ export const HANDLER_WAIT_MS = 10_000;
 export const GENERATION_WAIT_MS = 300;
 /** The main process takes at most this many handler names from a window. */
 const MAX_HANDLER_NAMES = 50;
-const WHITE = Color("#ffffff");
-const BLACK = Color("#000000");
-/** `--note-icon-custom-background-color` of `theme-next-light.css`, on the hue of the note. */
-const NOTE_DISC = { saturation: 44.5, lightness: 43.1 };
-/** `--note-icon-custom-color` of `theme-next-light.css`, on the hue of the note. */
-const NOTE_GLYPH = { saturation: 91.3, lightness: 91 };
-/** `--note-icon-background-color` and `--note-icon-color` of `theme-next-light.css`. */
-const PLAIN_NOTE_ICON = { background: "#4F4F4F", color: "#FFFFFF" };
 
 /** Registers the companion of this window, in the desktop application only. */
 export function startDesktopNotifications() {
@@ -120,50 +111,11 @@ async function invoke(
 async function sendIcon(api: ElectronNotificationsApi, request: NotificationIconRequest) {
     let dataUrl: string | null = null;
     try {
-        dataUrl = await drawIcon(request);
+        dataUrl = await drawIconPicture(request);
     } catch (e) {
         console.error("The icon of a system notification was not drawn.", e);
     }
     api.sendIcon(request.requestId, dataUrl);
-}
-
-/** The glyph on a disc of the color. It waits for no frame: a hidden window gets none. */
-async function drawIcon({ iconClass, color, isNoteColor, size }: NotificationIconRequest) {
-    const colors = getIconColors(color, isNoteColor === true);
-    if (!colors) {
-        return null;
-    }
-
-    const { renderIconImage } = await import("./icon_glyphs.js");
-    return renderIconImage(iconClass, { size, scale: 1, ...colors });
-}
-
-/**
- * The colors of the disc and the glyph. A note's color gives the colors of a note's icon in the
- * light TriliumNext theme. Any other color is the disc, under a white or black glyph.
- */
-function getIconColors(color: string, isNoteColor: boolean) {
-    const disc = parseColor(color);
-    if (!disc) {
-        return null;
-    }
-    if (!isNoteColor) {
-        return { background: disc.hex(), color: getGlyphColor(disc) };
-    }
-
-    const hue = getHue(disc);
-    if (hue === undefined) {
-        return PLAIN_NOTE_ICON;
-    }
-    return {
-        background: Color.hsl(hue, NOTE_DISC.saturation, NOTE_DISC.lightness).hex(),
-        color: Color.hsl(hue, NOTE_GLYPH.saturation, NOTE_GLYPH.lightness).hex()
-    };
-}
-
-/** White or black, whichever contrasts more with the disc. */
-function getGlyphColor(disc: ColorInstance) {
-    return disc.contrast(WHITE) >= disc.contrast(BLACK) ? WHITE.hex() : BLACK.hex();
 }
 
 /**

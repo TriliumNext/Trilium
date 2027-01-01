@@ -1,12 +1,21 @@
+/* The number of note splits shown, which `NoteSplitPanes` sets on both hosts. */
+@property --shown-splits {
+    syntax: "<integer>";
+    inherits: false;
+    initial-value: 1;
+}
+
 :where(:root) {
     --peek-pane-backdrop-color: #0000000d;
     --peek-pane-shadow-depth: 42px;
     --peek-pane-shadow-color: #0000002b;
 }
 
-/* Docked: `.peek-pane` fills the host, which Split sizes against the content.
+/* Docked: `.peek-pane` fills the host, which has the width of the pane.
    Peek: the host covers the content with the pane, a gutter and the `.peek-pane-spacer` backdrop. */
 .peek-pane-host {
+    --_side-pane-min-width: min(var(--side-pane-min-width, 150px), 45%);
+
     display: flex;
     flex-direction: row;
 
@@ -15,14 +24,12 @@
     }
 
     &:not(.peek) {
+        flex: 0 1 min(var(--side-pane-width, 25%), var(--docked-pane-max-width, 100%));
+        min-width: var(--_side-pane-min-width);
+
         > .peek-pane {
             flex: 1 1 0;
             min-width: 0;
-        }
-
-        /* Split removes the peek gutter one effect after the host leaves peek mode. */
-        > .gutter {
-            display: none;
         }
     }
 
@@ -33,18 +40,15 @@
         background: var(--peek-pane-backdrop-color);
         animation: peek-pane-in 200ms ease-out;
 
-        /* Split sizes both with inline widths. */
-        > .peek-pane,
-        > .peek-pane-spacer {
-            flex: 0 0 auto;
-        }
-
         > .peek-pane-spacer {
             display: block;
-            min-width: 0;
+            flex: 1 1 0;
+            min-width: 10%;
         }
 
         > .peek-pane {
+            flex: 0 1 var(--side-pane-width, 25%);
+            min-width: var(--_side-pane-min-width);
             --peek-pane-shadow-offset: var(--peek-pane-shadow-depth);
 
             box-shadow: var(--peek-pane-shadow-offset) 0 var(--peek-pane-shadow-depth)

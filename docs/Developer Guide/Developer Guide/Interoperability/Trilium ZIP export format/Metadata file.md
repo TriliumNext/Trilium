@@ -1,5 +1,5 @@
 # Metadata file
-`!!!meta.json` is a JSON file in UTF-8 at the root of an archive. It describes the tree of notes, with their types, attributes and order, and lists the files containing the content and the attachments of each note. This page is about `formatVersion` 2, as Trilium v0.109.0 writes and reads it. Without this file, Trilium treats the archive as [a plain ZIP file](Importing%20an%20archive.md?bookmark=archives-without-metadata).
+`!!!meta.json` is a JSON file in UTF-8 at the root of an archive. It describes the tree of notes, with their types, attributes and order, and lists the files containing the content and the attachments of each note. This page is about `formatVersion` 2, as Trilium v0.110.0 writes and reads it. Without this file, Trilium treats the archive as [a plain ZIP file](Importing%20an%20archive.md?bookmark=archives-without-metadata).
 
 ## Structure
 
@@ -116,7 +116,7 @@ A writer can add files of its own with such objects, for example a `README.txt`.
 | Field | Type | Required | Content |
 | --- | --- | --- | --- |
 | `type` | string | Yes | `label` or `relation` |
-| `name` | string | Yes | The name, without the `#` or the `~` that Trilium shows before it. A label whose name starts with `label:` or `relation:` is [a definition](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/promoted-attributes) of another attribute. |
+| `name` | string | Yes | The name, without the `#` or the `~` that Trilium shows before it. A label whose name starts with `label:` or `relation:` is [a definition](../Trilium%20database%20format/Attributes.md?bookmark=definitions) of another attribute. The prefix `locale:` marks [a translation](../Trilium%20database%20format/Attributes.md?bookmark=translations) of another label. |
 | `value` | string | Yes for a relation. A label without a value gets an empty value. | The value of a label, or the `noteId` of the target of a relation |
 | `isInheritable` | boolean | No, `false` | Whether the notes below this one [inherit](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/attribute-inheritance) the attribute |
 | `position` | integer | No, but the order of the attributes can change | The sort key among the attributes of the note. The order of the array has no meaning. |
@@ -140,7 +140,7 @@ A writer can add files of its own with such objects, for example a `README.txt`.
 
 The identifiers come from the document in which the archive was made. Most of them have 12 letters and digits. An identifier can have 4 to 128 characters from `A-Z`, `a-z`, `0-9` and `_`. Use random characters, because the import fails for a few words, such as `constructor`.
 
-`root` is the note at the top of every document, and an identifier that starts with `_` belongs to [a note that Trilium creates itself](https://docs.triliumnotes.org/user-guide/advanced-usage/hidden-notes). A relation can refer to such a note, even if the note isn't in the archive. However, [Safe import](Importing%20an%20archive.md?bookmark=safe-import) leaves out relations to `root`. For other notes outside the archive, see [Attributes](Importing%20an%20archive.md?bookmark=attributes).
+`root` is the note at the top of every document, and an identifier that starts with `_` belongs to [a note that Trilium creates itself](../Trilium%20database%20format/Built-in%20notes.md). A relation can refer to such a note, even if the note isn't in the archive. However, [Safe import](Importing%20an%20archive.md?bookmark=safe-import) leaves out relations to `root`. For other notes outside the archive, see [Attributes](Importing%20an%20archive.md?bookmark=attributes).
 
 An identifier has no meaning outside the archive. The import [replaces all of them](Importing%20an%20archive.md?bookmark=new-identifiers).
 
@@ -305,7 +305,7 @@ This is the metadata of [the example](../Trilium%20ZIP%20export%20format.md?book
 
 ## JSON Schema
 
-The schema below uses JSON Schema draft 2020-12, and is made for metadata that a writer creates. The metadata of Trilium v0.109.0 is valid too, except in a few [irregular archives](Reading%20an%20archive.md?bookmark=irregular-archives), for example with an empty `dirFileName`.
+The schema below uses JSON Schema draft 2020-12, and is made for metadata that a writer creates. The metadata of Trilium v0.110.0 is valid too, except in a few [irregular archives](Reading%20an%20archive.md?bookmark=irregular-archives), for example with an empty `dirFileName`.
 
 Except in the objects of extra files, the schema rejects fields that aren't on this page. Readers, however, must ignore unknown fields. A schema can't compare values in different places: [the checklist](Writing%20an%20archive.md?bookmark=checklist) has the other conditions.
 

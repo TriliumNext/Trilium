@@ -153,7 +153,10 @@ export default class ContentEmbedInlineSource extends Plugin {
 	afterInit() {
 		const editor = this.editor;
 		const schema = editor.model.schema;
-		schema.extend( 'contentEmbed', { allowAttributes: [ 'language', 'source', 'richCode' ] } );
+		// `TextPartLanguage` sets `language` on all that allows it, so the embed uses another name.
+		schema.extend( 'contentEmbed', {
+			allowAttributes: [ 'sourceLanguage', 'source', 'richCode' ]
+		} );
 
 		// A code block can be a block of a list item. The other embeds take no list attributes.
 		if ( schema.isRegistered( '$listItem' ) ) {
@@ -222,7 +225,7 @@ export default class ContentEmbedInlineSource extends Plugin {
 
 		return {
 			get language() {
-				return embed.getAttribute( 'language' ) as string;
+				return embed.getAttribute( 'sourceLanguage' ) as string;
 			},
 			getSource: () => embed.getAttribute( 'source' ) as string | undefined ?? '',
 			setSource: source => {
@@ -267,7 +270,7 @@ export default class ContentEmbedInlineSource extends Plugin {
 		const source = getViewText( code );
 		const blockId = pre.getAttribute( BLOCK_ID_ATTRIBUTE );
 		const embed = api.writer.createElement( 'contentEmbed', {
-			language: diagramLanguage ?? getCodeBlockLanguage( codeLanguage ),
+			sourceLanguage: diagramLanguage ?? getCodeBlockLanguage( codeLanguage ),
 			source,
 			...getBoxOfView( pre, diagramLanguage ? 'resizable' : 'full' ),
 			hideTitle: true,
@@ -313,7 +316,7 @@ class InsertInlineEmbedCommand extends Command {
 
 		model.change( writer => {
 			const embed = writer.createElement( 'contentEmbed', {
-				language,
+				sourceLanguage: language,
 				source,
 				boxSize,
 				hideTitle: true,
@@ -341,12 +344,12 @@ function watchScrollPositions( wrapper: HTMLElement ) {
 
 /** Whether `embed` keeps its content in the note rather than showing a note or attachment. */
 export function isInlineSourceEmbed( embed: ModelElement ) {
-	return !!embed.getAttribute( 'language' );
+	return !!embed.getAttribute( 'sourceLanguage' );
 }
 
 /** Whether `embed` is an extended code block: an inline embed of a language that is no diagram. */
 export function isExtendedCodeBlock( editor: Editor, embed: Pick<ModelElement, 'getAttribute'> ) {
-	const language = embed.getAttribute( 'language' );
+	const language = embed.getAttribute( 'sourceLanguage' );
 	return typeof language === 'string' && !getInlineLanguages( editor ).includes( language );
 }
 
@@ -390,7 +393,7 @@ function downcastData( editor: Editor, embed: ModelElement, api: DowncastConvers
 	const blockId = embed.getAttribute( BLOCK_ID ) as string | undefined;
 	api.consumable.consume( embed, `attribute:${ BLOCK_ID }` );
 	const codeAttributes = {
-		class: `language-${ embed.getAttribute( 'language' ) as string }`,
+		class: `language-${ embed.getAttribute( 'sourceLanguage' ) as string }`,
 		...( blockId ? { [ BLOCK_ID_ATTRIBUTE ]: blockId } : {} )
 	};
 	const source = embed.getAttribute( 'source' ) as string | undefined ?? '';

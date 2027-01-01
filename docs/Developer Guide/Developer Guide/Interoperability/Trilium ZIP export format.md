@@ -1,10 +1,10 @@
 # Trilium ZIP export format
 Trilium exports a [note](https://docs.triliumnotes.org/user-guide/concepts/notes) and its descendants as a ZIP archive. In HTML and Markdown exports, `!!!meta.json` describes [the tree of notes](https://docs.triliumnotes.org/user-guide/concepts/navigation/tree-concepts) with their [labels and relations](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes), and lists the files containing their content and [attachments](https://docs.triliumnotes.org/user-guide/concepts/notes/attachments). Some notes appear [only in the metadata](Trilium%20ZIP%20export%20format/Archive%20layout.md?bookmark=files-and-folders-of-a-note).
 
-Other programs can read such an archive without Trilium, or write one that Trilium imports. This guide covers version 2 of the format, as implemented in Trilium v0.109.0. [Versions](#versions) lists what changed before and after this release.
+Other programs can read such an archive without Trilium, or write one that Trilium imports. This guide covers version 2 of the format, as implemented in Trilium v0.110.0. For archives from earlier releases, see [Versions](#versions). The [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md) lists what changed after this release.
 
 > [!TIP]
-> Use an archive to exchange notes. To preserve a whole document, with its revisions and settings, use a [backup](Trilium%20Backup%20Container%20\(.tnbackup\)%20file%20format.md) or the [database](https://docs.triliumnotes.org/user-guide/advanced-usage/database). To add single notes to a running Trilium, [ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) is simpler than an archive.
+> Use an archive to exchange notes. To preserve a whole document, with its revisions and settings, use a [backup](Trilium%20Backup%20Container%20\(.tnbackup\)%20file%20format.md) or the [database](Trilium%20database%20format.md). To add single notes to a running Trilium, [ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) is simpler than an archive.
 
 ## Where to start
 
@@ -14,6 +14,7 @@ Other programs can read such an archive without Trilium, or write one that Trili
 | Create an archive that Trilium imports | [Writing an archive](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md), which begins with [a small complete archive](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md?bookmark=a-small-archive) |
 | Change an archive from Trilium | [Changing an archive](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md?bookmark=changing-an-archive) |
 | Check an archive before it is imported | [The JSON Schema of the metadata](Trilium%20ZIP%20export%20format/Metadata%20file.md?bookmark=json-schema) and the [checklist](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md?bookmark=checklist) |
+| Adapt a program to a later version of Trilium | [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md) |
 
 ## The Garden example
 
@@ -66,13 +67,14 @@ style.css                            the styles of the pages
 *   [Links in an archive](Trilium%20ZIP%20export%20format/Links%20in%20an%20archive.md): how the files refer to each other.
 *   [Static website](Trilium%20ZIP%20export%20format/Static%20website.md): the format for a web server.
 *   [JSON Schemas](Trilium%20ZIP%20export%20format/JSON%20Schemas.md): for the types of notes that Trilium stores as JSON.
+*   [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md): what changed after Trilium v0.110.0.
 
 ## Terms
 
 *   **Archive**: the ZIP file. An **entry** is one file or folder in it.
 *   **Metadata**: the content of `!!!meta.json`. A **note object**, a **clone object** and an **attachment object** are JSON objects in it.
 *   **Top note**: the note that was exported. All other notes of the archive are below it.
-*   **Branch**: the link between a note and one of its parents in the tree. For more information, see [Tree Concepts](https://docs.triliumnotes.org/user-guide/concepts/navigation/tree-concepts).
+*   **Branch**: the link between a note and one of its parents in the tree. For more information, see [Notes and branches](Trilium%20database%20format/Notes%20and%20branches.md).
 *   **Clone**: an additional branch of a note. The note itself is in the archive only once, and each of its clones has a small _clone file_.
 *   **Data file**: the file with the content of a note.
 *   **Markdown file**: the data file of a text note in the Markdown format. A **Markdown note** is something else: a code note whose source is Markdown, in every format.
@@ -80,7 +82,7 @@ style.css                            the styles of the pages
 *   **Extra file**: a file that belongs to no note.
 *   **Label** and **relation**: the two kinds of [attributes](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes). These pages write a label with a `#`, as `#color`, and a relation with a `~`, as `~template`.
 *   **Identifier**: the `noteId` of a note or the `attachmentId` of an attachment.
-*   **Document**: the database with all notes of a user. Trilium creates the [built-in notes](https://docs.triliumnotes.org/user-guide/advanced-usage/hidden-notes), such as templates, in every document.
+*   **Document**: the database with all notes of a user. Trilium creates the [built-in notes](Trilium%20database%20format/Built-in%20notes.md), such as templates, in every document.
 *   **The export** and **the import**: the parts of Trilium that write and read archives.
 *   **Reader** and **writer**: a program that reads or writes archives, other than Trilium.
 
@@ -144,13 +146,16 @@ Archives from older versions have these differences:
 | Written by | Difference |
 | --- | --- |
 | Up to v0.109.0 | Addresses inside code can be paths too. For example, a code block about HTML has `href="Tomato.html"`, although the note has `href="#root/Tomato123456"`. |
+| Up to v0.109.0 | In the Markdown format, a `$` inside an HTML element is never written as `&#36;`, so ordinary text such as `$x$` in a `<details>` looks like a formula. |
+| Up to v0.109.0 | In the Markdown format, a run of `~` in ordinary text has no `\`, so text such as `a ~~x~~ b` looks like struck text. |
+| Up to v0.109.0 | In the Markdown format, two touching elements of the same kind are written side by side, as in `_a__b_` or `**a****b**`, so a parser reads one element with the inner characters in its text. |
 | Up to v0.107 | Links have no [place in their target](Trilium%20ZIP%20export%20format/Links%20in%20an%20archive.md?bookmark=places-in-a-note). A link to an attachment of another note leads to this note. In a link to an attachment of the note itself, the name of the file isn't percent-encoded, as in `<a href="Bills_Invoice #12.pdf">`. Compare the whole address with the names of the attachments first, as for a picture. |
 | Up to v0.106 | HTML files also have line breaks and indentation inside paragraphs. Treat all whitespace between two words as one space, except in `<pre>`. |
 | Up to v0.105 | The attributes include the relations `internalLink` and `imageLink`. They repeat the links of the content. |
 | Up to v0.104 | The `zoom` of [a geo map](Trilium%20ZIP%20export%20format/JSON%20Schemas/Collections.md?bookmark=geo-map) is higher by 1 than today for the same view. |
 | Up to v0.103 | A picture that shows a diagram or a drawing of another note has the path of its data file, which isn't a picture. The picture is an attachment of the other note, such as `mermaid-export.svg`. |
 | v0.47 to v0.103 | The names of data files and attachments are cut to 30 characters, without the extension that Trilium adds. |
-| v0.94 to v0.101 | The type `aiChat`, with another form of the chats. Today, such a note is a `code` note with this JSON. |
+| v0.94 to v0.101 | The type `aiChat`, with [another form of the chats](Trilium%20database%20format/Note%20types/AI%20chats.md?bookmark=the-earlier-ai-chat). Today, such a note is a `code` note with this JSON. |
 | v0.91.4 to v0.96 | The type `geoMap`. Today, such a note is a `book`, and its JSON is [an attachment](Trilium%20ZIP%20export%20format/JSON%20Schemas/Collections.md?bookmark=geo-map). |
 | Up to v0.60 | There are no attachments. The pictures of a text note are image notes below it. |
 | Up to v0.59 | `formatVersion` is `1`. [The page of a text note](Trilium%20ZIP%20export%20format/Note%20content.md?bookmark=html-files) has no `<title>`, and its `<h1>` has no attributes. The content starts after the first `<h1>` and ends before the closing tags of the page. In v0.59, it is inside the `<div class="ck-content">` after the `<h1>`. |
@@ -160,3 +165,5 @@ Archives from older versions have these differences:
 | Up to v0.40 | The archive is a TAR file. |
 
 The import doesn't read `formatVersion`. It reads the ZIP archives of all these versions, and converts the old types `relation-map`, `note-map`, `web-view` and `geoMap`. A note with the type `aiChat` becomes a text note with the JSON as its text.
+
+When a later version changes the format, the pages name the first version with the change, as in "since v0.111.0". The [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md) lists all of these changes, with links to the sections that describe them.

@@ -82,6 +82,19 @@ This is useful for launchers or scripts that search Trilium from the outside.
 
 `trilium://calendar/days/<YYYY-MM-DD>` opens the note for that date, such as `trilium://calendar/days/2026-12-20`. Unlike today's note, the note of another date is not created automatically: if it does not exist, Trilium says so and offers a _Create_ button.
 
+## Desktop shortcuts
+
+A shortcut on the desktop of the computer opens a note directly, even if Trilium is not running. To create one, select _Advanced_ → _Create shortcut on desktop_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, choose a name and confirm.
+
+*   Trilium suggests the title of the note as the name, and removes the characters that a file name cannot have. If the name is taken, a number is added, such as _Groceries (2)_.
+*   The shortcut has the icon and the color of the note. If they change later, the shortcut keeps the old icon. To update it, create a new shortcut.
+*   For a [protected note](../Basic%20Concepts%20and%20Features/Notes/Protected%20Notes.md), choose a name that gives nothing away, because anyone who can see the desktop can read it.
+*   On Windows, an update of Trilium replaces the icon of a shortcut that is pinned to the taskbar.
+*   On Ubuntu, right-click a new shortcut and select _Allow Launching_ before opening it for the first time. Xfce and LXQt ask when it is opened.
+*   If `TRILIUM_DATA_DIR` is set only in a script that starts Trilium, a shortcut uses the default data directory when Trilium is not running. Set the variable for the whole session instead, as described in <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>.
+
+The menu entry is missing in the portable version of Trilium, in the Flathub version, and on Linux desktops that show no files on the desktop, such as GNOME on Fedora.
+
 ## Pasting app links into Trilium
 
 Pasting a link whose address is an app link into a <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note turns it into an [internal link](../Note%20Types/Text/Links/Internal%20\(reference\)%20links.md) to the note. An app link pasted as plain text stays as text.

@@ -16,6 +16,7 @@ import scriptService, {
     buildJsx, collectScriptRecord, describeScriptFailure, digestOfRecord, executeBundle,
     getScriptBundle, toBundle
 } from "./script.js";
+import ScriptContext from "./script_context.js";
 import ws from "./ws.js";
 
 vi.mock("./sql.js", () => {
@@ -636,6 +637,105 @@ describe("script bundles with child modules", () => {
             const result = scriptService.executeScript("(fn) => fn(2)", [ "!@#Function: (x) => x * 10" ], note.noteId, note.noteId, "notes", note.noteId, becca);
             expect(result).toBe(20);
         });
+    });
+});
+
+describe("names of child modules", () => {
+    const originalScriptingEnabled = config.Security.backendScriptingEnabled;
+
+    beforeAll(() => {
+        config.Security.backendScriptingEnabled = true;
+    });
+
+    afterAll(() => {
+        config.Security.backendScriptingEnabled = originalScriptingEnabled;
+    });
+
+    beforeEach(() => {
+        becca.reset();
+    });
+
+    /** A script that returns the exports of its modules, read by name and through `require()`. */
+    function buildParent(env: "backend" | "frontend", modules: [string, string | null][]) {
+        const mime = `application/javascript;env=${env}`;
+        const names = modules.flatMap(([ , name ]) => name ?? []);
+        const requires = modules.map(([ title ]) => `require(${JSON.stringify(title)})`);
+        return buildNote({
+            type: "code",
+            mime,
+            content: `return {
+                byName: [ ${names.join(", ")} ], byTitle: [ ${requires.join(", ")} ]
+            };`,
+            children: modules.map(([ title ]) => ({
+                title, type: "code", mime, content: `module.exports = ${JSON.stringify(title)};`
+            }))
+        });
+    }
+
+    /** Runs a frontend bundle as `executeBundleWithoutErrorHandling()` of the client does. */
+    function runFrontend(bundle: ReturnType<typeof getScriptBundle>) {
+        return new Function(
+            `"use strict"; const apiContext = this;
+            return (async function() { ${bundle?.script}\r\n})();`
+        ).call(new ScriptContext(bundle?.allNotes ?? [], {}));
+    }
+
+    it.each<[string, [string, string | null][]]>([
+        [ "ASCII letters and digits, if they make a valid name", [
+            [ "My Nice Note!", "MyNiceNote" ], [ "Отчёт v2", "v2" ], [ "café", "caf" ]
+        ] ],
+        [ "letters of any script, if nothing else is left", [
+            [ "привет", "привет" ], [ "二〇二六年・日期", "二〇二六年日期" ], [ "हिन्दी", "हिन्दी" ]
+        ] ],
+        [ "letters of any script, if only digits are left", [
+            [ "Дата 1", "Дата1" ], [ "Счёт 1", "Счёт1" ]
+        ] ],
+        [ "letters of any script, if the ASCII letters repeat", [
+            [ "utils дат", "utilsдат" ], [ "utils строк", "utilsстрок" ], [ "utils", "utils" ]
+        ] ],
+        [ "letters of any script, if the ASCII letters are reserved", [
+            [ "Шаблон api", "Шаблонapi" ], [ "Новый class", "Новыйclass" ]
+        ] ],
+        [ "composed letters, and no invisible character of an emoji", [
+            [ "и\u0306од", "йод" ], [ "❤\ufe0f сердце \u{1f468}\u200d\u{1f469}", "сердце" ]
+        ] ],
+        [ "nothing of a title without a valid name", [
+            [ "🎉", null ], [ "🚀", null ], [ "2024 отчёт", null ], [ "1st", null ],
+            [ "api", null ], [ "default", null ], [ "helper", "helper" ]
+        ] ],
+        [ "a repeated name for its first module only", [
+            [ "My Utils", "MyUtils" ], [ "My-Utils", null ],
+            [ "Дата 1", "Дата1" ], [ "Дата-1", null ]
+        ] ]
+    ])("keep %s", async (_, modules) => {
+        const names = modules.flatMap(([ , name ]) => name ?? []);
+        const parameters = [ "exports", "module", "require", "api", ...names ].join(", ");
+        const expected = {
+            byName: modules.flatMap(([ title, name ]) => name ? title : []),
+            byTitle: modules.map(([ title ]) => title)
+        };
+
+        const backendNote = buildParent("backend", modules);
+        expect(getScriptBundle(backendNote, true, "backend")?.script)
+            .toContain(`function(${parameters}) {`);
+        getContext().init(() => {
+            expect(scriptService.executeNote(backendNote, {})).toEqual(expected);
+        });
+
+        const frontendBundle = getScriptBundle(buildParent("frontend", modules), true, "frontend");
+        expect(frontendBundle?.script).toContain(`function(${parameters}) {`);
+        expect(await runFrontend(frontendBundle)).toEqual(expected);
+    });
+
+    it("keep `await` in a backend script, where it is not reserved", async () => {
+        getContext().init(() => {
+            expect(scriptService.executeNote(buildParent("backend", [ [ "await", "await" ] ]), {}))
+                .toEqual({ byName: [ "await" ], byTitle: [ "await" ] });
+        });
+
+        const frontendNote = buildParent("frontend", [ [ "await", null ] ]);
+        expect(await runFrontend(getScriptBundle(frontendNote, true, "frontend")))
+            .toEqual({ byName: [], byTitle: [ "await" ] });
     });
 });
 

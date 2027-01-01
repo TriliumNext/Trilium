@@ -101,6 +101,7 @@ core cannot import from an app. If you find yourself wanting a shared mapper, th
 5. New module only: register it in `allToolRegistries` (footgun #3).
 6. Add the client-side friendly name in `apps/client/src/translations/en/translation.json` under `llm.tools.<tool_name>`, **imperative tense** ("Create note", not "Creating note"). English only — other locales come via Weblate (see CLAUDE.md / translating-locales).
 7. Write the spec with the `getTool()` + `cls.init()` harness — see [spec-harness.md](references/spec-harness.md).
+8. Update the database format guide of the Developer Guide in the same PR: the chats in the database contain the name, the `input` and the `result` of each call, and _Tools of Trilium_ on the page _AI chats_ lists them for the main tools. Name the version since which the change applies. This is a mandatory acceptance criterion: see the [index of the guide](../evolving-the-data-model/references/database-format-guide.md).
 
 ## Decision table — guards & test harness per tool shape
 
@@ -121,6 +122,7 @@ The two harness patterns are spelled out fully in the reference — don't re-der
 - [ ] All failure branches `return { error }`; the only `throw`s are service calls wrapped in try/catch.
 - [ ] Protected/system-note guards present and ordered (table above).
 - [ ] Friendly name added under `llm.tools.<name>` in `en/translation.json`, imperative tense.
+- [ ] _Tools of Trilium_ in the database format guide has the new or changed tool, with its version (mandatory).
 - [ ] Spec covers happy path **and every guard branch**, asserting the literal `{ error: ... }` object — and that the success path does NOT leak an `error` property (`expect(result).not.toHaveProperty("error")`).
 
 ## Reference map

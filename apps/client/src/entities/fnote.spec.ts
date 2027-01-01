@@ -1,4 +1,5 @@
 import type { NoteType } from "@triliumnext/commons";
+import i18next from "i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import froca from "../services/froca.js";
@@ -743,6 +744,68 @@ describe("FNote attributes & inheritance", () => {
         expect(parent.getAttributeDefinitions()
             .filter((attr) => attr.name === "label:status")
             .map((attr) => attr.noteId)).toEqual([ "shadowParent" ]);
+    });
+});
+
+describe("FNote translations of labels", () => {
+    const language = i18next.language;
+
+    afterEach(() => {
+        i18next.language = language;
+    });
+
+    it("gives the translation through the value getters, else the default", () => {
+        const note = buildNote({
+            title: "Note", "#greeting": "Hello", "#locale:ro:greeting": "Salut"
+        });
+        const readValues = () => [
+            note.getLabelValue("greeting"), note.getOwnedLabelValue("greeting"),
+            note.getAttributeValue("label", "greeting"),
+            note.getOwnedAttributeValue("label", "greeting")
+        ];
+        expect(readValues()).toEqual([ "Hello", "Hello", "Hello", "Hello" ]);
+
+        i18next.language = "ro";
+        expect(readValues()).toEqual([ "Salut", "Salut", "Salut", "Salut" ]);
+        expect(note.getLabel("greeting")?.value).toBe("Hello");
+        expect(note.getLabels("greeting").map(({ value }) => value)).toEqual([ "Hello" ]);
+    });
+
+    it("takes the translation from the note that owns the label", () => {
+        const [ child, childWithOwn ] = buildNote({
+            title: "Parent", "#greeting(inheritable)": "Hello",
+            "#locale:ro:greeting(inheritable)": "Salut",
+            children: [ { title: "Child" }, { title: "Child", "#greeting": "Hey" } ]
+        }).children.map((noteId) => froca.notes[noteId]);
+        const template = buildNote({
+            title: "Template", "#greeting": "Welcome", "#locale:ro:greeting": "Bun venit"
+        });
+        const instance = buildNote({ title: "Instance", "~template": template.noteId });
+        // The cache that `buildNote()` seeds lacks templates, so Froca computes the lists again.
+        noteAttributeCache.invalidate();
+
+        i18next.language = "ro";
+        expect([ child, childWithOwn, instance ].map((note) => note.getLabelValue("greeting")))
+            .toEqual([ "Salut", "Hey", "Bun venit" ]);
+    });
+
+    it("gives the default of a label whose note is not in Froca", () => {
+        const parent = buildNote({
+            title: "Parent", "#greeting(inheritable)": "Hello", children: [ { title: "Child" } ]
+        });
+        const child = froca.notes[parent.children[0]];
+        delete froca.notes[parent.noteId];
+        expect(child.getLabelValue("greeting")).toBe("Hello");
+    });
+
+    it("gives a new child the default of a label of its template", () => {
+        const template = buildNote({
+            title: "Template", "#greeting": "Hello", "#locale:ro:greeting": "Salut"
+        });
+        const parent = buildNote({ title: "Parent", "~child:template": template.noteId });
+        i18next.language = "ro";
+        expect(parent.getLabelValueForNewChild("greeting")).toBe("Hello");
+        expect(parent.getLabelValueForNewChild("farewell")).toBeNull();
     });
 });
 

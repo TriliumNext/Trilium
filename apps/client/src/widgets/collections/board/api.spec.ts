@@ -148,7 +148,7 @@ describe("BoardApi filtering", () => {
 
         expect(executeBulkActions).toHaveBeenCalledWith(
             [ "visible", "hidden" ],
-            [ { name: "deleteLabel", labelName: "status" } ],
+            [ { name: "deleteLabel", labelName: "status", keepTranslations: true } ],
             { silent: true }
         );
     });
@@ -1777,7 +1777,8 @@ describe("removing a column with the question put first", () => {
         expect(await api.confirmAndRemoveColumn("Done")).toBe(true);
 
         expect(executeBulkActions).toHaveBeenCalledWith(
-            [ "one" ], [ { name: "deleteLabel", labelName: "status" } ], { silent: true });
+            [ "one" ], [ { name: "deleteLabel", labelName: "status", keepTranslations: true } ],
+            { silent: true });
     });
 });
 

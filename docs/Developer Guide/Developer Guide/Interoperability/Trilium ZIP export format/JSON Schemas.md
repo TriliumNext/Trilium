@@ -18,9 +18,9 @@ Trilium stores the content of some notes as JSON. A program can use these schema
 
 These rules apply to all of them:
 
-*   The schemas use JSON Schema draft 2020-12. They describe the files that Trilium v0.109.0 reads without a problem. A file from an older version can lack a required field, so a reader must not reject it for this reason.
+*   The schemas use JSON Schema draft 2020-12. They describe the files that Trilium v0.110.0 reads without a problem. A file from an older version can lack a required field, so a reader must not reject it for this reason.
 *   They accept fields that they don't describe, because every version of Trilium can add some. A reader must ignore such fields, and a program that changes a file must keep them. Only the schema of the metadata rejects them.
 *   A note that was never edited has an empty data file, which isn't valid JSON. A reader must check for this case before it parses a file.
 *   Some characters must be written [in the form that the import finds](Links%20in%20an%20archive.md?bookmark=characters-in-json-files).
 
-A schema only checks the form. The pages also list the rules that a schema can't check.
+A schema only checks the form. The pages also list the rules that a schema can't check, and the pages below [Note types](../Trilium%20database%20format/Note%20types.md) explain the meaning of the fields.

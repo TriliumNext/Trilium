@@ -52,11 +52,16 @@ Two traps `CLAUDE.md` names still apply: verify **where a control actually mount
 component, not by inference; and a widened **capability gate** (a note type added to a list a widget
 switches on) surfaces panels the change never mentioned — grep the gate's readers.
 
-**A change to what an exported ZIP contains is documented too, even when no user notices it.** The
-Developer Guide's _Trilium ZIP export format_ is the reference for programs that read and write
-archives, and updating it in the same PR is a mandatory acceptance criterion. The way a note's content
-is serialized counts. `impact` searches only the User Guide, so find the pages with
-[the index in the `managing-exporters` skill](../managing-exporters/references/zip-export-format-guide.md).
+**A change of a format that other programs read is documented too, even when no user notices it.** Two
+guides under _Interoperability_ in the Developer Guide are the reference for these programs: _Trilium
+database format_, for the database and all content in it, and _Trilium ZIP export format_, for exported
+archives. Updating them in the same PR is a mandatory acceptance criterion. The way a note's content is
+serialized counts, as do a new label, option or attachment role. Trilium v0.110.0 is the baseline, and
+every later modification names the version since which it applies. It is also listed on the page
+_Version change log_ of its guide, with links to all the sections that it updated.
+`impact` searches only the User Guide, so find the pages with the index of the
+[database guide](../evolving-the-data-model/references/database-format-guide.md) or of the
+[ZIP guide](../managing-exporters/references/zip-export-format-guide.md).
 
 Do **not** write release notes on a branch: the maintainer generates `docs/Release Notes/Release
 Notes/v<x>.md` at release time (`pnpm chore:release-notes`). What a change contributes is a
@@ -81,6 +86,26 @@ Hand-editing the Markdown is fine — `sync` is what makes it safe. What to know
   resolve imports as dead text; `check` catches it.
 - **A link to a heading of another page** is `Page.md#heading-slug`. `sync` writes it as
   `Page.md?bookmark=heading-slug`, which the documentation site turns into `#heading-slug` again.
+- **A long code block is collapsed by default.** Put a code block of more than 30 lines into an expander,
+  whose `<summary>` names what the code is. The empty lines are required:
+
+  ````markdown
+  <details>
+  <summary>The script that adds the note Shopping</summary>
+
+  ```sql
+  BEGIN IMMEDIATE;
+  ```
+
+  </details>
+  ````
+
+  Never add the attribute `open`. `sync` rewrites the content as HTML, with `&lt;` for `<` and `&#10;` for
+  an empty line. That is its final form, so edit the HTML from then on, or replace the block with the
+  Markdown form above. Mermaid diagrams stay open, because readers see a picture and not code.
+  **Code with two `$` in one line stays open too**, such as `"$ref": "#/$defs/point"` or a shell command
+  with two variables: the import turns the text between them into a formula, and only the second `sync`
+  shows it.
 - **The HTML inside the Markdown is real** — reference-link pills, `<kbd>`, `<figure>`, icon spans,
   admonitions as `> [!NOTE]`. Reproduce them exactly as [references/style-guide.md](references/style-guide.md)
   shows; CKEditor is what reads them.
@@ -182,7 +207,7 @@ skeletons per page kind are [references/page-templates.md](references/page-templ
     (`image` prints it); light theme, tight crop, no annotations; `image-style-align-right image_resized`
     + `style="width:50%;"` on the figure to float beside a list.
 12. Tables are GFM `| a | b |` with a pill or a backticked label in the first cell; code fences carry
-    a language tag when one applies.
+    a language tag when one applies, and a block of more than 30 lines is in an expander.
 
 ## Known warnings in the trees today
 

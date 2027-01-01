@@ -1,6 +1,6 @@
 {
   "name": "@triliumnext/client",
-  "version": "0.109.0",
+  "version": "0.109.1",
   "description": "JQuery-based client for TriliumNext, used for both web and desktop (via Electron)",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -26,7 +26,6 @@
     "@triliumnext/codemirror": "workspace:*",
     "@triliumnext/commons": "workspace:*",
     "@triliumnext/highlightjs": "workspace:*",
-    "@triliumnext/split.js": "workspace:*",
     "@univerjs/preset-sheets-conditional-formatting": "1.6.3",
     "@univerjs/preset-sheets-core": "1.6.3",
     "@univerjs/preset-sheets-data-validation": "1.6.3",

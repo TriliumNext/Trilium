@@ -1,24 +1,29 @@
 import {
     defaultKeymap, history, historyKeymap, indentLess, indentMore, isolateHistory
 } from "@codemirror/commands";
-import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, runScopeHandlers, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
 import {
     defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
 } from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
-    type Extension
+    type Extension, type Text
 } from "@codemirror/state";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
+import {
+    addStatistics, countText, type TextStatistics
+} from "@triliumnext/commons/src/lib/text_statistics.js";
 import { loadLanguageExtension } from "./syntax_highlighting.js";
 import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
 import arrowKeyScrolling from "./extensions/arrow_key_scrolling.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
+import { isInHostSelection, selectInHost, selectOutsideHost } from "./extensions/host_selection.js";
 import { isHostedCompletionShown } from "./extensions/hosted_completion.js";
+import instantScroll from "./extensions/instant_scroll.js";
 import type SharedHistory from "./shared_history.js";
 import {
     buildTypeCompletion, type ScriptApiContext, type TypeCompleter
@@ -191,6 +196,7 @@ export default class CodeMirror extends EditorView {
             searchMatchHighlightTheme,
             lintTooltipTheme,
             tooltips({ parent: getTooltipHost() }),
+            instantScroll,
             EditorState.phrases.of(config.phrases ?? {}),
             searchHighlightCompartment.of([]),
             typeCompletionCompartment.of([]),
@@ -377,6 +383,18 @@ export default class CodeMirror extends EditorView {
         return this.state.doc.toString();
     }
 
+    /** Counts the text. After an edit, only the lines around it are counted again. */
+    getTextStatistics(): TextStatistics {
+        return countDocument(this.state.doc);
+    }
+
+    /** Counts the selected text, which shares most parts of a long selection with the whole text. */
+    getSelectionStatistics(): TextStatistics {
+        const { doc, selection } = this.state;
+        return addStatistics(selection.ranges.map(({ from, to }) =>
+            countDocument(doc.slice(from, to))));
+    }
+
     /**
      * Returns the currently selected text.
      *
@@ -527,6 +545,19 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
+     * Inserts `text` in place of the selection, with the cursor after it, in an undo step of its
+     * own.
+     */
+    insertText(text: string) {
+        this.dispatch({
+            ...this.state.replaceSelection(text),
+            userEvent: "input",
+            annotations: isolateHistory.of("full"),
+            scrollIntoView: true
+        });
+    }
+
+    /**
      * Clears the history of undo/redo. Generally useful when changing to a new document.
      */
     clearHistory() {
@@ -553,6 +584,18 @@ export default class CodeMirror extends EditorView {
     focusAt(edge: DocumentEdge) {
         const position = edge === "start" ? 0 : this.state.doc.length;
         this.dispatch({ selection: EditorSelection.cursor(position), scrollIntoView: true });
+        this.focus();
+    }
+
+    /**
+     * Focuses the editor with its own selection. After an input had the focus, `focus()` alone
+     * leaves the cursor at the start in WebKit, which does not tell CodeMirror that the selection
+     * of the page has moved.
+     */
+    restoreFocus() {
+        const { anchor, head } = this.state.selection.main;
+        const [ start, end ] = [ this.domAtPos(anchor), this.domAtPos(head) ];
+        getSelection()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
         this.focus();
     }
 
@@ -677,6 +720,53 @@ export default class CodeMirror extends EditorView {
 
         const cursor = EditorSelection.cursor(main.head);
         this.dispatch({ selection: this.state.selection.replaceRange(cursor) });
+    }
+
+    /**
+     * Selects from `anchor` to `head` as the part of the text that the selection of the host
+     * includes, as that of a text note includes a part of a code block. The selection of the host
+     * covers the editor, which draws only the part and does not take the focus.
+     */
+    selectInHost(anchor: number, head: number) {
+        const { main } = this.state.selection;
+        if (!isInHostSelection(this.state) || main.anchor !== anchor || main.head !== head) {
+            this.dispatch(selectInHost(this.state, anchor, head));
+        }
+    }
+
+    /**
+     * Runs the key binding of `event` on the part that `selectInHost()` selects. Returns whether
+     * the head of the selection moved.
+     */
+    moveInHost(event: KeyboardEvent) {
+        const { head } = this.state.selection.main;
+        runScopeHandlers(this, event, "editor");
+        return this.state.selection.main.head !== head;
+    }
+
+    /** Ends the part that `selectInHost()` selects, and leaves the cursor at its head. */
+    leaveHostSelection() {
+        if (isInHostSelection(this.state)) {
+            const { head } = this.state.selection.main;
+            this.dispatch(selectOutsideHost(head, head));
+        }
+    }
+
+    /** The text that the selection of the host includes: a part of it, or else the whole text. */
+    getTextInHost() {
+        return isInHostSelection(this.state) ? this.getSelectedText() : this.getText();
+    }
+
+    /** Focuses the editor with the text from `anchor` to `head` selected. */
+    focusSelection(anchor: number, head: number) {
+        this.dispatch(selectOutsideHost(anchor, head));
+        this.focus();
+    }
+
+    /** Ends the selection that the user drags, for the host to extend it outside the editor. */
+    endMouseSelection() {
+        // CodeMirror ends it on a move without a pressed button.
+        this.contentDOM.ownerDocument.dispatchEvent(new MouseEvent("mousemove"));
     }
 
     /**
@@ -1012,6 +1102,24 @@ const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
         boxShadow: "none"
     }
 }));
+
+/** The counts of documents and of their parts. */
+const countedParts = new WeakMap<Text, TextStatistics>();
+
+/**
+ * Counts `text`, a document or a part of one. A document is a tree of parts that never change: an
+ * edit creates the parts around it and shares all others, which keep their counts.
+ */
+function countDocument(text: Text): TextStatistics {
+    let statistics = countedParts.get(text);
+    if (!statistics) {
+        statistics = text.children
+            ? addStatistics(text.children.map(countDocument))
+            : countText(text.toString());
+        countedParts.set(text, statistics);
+    }
+    return statistics;
+}
 
 /** One for all editors, as every call of `indentationMarkers()` adds rules to the page. */
 const sharedIndentationMarkers = indentationMarkers();

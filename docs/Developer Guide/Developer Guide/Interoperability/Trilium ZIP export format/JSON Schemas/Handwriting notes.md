@@ -1,5 +1,5 @@
 # Handwriting notes
-The data file of a handwriting note is a drawing with ink, pictures and text boxes. The note has the type `code` and the MIME type `application/vnd.triliumnotes.handwriting+json`. A note that was never used has an empty file.
+The data file of a handwriting note is a drawing with ink, pictures and text boxes. The note has the type `code` and the MIME type `application/vnd.triliumnotes.handwriting+json`. The page about [handwriting in the database format](../../Trilium%20database%20format/Note%20types/Handwriting.md) explains the meaning of the fields. A note that was never used has an empty file.
 
 ## Example
 

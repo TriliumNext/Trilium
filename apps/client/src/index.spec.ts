@@ -255,6 +255,15 @@ describe("the startup of the client", () => {
         expect(stylesheets()).toEqual([ "icons", "glyphs.css" ]);
     });
 
+    it("shows the built-in icons without the glyph stylesheet while the notes load", async () => {
+        await start({ ...LOGGED_IN, areNotesLoading: true, iconPackGlyphCssUrl: "" });
+        expect(document.head.querySelector("style:not([data-font-stylesheet])")?.textContent)
+            .toBe(LOGGED_IN.iconPackCss);
+        expect([ ...document.head.querySelectorAll("link[rel=stylesheet]") ]
+            .map((el) => el.getAttribute("href"))).not.toContain("");
+        expect(services.hideSplash).toHaveBeenCalled();
+    });
+
     it("describes the device and the language on the body", async () => {
         await start({ ...LOGGED_IN, isElectron: true, hasNativeTitleBar: true }, "?desktop");
         expect([ ...document.body.classList ].sort()).toEqual([

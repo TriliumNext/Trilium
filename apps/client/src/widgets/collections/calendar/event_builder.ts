@@ -331,7 +331,7 @@ function buildOccurrenceDuration(startDate: string, endDate: string) {
 
 async function parseCustomTitle(customTitlettributeName: string | null, note: FNote, allowRelations = true): Promise<string[]> {
     if (customTitlettributeName) {
-        const labelValue = note.getAttributeValue("label", customTitlettributeName);
+        const labelValue = note.getLabel(customTitlettributeName)?.value;
         if (labelValue) return [labelValue];
 
         if (allowRelations) {

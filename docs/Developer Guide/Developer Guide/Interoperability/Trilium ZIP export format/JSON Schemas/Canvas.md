@@ -1,5 +1,5 @@
 # Canvas
-The data file of a note with the type `canvas` is a drawing in the format of [Excalidraw](https://docs.excalidraw.com/docs/codebase/json-schema).
+The data file of a note with the type `canvas` is a drawing in the format of [Excalidraw](https://docs.excalidraw.com/docs/codebase/json-schema). The page about [canvases in the database format](../../Trilium%20database%20format/Note%20types/Canvas.md) explains the meaning of the fields.
 
 ## Example
 
@@ -278,7 +278,7 @@ Canvases of older versions can lack some of these fields, such as `lineHeight`. 
 
 ## Library items
 
-The library of a canvas has one attachment for each item, with the role `canvasLibraryItem` and the MIME type `application/json`. The title is the `id` and the `name` without a space between them, such as `plant-symbolPlant`. Without a `name`, it is the `id` and the word `undefined`. If one item isn't valid, Trilium can delete all items of the library when the user opens the canvas.
+The library of a canvas has one attachment for each item, with the role `canvasLibraryItem` and the MIME type `application/json`. The title is the `id` and the `name` without a space between them, such as `plant-symbolPlant`. Without a `name`, it is the `id` and the word `undefined`. If one item isn't valid, Trilium doesn't show it. Up to v0.109.0, Trilium can delete all items of the library instead when the user opens the canvas.
 
 Example:
 
