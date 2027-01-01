@@ -256,8 +256,14 @@ const WORD_CHARACTER_BEFORE = /[\p{L}\p{N}_]$/u;
 const WORD_CHARACTER_AFTER = /^[\p{L}\p{N}_]/u;
 
 function touchesWordCharacter(node: Node) {
-    return WORD_CHARACTER_BEFORE.test(node.previousSibling?.textContent ?? "")
-        || WORD_CHARACTER_AFTER.test(node.nextSibling?.textContent ?? "");
+    return WORD_CHARACTER_BEFORE.test(getBareText(node.previousSibling))
+        || WORD_CHARACTER_AFTER.test(getBareText(node.nextSibling));
+}
+
+/** The text of a neighbor, if the export writes it without a delimiter or a tag around it. */
+function getBareText(node: Node | null) {
+    const isBare = node?.nodeType === 3 || node?.nodeName === "SPAN" || node?.nodeName === "U";
+    return isBare ? node?.textContent ?? "" : "";
 }
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */

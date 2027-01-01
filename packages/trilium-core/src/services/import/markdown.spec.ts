@@ -65,7 +65,8 @@ describe("markdown", () => {
     });
 
     it("keeps emphasis inside a word through a round trip", () => {
-        for (const html of [ "<p>un<em>believ</em>able</p>", "<p><em>Java</em>Script and 3<em>rd</em></p>", "<p>snake_<em>case</em></p>" ]) {
+        for (const html of [ "<p>un<em>believ</em>able</p>", "<p><em>Java</em>Script and 3<em>rd</em></p>", "<p>snake_<em>case</em></p>",
+            "<p><em>a</em><strong><em>b</em></strong></p>", "<p><strong><em>a</em></strong><em>b</em></p>" ]) {
             const exported = markdownExportService.toMarkdown(html);
             expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
         }
