@@ -11,10 +11,29 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 | Attachment | Like a note |
 | Synced option | `value`. Device options never leave the device. |
 | Revision | None. Revisions are only added, so they never conflict. |
+| Blob | `text`: the text extracted from the file, by OCR or from a document. The content itself is the blob, which never changes. |
 
 A new title on one device and new content on another are then two writes to different registers, and don't conflict.
 
 State that belongs to a device or a user, such as whether a branch is expanded, isn't a register of the entity. It stays on the device, or becomes a register of the user.
+
+### Choosing registers
+
+A register is a value whose parts only make sense together, and that the user edits as one thing.
+
+*   **Too coarse**, such as the whole row in v1, and unrelated edits conflict.
+*   **Too fine**, and edits that must stay consistent are accepted separately: `type` and `mime` are one register, as two could combine into a code note with the MIME type of a canvas. Each change also carries more register keys, and the relay learns more about which fields change together.
+*   A title is one register, not one per word or character. Two edits of a short string accepted separately produce a title that nobody wrote. A conflict is settled by a merge that sees both versions instead. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+
+### Protection
+
+The title and the content of a protected note are encrypted with the key of protected notes. A change of `protection` therefore also writes `title` and `content`, encrypted again, in the same change. Otherwise, another device could receive a title encrypted with one key and content with another.
+
+Protecting a note also protects its attachments, so the change writes the `content` of each attachment too, and every new blob is uploaded before it. This is a large change, which needs progress in the interface.
+
+### Extracted text
+
+A blob is identified by its content and never changes. The text extracted from it, by OCR or from a document, is therefore the `text` register of the blob, not a column that changes later. In v1, `putBlobEntityChange()` records the blob again when its text is filled in. In Sync v2, the text synchronizes without an upload of the blob. It is encrypted with the key of protected notes when the blob is protected, like the content.
 
 ## Register keys
 
@@ -33,23 +52,29 @@ A change is a group of register writes that must succeed or fail together. Creat
     blobRefs: [ blobId, … ],
     scopes: [ scopeId, … ],
     wrappedKeys: { scopeId → change key, encrypted with the key of the scope },
-    ciphertext,
+    segments: [ { registerKey, nonce, ciphertext }, … ],
     minReaderVersion,
     signature
 }
 ```
 
-*   `base` holds, for each register the change writes, the head that the device knew.
-*   `ciphertext` holds the new values, encrypted with a key of its own for the change. `wrappedKeys` holds that key, once for each scope. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+*   `base` holds, for each register the change writes, the head that the device knew. It also holds registers that the change reads without writing them: the `existence` of every entity it writes, and the `existence` of the parent of a note it creates. An edit of a note deleted in the meantime is then rejected, although the deletion wrote another register. See the examples in <a class="reference-link" href="Examples.md">Examples</a>.
+*   `segments` holds one encrypted value for each write, all encrypted with a key of its own for the change. `wrappedKeys` holds that key, once for each scope. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   `blobRefs` lists the blobs that the change needs. The relay accepts the change only when all of them are stored.
 *   `minReaderVersion` is the oldest version of Trilium that can apply the change. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
-*   `signature` is made with the key of the device, so the relay and the other devices know who made the change.
+*   `signature` is made with the key of the device over the metadata and the hash of each segment, so the relay and the other devices know who made the change.
 
 A register write always holds the whole new value, never a difference. The latest write of a register is therefore its current value, which makes <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a> possible without reading the content.
+
+### Why one segment for each write
+
+With one ciphertext for the whole change, the relay couldn't drop an old value while another value of the same change is still current. A change that wrote a title and the content, followed by a change of the title only, would keep the old title on the relay until the content is written again. With segments, the relay drops the segment of the old title. The signature covers the hashes of the segments, so the rest of the change can still be verified.
 
 ## On a replica
 
 *   **Writing.** The layer that saves entities compares the old and the new row, and writes one change with the registers that differ into an outbox, in the same transaction as the entity.
+*   **The outbox keeps the base values.** Each pending write stores the value it replaced, not only the sequence number it is based on. The database already holds the local edit, so a merge after a rejection needs the base from the outbox.
+*   **The outbox keeps its base blobs.** `deleteBlobIfNotUsed()` deletes a blob once no note, attachment or revision refers to it, which happens to the old content as soon as a note is saved. It must also count the base blobs of the outbox, or a merge of content after a rejection has no base.
 *   **Applying.** A replica applies accepted changes in the order of the relay, without writing changes of its own, and emits the same `ENTITY_CHANGE_SYNCED` and `ENTITY_DELETE_SYNCED` events as today. Froca and the interface stay as they are.
 *   **Applying is trivial.** It writes the values in order, and contains no rules. All rules run before a change is accepted.

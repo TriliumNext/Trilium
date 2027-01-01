@@ -10,6 +10,24 @@ The relay keeps a table of heads: for each register key, the sequence number of 
 
 After a rejection, the device fetches the changes it missed. For each register in conflict it has three versions: the one its change was based on, the accepted one and its own. It merges them, and pushes the result based on the new heads.
 
+### Finding a conflict without reading it
+
+The relay compares register keys and sequence numbers only. It finds a conflict without reading any value, so the same rules work in blind mode. Only the merge needs the values, and it runs on a device that holds the keys.
+
+For example, two devices rename the same note, both based on the title at 41:
+
+```
+A: base {K: 41} ──▶ relay: heads[K] = 41, accepted as 42, heads[K] = 42 ──▶ B
+B: base {K: 41} ──▶ relay: heads[K] = 42, rejected: K is at 42
+```
+
+Device B then:
+
+1.  Decrypts change 42 with the key of its scope, and verifies the signature of device A against the list of paired devices.
+2.  Takes the base value from its outbox, the accepted value from change 42, and its own value.
+3.  Merges them, as described below.
+4.  Encrypts the result with a new change key, and pushes it based on 42, if it differs from the accepted value.
+
 ## Consequences
 
 *   **One device runs each merge.** The merge doesn't have to give the same result on every device or version of Trilium, so merge code can change freely.
@@ -21,7 +39,8 @@ After a rejection, the device fetches the changes it missed. For each register i
 
 | Register | Merge |
 | --- | --- |
-| Simple values, such as a title or a label value | The accepted value wins. The device can tell the user. |
+| `title` | A three-way merge by characters when the two edits don't overlap, such as a typo fixed at the end and a prefix added at the start. Otherwise the accepted title stays, the other one becomes a revision marked as a conflict, and the user is told. |
+| Other simple values, such as a label value | The accepted value wins. The device can tell the user. |
 | `existence` against an edit | The device that edited a deleted entity decides whether to restore it or drop the edit, and tells the user. |
 | `content` | By note type, in the next table |
 
@@ -38,7 +57,9 @@ Blobs are identified by a hash of their content, so a content write names the ex
 
 When a merge can't settle a conflict, nothing is lost. The accepted version stays in the note, the other one becomes a revision marked as a conflict, and the user gets a notification to compare them.
 
-A protected or private note can only be merged while its key is available. Otherwise, both versions are kept.
+### Protected notes
+
+A protected note can only be merged while the protected session is open. A device edits a protected note only in that session, but the session can end between the edit and the rejection. The change then stays in the outbox, marked as needing a merge, until the session opens again. Later changes to the same registers wait with it, and the others are pushed. A private note needs the key of its scope in the same way.
 
 ## The note tree
 

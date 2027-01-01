@@ -3052,6 +3052,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "nRKMPbhPab2a",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "nRKMPbhPab2a"
+                                            ],
+                                            "title": "Examples",
+                                            "notePosition": 50,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "examples",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-book-open",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Examples.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "KdoYAzH9akUD",
                                             "notePath": [
                                                 "jdjRLhLV3TtI",
@@ -3061,7 +3097,7 @@
                                                 "KdoYAzH9akUD"
                                             ],
                                             "title": "Transport",
-                                            "notePosition": 50,
+                                            "notePosition": 60,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3097,7 +3133,7 @@
                                                 "Chd3A0hcTemw"
                                             ],
                                             "title": "Encryption and devices",
-                                            "notePosition": 60,
+                                            "notePosition": 70,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3124,6 +3160,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "gagNW9IGq8i6",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "gagNW9IGq8i6"
+                                            ],
+                                            "title": "Setting up a document",
+                                            "notePosition": 80,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "setup",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-rocket",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Setting up a document.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "3VHExGsag15b",
                                             "notePath": [
                                                 "jdjRLhLV3TtI",
@@ -3133,7 +3205,7 @@
                                                 "3VHExGsag15b"
                                             ],
                                             "title": "Scopes and partial sync",
-                                            "notePosition": 70,
+                                            "notePosition": 90,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3169,7 +3241,7 @@
                                                 "JnD9u3wAtoiZ"
                                             ],
                                             "title": "Compaction and erasure",
-                                            "notePosition": 80,
+                                            "notePosition": 100,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3205,7 +3277,7 @@
                                                 "bscLyLDp66fa"
                                             ],
                                             "title": "Compatibility between versions",
-                                            "notePosition": 90,
+                                            "notePosition": 110,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3241,7 +3313,7 @@
                                                 "8aNhz2kbWKQl"
                                             ],
                                             "title": "Cloudflare relay",
-                                            "notePosition": 100,
+                                            "notePosition": 120,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3277,7 +3349,7 @@
                                                 "cLr3DpLqfgkD"
                                             ],
                                             "title": "Multiple users",
-                                            "notePosition": 110,
+                                            "notePosition": 130,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3313,7 +3385,7 @@
                                                 "OGMSXTBNHev8"
                                             ],
                                             "title": "Development plan",
-                                            "notePosition": 120,
+                                            "notePosition": 140,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3349,7 +3421,7 @@
                                                 "ON6mdNmKGxWZ"
                                             ],
                                             "title": "Open questions",
-                                            "notePosition": 130,
+                                            "notePosition": 150,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",

@@ -6,8 +6,8 @@ The current sync server has two jobs: it is a web application, and it is the hub
 
 The same relay protocol has several hosts:
 
-*   `apps/server`, where a server is a relay and a replica in one process.
-*   The <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, on Durable Objects and R2.
+*   `apps/server`, where a server is a relay and a replica in one process. It is the relay of its own document only, like the sync server of v1.
+*   The <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, on Durable Objects and R2, the relay of many documents.
 *   A desktop app that is the relay for the devices of a local network.
 
 ## Trust modes

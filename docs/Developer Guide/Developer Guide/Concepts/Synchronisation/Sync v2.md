@@ -39,8 +39,10 @@ sequenceDiagram
 *   <a class="reference-link" href="Sync%20v2/Replicas%20and%20relays.md">Replicas and relays</a>: the two roles, and the trusted and blind modes of a relay.
 *   <a class="reference-link" href="Sync%20v2/Changes%20and%20registers.md">Changes and registers</a>: what a change contains, and how an entity is split into fields.
 *   <a class="reference-link" href="Sync%20v2/Conflicts%20and%20merges.md">Conflicts and merges</a>: accepting and rejecting changes, merges for each note type, and the note tree.
+*   <a class="reference-link" href="Sync%20v2/Examples.md">Examples</a>: a single change and several conflicts, step by step, with the values that each part sees.
 *   <a class="reference-link" href="Sync%20v2/Transport.md">Transport</a>: the WebSocket, the HTTP fallback and blobs.
 *   <a class="reference-link" href="Sync%20v2/Encryption%20and%20devices.md">Encryption and devices</a>: keys, pairing and revocation.
+*   <a class="reference-link" href="Sync%20v2/Setting%20up%20a%20document.md">Setting up a document</a>: the first device, adding a device, and converting a v1 document.
 *   <a class="reference-link" href="Sync%20v2/Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>: devices that hold only some subtrees, and sharing with other people.
 *   <a class="reference-link" href="Sync%20v2/Compaction%20and%20erasure.md">Compaction and erasure</a>: how the log stays small, how a new device starts, and how erased data leaves the relay.
 *   <a class="reference-link" href="Sync%20v2/Compatibility%20between%20versions.md">Compatibility between versions</a>: devices with different versions of Trilium.

@@ -16,9 +16,30 @@ The content of protected notes keeps its own encryption with the password inside
 
 A change is encrypted once, with its change key. Only the change key is encrypted for each scope. Moving an entity to another scope therefore encrypts small keys again, not the content.
 
+### Segments
+
+Each write of a change is a segment of its own, encrypted with the change key and a random nonce, with AES-GCM or XChaCha20-Poly1305.
+
+*   **The associated data** of a segment holds its register key, the `deviceId` and the `clientChangeId`. A relay that copies a segment to another register, such as a title to another note, makes its decryption fail.
+*   **Values are padded** to a few fixed sizes before encryption, so that the size of a segment doesn't reveal the length of a title.
+*   **The nonce is random**, so the same title written twice gives different ciphertext, and the relay can't tell that two notes have the same title.
+*   **The signature** covers the metadata of the change and the hash of each segment, so a segment that compaction dropped doesn't stop the rest from being verified.
+
+### Protected notes
+
+The title and the content of a protected note are encrypted with the key of protected notes, as today, and that ciphertext is the value of the segment. A protected title is therefore encrypted twice.
+
+The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the key of the scope before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
+
 ### Blobs
 
-A blob is encrypted like a change. Its ID is `HMAC(key, hash of the content)`, so the relay can't confirm that it holds a known file. Blobs with the same content still share one ID inside a scope, but not across scopes.
+A blob is encrypted like a change. Its ID on the relay is `HMAC(scopeKey, local blobId)`, so the relay can't confirm that it holds a known file. Blobs with the same content still share one ID inside a scope, but not across scopes.
+
+The local blob ID is already a hash of the content: `hashedBlobId()` of the content, and for a protected blob of `PROTECTED_BLOB_PREFIX` and the decrypted content. Taking it as the input:
+
+*   **Keeps the deduplication of protected blobs.** A hash of their ciphertext would differ at every save, because of its random IV.
+*   **Reveals nothing new.** The relay doesn't have the key of the HMAC, so it can't test a guess of the content. It only learns which blobs are identical, and those already share one ID.
+*   **Lets a converted v1 document match its blobs** by the IDs that its devices already hold. See <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
 
 ## Pairing a device
 
@@ -46,4 +67,14 @@ If every device of a document is lost, its data is lost with them, unless a reco
 
 ## What the relay still sees
 
-The time and size of each change, how many registers it writes, which registers belong to the same entity, and the size of each scope. It doesn't see IDs, titles or content.
+The time of each change, the padded size of each segment, how many registers it writes, how often each register is written, which registers belong to the same entity, and the size of each scope. It doesn't see IDs, titles or content.
+
+## A relay in bad faith
+
+A relay can't read, forge or move values. It can still:
+
+*   Withhold or delay changes.
+*   Reject changes to slow a device down.
+*   Show different histories to different devices.
+
+Devices detect the last one by comparing the running hash of the log among themselves, for example when they pair or meet on the relay. A difference at the same sequence number means that the relay forked the log, and is reported to the user.

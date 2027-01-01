@@ -15,7 +15,7 @@ Sync v2 is built on `main` in small steps behind a flag, not on a branch that li
 
 ### 1\. The protocol library
 
-A new package, such as `packages/sync-protocol`: the format of changes, register keys, the rules for accepting and rejecting, compaction and delivery by scope. Plain TypeScript with an interface for storage, without any link to Trilium.
+A new package, such as `packages/sync-protocol`: the format of changes, register keys, encryption, the rules for accepting and rejecting, and the compaction of one document. Plain TypeScript with an interface for storage, without any link to Trilium, under Apache-2.0. See [Licensing](#licensing) below.
 
 ### 2\. The simulation
 
@@ -25,7 +25,7 @@ Every later step runs against it, so it comes early.
 
 ### 3\. The relay
 
-On top of step 1, in two hosts: `apps/server` behind the flag, and `apps/sync-relay-cloudflare` with a Durable Object and R2. Both pass the same contract tests.
+On top of step 1, in two hosts: `apps/server` behind the flag, as the relay of its own document, and `apps/sync-relay-cloudflare`, the relay of many documents, with Durable Objects and R2. Both pass the same contract tests.
 
 ### 4\. Crypto and device keys
 
@@ -47,6 +47,25 @@ _Convert this document to v2_: one device creates the document key and uploads t
 v2 becomes the default for new setups, with a migration and the pages of the _Trilium database format_. Existing documents can convert, and v1 stays for the others.
 
 Synchronization for several users comes after the branch for multiple users is merged. Steps 1 to 4 touch nothing that the branch changes, so they can start at once. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
+
+## Licensing
+
+Trilium is under AGPL-3.0-or-later, and the monorepo already has packages under other licenses, such as `trilium-backup-container` (MIT) and `share-theme` (Apache-2.0). Sync v2 uses three licenses:
+
+| Part | License | Reason |
+| --- | --- | --- |
+| `packages/sync-protocol`: the format of changes, messages, encryption, the client, the rules of one document | Apache-2.0 | Other clients can use it, and the AGPL app can include it. The patent grant matters for a library of protocol and crypto. |
+| The relay of one document in `apps/server` | AGPL-3.0-or-later | It is part of the server, which stays under the AGPL. |
+| `apps/sync-relay-cloudflare`: the relay of many documents, for several customers | FSL-1.1-ALv2 | Anybody can run it for themselves, but not offer it to others as a competing service. Each version becomes Apache-2.0 two years after its release. |
+
+*   **Individuals and organizations can run every part for their own use.** The FSL only forbids a competing use: offering the relay to others as a product or service.
+*   **The server stays a relay of one document**, like the sync server of v1, described under _One document on each sync server_ in <a class="reference-link" href="../../Synchronisation.md">Synchronisation</a>. The AGPL allows no further restriction, so the relay of many documents, which a hosted service needs, exists only under the FSL. A company that hosts a Trilium server for each customer can already do so today.
+*   **The Apache package imports nothing under the AGPL**, not even types from `@triliumnext/commons` or `@triliumnext/core`. Core depends on it, never the reverse.
+*   **The rules of Trilium features stay in core**, such as the merge of reminder labels and the check of notifications. They derive from AGPL code, and they aren't part of the protocol.
+*   **Contributions to the FSL relay need a contributor agreement** that lets the project license them, as the project must hold the rights to that code.
+*   **Each package states its license** in a `LICENSE` file and in the `license` field of its `package.json`. The README of the relay says that it is source-available, not open source.
+
+A license protects the code, not the protocol: anybody can write another relay from the Apache package and this documentation. The name and the logo of Trilium, in a trademark policy, and the official relay offered by default in the app protect the service more than the license.
 
 ## In the meantime
 

@@ -28,3 +28,9 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 *   **Moving a document** between a self-hosted relay and the Cloudflare relay, and whether a document can have two relays at different times.
 *   **A relay on a local network** run by a desktop app: discovery, and what happens when it is off.
 *   **The live layer** over a blind relay: collaborative editing needs the access of the scope, and its hash comparison stays possible, but the editor that saves must hold the key.
+
+## Setup
+
+*   **Pending blobs of the first upload.** What a device shows for a note whose blob the first device hasn't uploaded yet, and what happens if the first device is lost before it finishes.
+*   **Converting a v1 document** while a device is offline: how long the v1 sync server keeps serving the devices that haven't paired yet, and how the user learns which devices are left.
+*   **Reads in the base.** Whether other registers than `existence` need to be read dependencies, such as the `type` of a note for a write of its content.

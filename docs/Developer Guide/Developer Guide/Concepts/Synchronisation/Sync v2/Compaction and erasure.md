@@ -3,7 +3,7 @@ Every register write holds the whole new value, so the current state of a docume
 
 ## Compaction
 
-The relay keeps, for each register key, only the latest accepted write, and drops older changes once no device needs them. A change whose writes are all superseded disappears.
+The relay keeps, for each register key, only the latest accepted write, and drops the segments of older writes once no device needs them. A change whose segments are all dropped disappears. The signature of a change covers the hashes of its segments, so the segments that remain can still be verified.
 
 Compaction happens for each scope, and after a rotation of keys, a device uploads the compacted state encrypted with the new keys.
 
@@ -15,11 +15,52 @@ The compacted state is downloaded over HTTP, as a snapshot. In the <a class="re
 
 ## Deletions
 
-A deletion is a write of the `existence` register, a tombstone. The relay keeps it until the cursors of all registered devices have passed it, then drops it.
+Deleting a note writes "deleted" to its `existence` register. The note stays restorable, as today, and its registers are live data.
 
 ## Erasure
 
-Erasing a note deletes its writes and its blobs on the relay. In v1, the erasure of blobs isn't synchronized at all.
+Erasing an entity, after `eraseDeletedNotesAfterTimeInSeconds` or by hand, drops every segment of the entity and its unreferenced blobs on the relay. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 40 bytes. Erasing a note also erases its branches, attributes and revisions, each with a marker of its own.
+
+In v1, the erasure of blobs isn't synchronized at all.
+
+## Tombstones
+
+A marker is the tombstone of Sync v2. Unlike those of v1, described in <a class="reference-link" href="../Entity%20change%20tombstones.md">Entity change tombstones</a>, it is collected.
+
+### Why collection is safe
+
+*   **Holding old data resurrects nothing.** A device pushes only the changes of its outbox, never the rows it holds. A change also has the `existence` of every entity it writes in its base, so an edit of an erased entity is rejected.
+*   **The relay knows what each device has seen**, from the cursor of each device.
+*   **A new device starts from a snapshot**, which holds only live data.
+*   **No check compares tombstones.** The hash of the log is computed when a change is accepted, so dropping an old change doesn't alter it, and the state that devices compare holds only live registers.
+
+### Collection
+
+The relay drops a marker once the cursors of all active devices have passed it.
+
+### Leases
+
+A device that the relay hasn't seen for **90 days** is stale, and collection doesn't wait for it. Otherwise, a single lost phone would stop collection forever, as in v1. The list of paired devices shows a stale device, with a note that it downloads the document again when it returns.
+
+### The horizon
+
+The relay keeps a horizon: the highest sequence number whose markers it dropped. A push whose base has a sequence number below the horizon, for a register the relay doesn't know, comes from a stale device, and the relay rejects it as such. A base of 0 names a register that doesn't exist yet, so the relay still accepts the creation of an entity.
+
+### A stale device returns
+
+A stale device downloads a new snapshot, as in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>, and replaces its data with it. The changes in its outbox are then merged against the snapshot, like changes after any rejection. An edit of an entity erased in the meantime becomes a revision marked as a conflict, or a question to restore the entity. Nothing is lost without the user knowing, and nothing erased comes back by itself.
+
+### On the devices
+
+A device deletes the rows of an erased entity, and keeps no tombstone. Stale writes are rejected by the relay, so a local database doesn't grow with deletions.
+
+### Features that rely on tombstones
+
+A feature that needs to remember that something was removed stores it as live data, not as a tombstone. v1 notifications read the tombstones of erased generations in `classifyRaise()`, so that a dismissed notification isn't raised again. In Sync v2, a notification that was dismissed is a register with the generation up to which it was dismissed.
+
+### Converting a v1 document
+
+The first upload holds only live data, so converting a document drops all the tombstones of v1. A database with 165,000 entity changes for 12,000 live entities starts Sync v2 with about 12,000.
 
 ## The hash of the log
 

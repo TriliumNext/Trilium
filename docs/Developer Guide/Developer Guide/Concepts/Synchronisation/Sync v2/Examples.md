@@ -1,0 +1,169 @@
+# Examples
+These scenarios follow changes through Sync v2 step by step, with the values that each part sees. All of them use the same setup:
+
+*   Alice has a desktop app (device `D`) and the mobile app (device `P`).
+*   Her document is on the <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, in blind mode, with a single scope.
+*   The note `Kx8mW2pQr4Tn` has the title _Groceries_. The last write of its title has the sequence number 118.
+
+## A single change
+
+Alice renames the note to _Groceries for Saturday_ on her desktop, while her phone is connected.
+
+### 1\. The desktop saves the note
+
+`BNote.save()` writes the row and its entity change, as today. When the transaction commits, Sync v2 compares the old and the new row, finds that only the title differs, and adds a change to the outbox in the same transaction:
+
+| Field | Value |
+| --- | --- |
+| `clientChangeId` | `c_7Hq2vLm0` |
+| Register | `note:Kx8mW2pQr4Tn/title` |
+| Base | 118 |
+| Base value | _Groceries_ |
+| New value | _Groceries for Saturday_ |
+
+### 2\. The desktop builds the envelope
+
+A few seconds after the last local change, the desktop prepares the push:
+
+1.  The register key is `HMAC(documentKey, "note:Kx8mW2pQr4Tn/title")`, for example `a41f…`.
+2.  A random change key encrypts the value, padded to 64 bytes, with the register key, `D` and `c_7Hq2vLm0` as associated data.
+3.  The change key is encrypted with the key of the scope.
+4.  The device key of `D` signs the metadata and the hash of the segment.
+
+```json
+{
+    "type": "push",
+    "deviceId": "D",
+    "clientChangeId": "c_7Hq2vLm0",
+    "base": { "a41f…": 118, "e02c…": 7 },
+    "writes": [ "a41f…" ],
+    "entityHandles": [ "91bd…" ],
+    "scopes": [ "root" ],
+    "wrappedKeys": { "root": "…" },
+    "segments": [ { "registerKey": "a41f…", "nonce": "…", "ciphertext": "…" } ],
+    "minReaderVersion": "0.112.0",
+    "signature": "…"
+}
+```
+
+`e02c…` is the `existence` register of the note, which the change reads but doesn't write. See [Deleted while edited](#deleted-while-edited) below.
+
+### 3\. The relay accepts it
+
+The Durable Object of the document:
+
+1.  Checks the signature with the public key of `D`, and that `D` can write to the scope `root`.
+2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects.
+3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` to 342.
+4.  Adds the change to the running hash of the log.
+5.  Answers `D` with `{ "type": "accepted", "clientChangeId": "c_7Hq2vLm0", "seq": 342 }`, and sends the change to the other devices of the scope, here `P`.
+
+The relay never saw the title, the note ID or the field. It compared two register keys and two numbers. This costs one incoming message, a 20th of a request, and a few milliseconds.
+
+### 4\. The desktop confirms
+
+`D` removes the change from its outbox, and records 342 as the head of the title and as its cursor.
+
+### 5\. The phone applies it
+
+`P` receives change 342:
+
+1.  Verifies the signature of `D` against the list of paired devices.
+2.  Decrypts the change key with the key of the scope, then the segment. A wrong register key in the associated data would make this fail.
+3.  Writes the title to the note, records the head and sets its cursor to 342.
+4.  Emits `ENTITY_CHANGE_SYNCED`, so that Froca and the note tree show the new title.
+
+This takes less than a second after the push.
+
+### If the phone was offline
+
+When `P` connects again, it sends its cursor, for example 330. The relay sends the changes 331 to 342, and `P` applies them in order.
+
+## A conflict on the title that merges
+
+The desktop is offline on a train. Both devices start from the title _Groceries for Saturday_, at 342.
+
+*   On the phone, Alice writes _Groceries for Saturday (market)_. The relay accepts it as 343.
+*   On the desktop, she writes _Shared groceries for Saturday_. The change waits in the outbox, based on 342.
+
+When the desktop connects again:
+
+1.  It receives 343 and pushes its change, based on 342.
+2.  The relay rejects it: the head of the title is 343.
+3.  The desktop has three versions:
+
+| Version | Title |
+| --- | --- |
+| Base (from the outbox) | _Groceries for Saturday_ |
+| Accepted (343) | _Groceries for Saturday (market)_ |
+| Local | _Shared groceries for Saturday_ |
+
+4.  The phone added text at the end, and the desktop changed the start. The edits don't overlap, so the merge by characters gives _Shared groceries for Saturday (market)_.
+5.  The desktop writes the merged title locally, and pushes it based on 343. It is accepted as 344, and the phone shows the merged title.
+
+Nobody is asked anything, and nothing is lost.
+
+## A conflict on the title that doesn't merge
+
+Both devices start from _Groceries_, at 118.
+
+*   The phone writes _Groceries for Saturday_, accepted as 119.
+*   The desktop, offline, writes _Shopping list_.
+
+Both edits replace the same word, so they overlap. The desktop:
+
+1.  Keeps _Groceries for Saturday_ as the title, as it was accepted first.
+2.  Saves _Shopping list_ in a revision of the note, marked as a conflict. Revisions are only added, so this is an ordinary change, accepted at once.
+3.  Shows a notification: _The title of "Groceries for Saturday" was changed on another device. Your version is kept in the revisions._
+
+## A conflict in the content of a code note
+
+A script note has this content, as the blob `B1`, at 500:
+
+```javascript
+const total = items.length;
+log(`Items: ${total}`);
+return total;
+```
+
+*   The phone changes the second line to ``log(`Shopping items: ${total}`);``. It uploads the blob `B2`, and the change of `content` to `B2` is accepted as 501.
+*   The desktop, offline, changes the first line to `const total = items.filter(i => !i.done).length;`, with the blob `B3`.
+
+The desktop's change, based on 500, is rejected. The desktop:
+
+1.  Downloads `B2`, and takes `B1` as the base, as the outbox names it.
+2.  Merges by lines: the phone changed line 2, the desktop line 1.
+
+```javascript
+const total = items.filter(i => !i.done).length;
+log(`Shopping items: ${total}`);
+return total;
+```
+
+3.  Uploads the merged content as the blob `B4`, and pushes the change of `content` to `B4`, based on 501. The relay accepts it only once `B4` is stored.
+
+`B3` is never referenced by an accepted change, so the relay erases it.
+
+If both devices had changed the same line, the merge would keep the accepted content, and save the desktop's version as a revision marked as a conflict.
+
+## Deleted while edited
+
+The phone deletes the note. The desktop, offline, edits its content.
+
+The deletion writes the `existence` register, and the edit writes `content`. Different registers don't conflict, so the heads alone would accept both, and the edit would go to a deleted note. For this reason, a change has every entity it writes in its base with the `existence` register of that entity, even when it doesn't write it. A change that creates a note under a parent also has the `existence` of the parent in its base.
+
+1.  The deletion is accepted as 610, and the head of `existence` becomes 610.
+2.  The desktop's edit has `existence` at 7 in its base, so the relay rejects it.
+3.  The desktop shows: _"Groceries for Saturday" was deleted on another device._ with _Restore_ and _Discard my changes_.
+4.  _Restore_ pushes a change that writes `existence` and `content`, based on 610. _Discard my changes_ keeps the note deleted, and saves the edit in a revision of the deleted note, which can still be restored from _Recent changes_.
+
+## Two moves that would form a cycle
+
+The notes _Projects_ and _Archive_ are both children of the root. At the same time, the phone moves _Archive_ under _Projects_, and the desktop moves _Projects_ under _Archive_.
+
+Each move writes the `placement` of its own branch, and also the `tree` register of the document.
+
+1.  The phone's move is accepted as 700, and the head of `tree` becomes 700.
+2.  The desktop's move, with `tree` at 699 in its base, is rejected.
+3.  The desktop applies 700, and checks its move again: _Projects_ under _Archive_, which is now under _Projects_, would be a cycle.
+4.  The desktop drops its move, and shows: _"Projects" wasn't moved, as "Archive" was moved under it on another device._

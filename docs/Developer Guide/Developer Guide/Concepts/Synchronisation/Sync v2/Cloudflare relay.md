@@ -23,7 +23,9 @@ flowchart LR
 | `writes` | `seq`, `registerKey` |
 | `heads` | `registerKey`, `seq` |
 | `entity_scopes` | `entityHandle`, `scopeId` |
-| `devices` | `deviceId`, `publicKey`, `revoked` |
+| `devices` | `deviceId`, `publicKey`, `revoked`, `lastSeen` (for the lease of 90 days) |
+| `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
+| `state` | `horizon`, the highest sequence number whose markers were collected |
 | `device_scopes` | `deviceId`, `scopeId`, `canWrite`, `cursor` |
 | `blobs` | `blobId`, `size`, `refs` |
 
@@ -52,6 +54,10 @@ Long polling costs more on Cloudflare: every poll is a request, and a waiting re
 ## Deployment
 
 The relay is deployed to the Cloudflare account of the user from a template, at no cost to the project. As the content is encrypted from end to end, a service hosted by the project is possible too.
+
+## License
+
+The relay is under FSL-1.1-ALv2, not the AGPL of Trilium: anybody can deploy it for their own use, but nobody can offer it to others as a competing service. Each version becomes Apache-2.0 two years after its release. Contributions need a contributor agreement. See _Licensing_ in <a class="reference-link" href="Development%20plan.md">Development plan</a>.
 
 ## Trilium without a server
 
