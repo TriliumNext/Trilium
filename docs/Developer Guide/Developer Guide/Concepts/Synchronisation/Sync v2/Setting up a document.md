@@ -12,7 +12,7 @@ The first device then:
 
 1.  Creates a random document ID, its own device keys, the name key of the document, and the scope key of the scope `root`. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 2.  Registers the document and its public keys on the relay, as the first entry of the list of devices.
-3.  Uploads the current state as the start of the log: the latest value of each register, encrypted as described in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. For a new, empty document, this is the hidden subtree and the synced options.
+3.  Uploads the current state as the start of the log: the latest value of each register, encrypted as described in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. For a new, empty document, this is the hidden subtree and the synced options. It is uploaded as files, as described under _Large changes_ in <a class="reference-link" href="Transport.md">Transport</a>.
 4.  Uploads the blobs in the background.
 
 ### Blobs of the first upload

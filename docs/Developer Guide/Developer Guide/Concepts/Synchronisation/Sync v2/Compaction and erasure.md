@@ -29,7 +29,40 @@ Deleting a note writes "deleted" to its `existence` register. The note stays res
 
 ## Erasure
 
-Erasing an entity, after `eraseEntitiesAfterTimeInSeconds` or by hand, drops every segment of the entity on the relay, and with them the chunks that no other segment names. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 40 bytes. Erasing a note also erases its branches, attributes and revisions, each with a marker of its own.
+Erasing an entity, after `eraseEntitiesAfterTimeInSeconds` or by hand, is a change like any other, but with a list of entities instead of values. Once it is accepted, the relay drops every segment of the entity, and with them the chunks that no other segment names. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 40 bytes. Erasing a note also erases its branches, attributes, revisions and attachments, each with a marker of its own.
+
+### The change that erases
+
+```
+{
+    deviceId, clientChangeId, counter, log, seen, scopes, checks, …
+    base: { the existence register of each entity → seq },
+    erases: [ HMAC(nameKey, entityId), … ],
+    signature
+}
+```
+
+It has no segments. The relay and the devices treat it as a write of every register in its base, so the usual rules protect it:
+
+*   **The base holds the `existence` of each entity.** If another device restored the note in the meantime, this register was written, and the relay rejects the erasure.
+*   **The last read must not be later than `seen`**, as for a deletion. If another device added something to the note, the erasure is rejected as well.
+*   **An unused attachment** isn't deleted before it is erased. Its erasure therefore also has `scheduledErasure` in its base. If another device uses the attachment again, this register was written, and the attachment stays.
+*   **It is signed and has a counter**, so a relay can't make up an erasure or send an old one again. See _Checking each change_ in <a class="reference-link" href="Checks.md">Checks</a>.
+
+After a rejection, the device applies what it missed, and erases what is still due. The user isn't told.
+
+The relay must know which registers belong to an entity, to drop their segments. It learns this from `entityHandles`, which names the entity of each write.
+
+### Who erases
+
+Each device that can write to the scopes of an entity checks from time to time what is due, as today. It no longer deletes the rows at once, but pushes the change, and deletes them when it is accepted:
+
+*   **Only a device that is connected and has received all changes** erases. A device that returns after a week first receives the erasures of the others, and usually finds nothing left to do.
+*   **It waits a random time of up to an hour.** One device then usually erases for all. If two do it at the same time, the second is rejected and drops its change, as the entities are already gone.
+*   **The time counts from the deletion**, but at the earliest from when this device received it. A device with a wrong clock could otherwise write a deletion dated years ago, which the others would erase at once.
+*   **Erasing by hand**, such as _Erase deleted notes now_, pushes the same change at once. Offline, it waits in the outbox, and the rows stay until it is accepted.
+
+Blobs on a device aren't erased with a change. Each device deletes the local blobs that nothing uses any more, which doesn't concern the others, as a blob isn't an entity in Sync v2.
 
 In v1, the erasure of blobs isn't synchronized at all.
 

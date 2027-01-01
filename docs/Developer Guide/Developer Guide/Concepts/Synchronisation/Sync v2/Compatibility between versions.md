@@ -42,7 +42,7 @@ A migration of the **data** changes notes, attributes or synced options. As toda
 *   **It gives the same result on every device.** An entity that it creates has a fixed ID, made of the number of the migration and of what it was created from. If two devices run the same migration on the same data, their values are equal, and nothing is left to push for the second one. With random IDs, each of them would add its own copy of an attribute.
 *   **An edit wins over a migration.** If the relay rejects a migrated value because of an edit, the device takes the edit and migrates it again. This is never shown as a conflict.
 *   **It can run again on a few entities.** An older device keeps sending data in the old format. Each change has a `dataVersion`, the number of the last data migration of its device. A device with a newer one runs the migrations in between on the entities of the change, and pushes the result.
-*   **It uses the layer that saves entities.** An `UPDATE` in SQL, as in many migrations of today, doesn't reach the outbox. See <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
+*   **It runs after the migrations of the schema**, once the triggers that fill the outbox exist. An `UPDATE` in SQL that runs before them doesn't reach the outbox. See <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 *   **It writes one change for each note**, so that an edit of one note doesn't reject the migration of all others.
 
 Older devices receive the migrated data too. If they can't read it, the migration raises the `minReaderVersion` of its changes.

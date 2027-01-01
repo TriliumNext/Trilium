@@ -43,7 +43,7 @@ The device keeps the counter for each other device and scope, as the scopes have
 
 ## The log hash
 
-Each scope has a chain of hashes. Each accepted change, and each erasure, adds one:
+Each scope has a chain of hashes. Each accepted change adds one. An erasure is a change too:
 
 ```
 logHash(n) = hash( logHash(n - 1), seq, hash of the signed part of the change )
@@ -99,7 +99,7 @@ Each device keeps a table with the head, the change that wrote it, the hash of t
 
 A difference has one of these causes:
 
-*   **A change that didn't reach the outbox**, because some code wrote to the database without the layer that records changes. Several places use SQL directly today, such as `sortNotes()`.
+*   **A change that didn't reach the outbox**, because another program wrote to the database, Trilium ran without Sync v2, or a row was deleted without an erasure. Trilium's own SQL is found by triggers. See _Finding what was written_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 *   **A value that was written wrongly**, because of a bug in the code that applies changes.
 *   **Damaged data.**
 

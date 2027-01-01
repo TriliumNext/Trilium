@@ -100,7 +100,7 @@ Two devices wrote the same register. The resolution depends on the register:
 | An option with a single value | The same as for a label |
 | An option with a list, such as `languages` | A three-way merge by element: what each device added or removed is applied. |
 | Several options that belong together, such as those of the password | The change is dropped as a whole, and the user is told. |
-| `position` and `scheduledErasure` | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
+| `position`, `dates` and `scheduledErasure` | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
 | `extractedText` | The text that belongs to the current `content` stays, or the accepted one if both do. Nobody is told. |
 
 ### Content
@@ -148,6 +148,7 @@ One change writes a register that the other one reads. In practice, this registe
 | The protection of a note | Its title or content, or a new revision or attachment | The device encrypts its values with the key of protected notes, and pushes the change again, without asking. This needs the protected session. |
 | A new value of an attribute, or a new title or content of an attachment | The deletion of it | The edit wins, and the user is told. |
 | The deletion of an ETAPI token, or a new name of it | The other of the two | The deletion wins, as it revokes access. |
+| A new position of a note | A note placed next to it, or the other way round | The device chooses the position again if it is needed, and pushes the change again, without asking. |
 | A new scope for a note | Something new in the note | The device adds the scope to its change, and pushes it again, without asking. |
 
 In both orders, the edit isn't lost without the user knowing.
@@ -173,7 +174,21 @@ The edit wins because a deletion can be repeated with one click, and because a s
 
 ### Positions
 
-A branch gets a fractional position, a string key between those of its neighbors. Inserting a note or changing its position writes the `position` register of an existing branch, or the registers of a new one, and nothing of the other children, so two devices can add notes under the same parent, or reorder different ones, without a conflict. `note_reordering`, which writes the positions of all children, goes away.
+A position stays an integer, as in the `notePosition` column, in ETAPI and in scripts. What changes is that only the branches that move are written:
+
+*   **At the end**, a note gets the position of the last one plus 10, as today.
+*   **Between two notes**, it gets a position in the middle, such as 15 between 10 and 20. Today, all notes after it move by 10.
+*   **Before the first one**, it gets the position of the first one minus 10.
+*   **If there is no space**, such as between 11 and 12, the device spreads as few of the neighbors as needed, and writes their positions in the same change.
+*   **Sorting** a parent writes only the positions of the notes that are out of order. A new note in a sorted parent is therefore one write.
+
+Two devices can therefore add notes under the same parent, or reorder different ones, without a conflict. `note_reordering`, which writes the positions of all children, goes away.
+
+A new position only makes sense between its neighbors. The change therefore reads their `position` registers, or that of the last note if the note is added at the end. If another device moved or spread one of the neighbors in the meantime, the change is rejected. The device then chooses a position between the neighbors as they are now, next to the same note if it is still there, and pushes the change again. Nobody is asked or told.
+
+The other order works in the same way: if a device moves a note next to which another device has just put one, the move is rejected once, and pushed again.
+
+A position set by ETAPI or by a script is written as it is, and reads nothing.
 
 Two devices that insert at the same place can choose the same position. Branches with the same position are ordered by their note ID, so all devices show the same order.
 

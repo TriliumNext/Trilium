@@ -5,13 +5,13 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 
 | Entity | Registers |
 | --- | --- |
-| Note | `title`, `type` and `mime` together, `content` (the blob and its chunks on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `existence` |
+| Note | `title`, `type` and `mime` together, `content` (the blob and its chunks on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `dates`, `existence` |
 | Branch | `position`, `prefix`, `existence`. The note and the parent identify the branch, so they never change. |
 | Attribute (label or relation) | `value`, `position`, `existence`. The type, the name and whether it is inheritable never change: a new one of these is a deletion and a creation. |
-| Attachment | `title`, `role` and `mime` together, `content`, `extractedText`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `existence`. The owner, a note or a revision, never changes. |
+| Attachment | `title`, `role` and `mime` together, `content`, `extractedText`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `dates`, `existence`. The owner, a note or a revision, never changes. |
 | Synced option | `value`. Device options never leave the device. |
-| ETAPI token | `name`, `tokenHash`, `existence` |
-| Revision | `description`, `title`, `content`, `protection`, `existence`. Only the description is edited. The title and the content change only when the note is protected or unprotected. |
+| ETAPI token | `name`, `tokenHash` and the creation date together, `existence` |
+| Revision | `description`, `title`, `content`, `protection`, `existence`, and `origin`: its source and its dates, written once. Only the description is edited. The title and the content change only when the note is protected or unprotected. |
 | Notification | One register for each generation, its marks and its private text, all written once, and the dismissed generation of each notification. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
 | Record of a notification channel | `content` |
 
@@ -22,6 +22,17 @@ The list of recent notes isn't synchronized, as today.
 A new title on one device and new content on another are then two writes to different registers, and don't conflict.
 
 State that belongs to a device or a user, such as whether a branch is expanded, isn't a register of the entity. It stays on the device, or becomes a register of the user.
+
+### Dates
+
+A modification date changes with every edit. If it were a register, a new title on one device would conflict with new content on another. The dates are therefore not written on their own:
+
+*   **Each value carries the time at which it was written**, in UTC and in the local time of its device. It is inside the encryption.
+*   **The modification date of an entity is the time in its latest write**, by the order of the relay, not by the clocks. All devices therefore show the same date. For a note, the writes of `title`, `type` and `mime`, `protection` and `content` count, as today. For an attribute, a branch or an option, all writes count. Writes that still wait in the outbox are the latest.
+*   **The `dates` register holds the creation date**, and is written with the entity. It can also hold a modification date that was set on purpose, as by an import or by `setDateCreatedAndModified()`. That date counts until a later change writes the entity.
+*   **Two values that differ only in their time are equal.** If two devices write the same title, nothing is left to push for the second one. The hash of the decrypted value in the table of registers also leaves the time out.
+
+The columns in the database stay as they are. A device fills them when it applies a change.
 
 ### Choosing registers
 
@@ -76,6 +87,7 @@ A change is a group of register writes that must succeed or fail together. Creat
     seen: seq,
     writes: [ registerKey, … ],
     entityHandles: [ HMAC(nameKey, entityId), … ],
+    erases: [ HMAC(nameKey, entityId), … ], only for an erasure,
     scopes: [ scopeId, … ],
     changeKeys: [ { scopeId → { generation, change key encrypted with the scope key } }, … ],
     segments: [ { registerKey, changeKey: index in changeKeys, chunks: [ chunkId, … ], nonce, ciphertext }, … ],
@@ -91,7 +103,8 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below. If the device itself wrote the register in a change that isn't accepted yet, the entry names that change instead. See [Changes that wait in the outbox](#changes-that-wait-in-the-outbox) below.
 *   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   `segments` holds one encrypted value for each write. `changeKeys` holds the keys that open them: one for each note that the change writes, encrypted for each scope that holds the note. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
-*   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+*   `entityHandles` lets the relay know to which entity each write belongs, in the order of `writes`, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+*   `erases` names entities that are erased. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 *   `chunks` lists the chunks that the value of the segment needs, which only a `content` register has. The relay accepts the change only when all of them are stored.
 *   `recovers` names the position that a write had before the relay was restored from a backup, so that several devices can bring back the same write. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `dataVersion` is the number of the last data migration that the device has run. A device with a newer one migrates the values that it receives. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
@@ -112,6 +125,8 @@ A change reads the `existence` of everything that must not be deleted for the ch
 | A new relation, or a new target of a relation | The target note as well, if the device holds it |
 | A branch: a new note, a clone, a move or a new position | The note and its parent. For a move, the new parent. |
 
+A change that puts a note between its siblings also reads the `position` of the sibling before and the one after. See _Positions_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+
 A change that adds an entity to a note, such as a child, an attribute or an attachment, also reads the `scopes` of that note. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 
 A change that writes the title, the content or the extracted text of a note, a revision or an attachment, also a new one, reads the `protection` of the note. Otherwise, it could add readable text to a note that another device protected in the meantime.
@@ -126,7 +141,7 @@ With one ciphertext for the whole change, the relay couldn't drop an old value w
 
 ## On a replica
 
-*   **Writing.** The layer that saves entities compares the old and the new row, and writes one change with the registers that differ into an outbox, in the same transaction as the entity.
+*   **Writing.** At the end of a transaction, the device compares the rows that were touched with their old versions, and writes one change with the registers that differ into an outbox, in the same transaction. See [Finding what was written](#finding-what-was-written) below.
 *   **A protected title is compared decrypted.** `getPojoToSave()` encrypts the title again at each save, with a new random IV, so the stored title differs even if the user only edited the content. If the decrypted title is the same, the old ciphertext must be kept. Otherwise, every save of a protected note would write `title`, and conflict with a new title on another device.
 *   **A transaction is one change.** Everything saved in one transaction goes into the same change. `moveBranchToNote()` saves the new branch and deletes the old one separately, and a script can call it without a transaction, so it must open one of its own.
 *   **A table of registers.** The device keeps the head of each register and two hashes, from which it takes the base of a change and computes the checks. See <a class="reference-link" href="Checks.md">Checks</a>.
@@ -135,6 +150,39 @@ With one ciphertext for the whole change, the relay couldn't drop an old value w
 *   **A pending write isn't overwritten.** If an accepted change writes a register that also has a write in the outbox, the device keeps the local value in the database, and stores the accepted value and its sequence number in the outbox, for the merge.
 *   **Applying.** A replica checks accepted changes and applies them in the order of the relay, without writing changes of its own, and emits the same `ENTITY_CHANGE_SYNCED` and `ENTITY_DELETE_SYNCED` events as today. Froca and the interface stay as they are.
 *   **Applying verifies, but decides nothing.** The device first checks that the relay was right to accept the change, as described in <a class="reference-link" href="Checks.md">Checks</a>. Apart from pending writes, it then writes the values in order. Every rule that merges or chooses a value runs before a change is accepted, so devices with different versions can't disagree.
+
+### Finding what was written
+
+Hooking into `save()` isn't enough, as some of Trilium writes with SQL directly:
+
+| Code | What it writes |
+| --- | --- |
+| `sortNotes()`, `moveBranchBeforeNote()`, `moveBranchAfterNote()`, `cloneNoteAfter()` and the creation of a note after another one | The positions of siblings |
+| The consistency checks | Repaired names and blob IDs |
+| `setDateCreatedAndModified()` | Dates |
+| The extraction of text | `blobs.textRepresentation` |
+| Scripts, through `api.sql` | Anything |
+
+Triggers of SQLite find all of these. They only note which row was touched, and its old values:
+
+1.  While Sync v2 is enabled, the device creates a `TEMP` trigger for `INSERT`, `UPDATE` and `DELETE` on each table with synchronized entities. The first time that a transaction touches a row, the trigger writes its key and its old values to the table `sync2_touched`. For a blob, it writes only the key.
+2.  At the end of the outermost transaction, before the commit, `transactional()` and `transactionalAsync()` compare these rows with their current versions, write the change with its base values into the outbox, and empty the table.
+3.  A statement outside a transaction leaves its entry in the table. It is handled by the next transaction, and at the latest before the next push.
+
+*   **`TEMP` triggers belong to the connection.** They aren't part of the database file, so they need no migration, and disappear when v2 is disabled.
+*   **Applying a change from the relay** touches rows too. The device first handles the entries that are already in the table, then applies the change, and empties the table without writing a change of its own.
+*   **A column without a register**, such as `isExpanded`, makes no difference, so nothing is written.
+*   **A row that is gone is never taken for an erasure.** If a script or a bug deleted it, nothing is pushed, and the local check reports it. Otherwise, one wrong `DELETE` would erase the notes on every device. `erase.ts` no longer deletes rows itself: it writes an erasure into the outbox, and the rows are deleted once it is accepted. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
+*   **Old blobs must outlive the transaction.** `deleteBlobIfNotUsed()` runs before the outbox is written. It must therefore also keep the blobs that `sync2_touched` names, or a later merge has no base.
+*   **The rows show what was written, not why.** The reads of `existence` and `protection` follow from the rows. Code that depends on something else must name it during the transaction, such as the neighbors of a position. In the same way, `setDateCreatedAndModified()` must say that it sets a date on purpose, as every save changes `dateModified`.
+
+Three details of SQLite matter, which a test with SQLite 3.54 confirmed:
+
+*   **The trigger must not use `INSERT OR IGNORE`** to keep the first version of a row. `upsert()` saves entities with `ON CONFLICT … DO UPDATE`, and this clause replaces the one in the trigger. Saving the same note twice in one transaction would then fail. `INSERT … SELECT … WHERE NOT EXISTS` works.
+*   **A table that a migration creates again loses its triggers**, so they are created after the migrations.
+*   **`INSERT OR REPLACE` hides the old values**, as it doesn't run the trigger for `DELETE` by default. Trilium uses it only for `entity_changes`, but a script can use it too. The device then still finds the registers that changed, by the hashes in its table of registers, but a later merge has no base.
+
+Two cases remain, which the local check finds: another program that writes to the database file, and Trilium started without v2. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 ## Changes that wait in the outbox
 

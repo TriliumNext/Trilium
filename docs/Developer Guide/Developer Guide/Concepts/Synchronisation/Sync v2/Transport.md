@@ -91,6 +91,19 @@ v1 only needs plain HTTP requests, so a setup that synchronizes today must keep 
 
 On the Cloudflare relay, the fallback costs more than the WebSocket, as every waiting request is billed and keeps the Durable Object awake. It is therefore only the fallback.
 
+## Large changes
+
+Most changes write a few registers. Some write thousands: the first upload of a document, an import, the protection of a subtree or a return to a backup. They don't go over the WebSocket:
+
+1.  The device writes the signed change with its segments to a file, and uploads it over HTTP, as it does with a chunk.
+2.  It pushes a message that names the file.
+3.  The relay checks the change as usual, and accepts or rejects it as a whole. The segments stay in the file.
+4.  In the stream, the other devices receive the name of the file, and download it.
+
+A device does this for a change with more than 500 registers. What doesn't have to be accepted as a whole is split into several changes, such as the first upload, with at most 1,000 registers in each. One file can hold several changes. Segments that go to different scopes are in different files, so that a device downloads only what it can open.
+
+On the Cloudflare relay, this is also what keeps a large change within the Free plan. See <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>.
+
 ## Blobs
 
 Blobs don't travel over the WebSocket.

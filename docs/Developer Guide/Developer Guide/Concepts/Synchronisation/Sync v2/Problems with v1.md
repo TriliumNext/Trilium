@@ -48,7 +48,7 @@ Much of `sync.ts` exists to find devices that differ after the fact: the content
 | Conflicts by `utcDateChanged` | The order of the relay, and merges by the device that caused the conflict |
 | Rows as the unit of conflict | Registers |
 | Sector hashes and repair loops | A log hash and a state hash, which only find bugs, damage and a relay in bad faith |
-| `note_reordering` | Fractional positions, written for one branch at a time |
+| `note_reordering` | A `position` register for each branch, written only for those that move |
 | Blob erasure on each device | Erasure on the relay |
 | The same `syncVersion` everywhere | A minimum version for each change |
 | `documentSecret` | A key for each device |

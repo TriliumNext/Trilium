@@ -343,6 +343,26 @@ The last row needs a rule of its own. The revision is new, so it writes no regis
 | --- | --- | --- | --- |
 | Extracts the text of an image by OCR | Extracts the text of the same image | Edit conflict on `extractedText` | The text of the phone stays. Nobody is told, as the desktop can extract it again. |
 
+### Positions
+
+_Groceries_ is at 10 and _Recipes_ at 20, under the same parent.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Adds _Holiday_ between them, at 15 | Adds _Ideas_ between them, at 15 too | None | Both are at 15, and ordered by their note ID on every device. |
+| Adds _Holiday_ at the end, at 30 | Adds _Ideas_ at the end, at 30 | None | The same |
+| Moves _Recipes_ to the top, at 0 | Adds _Ideas_ between them, at 15 | Dependency conflict on the `position` of _Recipes_ | The desktop puts _Ideas_ after _Groceries_ again, and pushes it without asking. |
+
+### Erasures
+
+_Old list_ was deleted a month ago, and is due to be erased.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Erases it | Erases it | The `existence` in the base is gone | The desktop drops its change, as nothing is left to erase. |
+| Restores it from _Recent changes_ | Erases it | `existence` was written | The note stays. Nobody is told. |
+| Erases it | Restores it, offline | The `existence` in the base is gone | The desktop still holds the note, and asks whether to create it again. |
+
 ### Notifications
 
 Both devices show a reminder for _Groceries_ at 18:00. The ID of a notification is made of its name and its time, so both create the same one.

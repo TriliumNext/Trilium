@@ -30,8 +30,8 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **Moving a document** between a self-hosted relay and the Cloudflare relay, and whether a document can have two relays at different times.
 *   **A revoked device after a restore.** It can connect to a restored relay until a device that knows of the revocation connects. The relay could accept only the device of the person who restores it until the list of devices was checked, but a host that went back by itself isn't noticed in time.
-*   **The size of a return to a backup.** As one change, it is complete or doesn't happen at all, but it can be larger than a change is allowed to be. As several changes, other devices see states in between.
-*   **Who signs an erasure.** A change is signed by its device, but the format of an erasure isn't defined yet. Without a signature, a relay in bad faith could erase entities on all devices.
+*   **The largest change.** A large change is uploaded as a file, so that it can still be accepted as a whole. How large it can be needs a measurement on the Cloudflare relay. Above that, a return to a backup or the protection of a large subtree would need several changes, and other devices would see states in between.
+*   **The cost of the triggers.** How much they slow down an import of thousands of notes, and whether they behave the same in `better-sqlite3` and in the SQLite of the standalone version.
 *   **Checks with several users.** In trusted mode, a member receives only what they can see, so the hashes of two members of the same scope differ. Each of them could be checked against the server only.
 *   **A relay on a local network** run by a desktop app: discovery, and what happens when it is off.
 *   **The live layer** over a blind relay: collaborative editing needs the access of the scope, and its hash comparison stays possible, but the editor that saves must hold the key.

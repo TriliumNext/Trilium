@@ -23,7 +23,8 @@ flowchart LR
 | `changes` | `seq`, `deviceId`, `clientChangeId`, `signedPart`, `signature`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again. Kept until all active devices that receive it have passed it, and as long as one of its segments is stored. |
 | `change_keys` | `seq`, `index`, `scopeId`, `generation`, `encryptedKey`. A move to another scope adds rows. |
 | `segments` | `seq`, `registerKey`, `changeKey` (the index in `change_keys`), `nonce`, `ciphertext`. A row is deleted when a later write replaces it. |
-| `heads` | `registerKey`, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
+| `heads` | `registerKey`, `entityHandle`, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
+| `head_pages` | `prefix` (the first byte of the register keys), `page`: the same data as in `heads` for all registers of a file, with the place of each segment in it, the scopes of its entity and the chunks that it names. A row in another table replaces an entry of a page. |
 | `scope_log` | `scopeId`, `seq`, `logHash`, kept until all active devices have passed it |
 | `entity_scopes` | `entityHandle`, `scopeId` |
 | `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey`, and the previous generation encrypted with this one |
@@ -41,9 +42,27 @@ A Durable Object with WebSockets is billed as follows, according to the [pricing
 *   A connection costs one request.
 *   Twenty incoming messages cost one request. Outgoing messages and protocol pings are free.
 *   An object that is idle and can hibernate isn't billed for its duration, even with open WebSockets. Only the time spent handling a message counts, at 128 MB.
-*   The Free plan includes 100,000 requests and 13,000 GB-s a day.
+*   The Free plan includes 100,000 requests, 13,000 GB-s and 100,000 rows written a day. Deleting a row counts as a write.
 
 For a person with three devices, about 100 connections and 600 pushes a day cost about 130 requests and 4 GB-s a day, well within the Free plan. On a hosted service, storage costs the most, not requests or duration.
+
+### Rows written
+
+Of these limits, the rows are the first that a document can reach. The numbers below are estimates:
+
+| What | Rows written |
+| --- | --- |
+| An ordinary change, with the last reads, the cursors and its later deletion | About 20 |
+| 600 changes on one day | About 12,000 |
+| The first upload of 12,000 entities with 48,000 registers, if each register had its own rows | More than 100,000 |
+| The same first upload from files | About 1,000 |
+
+Going over the limit stops more than the writes: until midnight UTC, no Durable Object of the account can start, so the devices can't even receive changes. The relay therefore does two things:
+
+*   **It doesn't store a large change row by row.** The segments stay in the file in R2. The heads, the scopes and the names of the chunks go into 256 pages, one for each first byte of a register key, so a file with any number of registers writes at most 256 rows for them. The chunks of such a file get no rows either: the relay looks in R2 whether one is stored. To look up a head, the relay reads one row of `heads` and one page.
+*   **It counts the rows it writes**, and refuses pushes before it reaches the limit, with the time at which it accepts them again. The devices keep their changes in the outbox, still receive what was accepted before, and tell the user. As the limit applies to the account, other Durable Objects of the user count too, which the relay can't see.
+
+From time to time, the relay writes the current segments of its rows and files into new files. It deletes the old files once all active devices have passed the changes in them. These files are also the snapshot for new devices.
 
 ## Rules that keep it cheap
 
@@ -70,4 +89,4 @@ The standalone version, served from Cloudflare Pages and synchronizing with this
 
 ## Limits to check
 
-Before the relay is built, check the current limits: the storage of a Durable Object, the size of a WebSocket message, the CPU time of a request and the quotas of the Free plan.
+Before the relay is built, check the current limits, and measure the numbers of rows above: the storage of a Durable Object, the size of a WebSocket message, the CPU time of a request and the quotas of the Free plan.
