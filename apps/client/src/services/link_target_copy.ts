@@ -1,6 +1,6 @@
 import type FNote from "../entities/fnote.js";
 import contextMenu from "../menus/context_menu.js";
-import { copyWhenReady, toReferenceLinkHtml } from "./clipboard_ext.js";
+import { copyWhenReady, getPortableNoteHref, toReferenceLinkHtml } from "./clipboard_ext.js";
 import { t } from "./i18n.js";
 import type { LinkTarget } from "./link_targets.js";
 import { getNoteShareLink, getSharedPageLink } from "./share_link.js";
@@ -45,18 +45,19 @@ export function showTargetReferenceMenu(e: MouseEvent, source: TargetReferenceSo
 }
 
 /**
- * Gives the target a reference where it needs one, and copies a reference link to it. Call it
- * synchronously from the user's action, which allows the clipboard write.
+ * Gives the target a reference where it needs one, and copies a reference link to it, whose
+ * address another application can open, as is the plain text. Call it synchronously from the
+ * user's action, which allows the clipboard write.
  */
 export function copyTargetReference(source: TargetReferenceSource) {
     const content = linkToTarget(source).then((target) => {
         if (!target) {
             return null;
         }
-        const href = `#${target.createLinkPath()}`;
+        const address = getPortableNoteHref(`#${target.createLinkPath()}`);
         const title = source.title ?? source.note.title;
         const text = target.title ? `${title} - ${target.title}` : title;
-        return { html: toReferenceLinkHtml(href, text), text: href };
+        return { html: toReferenceLinkHtml(address, text), text: address };
     });
     void copyWhenReady(content, { isHtml: true });
 }

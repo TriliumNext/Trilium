@@ -392,6 +392,30 @@ describe("useBoardDrag, carrying a card", () => {
         expect(calls.end).toHaveLength(0);
     });
 
+    it("still carries the card for a finger that trembles as it rests", () => {
+        setup();
+
+        press(card("n1"), 100, 100, "touch");
+        move(104, 103, "touch");
+        act(() => { vi.advanceTimersByTime(500); });
+
+        expect(calls.start).toHaveLength(1);
+    });
+
+    it("scrolls a column back that lifting its card out has shortened", () => {
+        const layout = [ Array.from({ length: 10 }, (_, index) => `c${index + 1}`), [ "n3" ] ];
+        setup({ layout, scrollTop: 120 });
+        const area = board.querySelector<HTMLElement>(".board-column-content");
+        if (!area) throw new Error("expected the card area");
+
+        // In the middle of the column, away from the edges that scroll it.
+        press(card("c5"), 50, 170);
+        move(60, 170);
+        area.scrollTop = 70;
+        act(() => { vi.advanceTimersByTime(20); });
+        expect(area.scrollTop).toBe(120);
+    });
+
     /** The same press carries the card, so the menu it would otherwise open is left out. */
     /** A press that never became a drag is a click, and the click has to reach what was pressed. */
     it("takes the pointer only once something is being carried", () => {
@@ -516,6 +540,21 @@ describe("useBoardDrag, carrying a card", () => {
         const swallowed = new Event("contextmenu", { bubbles: true, cancelable: true });
         act(() => { element.dispatchEvent(swallowed); });
         expect(swallowed.defaultPrevented).toBe(true);
+    });
+
+    it("stops the page from scrolling only once a finger carries a card", () => {
+        setup();
+        const scrollStopped = () => {
+            const touch = new Event("touchmove", { bubbles: true, cancelable: true });
+            act(() => { document.dispatchEvent(touch); });
+            return touch.defaultPrevented;
+        };
+
+        press(card("n1"), 100, 100, "touch");
+        expect(scrollStopped()).toBe(false);
+        act(() => { vi.advanceTimersByTime(1000); });
+        expect(calls.start).toHaveLength(1);
+        expect(scrollStopped()).toBe(true);
     });
 
     it("leaves a right click's menu alone", () => {
@@ -690,6 +729,22 @@ describe("useBoardDrag, carrying a card", () => {
             const plain = board.querySelector<HTMLElement>(".board-note.board-drag-preview");
             expect(plain?.classList.contains("column-tinted")).toBe(false);
             release(260, 10);
+        });
+
+        it("carries the inbox's own surface with a card taken from it", () => {
+            setup();
+            const inbox = card("n3").closest(".board-column");
+            inbox?.classList.add("board-column-inbox");
+            const isInbox = () => preview()?.classList.contains("inbox-surface");
+
+            press(card("n3"), 210, 10);
+            move(260, 10);
+            expect(isInbox()).toBe(true);
+            release(260, 10);
+
+            press(card("n1"), 10, 10);
+            move(60, 10);
+            expect(isInbox()).toBe(false);
         });
 
         it("reports the place it would take, counting the columns as they stand", () => {

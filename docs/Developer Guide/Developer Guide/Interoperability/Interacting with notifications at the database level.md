@@ -7454,6 +7454,7 @@ This program has all the functions of this page, in each language. The walkthrou
 
 ## See also
 
+*   <a class="reference-link" href="Trilium%20database%20format.md">Trilium database format</a>, for all the other tables, and for the rules that every change of the database follows.
 *   [Notifications](https://docs.triliumnotes.org/user-guide/concepts/notifications), in the User Guide, for what the user sees and does.
 *   [Notifications through ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi/notifications), in the User Guide, for programs that talk to a running Trilium.
 *   <a class="reference-link" href="../Concepts/Core%20notification%20channels.md">Core notification channels</a>, for how the panel and ETAPI follow the notifications inside Trilium.

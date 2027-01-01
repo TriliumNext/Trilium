@@ -22,8 +22,9 @@ import PickerInput, {
 
 export interface DateInputProps extends PickerFieldProps {
     /**
-     * The date as `YYYY-MM-DD`, or with a time as `YYYY-MM-DDTHH:mm`. Empty for no date. A new
-     * value ends an edit. To end an edit and show the same value, call `cancel()` on the handle.
+     * The date as `YYYY-MM-DD`, or with a time as `YYYY-MM-DDTHH:mm`. A time with `Z` or an offset
+     * is shown in the local zone, and an edit drops the offset. Empty for no date. A new value ends
+     * an edit. To end an edit and show the same value, call `cancel()` on the handle.
      */
     value: string | null | undefined;
     /**
@@ -44,7 +45,8 @@ export interface DateInputProps extends PickerFieldProps {
     maxDate?: string;
     /**
      * The end of a range that the field holds, `rangeStart` or `rangeEnd`, as in `DatePicker`: the
-     * field and its calendar accept nothing past the other end. `single` by default.
+     * field and its calendar accept nothing past the other end, and a time picked in an empty
+     * field takes the day of the other end. `single` by default.
      */
     mode?: CalendarMode;
     /**
@@ -61,7 +63,7 @@ export interface DateInputProps extends PickerFieldProps {
     hasDropdown?: boolean;
     /** Marks the field as the one that an external calendar edits. */
     isActive?: boolean;
-    /** Called when the field takes the focus, or on mobile when it is tapped. */
+    /** Called when the field takes the focus. */
     onActivate?(): void;
     /** Receives the date and the time that a calendar must show for the field. */
     onDraftChange?(draft: DateInputDraft): void;
@@ -86,9 +88,12 @@ export type DateInputCommit =
 export interface DateInputHandle {
     /** Sets the date and keeps the time, as a click on a day does. */
     pickDate(date: string): void;
-    /** Sets the time, or removes it with `undefined`, as a time column does. */
+    /**
+     * Sets the time, or removes it with `undefined`, as a time column does. A time in an empty
+     * field also gets a date: today, or in a range mode the day of the other end.
+     */
     pickTime(time: string | undefined): void;
-    /** Empties the field, as the Clear button does. */
+    /** Empties the field, as _No date_ does. */
     clear(): void;
     /** Gives a required time that is missing the time that the calendar shows, as _Done_ does. */
     confirmTime(): void;
@@ -98,7 +103,7 @@ export interface DateInputHandle {
     commit(): DateInputCommit;
     /** Ends the edit without a report, as Escape does. */
     cancel(): void;
-    /** Focuses the text field, or on mobile the button. */
+    /** Focuses the text field, which opens its dropdown. */
     focus(): void;
 }
 
@@ -109,11 +114,11 @@ const NO_DRAFT: DateInputDraft = { date: undefined, time: undefined };
 
 /**
  * A text field for a date, and with `hasTime` for a date and a time, with a calendar in a
- * dropdown. It reads typed text in the format of the formatting locale, and in other forms only
- * when they have one reading. A commit (Enter, a pick, _Done_, the focus leaving the field and
- * its dropdown, or `commit()`) reports a valid edit as an ISO 8601 value and writes it in the
- * format of the locale; text that is not a date stays, with a message under the field. On mobile,
- * a button that opens the calendar takes the place of the text.
+ * dropdown that opens when the field takes the focus. It reads typed text in the format of the
+ * formatting locale, and in other forms only when they have one reading. A commit (Enter, a pick,
+ * _Done_, the focus leaving the field and its dropdown, or `commit()`) reports a valid edit as an
+ * ISO 8601 value and writes it in the format of the locale; text that is not a date stays, with a
+ * message under the field. On mobile, the field takes no typing, only the picks of the calendar.
  *
  * With `hasDropdown={false}`, a calendar elsewhere in the UI edits the field: the field sends
  * its draft and its check out (`onDraftChange`, `onCheck`), and takes the picks of that calendar
@@ -121,7 +126,7 @@ const NO_DRAFT: DateInputDraft = { date: undefined, time: undefined };
  */
 export default function DateInput(props: DateInputProps) {
     const rootRef = useRef<HTMLDivElement>(null);
-    const field = usePickerField(props, DATE_FIELD, rootRef);
+    const field = usePickerField(props, DATE_FIELD);
     useFieldCallbacks(props, field.draft, field.result);
     useInputHandle(props.dateInputRef, () => {
         const { pickDate, pickTime, clear, confirmTime, check, commit, cancel, focus } = field;
@@ -282,15 +287,24 @@ function createDatePicks(editor: FieldEditor<DateInputProps, DateInputDraft>) {
             if (time) time = limitTime(date, time, rules.limits);
             editor.setPick({ date, time });
         },
-        /** Sets the time, or removes it with `undefined`, as a time column does. */
+        /**
+         * Sets the time, or removes it with `undefined`, as a time column does. A time picked in an
+         * empty field gets the day of `getDayForTime()`, and moves into the limits of that day.
+         */
         pickTime(time: string | undefined) {
-            const rules = getRules(editor.getProps());
+            const props = editor.getProps();
+            const rules = getRules(props);
             const isTime = time === undefined || isTimeValue(time);
             if (editor.isLocked() || !rules.hasTime || !isTime) return;
             const text = editor.getText();
             const reading = readFieldText(text, rules);
             if (reading.date) {
                 editor.setPick({ date: reading.date, time });
+                return;
+            }
+            const day = getDayForTime(props, rules.limits);
+            if (time && reading.problem === "empty" && day) {
+                editor.setPick({ date: day, time: limitTime(day, time, rules.limits) });
                 return;
             }
             // The time waits in the draft for a date. Text that is not a date gets the mark.
@@ -349,6 +363,23 @@ function getRange({ mode, startDate, endDate }: DateInputProps, draftDate: strin
     if (mode === "rangeStart") return { startDate: draftDate, endDate };
     if (mode === "rangeEnd") return { startDate, endDate: draftDate };
     return { startDate, endDate };
+}
+
+/** The day of the end of the range that a range mode does not hold, if it is a date. */
+function getOtherEnd({ mode, startDate, endDate }: DateInputProps) {
+    let date: string | undefined;
+    if (mode === "rangeEnd") date = startDate;
+    else if (mode === "rangeStart") date = endDate;
+    return date && isDateValue(date) ? date : undefined;
+}
+
+/**
+ * The day that a time picked in an empty field gets: that of the other end of a range, or else
+ * today, if `limits` allow it.
+ */
+function getDayForTime(props: DateInputProps, limits: DateValueLimits) {
+    const today = getToday();
+    return getOtherEnd(props) ?? (getTimeLimitsOfDay(today, limits) ? today : undefined);
 }
 
 function readFieldText(text: string, rules: FieldRules): TextReading {

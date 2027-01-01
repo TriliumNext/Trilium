@@ -145,7 +145,8 @@ function importFile(taskContext: TaskContext<"importNotes">, file: File, parentN
     const { note } = noteService.createNewNote({
         parentNoteId: parentNote.noteId,
         title: getNoteTitle(originalName, mime === "application/pdf", { mime }),
-        content: file.buffer,
+        // The content of a text file is stored as UTF-8, and an INI file can be UTF-16LE.
+        content: mime === "text/x-ini" ? processStringOrBuffer(file.buffer) : file.buffer,
         isProtected: parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable(),
         type: "file",
         mime

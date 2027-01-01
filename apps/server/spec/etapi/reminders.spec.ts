@@ -1,3 +1,4 @@
+import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { cls, getLog, notifications, reminders } from "@triliumnext/core";
 import { findReminders } from "@triliumnext/core/src/services/reminders/api.js";
 import ReminderComparisonExp from "@triliumnext/core/src/services/search/expressions/reminder_comparison.js";
@@ -84,11 +85,7 @@ describe("etapi/reminders", () => {
                     isDismissed: false } }
             ]);
 
-            const yaml = (await supertest(app).get("/etapi/etapi.openapi.yaml").expect(200)).text;
-            const schemas = (load(yaml) as {
-                components: { schemas: Record<string, { required: string[];
-                    properties: Record<string, unknown> }> };
-            }).components.schemas;
+            const schemas = await readSchemas();
             for (const result of review) {
                 const keys = Object.keys(result);
                 expect(keys.filter((key) => !(key in schemas.Reminder.properties))).toEqual([]);
@@ -117,6 +114,36 @@ describe("etapi/reminders", () => {
         await supertest(app).get("/etapi/reminders?range=TODAY").expect(401);
     });
 
+    it("finds the due dates that notify, alone or beside the other reminders", async () => {
+        const invoiceId = await createReminderNote("2031-05-16 | Invoice", "due");
+        const closedId = await createReminderNote("2031-05-16 | Closed", "due");
+        const callId = await createReminderNote("2031-05-16 10:00 | Call");
+        await addLabel(closedId, "taskState", "done");
+        const foundBy = async (params: Record<string, string>) => {
+            const response = await query({ range: "2031-05-16", ...params }).expect(200);
+            return new Map((response.body.results as ReminderInfo[])
+                .filter(({ noteId }) => [ invoiceId, closedId, callId ].includes(noteId))
+                .map((result) => [ result.noteId, [ result.class, result.isSuppressed ] ]));
+        };
+        const due: [ string, unknown[] ][] = [ [ invoiceId, [ "due", undefined ] ],
+            [ closedId, [ "due", true ] ] ];
+        const other: [ string, unknown[] ][] = [ [ callId, [ undefined, undefined ] ] ];
+        expect(await foundBy({})).toEqual(new Map([ ...due, ...other ]));
+        expect(await foundBy({ class: "due" })).toEqual(new Map(due));
+        expect(await foundBy({ class: "reminder" })).toEqual(new Map(other));
+
+        const { results } = (await query({ range: "2031-05-16", class: "due" })).body;
+        const schema = (await readSchemas()).Reminder;
+        for (const result of results) {
+            expect(Object.keys(schema.properties)).toEqual(
+                expect.arrayContaining(Object.keys(result)));
+        }
+        for (const wrong of [ "task", "Due", "" ]) {
+            expect((await query({ range: "TODAY", class: wrong }).expect(400)).body.code, wrong)
+                .toBe("SEARCH_PARAM_VALIDATION_ERROR");
+        }
+    });
+
     it("answers an error that is not a refusal of the query as a failure of the server", async () => {
         vi.spyOn(ReminderComparisonExp.prototype, "execute").mockImplementation(() => {
             throw new Error("The search failed");
@@ -135,15 +162,28 @@ describe("etapi/reminders", () => {
     });
 });
 
-/** A note with a `#reminder` label, written through the attribute route of ETAPI. */
-async function createReminderNote(value: string) {
+/** The schemas of the ETAPI document, as the server gives it. */
+async function readSchemas() {
+    const yaml = (await supertest(app).get("/etapi/etapi.openapi.yaml").expect(200)).text;
+    return (load(yaml) as {
+        components: { schemas: Record<string, { required: string[];
+            properties: Record<string, unknown> }> };
+    }).components.schemas;
+}
+
+/** A note with a `#reminder` or a `#due` label, written through the attribute route of ETAPI. */
+async function createReminderNote(value: string, name = "reminder") {
     const noteId = await createNote(app, token);
+    await addLabel(noteId, name, value);
+    return noteId;
+}
+
+async function addLabel(noteId: string, name: string, value: string) {
     await supertest(app)
         .post("/etapi/attributes")
         .auth("etapi", token, { type: "basic" })
-        .send({ noteId, type: "label", name: "reminder", value })
+        .send({ noteId, type: "label", name, value })
         .expect(201);
-    return noteId;
 }
 
 function query(params: Record<string, string>) {

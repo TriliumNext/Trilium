@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { useRef } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const tabBarModal = vi.hoisted(() => ({ loaded: false }));
 vi.mock("./TabBarModal", async (importOriginal) => {
@@ -145,6 +145,43 @@ describe("tab swipe", () => {
 
         appContext.tabManager = tabManager;
     });
+
+    it("gives up on a drag that leaves the bar upward, and on a second finger", () => {
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        const tabManager = appContext.tabManager;
+        const tabs = [ { ntxId: "a" }, { ntxId: "b" } ];
+        appContext.tabManager = {
+            getMainNoteContexts: () => tabs,
+            getActiveMainContext: () => tabs[0]
+        } as unknown as typeof appContext.tabManager;
+        onTestFinished(() => { appContext.tabManager = tabManager; });
+        function LaunchBar() {
+            const containerRef = useRef<HTMLDivElement>(null);
+            useLaunchBarTabSwipe(containerRef, true);
+            return <div id="launcher-pane"><div ref={containerRef}><button /></div></div>;
+        }
+        let bar = document.createElement("div");
+        act(() => { bar = renderInto(<LaunchBar />); });
+        const button = bar.querySelector("button");
+        if (!button) throw new Error("No button");
+        const drag = (isPrimary: boolean, points: [ number, number ][]) => {
+            const send = (type: string, [ clientX, clientY ]: [ number, number ]) =>
+                button.dispatchEvent(new PointerEvent(type, {
+                    bubbles: true, isPrimary, pointerId: 1, clientX, clientY
+                }));
+            send("pointerdown", points[0]);
+            for (const point of points.slice(1)) send("pointermove", point);
+            send("pointerup", points[points.length - 1]);
+        };
+
+        drag(true, [ [ 600, 100 ], [ 598, 60 ], [ 200, 60 ] ]);
+        drag(false, [ [ 600, 100 ], [ 590, 100 ], [ 200, 100 ] ]);
+        expect(triggerCommand).not.toHaveBeenCalled();
+
+        // A finger that only wavered can still swipe.
+        drag(true, [ [ 600, 100 ], [ 600, 97 ], [ 590, 97 ], [ 200, 97 ] ]);
+        expect(triggerCommand.mock.calls).toEqual([ [ "activateNextTab" ] ]);
+    });
 });
 
 describe("TabSwitcher", () => {
@@ -162,9 +199,20 @@ describe("TabSwitcher", () => {
         expect(button?.getAttribute("data-tab-count")).toBe("0");
 
         const noteContexts = [ {}, {} ] as NoteContext[];
-        vi.spyOn(appContext, "tabManager", "get").mockReturnValue({ getMainNoteContexts: () => noteContexts } as never);
+        vi.spyOn(appContext, "tabManager", "get")
+            .mockReturnValue({ getMainNoteContexts: () => [ ...noteContexts ] } as never);
         act(() => { appContext.triggerEvent("newNoteContextCreated", { noteContext: noteContexts[1] }); });
         expect(button?.getAttribute("data-tab-count")).toBe("2");
+
+        // The badge has room for two digits.
+        const open = (count: number) => {
+            while (noteContexts.length < count) noteContexts.push({} as NoteContext);
+            const noteContext = noteContexts[0];
+            act(() => { appContext.triggerEvent("newNoteContextCreated", { noteContext }); });
+            return button?.getAttribute("data-tab-count");
+        };
+        expect(open(99)).toBe("99");
+        expect(open(100)).toBe("∞");
     });
 
     it("loads the tab grid once the pointer enters the button, and shows it on a tap", async () => {

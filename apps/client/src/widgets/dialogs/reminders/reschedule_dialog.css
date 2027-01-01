@@ -1,0 +1,9 @@
+.modal.reminders-dialog .reschedule-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    &.reschedule-dialog-desktop > .tn-card {
+        container-type: normal;
+    }
+}

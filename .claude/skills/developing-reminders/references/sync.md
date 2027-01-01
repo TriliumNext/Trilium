@@ -26,6 +26,7 @@ with Trilium: the service labels and their merge, the wait, `reminderHolds` with
 | `updateNormalEntity()` of `sync_update.ts` | reads the local row of `attributes` and `branches` before `sql.replace()` or an erasure; merges service labels (`mergeServiceLabels()`, `keepLocalWinner()`); records removals (`recordSyncedRemoval()`, `isOwnerGoingAway()`); collects applied changes (`noteAppliedChange()`) |
 | `applyPullBatch()`, `applyPushBatch()` of `sync_update.ts` | apply a batch through `updateEntities()` inside `collectChanges()`, then call `takePullBatch()` or `takePushBatch()`, in the caller's transaction |
 | `pullChangeBatches()` of `sync.ts` | sends `reminderHoldsVersion` with each request when it holds a list of that server, hands `reminderHolds` to `takeHeldList()` before anything else of the answer, applies each batch through `applyPullBatch()` |
+| `pushChanges()` of `sync.ts` | adds the instance ID to `reminderPushers` before each request |
 | `sync()` of `sync.ts` | after the content check of a converged run: `SYNC_CONVERGED`, then `sendCompletion()` |
 | `getChanged()` of `routes/api/sync.ts` | adds `reminderHolds` from `getHeldList()` to every answer, an empty one too |
 | `update()` of `routes/api/sync.ts` | applies a pushed batch through `applyPushBatch()` |
@@ -60,8 +61,9 @@ arrived without its new opt-out.
 `isReminderReadRow(entityName, row)`:
 
 - a label that the service reads: the grant labels, the service labels, `archived`, `template`,
-  the five event labels and their `calendar:` renames, and any name that a `calendar:` label gives
-  a date (`isRenamedEventLabel()` asks Becca's attribute index);
+  the labels of the dates of every class (`dateLabels`, with the `calendar:` renames), the labels
+  that a callback declares (`taskState`), and any name that a `calendar:` label gives a date
+  (`isRenamedEventLabel()` asks Becca's attribute index);
 - a `template` or `inherit` relation;
 - any branch. A row of `notes` never counts: a reminder comes from labels and from where the note
   lies.
@@ -71,12 +73,18 @@ row, and its **source notes** are the owners of both rows of an attribute, or th
 child) of both rows of a branch. The row after alone would miss a rename in place to a name that
 the service does not read, a label moved to another note, and an erasure.
 
+**A definition of a task state** has the note ID `_taskStates` as its source note
+(`createSharedRowTest()` of `candidates.ts`): a label or a relation that decides which state is
+completed, a branch, or the order of the definitions. Sync applies such an order as
+`note_reordering`, which `updateNoteReordering()` hands over with the other changes.
+
 ### Which notes wait
 
-`isNoteWaiting(noteId, nowMs)` walks upward from the note: the note itself, its parents, the
-targets of its own `template` and `inherit` relations, and theirs. The note waits when any of
-them is a source note that waits. So a hold names source notes alone and costs nothing for the
-notes below them. A pull set of `*` makes every note wait without a walk.
+`isNoteWaiting(noteId, nowMs)` walks upward from the note: the note itself, its parents, the targets
+of its own `template` and `inherit` relations, and theirs. The note waits when any of them is a
+source note that waits. A note of the walk that owns a `#taskState` also asks `_taskStates`. So a
+hold names source notes alone and costs nothing for the notes below them. A pull set of `*` makes
+every note wait without a walk.
 
 ### On a client
 
@@ -103,6 +111,10 @@ notes below them. A pull set of `*` makes every note wait without a walk.
   instance at or below that position. The client sends it after the content check of a converged
   run. A request that fails ends nothing: the server's holds end with their hour. A server of an
   older version keeps no holds and answers 404.
+- **The instance ID is new at each start of the client**, so the client saves the ID of each push
+  that no completion followed (`reminderPushers`, the last 10) and sends one completion for each
+  of them. With its own ID alone, a client that restarted in the middle of a sync would leave its
+  earlier pushes held for their hour.
 
 ### The list in each answer of a pull
 

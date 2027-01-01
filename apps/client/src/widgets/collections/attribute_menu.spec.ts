@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -276,6 +277,9 @@ describe("buildAttributeMenuItems", () => {
             expect(writes.setLabelValues).toHaveBeenCalledWith(note, "due", [ "2026-12-24" ]);
 
             expect(pickerOf(entries(note, buildNote({ title: "Three" }))).value).toBeUndefined();
+            // An empty label holds no date to mark.
+            expect(pickerOf(entries(buildNote({ title: "Four", "#due": "" }))).value)
+                .toBeUndefined();
 
             pick(entries(note)[0]);
             expect(writes.setLabelValues).toHaveBeenCalledWith(note, "due", []);
@@ -362,7 +366,19 @@ describe("buildAttributeMenuItems", () => {
                 .toHaveBeenLastCalledWith(empty, "due", [ "2026-12-24T00:00" ]);
         });
 
-        it("changes nothing on Done without a change or a day, nor on Cancel", () => {
+        it("gives a time picked without a day today", () => {
+            vi.useFakeTimers({ toFake: [ "Date" ], now: new Date(2026, 11, 17, 10) });
+            onTestFinished(() => { vi.useRealTimers(); });
+            const empty = buildNote({ title: "Empty" });
+            const picker = renderPicker(DatePicker, due, empty);
+            act(() => run(picker().onTimeChange, "18:45"));
+            expect(picker()).toMatchObject({ value: "2026-12-17", time: "18:45" });
+            act(() => run(picker().onDone));
+            expect(writes.setLabelValues.mock.calls)
+                .toEqual([ [ empty, "due", [ "2026-12-17T18:45" ] ] ]);
+        });
+
+        it("changes nothing on Done without a change, nor on Cancel", () => {
             // The seconds, which a pick drops, stay while nothing is picked.
             const picker = renderPicker(DatePicker, due,
                 buildNote({ title: "Card", "#due": "2026-12-01T09:30:15" }));
@@ -372,7 +388,6 @@ describe("buildAttributeMenuItems", () => {
 
             act(() => render(null, host));
             const empty = renderPicker(DatePicker, due, buildNote({ title: "Empty" }));
-            act(() => run(empty().onTimeChange, "18:45"));
             act(() => run(empty().onDone));
 
             expect(writes.setLabelValues).not.toHaveBeenCalled();
@@ -463,6 +478,36 @@ describe("buildAttributeMenuItems", () => {
             act(() => run(picker().onCancel));
             expect(writes.setLabelValues).toHaveBeenCalledTimes(1);
         });
+    });
+
+    it("shows the default of each label, whatever the display language", () => {
+        const note = buildNote({
+            title: "Card",
+            "#done": "true", "#locale:ro:done": "da",
+            "#state": "Doing", "#locale:ro:state": "Done",
+            "#day": "2026-12-31", "#locale:ro:day": "2027-01-01",
+            "#start": "2026-12-31T10:00", "#locale:ro:start": "2027-01-01T11:00",
+            "#at": "10:00", "#locale:ro:at": "11:00"
+        });
+        const language = i18next.language;
+        i18next.language = "ro";
+        const [ , done, state ] = buildAttributeMenuItems<string>({ notes: [ note ], attributes: [
+            attribute({ name: "done", labelType: "boolean" }),
+            attribute({ name: "state", labelType: "select", selectOptions: [ "Doing", "Done" ] })
+        ] });
+        const day = renderPicker(
+            DatePicker, [ attribute({ name: "day", labelType: "date" }) ], note)();
+        const start = renderPicker(
+            DatePicker, [ attribute({ name: "start", labelType: "datetime" }) ], note)();
+        const at = renderPicker(
+            TimePicker, [ attribute({ name: "at", labelType: "time" }) ], note)();
+        i18next.language = language;
+
+        expect(done).toMatchObject({ checked: true });
+        expect(marked(submenuOf(state))).toEqual([ `<span class="tn-menu-name">Doing</span>` ]);
+        expect(day.value).toBe("2026-12-31");
+        expect([ start.value, start.time ]).toEqual([ "2026-12-31", "10:00" ]);
+        expect(at.time).toBe("10:00");
     });
 
     it("escapes what a crafted name would plant in the menu", () => {

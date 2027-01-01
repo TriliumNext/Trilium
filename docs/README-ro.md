@@ -100,7 +100,9 @@ Documentația este disponibilă în mai multe formate:
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [Navigare rapidă printre
@@ -367,8 +369,6 @@ legăturile descrise în secțiunea „Discutați cu noi” de mai sus.
 * [nriver](https://github.com/nriver) pentru sistemul de internaționalizare.
 * [Thomas Frei](https://github.com/thfrei) pentru munca sa originală pentru
   notițele de tip schiță.
-* [antoniotejada](https://github.com/nriver) pentru implementarea originală a
-  widget-ului de evidențiere al sintaxei.
 * [Tabler Icons](https://tabler.io/icons) pentru iconițele din bara de sistem.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

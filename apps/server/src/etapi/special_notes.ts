@@ -1,3 +1,4 @@
+import { dayjs } from "@triliumnext/commons";
 import { date_notes as dateNotesService, special_notes as specialNotesService } from "@triliumnext/core";
 import type { Router } from "express";
 
@@ -11,7 +12,8 @@ const getMonthInvalidError = (month: string) => new eu.EtapiError(400, "MONTH_IN
 const getYearInvalidError = (year: string) => new eu.EtapiError(400, "YEAR_INVALID", `Year "${year}" is not valid.`);
 
 function isValidDate(date: string) {
-    return /[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(date) && !!Date.parse(date);
+    // Formatting the parsed date back catches days that roll over into the next month (e.g. 2026-02-31).
+    return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) && dayjs.utc(date).format("YYYY-MM-DD") === date;
 }
 
 function register(router: Router) {
@@ -50,7 +52,7 @@ function register(router: Router) {
     eu.route<{ week: string }>(router, "get", "/etapi/calendar/weeks/:week", (req, res, next) => {
         const { week } = req.params;
 
-        if (!/[0-9]{4}-W[0-9]{2}/.test(week)) {
+        if (!dateNotesService.isValidWeekStr(week)) {
             throw getWeekInvalidError(week);
         }
 
@@ -66,7 +68,7 @@ function register(router: Router) {
     eu.route<{ month: string }>(router, "get", "/etapi/calendar/months/:month", (req, res, next) => {
         const { month } = req.params;
 
-        if (!/[0-9]{4}-[0-9]{2}/.test(month)) {
+        if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)) {
             throw getMonthInvalidError(month);
         }
 
@@ -77,7 +79,7 @@ function register(router: Router) {
     eu.route<{ year: string }>(router, "get", "/etapi/calendar/years/:year", (req, res, next) => {
         const { year } = req.params;
 
-        if (!/[0-9]{4}/.test(year)) {
+        if (!/^[0-9]{4}$/.test(year)) {
             throw getYearInvalidError(year);
         }
 

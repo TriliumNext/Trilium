@@ -1,5 +1,6 @@
 import Component from "../components/component.js";
 import FNote from "../entities/fnote.js";
+import { canOpenUrl } from "../utils/url.js";
 import { watchOpenedFile } from "./file_watcher.js";
 import { t } from "./i18n.js";
 import options from "./options.js";
@@ -129,9 +130,12 @@ const openAttachmentExternally = async (attachmentId: string, mime: string) => a
 
 /**
  * Opens `url` outside Trilium, with the browser or the app that handles it, such as the YouTube app
- * on Android, where the WebView hands the new window to the system.
+ * on Android, where the WebView hands the new window to the system. An address that
+ * `canOpenUrl()` refuses is ignored, so a caller can pass one that a note holds.
  */
-export function openUrlExternally(url: string) {
+export function openUrlExternally(url: string | null | undefined) {
+    if (!canOpenUrl(url)) return;
+
     if (window.electronApi) {
         window.electronApi.shell.openExternal(url);
     } else {

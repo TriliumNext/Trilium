@@ -100,6 +100,15 @@ async function createSearchNote(opts = {}) {
     return await froca.getNote(note.noteId);
 }
 
+/** Gets the one search note of links, set to `searchString`; see `openLinkSearch`. */
+async function getLinkSearchNote(searchString: string) {
+    const note = await server.post<FNoteRow>("special-notes/link-search-note", { searchString });
+
+    await ws.waitForMaxKnownEntityChangeId();
+
+    return await froca.getNote(note.noteId);
+}
+
 async function createLlmChat() {
     const note = await server.post<FNoteRow>("special-notes/llm-chat");
 
@@ -150,6 +159,7 @@ export default {
     getYearNote,
     createSqlConsole,
     createSearchNote,
+    getLinkSearchNote,
     createLlmChat,
     getMostRecentLlmChat,
     getRecentLlmChats

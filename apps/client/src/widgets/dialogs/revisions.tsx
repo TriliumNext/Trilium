@@ -734,11 +734,13 @@ export function RevisionContentText({ content, noteId }: {
     useEffect(() => {
         if (contentRef.current?.querySelector("span.math-tex")) {
             // KaTeX is heavy, so the math service is only loaded when there are formulas to render.
-            void import("../../services/math").then(({ renderMathInElement }) => {
+            void import("../../services/math").then(({ isTrustedCommand, renderMathInElement }) => {
                 if (contentRef.current) {
                     // throwOnError: false renders invalid formulas as an inline red error
                     // instead of throwing and logging to the console.
-                    renderMathInElement(contentRef.current, { trust: true, throwOnError: false });
+                    renderMathInElement(contentRef.current, {
+                        trust: isTrustedCommand, throwOnError: false
+                    });
                 }
             });
         }
@@ -798,10 +800,10 @@ export function RevisionContentDiff({ noteContent, itemContent, itemType }: {
  */
 function renderDiff(noteContent: string | undefined, itemContent: string, itemType: string) {
     if (itemType === "text") {
-        return diffHtml(
+        return sanitizeNoteContentHtml(diffHtml(
             seedLinkPreviewTitles(noteContent) ?? "",
             seedLinkPreviewTitles(itemContent) ?? ""
-        );
+        ));
     }
 
     // The cost of `diffWords()` grows with the size of the content times the number of changes.
@@ -926,7 +928,7 @@ function FilePreviewInner({ revisionItem, fullRevision }: { revisionItem: Revisi
     }
 
     if (fullRevision.content) {
-        return <pre className="file-preview-content" style={CODE_STYLE}>{fullRevision.content}</pre>;
+        return <pre style={CODE_STYLE}>{fullRevision.content}</pre>;
     }
 
     return t("revisions.preview_not_available");

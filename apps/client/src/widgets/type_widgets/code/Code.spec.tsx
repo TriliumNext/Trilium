@@ -13,7 +13,7 @@ import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import { EditableCode, formatViewSource, getReadOnlyMime, ReadOnlyCode } from "./Code";
+import { EditableCode, formatViewSource, getHighlightMime, ReadOnlyCode } from "./Code";
 import type { CodeMirrorProps } from "./CodeMirror";
 
 // While `deferEditor.on` is set, the editor is created one render after `CodeEditor` mounts, after
@@ -91,6 +91,18 @@ describe("EditableCode", () => {
         await act(async () => { renderInto(show(noteA, onContentChanged)); });
         await vi.waitFor(() => expect(onContentChanged).toHaveBeenCalledWith("# Note A"));
         expect(onContentChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports the text of each note to the handler that came with it", async () => {
+        stubVisibility(true);
+        const [ first, second ] = [ vi.fn(), vi.fn() ];
+        let container: HTMLElement | undefined;
+        await act(async () => { container = renderInto(show(noteA, first)); });
+        await vi.waitFor(() => expect(first).toHaveBeenCalledWith("# Note A"));
+
+        await act(async () => { if (container) render(show(noteB, second), container); });
+        await vi.waitFor(() => expect(second).toHaveBeenCalledWith("# Note B"));
+        expect(first).toHaveBeenCalledOnce();
     });
 
     it("publishes its editor while it is displayed for the note of its context", async () => {
@@ -202,10 +214,32 @@ describe("note source", () => {
         expect(JSON.parse(source)).toEqual(JSON.parse(content));
         expect(formatViewSource(note, "{ not json")).toBe("{ not json");
         // The source is highlighted as JSON, which the media type of the note does not name.
-        expect(getReadOnlyMime(note, note.mime)).toBe("application/json");
+        expect(getHighlightMime(note, note.mime)).toBe("application/json");
         const script = buildNote({ type: "code", mime: "application/javascript;env=frontend", title: "S", content: "" });
-        expect(getReadOnlyMime(script, script.mime)).toBe("application/javascript;env=frontend");
-        expect(getReadOnlyMime(script, undefined)).toBe("text/plain");
+        expect(getHighlightMime(script, script.mime)).toBe("application/javascript;env=frontend");
+        expect(getHighlightMime(script, undefined)).toBe("text/plain");
+    });
+});
+
+describe("highlighting of a Mermaid note", () => {
+    it("uses Mermaid whatever media type the note has", async () => {
+        const note = buildNote({ type: "mermaid", mime: "text/plain", title: "M", content: "gantt" });
+        expect(getHighlightMime(note, note.mime)).toBe("text/vnd.mermaid");
+
+        const setMimeType = vi.spyOn(VanillaCodeMirror.prototype, "setMimeType");
+        const parent = { registerHandler() {}, removeHandler() {}, componentId: "c" } as any;
+        await act(async () => {
+            renderInto(
+                <ParentComponent.Provider value={parent}>
+                    <EditableCode note={note} ntxId="ntx" parentComponent={parent} noteContext={undefined} viewScope={undefined} />
+                </ParentComponent.Provider>
+            );
+        });
+        // The editor sets it when it is created, and again once the content is loaded.
+        await vi.waitFor(() => expect(setMimeType.mock.calls.length).toBeGreaterThan(1));
+        const mimes = setMimeType.mock.calls.map(([ mime ]) => mime);
+        expect(new Set(mimes)).toEqual(new Set([ "text/vnd.mermaid" ]));
+        setMimeType.mockRestore();
     });
 });
 

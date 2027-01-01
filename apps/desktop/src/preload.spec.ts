@@ -256,6 +256,17 @@ describe("preload script", () => {
             listeners[0]({}, "abc123");
             expect(callback).toHaveBeenCalledWith("abc123");
         });
+
+        it("onOpenAppLink forwards open-app-link, then reports that the window listens", () => {
+            const callback = vi.fn();
+            win().onOpenAppLink(callback);
+            const listeners = ipcRendererListeners.get("open-app-link") ?? [];
+            expect(listeners).toHaveLength(1);
+            expect(ipcRendererSent).toEqual([ { channel: "app-links-ready", args: [] } ]);
+            const target = { kind: "note", notePath: "root/abc123", viewScope: { block: "s1" } };
+            listeners[0]({}, target);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(target);
+        });
     });
 
     describe("clipboard", () => {
@@ -667,6 +678,21 @@ describe("preload script", () => {
         });
     });
 
+    describe("noteShortcuts", () => {
+        it("asks for the sizes at once, and passes a request on", async () => {
+            const { getIconSizes, createOnDesktop } = getGroup("noteShortcuts");
+            ipcRendererSyncResults.set("note-shortcut-icon-sizes:undefined", [ 16, 256 ]);
+            expect(getIconSizes()).toEqual([ 16, 256 ]);
+
+            const request = {
+                notePath: "root/note1", name: "My note", isTitleKnown: true, pictures: null
+            };
+            await createOnDesktop(request);
+            expect(ipcRendererInvoked)
+                .toContainEqual({ channel: "note-shortcut-create", args: [ request ] });
+        });
+    });
+
     describe("onenote", () => {
         const onenote = () => getGroup("onenote");
 
@@ -789,14 +815,18 @@ describe("preload script", () => {
     describe("notifications", () => {
         const notifications = () => getGroup("notifications");
 
-        it("sends the state, the start and the result of a press and an icon, and invokes the "
-            + "status and the test", async () => {
-                const state = { handlers: [ "trilium:reminders" ] };
+        it("sends the state, the start and the result of a press, an icon and a render patch, and "
+            + "invokes the status and the test", async () => {
+                const state = {
+                    handlers: [ "trilium:reminders" ], renderFilters: [ { tag: "build" } ]
+                };
                 notifications().reportState(state);
                 notifications().reportPressStarted("press-1");
                 notifications().reportPressResult("press-1", "handled");
                 notifications().sendIcon("icon-1", "data:image/png;base64,AA==");
                 notifications().sendIcon("icon-2", null);
+                notifications().sendRenderPatch("render-1", { title: "T", description: null });
+                notifications().sendRenderPatch("render-2", null);
                 await notifications().getStatus();
                 await notifications().sendTest();
                 expect(ipcRendererSent).toEqual([
@@ -807,7 +837,12 @@ describe("preload script", () => {
                         channel: "notification-icon-result",
                         args: [ "icon-1", "data:image/png;base64,AA==" ]
                     },
-                    { channel: "notification-icon-result", args: [ "icon-2", null ] }
+                    { channel: "notification-icon-result", args: [ "icon-2", null ] },
+                    {
+                        channel: "notification-render-result",
+                        args: [ "render-1", { title: "T", description: null } ]
+                    },
+                    { channel: "notification-render-result", args: [ "render-2", null ] }
                 ]);
                 expect(ipcRendererInvoked).toEqual([
                     { channel: "notification-surface-status", args: [] },
@@ -843,6 +878,23 @@ describe("preload script", () => {
 
             unsubscribe();
             expect(ipcRendererListeners.has("notification-icon-request")).toBe(false);
+        });
+
+        it("onRenderRequest relays each request until unsubscribed", () => {
+            const callback = vi.fn();
+            const unsubscribe = notifications().onRenderRequest(callback);
+
+            const listeners = ipcRendererListeners.get("notification-render-request") ?? [];
+            expect(listeners).toHaveLength(1);
+            const request = {
+                requestId: "render-1", id: "a", raisedAt: "2026-12-24 10:00:00.000Z",
+                revision: "r1", base: { title: "T", icon: "bx bx-bell" }
+            };
+            listeners[0]({}, request);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(request);
+
+            unsubscribe();
+            expect(ipcRendererListeners.has("notification-render-request")).toBe(false);
         });
     });
 });

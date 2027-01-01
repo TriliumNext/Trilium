@@ -55,8 +55,8 @@ type CoreInitArgs = {
     dbConfig: {
         provider: unknown;
         isReadOnly: boolean;
-        onTransactionCommit(): void;
-        onTransactionRollback(): void;
+        onTransactionCommit(): Promise<void>;
+        onTransactionRollback(): Promise<void>;
     };
     log: ServerLogService;
     getDemoArchive(): Promise<Uint8Array>;
@@ -146,16 +146,19 @@ describe("initializeServerCore", () => {
         expect(args.dbConfig.isReadOnly).toBe(true);
     });
 
-    it("pushes committed changes to clients and recovers from a rollback in core", async () => {
+    it("sends the changes of a commit and recovers from a rollback at once", async () => {
         const args = await initialize();
 
-        args.dbConfig.onTransactionCommit();
-        await vi.waitFor(() => expect(mocks.sendTransactionEntityChangesToAllClients).toHaveBeenCalledOnce());
+        void args.dbConfig.onTransactionCommit();
+        expect(mocks.sendTransactionEntityChangesToAllClients).toHaveBeenCalledOnce();
+        void args.dbConfig.onTransactionRollback();
+        expect(mocks.recoverFromRollback).toHaveBeenCalledExactlyOnceWith();
 
-        // The recovery runs once the import resolves, and keeps the surviving entity changes.
-        args.dbConfig.onTransactionRollback();
-        expect(mocks.recoverFromRollback).not.toHaveBeenCalled();
-        await vi.waitFor(() => expect(mocks.recoverFromRollback).toHaveBeenCalledOnce());
-        expect(mocks.recoverFromRollback).toHaveBeenCalledWith();
+        // Core calls the hooks inside its transaction, where an error of a hook must not throw.
+        const failure = new Error("The socket is closed.");
+        mocks.sendTransactionEntityChangesToAllClients.mockImplementationOnce(() => {
+            throw failure;
+        });
+        await expect(args.dbConfig.onTransactionCommit()).rejects.toBe(failure);
     });
 });

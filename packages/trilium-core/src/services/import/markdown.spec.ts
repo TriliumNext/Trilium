@@ -64,6 +64,62 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps emphasis inside a word through a round trip", () => {
+        for (const html of [ "<p>un<em>believ</em>able</p>", "<p><em>Java</em>Script and 3<em>rd</em></p>", "<p>snake_<em>case</em></p>",
+            "<p><em>a</em><strong><em>b</em></strong></p>", "<p><strong><em>a</em></strong><em>b</em></p>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+    });
+
+    it("keeps tildes in text as text through a round trip", () => {
+        for (const html of [ "<p>a ~~x~~ b</p>", "<p><del>a</del>~~</p>", "<p>~~~ not a fence</p>", "<p>~/path and a~b~c</p>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+        const url = "https://example.com/a~~b~~c";
+        expect(markdownService.renderToHtml(markdownExportService.toMarkdown(`<p>see ${url}</p>`), "Title"))
+            .toBe(`<p>see <a href="${url}">${url}</a></p>`);
+
+        // No link forms inside the text of a link, so the tildes of a URL there need their escapes.
+        for (const html of [
+            `<p><a href="${url}">${url}</a></p>`,
+            `<p><a href="${url}"><strong>${url}</strong></a></p>`,
+            `<p><a href="${url}">https://example.com/a<del>b</del>c</a></p>`,
+            `<p><a href="${url}">link</a> then <a href="${url}">${url}</a></p>`
+        ]) {
+            expect.soft(markdownService.renderToHtml(markdownExportService.toMarkdown(html), "Title")).toBe(html);
+        }
+    });
+
+    it("keeps touching inline elements of the same kind through a round trip", () => {
+        const cases = {
+            "<p><em>a</em><em>b</em></p>": "<p><em>ab</em></p>",
+            "<p>x <i>a</i><em>b</em> y</p>": "<p>x <em>ab</em> y</p>",
+            "<p><strong>a</strong><strong>b</strong><strong>c</strong></p>": "<p><strong>abc</strong></p>",
+            "<p><code>a</code><code>b</code></p>": "<p><code>ab</code></p>",
+            "<p><s>a</s><del>b</del></p>": "<p><del>ab</del></p>",
+            "<p><em><strong>a</strong></em><em><strong>b</strong></em></p>": "<p><em><strong>ab</strong></em></p>",
+            // not touching, or of different kinds: unchanged
+            "<p><em>a</em> <em>b</em></p>": "<p><em>a</em> <em>b</em></p>",
+            "<p><strong>a</strong><em>b</em></p>": "<p><strong>a</strong><em>b</em></p>"
+        };
+        for (const [ html, expected ] of Object.entries(cases)) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title"), html).toBe(expected);
+        }
+    });
+
+    it("keeps a hash at the end of a heading through a round trip", () => {
+        for (const html of [ "<h2>Issue #</h2>", "<h3>#</h3>", "<h2>C#</h2>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+        // H1 is demoted to H2 on import; the escaped hash must not appear as a backslash.
+        const h1exported = markdownExportService.toMarkdown("<h1>Issue #</h1>");
+        expect(markdownService.renderToHtml(h1exported, "Title")).toBe("<h2>Issue #</h2>");
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage

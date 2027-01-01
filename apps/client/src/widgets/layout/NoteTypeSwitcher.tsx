@@ -9,10 +9,9 @@ import {
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem, MenuItem } from "../../menus/context_menu";
 import type { TreeCommandNames } from "../../menus/tree_context_menu";
-import attributes from "../../services/attributes";
 import { t } from "../../services/i18n";
 import mime_types from "../../services/mime_types";
-import { applyNotePreset } from "../../services/note_presets";
+import { applyNotePreset, applyTemplate } from "../../services/note_presets";
 import note_types, {
     isCurrentNoteType, MARKDOWN_NOTE_TYPE_MIME, NOTE_TYPES, type NoteTypeData, selectableNoteTypes
 } from "../../services/note_types";
@@ -27,13 +26,6 @@ import { useGetContextDataFrom, useNoteContext } from "../react/hooks/note_conte
 import { useNoteSavedData } from "../react/hooks/editor";
 import { WithLazyModule } from "../react/LazyComponent";
 import { onWheelHorizontalScroll } from "../widget_utils";
-
-/** The note types offered as a pill of their own, each a single click away. */
-const PINNED_NOTE_TYPES: { type: NoteType, mime?: string }[] = [
-    { type: "code", mime: MARKDOWN_NOTE_TYPE_MIME },
-    { type: "canvas" },
-    { type: "code", mime: HANDWRITING_MIME }
-];
 
 export default function NoteTypeSwitcher({ note }: { note?: FNote | null }) {
     const blob = useNoteSavedData(note?.noteId);
@@ -77,10 +69,17 @@ export function NoteTypeBadges({ noteId }: { noteId: string }) {
         ? [ ...userTemplates, { kind: "separator" }, ...otherTemplates ]
         : [ ...userTemplates, ...otherTemplates ], noteId);
     const others = toSwitcherItems(note_types.buildNoteTypeItems(data), noteId);
+    // Built at render time because the status-bar chunk imports this module before
+    // `note_types.ts` finishes initializing `MARKDOWN_NOTE_TYPE_MIME`.
+    const pinnedNoteTypes: { type: NoteType, mime?: string }[] = [
+        { type: "code", mime: MARKDOWN_NOTE_TYPE_MIME },
+        { type: "canvas" },
+        { type: "code", mime: HANDWRITING_MIME }
+    ];
 
     return (
         <>
-            {PINNED_NOTE_TYPES.map(({ type, mime }) => {
+            {pinnedNoteTypes.map(({ type, mime }) => {
                 const noteType = NOTE_TYPES.find((nt) => nt.type === type && (mime === undefined || nt.mime === mime));
                 return noteType && (
                     <Badge
@@ -167,7 +166,7 @@ function switchTo(
     noteId: string,
     { type, mime, templateNoteId, notePreset }: MenuCommandItem<TreeCommandNames>
 ) {
-    if (templateNoteId) return attributes.setRelation(noteId, "template", templateNoteId);
+    if (templateNoteId) return applyTemplate(noteId, templateNoteId);
     if (notePreset) return applyNotePreset(noteId, notePreset);
     if (type) return switchNoteType(noteId, type, mime);
 }

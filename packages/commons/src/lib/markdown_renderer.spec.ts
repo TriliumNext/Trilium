@@ -201,6 +201,21 @@ describe("renderToHtml", () => {
             expect(html).toBe("<h1>A</h1><p>body</p>");
         });
 
+        it("takes the escape out of a hash run at the end of an <h1>", () => {
+            expect(render("# Issue \\#", "X", { demoteH1: false })).toBe("<h1>Issue #</h1>");
+            expect(render("# Issue \\##", "X", { demoteH1: false })).toBe("<h1>Issue ##</h1>");
+        });
+
+        it("takes the escape out when a block marker follows the trailing hash", () => {
+            const marker = `<a data-trilium-block-id="abc"></a>`;
+            const html = render(`# Issue \\# ${marker}`, "X", { demoteH1: false });
+            expect(html).toBe(`<h1 data-trilium-block-id="abc">Issue #</h1>`);
+        });
+
+        it("keeps other backslashes in the raw text of an <h1>", () => {
+            expect(render("# a\\#b `c\\#` \\# d", "X", { demoteH1: false })).toBe("<h1>a\\#b `c\\#` \\# d</h1>");
+        });
+
         it("decodes named/decimal/hex entities and preserves unknown ones in demoted headings", () => {
             const html = render("# A &amp; B &#65; &#x41; &unknownent;", "X");
             expect(html).toBe("<h2>A & B A A &unknownent;</h2>");
@@ -726,6 +741,19 @@ describe("renderToHtml", () => {
         it("renders a wiki link with a custom href format", () => {
             const html = render("[[abc123]]", "", { wikiLink: { formatHref: (id) => `#root/${id}` } });
             expect(html).toBe('<p><a class="reference-link" href="#root/abc123">abc123</a></p>');
+        });
+
+        it("renders a wiki link with the path of the note, with or without root", () => {
+            const toTree = { wikiLink: { formatHref: (target: string) => `#root/${target}` } };
+            expect(render("[[root/parent1/abc123?block=x1]]", "", toTree))
+                .toBe('<p><a class="reference-link" href="#root/parent1/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
+            expect(render("[[parent1/abc123]]", "", toTree))
+                .toBe('<p><a class="reference-link" href="#root/parent1/abc123">parent1/abc123</a></p>');
+            // The default href keeps the target as written, which an import resolves as a file path.
+            expect(render("[[root/parent1/abc123?block=x1]]"))
+                .toBe('<p><a class="reference-link" href="/root/parent1/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
+            expect(render("[[journal/monday]]"))
+                .toBe('<p><a class="reference-link" href="/journal/monday">journal/monday</a></p>');
         });
 
         it("renders a transclusion with the default src format", () => {

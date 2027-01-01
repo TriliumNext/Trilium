@@ -13,7 +13,7 @@ vi.mock("../widgets/type_widgets/text/read_only_helper.js", () => ({
 import en from "../translations/en/translation.json";
 import renderDoc, { isDocName } from "./doc_renderer.js";
 
-const formatCodeBlocksMock = vi.fn((_arg?: unknown) => {});
+const formatCodeBlocksMock = vi.fn(async (_arg?: unknown) => {});
 const applyReferenceLinksMock = vi.fn(async (_arg?: unknown) => {});
 
 /** Resolves against the shipped English catalog, interpolating unescaped as the client's i18next does. */

@@ -5,11 +5,14 @@ Trilium comes with a couple pre-installed color themes, with the default being a
 
 <figure class="image"><img style="aspect-ratio:1616/720;" src="Themes_demo-dark.webp" width="1616" height="720"></figure>
 
+> [!IMPORTANT]
+> The _Legacy_ theme is deprecated and no longer maintained. Use the _Modern_ theme instead, or a custom theme that is based on the _Modern_ theme.
+
 While a dark theme is active, Trilium asks the Dark Reader browser extension not to darken the page a second time. Dark Reader still darkens the light themes. After switching from a dark theme to a light one, reload the page (<kbd>Ctrl</kbd>+<kbd>R</kbd>) for Dark Reader to take effect again.
 
 ## E-ink screens
 
-An e-paper screen refreshes slowly and shows no fine shading, so transitions, shadows and translucent panels come out as smudges and flicker. On such a device, go to the <span class="tn-icon bx bx-cog"></span> Options → _Appearance_ → _E-ink display_ and turn on _E-ink mode_. It shows the app in a plain light theme with white surfaces in place of the chosen theme, and turns off transitions and animations, shadows and background effects at once, whatever the _Performance_ settings say, hiding them while it is on. In a handwriting note laid out in pages, the area around the pages is white too, and each page has a black outline. The lines and dots of the paper are drawn in a solid gray. On a phone-sized screen, a swipe from the left edge does not open the note tree, as the palm resting on that edge while writing would set it off; the _Note tree_ button at the start of the title row and the system back button still open it. The login page follows the mode as well. The setting is per device, so the same notes keep their effects on other screens. The mobile app turns the mode on by itself when installed on an Onyx Boox tablet, from its first setup screen; it can be turned off as usual.
+On an e-paper screen, the _E-ink mode_ replaces the chosen theme with a plain light one. See <a class="reference-link" href="E-ink%20screens.md">E-ink screens</a>.
 
 ## Creating Custom CSS Themes
 
@@ -18,6 +21,8 @@ Trilium supports custom user themes, allowing you to personalize the application
 1.  **Create a CSS Code Note**: Start by creating a new [code note](../Note%20Types/Code.md) with the `CSS` type.
 2.  **Annotate with** `#appTheme`: Add the [attribute](../Advanced%20Usage/Attributes.md) `#appTheme=my-theme-name` to your note, where `my-theme-name` is the name of your custom theme.
 3.  **Define Your Styles**: Write your custom CSS within the note.
+
+By default, a custom theme is based on the deprecated _Legacy_ theme. To base it on the _Modern_ theme instead, see <a class="reference-link" href="../Theme%20development/Customize%20the%20Next%20theme.md">Customize the Next theme</a>.
 
 <details open="">
     <summary>Example of a custom theme</summary>

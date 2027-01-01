@@ -8,8 +8,8 @@ import {
 } from "@triliumnext/commons/src/lib/markdown_renderer.js";
 import { HIGHLIGHT_BACKGROUND } from "@triliumnext/commons/src/lib/marked_extensions.js";
 import { gfm, serializeStructuralHtml, type TableBlockId } from "@triliumnext/turndown-plugin-gfm";
-import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
-import Turnish, { type Rule } from "turnish";
+import { HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
+import Turnish, { type Rule, wrapInlineContent } from "turnish";
 
 import { getTaskStates } from "../task_states.js";
 import { escapeHtml } from "../utils/index.js";
@@ -78,12 +78,15 @@ const fencedCodeBlockFilter: Rule = {
  * (`1) first` would be imported back as a list; Turnish only escapes the `1. ` form) and the
  * opening `$` of a span the importer reads as a formula (`$x$` or `$$x$$` would be imported back
  * as math). The formula patterns mirror the importer's; prices such as `$15 and $6` are left alone.
+ * A run of two or more tildes is also escaped, one by one, since `~~x~~` would be imported back
+ * as strikethrough; a lone `~` is left alone. A tilde Turnish already escaped stays as it is.
  */
 const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
     [ /&(?=#\d+;|#x[\da-f]+;|[a-z][a-z\d]*;)/gi, "\\&" ],
     [ /^(\d+)\) /g, "$1\\) " ],
     [ /(?<![\\$])\$(?=\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$))/g, "\\$$" ],
-    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ]
+    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ],
+    [ /(?<!\\)~(?=~)|(?<=~)~/g, "\\~" ]
 ];
 
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
@@ -100,9 +103,10 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
             codeBlockStyle: "fenced",
             headerlessTables,
             tableBlockId: getTableBlockId,
+            keepReplacement: (_content, node) => toInlineHtml(node as Element),
             blankReplacement(_content, node) {
                 if (isContentEmbed(node)) {
-                    return node.outerHTML;
+                    return toInlineHtml(node);
                 }
 
                 // Only reached by a link preview without a data-url (the fallback anchor injected
@@ -148,16 +152,118 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.addRule("todoList", buildTodoListFilter());
         instance.addRule("li", buildListItemFilter());
         instance.addRule("blockMarker", buildBlockMarkerFilter());
+        instance.addRule("intrawordEmphasis", intrawordEmphasisFilter);
+        instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
+        // `escape()` gets only the text, so `process()` records whether that text is in a link.
+        let isInLink = false;
+        const processNode = instance.process.bind(instance);
+        instance.process = (node: Node) => {
+            const wasInLink = isInLink;
+            isInLink ||= node.nodeName === "A" && (node as Element).hasAttribute("href");
+            try {
+                return processNode(node);
+            } finally {
+                isInLink = wasInLink;
+            }
+        };
         const escapeText = instance.escape.bind(instance);
-        instance.escape = (text: string) => EXTRA_TEXT_ESCAPES.reduce(
-            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text));
+        instance.escape = (text: string) => unescapeBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)), isInLink);
         instances.set(headerlessTables, instance);
     }
 
     const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
-    return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
+    return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(mergeAdjacentMarks(html))));
+}
+
+/** The inline elements written with a Markdown delimiter, keyed by the delimiter they share. */
+const MARK_KINDS: Record<string, string> = {
+    EM: "em", I: "em",
+    STRONG: "strong", B: "strong",
+    S: "del", DEL: "del", STRIKE: "del",
+    CODE: "code"
+};
+const ADJACENT_MARKS = /<\/(?:em|i|strong|b|s|del|strike|code)\s*><(?:em|i|strong|b|s|del|strike|code)\s*>/i;
+
+/** Merge adjacent same-kind inline marks so their delimiters don't collide in Markdown output. */
+function mergeAdjacentMarks(content: string): string {
+    if (!ADJACENT_MARKS.test(content)) {
+        return content;
+    }
+
+    const root = parseHtml(content);
+    const selector = Object.keys(MARK_KINDS).join(", ").toLowerCase();
+    for (const element of root.querySelectorAll(selector)) {
+        if (!element.parentNode || Object.keys(element.attributes).length) {
+            continue;
+        }
+
+        let next = element.nextSibling;
+        while (next instanceof ParsedElement && MARK_KINDS[next.tagName] === MARK_KINDS[element.tagName]
+            && !Object.keys(next.attributes).length) {
+            for (const child of [ ...next.childNodes ]) {
+                element.appendChild(child);
+            }
+            next.remove();
+            next = element.nextSibling;
+        }
+    }
+
+    return root.toString();
+}
+
+/** Escape trailing hashes so Markdown readers keep them as heading text. */
+const headingFilter: Rule = {
+    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
+    replacement (content, node) {
+        const level = Number(node.nodeName.charAt(1));
+        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
+    }
+};
+
+/** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
+const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/**
+ * GFM keeps backslashes in bare URLs, so the escapes that cannot form emphasis or strikethrough there
+ * are removed: an underscore between letters or digits, and a tilde, which the URL link takes first.
+ * The text of a link is not linked again, so a tilde there keeps its escape.
+ */
+function unescapeBareUrls(markdown: string, isInLink: boolean) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => {
+        const unescaped = url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_");
+        return isInLink ? unescaped : unescaped.replace(/(?<!\\)\\~/g, "~");
+    });
+}
+
+/**
+ * Writes an element as HTML within a line of Markdown. A `$` in it can form a formula with another
+ * one in the text around it, so every `$` becomes `&#36;`.
+ */
+function toInlineHtml(node: { outerHTML: string }): string {
+    return node.outerHTML.replaceAll("$", "&#36;");
+}
+
+/** Writes emphasis next to a letter, digit or `_` with `*`: `_` can't open or close emphasis inside a word. */
+const intrawordEmphasisFilter: Rule = {
+    filter: (node) => (node.nodeName === "EM" || node.nodeName === "I") && touchesWordCharacter(node),
+    replacement: (content) => wrapInlineContent(content, (text) => `*${text}*`)
+};
+
+const WORD_CHARACTER_BEFORE = /[\p{L}\p{N}_]$/u;
+const WORD_CHARACTER_AFTER = /^[\p{L}\p{N}_]/u;
+
+function touchesWordCharacter(node: Node) {
+    return WORD_CHARACTER_BEFORE.test(getBareText(node.previousSibling))
+        || WORD_CHARACTER_AFTER.test(getBareText(node.nextSibling));
+}
+
+/** The text of a neighbor, if the export writes it without a delimiter or a tag around it. */
+function getBareText(node: Node | null) {
+    const isBare = node?.nodeType === 3 || node?.nodeName === "SPAN" || node?.nodeName === "U";
+    return isBare ? node?.textContent ?? "" : "";
 }
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */
@@ -389,7 +495,7 @@ function buildImageFilter() {
 
             // Preserve image verbatim if it has a width or height attribute.
             if (node.hasAttribute("width") || node.hasAttribute("height")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // TODO: Deduplicate with upstream.
@@ -471,7 +577,7 @@ function buildInlineLinkFilter(): Rule {
 
             // Return reference links verbatim.
             if (node.classList.contains("reference-link")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // Otherwise treat as normal.
@@ -509,7 +615,7 @@ function buildFigureFilter(): Rule {
                 || isContentEmbed(node);
         },
         replacement(content, node) {
-            return (node as HTMLElement).outerHTML;
+            return toInlineHtml(node as HTMLElement);
         }
     };
 }
@@ -576,7 +682,8 @@ function isLinkPreview(node: LinkPreviewNodeLike): boolean {
 }
 
 function linkPreviewReplacement(node: LinkPreviewNodeLike): string {
-    return node.nodeName === "SECTION" ? `\n\n${node.outerHTML}\n\n` : node.outerHTML;
+    const html = toInlineHtml(node);
+    return node.nodeName === "SECTION" ? `\n\n${html}\n\n` : html;
 }
 
 function buildLinkPreviewFilter(): Rule {

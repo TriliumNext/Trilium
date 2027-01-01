@@ -1,7 +1,7 @@
 import type { LogFileInfo, LogFileTail } from "@triliumnext/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import StandaloneLogService, { MAX_PENDING_ENTRIES } from "./log_provider.js";
+import StandaloneLogService, { FLUSH_DELAY_MS, MAX_PENDING_ENTRIES } from "./log_provider.js";
 
 interface NavWithStorage {
     storage?: { getDirectory?: () => Promise<unknown> };
@@ -125,6 +125,32 @@ describe("StandaloneLogService file handling", () => {
         internal.closeLogFile();
         expect(handle.close).toHaveBeenCalled();
         expect(internal.currentFile).toBeNull();
+    });
+
+    it("flushes a burst of entries once, and a pending flush before the file closes", async () => {
+        vi.useFakeTimers();
+        try {
+            const handle = makeSyncHandle();
+            installOpfs({ createSyncAccessHandle: async () => handle });
+            const internal = internalsOf(new StandaloneLogService());
+            await internal.openLogFile("trilium-2024-01-15.log");
+
+            internal.writeEntry("one\n");
+            internal.writeEntry("two\n");
+            internal.writeEntry("three\n");
+            expect(handle.flush).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(FLUSH_DELAY_MS);
+            expect(handle.flush).toHaveBeenCalledTimes(1);
+
+            internal.writeEntry("four\n");
+            internal.closeLogFile();
+            expect(handle.flush).toHaveBeenCalledTimes(2);
+            expect(handle.flush.mock.invocationCallOrder[1]).toBeLessThan(handle.close.mock.invocationCallOrder[0]);
+            vi.advanceTimersByTime(FLUSH_DELAY_MS);
+            expect(handle.flush).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("opens the directory lazily and replaces an already-open file", async () => {

@@ -1,0 +1,86 @@
+
+# Sample
+
+zenuml
+  title Order service
+  @Actor Client
+  @Database Orders
+  // Places an order
+  Client->Shop.order(id) {
+    price = Shop.price(id)
+    if (price > 100) {
+      new Discount(0.1)
+    } else {
+      Shop->Client: No discount, sorry!
+    }
+    Orders.save()
+    return receipt
+  }
+
+==>
+
+ZenUMLDiagram(DiagramName,Title(Keyword,TitleText),Annotation,Name,Annotation,Name,LineComment,Name,Arrow,Name,Symbol,Name,"(",Name,")","{",Name,Symbol,Name,Symbol,Name,"(",Name,")",Keyword,"(",Name,Symbol,Number,")","{",Keyword,Name,"(",Number,")","}",Keyword,"{",Name,Arrow,Name,Message(":",MessageText),"}",Name,Symbol,Name,"(",")",Keyword,Name,"}")
+
+# Participants
+
+zenuml
+  A as "Alice Smith"
+  <<service>> B #ff0000
+  group Team { C D }
+
+==>
+
+ZenUMLDiagram(DiagramName,Name,Keyword,String,Stereotype,Name,Color,Keyword,Name,"{",Name,Name,"}")
+
+# Comments
+
+zenuml
+  /* one
+   ** two */
+  %% three
+  A->B: hi // not a comment %% a comment
+
+==>
+
+ZenUMLDiagram(DiagramName,BlockComment,LineComment,Name,Arrow,Name,Message(":",MessageText),LineComment)
+
+# Fragments
+
+zenuml
+  try {
+    while (true) { A.b }
+  } catch {
+    == later ==
+  } finally {
+    forEach (x in xs) { a == b }
+  }
+
+==>
+
+ZenUMLDiagram(DiagramName,Keyword,"{",Keyword,"(",Boolean,")","{",Name,Symbol,Name,"}","}",Keyword,"{",Divider,"}",Keyword,"{",Keyword,"(",Name,Keyword,Name,")","{",Name,Symbol,Symbol,Name,"}","}")
+
+# Empty title and message
+
+zenuml
+  title
+  A-->B:
+  B->A: ok
+
+==>
+
+ZenUMLDiagram(DiagramName,Title(Keyword),Name,Arrow,Name,Message(":"),Name,Arrow,Name,Message(":",MessageText))
+
+# Accessibility lines
+
+zenuml
+accTitle: My title
+accDescr: One line
+accDescr {
+  Two
+  lines
+}
+A->B: hi
+
+==>
+
+ZenUMLDiagram(DiagramName,AccTitle(Keyword,":",AccText),AccDescr(Keyword,":",AccText),AccDescr(Keyword,"{",AccText,"}"),Name,Arrow,Name,Message(":",MessageText))

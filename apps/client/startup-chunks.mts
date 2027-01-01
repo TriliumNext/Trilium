@@ -85,6 +85,8 @@ interface Step {
 export interface StartupChunkOptions {
     /** The absolute ID of the build input that loads the pages. Its imports are the `entry` step. */
     entry: string;
+    /** The modules that the input loads with `import()` on every page, before the page's shell. */
+    entryImports?: readonly string[];
     /** The steps of each page in the order the page loads them: its shell, then its areas. */
     pages: Record<string, Step[]>;
     /** The links of a module, or nothing for a module outside the build. */
@@ -119,13 +121,15 @@ export interface StartupChunkOptions {
  * module imports it, or when only the lazy steps of another input load it: the code of one page then stays in that page's own chunk, away
  * from the code that a lazily loaded module can make any page download.
  */
-export function assignStartupChunks({ entry, pages, getModule, appLoaders = [] }: StartupChunkOptions) {
+export function assignStartupChunks(
+    { entry, entryImports = [], pages, getModule, appLoaders = [] }: StartupChunkOptions
+) {
     const modules = collectLinkedModules(entry, getModule);
     const stepsByPage = new Map<string, Step[]>();
-    const pageEntries = new Set<string>();
+    const pageEntries = new Set<string>(entryImports);
     const areaEntries = new Set<string>();
     for (const [ page, [ shell, ...areas ] ] of Object.entries(pages)) {
-        stepsByPage.set(page, [ { name: "entry", entries: [ entry ] }, shell, ...areas ]);
+        stepsByPage.set(page, [ { name: "entry", entries: [ entry, ...entryImports ] }, shell, ...areas ]);
         for (const id of shell.entries) {
             pageEntries.add(id);
         }
@@ -215,7 +219,9 @@ function collectLazyTargets(input: string, pageEntries: ReadonlySet<string>,
  * chunks {@link assignStartupChunks} names. It needs `includeDependenciesRecursively: false`, or
  * each chunk would also take the imports of its modules from the chunks of earlier steps.
  */
-export function startupChunkGroup(rootDir: string, appLoaders: readonly string[] = []) {
+export function startupChunkGroup(rootDir: string, {
+    entry = join(rootDir, "index.html"), entryImports = [], appLoaders = []
+}: Partial<Pick<StartupChunkOptions, "entry" | "entryImports" | "appLoaders">> = {}) {
     const toId = (file: string) => normalizePath(join(rootDir, "src", file));
     let chunks: Map<string, string> | undefined;
 
@@ -223,7 +229,8 @@ export function startupChunkGroup(rootDir: string, appLoaders: readonly string[]
         debugName: "startup",
         name(id: string, ctx: { getModuleInfo(id: string): ModuleLinks | null }) {
             chunks ??= assignStartupChunks({
-                entry: normalizePath(join(rootDir, "index.html")),
+                entry: normalizePath(entry),
+                entryImports: entryImports.map((id) => normalizePath(id)),
                 pages: Object.fromEntries(Object.entries(STARTUP_PAGES).map(([ page, { entry, areas } ]) => [ page, [
                     { name: "shell", entries: [ toId(entry) ] },
                     ...areas.map((area) => ({
@@ -239,6 +246,15 @@ export function startupChunkGroup(rootDir: string, appLoaders: readonly string[]
         }
     };
 }
+
+/**
+ * A group for `output.codeSplitting.groups` that puts the parsers of Mermaid's diagram types into
+ * one chunk. `mermaid()` of `packages/codemirror` loads all of them together.
+ */
+export const MERMAID_HIGHLIGHTING_GROUP = {
+    name: "mermaid-highlighting",
+    test: /@mermaid-js[\\/]language-service-codemirror[\\/]/
+};
 
 /** The modules of the build that import `entry` or that it imports, directly or not. */
 function collectLinkedModules(entry: string, getModule: StartupChunkOptions["getModule"]) {

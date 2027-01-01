@@ -91,6 +91,12 @@ function createSearchNote(req: Request) {
     return specialNotesService.createSearchNote(searchString, ancestorNoteId);
 }
 
+/** Opens the one search note of links with `req.body.searchString`, searched under the hoisted note. */
+function openLinkSearchNote(req: Request) {
+    const searchString = req.body.searchString || "";
+    return specialNotesService.openLinkSearchNote(searchString, getHoistedNote()?.noteId);
+}
+
 function getHoistedNote() {
     return becca.getNote(cls.getHoistedNoteId());
 }
@@ -143,6 +149,7 @@ export default {
     createSqlConsole,
     saveSqlConsole,
     createSearchNote,
+    openLinkSearchNote,
     saveSearchNote,
     createLauncher,
     resetLauncher,

@@ -141,7 +141,7 @@ vi.mock("@triliumnext/core", () => ({
 
 import type { ExecOpts } from "@triliumnext/core";
 
-import NodeRequestProvider from "./request.js";
+import NodeRequestProvider, { IMAGE_TIMEOUT_MS, MAX_IMAGE_BYTES } from "./request.js";
 
 function baseOpts(overrides: Partial<ExecOpts> = {}): any {
     return {
@@ -808,20 +808,65 @@ describe("NodeRequestProvider.getImage", () => {
         expect(state.requests[0].opts.agent).toBeNull();
     });
 
-    it("rejects non-2xx image responses, and a late body does not override the rejection", async () => {
+    it("rejects non-2xx image responses, and cancels the rest of them", async () => {
         state.onEnd = (req) => {
             const res = makeResponse(404, "Not Found");
             req.triggerResponse(res);
-            // getImage rejects on the status code but does not `return`, so it still
-            // wires up data/end handlers. A body arriving afterwards must NOT cause a
-            // late resolve that masks the rejection.
             res.emitData(Buffer.from([1, 2, 3]));
             res.emitEnd();
         };
         await expect(provider.getImage("http://img.example.com/missing.png")).rejects.toThrow(
             /404 Not Found/
         );
+        expect(state.requests[0].aborted).toBe(1);
     });
+
+    it("cancels a picture that is larger than the limit, announced or not", async () => {
+        const half = Buffer.alloc(MAX_IMAGE_BYTES / 2);
+        const respond = (headers: Record<string, string>, chunks: Buffer[]) => (req: FakeRequest) => {
+            const res = makeResponse(200, "OK", headers);
+            req.triggerResponse(res);
+            for (const chunk of chunks) res.emitData(chunk);
+            res.emitEnd();
+        };
+
+        state.onEnd = respond({ "content-length": String(MAX_IMAGE_BYTES + 1) }, [ Buffer.from([ 1 ]) ]);
+        await expect(provider.getImage("http://img.example.com/announced.png")).rejects.toThrow(/too large/);
+        state.onEnd = respond({}, [ half, half, Buffer.from([ 1 ]) ]);
+        await expect(provider.getImage("http://img.example.com/endless.png")).rejects.toThrow(/too large/);
+        expect(state.requests.map(({ aborted }) => aborted)).toEqual([ 1, 1 ]);
+
+        state.onEnd = respond({ "content-length": String(MAX_IMAGE_BYTES) }, [ half, half ]);
+        expect((await provider.getImage("http://img.example.com/limit.png")).byteLength).toBe(MAX_IMAGE_BYTES);
+        expect(state.requests[2].aborted).toBe(0);
+    });
+
+    it("cancels a picture that takes too long, even one that keeps sending", async () => {
+        vi.useFakeTimers();
+        try {
+            const responses: FakeResponse[] = [];
+            state.onEnd = (req) => {
+                const res = makeResponse(200, "OK");
+                responses.push(res);
+                req.triggerResponse(res);
+            };
+            const rejected = expect(provider.getImage("http://img.example.com/slow.png")).rejects.toThrow(/took longer/);
+            await vi.advanceTimersByTimeAsync(IMAGE_TIMEOUT_MS - 1);
+            responses[0].emitData(Buffer.from([ 1 ]));
+            expect(state.requests[0].aborted).toBe(0);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(state.requests[0].aborted).toBe(1);
+            await rejected;
+
+            const inTime = provider.getImage("http://img.example.com/quick.png");
+            await vi.advanceTimersByTimeAsync(0);
+            responses[1].emitEnd();
+            await inTime;
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    }, 5_000);
 
     it("rejects on a request error", async () => {
         state.onEnd = (req) => req.triggerError(new Error("img-error"));

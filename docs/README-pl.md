@@ -99,7 +99,9 @@ Nasza dokumentacja jest dostępna w wielu formatach:
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Szybkie i łatwe [poruszanie się po
@@ -368,8 +370,6 @@ W razie dodatkowych pytań możesz skorzystać z linków podanych w sekcji
   aplikacji.
 * [nriver](https://github.com/nriver) za prace nad wersjami językowymi.
 * [Thomas Frei](https://github.com/thfrei) za pierwotne prace nad Canvas.
-* [antoniotejada](https://github.com/nriver) za pierwotny widżet podświetlania
-  składni.
 * [Tabler Icons](https://tabler.io/icons) za ikony zasobnika systemowego.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

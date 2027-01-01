@@ -22,7 +22,7 @@ interface NoteDefinition extends AttributeDefinitions, RelationDefinitions {
     title?: string;
     type?: string;
     mime?: string;
-    content?: string | Buffer<ArrayBufferLike>;
+    content?: string | Uint8Array;
     children?: NoteDefinition[];
     attachments?: AttachementDefinition[];
     isProtected?: boolean;

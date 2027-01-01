@@ -103,7 +103,7 @@ body.mobile .modal.options-dialog.mobile-master-detail {
     }
 
     .options-mobile-nav {
-        padding-block: 8px;
+        padding-block: 8px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
         padding-left: var(--options-pane-inset-left);
         padding-right: var(--options-pane-inset-right);
 

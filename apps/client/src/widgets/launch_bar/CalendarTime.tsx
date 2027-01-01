@@ -1,11 +1,16 @@
-import type { TargetedMouseEvent } from "preact";
+import type { RefObject, TargetedMouseEvent } from "preact";
 import { useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import options from "../../services/options";
+import { isMobile } from "../../services/utils";
 import { clampTime, type TimeLimits } from "../../utils/date_text";
 import { getDayPeriodNames, isTwelveHourClock } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import PickerColumn from "../react/PickerColumn";
+import { vibrateTick } from "../react/SwipePages";
+import { getZoomKeyStep, useZoomSteps } from "../react/zoom_pan";
+import { getPinchDistance, isInside, useCapturedKeys } from "./CalendarViews";
 
 /** The hours of a 24-hour clock. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => pad(hour));
@@ -15,6 +20,8 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => pad(hour));
  */
 const TWELVE_HOURS = Array.from({ length: 12 }, (_, hour) => String(hour || 12));
 const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute));
+/** The steps of the minutes that a zoom goes through. */
+const MINUTE_STEPS = [ 1, 5, 10 ];
 const MINUTES_PER_HOUR = 60;
 /** The minutes of AM or PM. */
 const MINUTES_PER_PERIOD = 12 * MINUTES_PER_HOUR;
@@ -36,24 +43,34 @@ export interface CalendarTimeProps {
     limits: TimeLimits;
     /**
      * Whether the columns always show a time. On by default. Off: the hours and the minutes have a
-     * "--" entry for no value, the time is reported once both have a value, and a button after the
-     * last column clears the time.
+     * "--" entry for no value, the minutes move from "--" to 00 once the hours stop on a value, the
+     * time is reported once both have a value, and a button after the last column clears the time.
      */
     isRequired?: boolean;
     /** Whether the hours run from 00 to 23. By default, the clock of the formatting locale. */
     is24HourClock?: boolean;
     /** Whether a notch of the wheel moves a column. */
     enableScrollWheel?: boolean;
+    /**
+     * The time that the columns edit, such as one end of a range. A new key drops an hour or a
+     * minute picked without the other, and the columns move to `time`.
+     */
+    timeKey?: string;
 }
 
-/** The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. */
+/**
+ * The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. The
+ * minutes show each minute, or every fifth or tenth one, as set by a zoom over the columns: a notch
+ * of the wheel with Ctrl, a pinch, or Ctrl+Minus and Ctrl+Plus with the focus in them.
+ */
 export default function CalendarTime({
-    time, onChange, limits, isRequired = true, is24HourClock, enableScrollWheel
+    time, onChange, limits, isRequired = true, is24HourClock, enableScrollWheel, timeKey
 }: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
     const rootRef = useRef<HTMLDivElement>(null);
-    const shown = useShownParts(isRequired ? time ?? limits.min : time, limits);
+    const minuteStep = useMinuteStep(rootRef);
+    const shown = useShownParts(isRequired ? time ?? limits.min : time, limits, timeKey);
     const { parts } = shown;
     const base = getBaseParts(parts, limits);
     const hours = isTwelveHour ? TWELVE_HOURS : HOURS;
@@ -84,6 +101,16 @@ export default function CalendarTime({
     function moveHour(index: number | undefined) {
         const hour = index === undefined ? undefined : toHour(index);
         change({ ...base, hour, period: hour === undefined ? base.period : getPeriod(hour) });
+    }
+
+    /**
+     * Moves the minutes from "--" to 00, or the nearest minute within `limits`, once the hours
+     * stop on a value.
+     */
+    function fillMinutes(index: number | undefined) {
+        if (index === undefined || parts.minute !== undefined) return;
+        const hour = toHour(index);
+        change({ hour, minute: 0, period: getPeriod(hour) });
     }
 
     function movePeriod(period: number) {
@@ -121,6 +148,7 @@ export default function CalendarTime({
                 max={hourLimits.max}
                 enableScrollWheel={enableScrollWheel}
                 onChange={moveHour}
+                onRest={fillMinutes}
             />
             <span className="calendar-time-separator" aria-hidden="true">:</span>
             <PickerColumn
@@ -128,6 +156,8 @@ export default function CalendarTime({
                 label={t("calendar.time_picker.minute")}
                 isLooping
                 values={MINUTES}
+                step={minuteStep}
+                steps={MINUTE_STEPS}
                 value={parts.minute}
                 emptyLabel={emptyLabel}
                 emptyValueText={emptyValueText}
@@ -167,6 +197,39 @@ export function focusTimeColumns(root: HTMLElement | null, options?: FocusOption
     root?.querySelector<HTMLElement>(".calendar-time [role='spinbutton']")?.focus(options);
 }
 
+/**
+ * The step of the minutes, which a zoom over the time columns in `rootRef` changes. It is saved on
+ * the device, separately for the desktop and the mobile layout.
+ */
+function useMinuteStep(rootRef: RefObject<HTMLElement | null>) {
+    const optionName = isMobile() ? "mobileTimePickerMinuteStep" : "timePickerMinuteStep";
+    // Kept here, so that the server's report of an earlier save does not bring its step back.
+    const [ step, setStep ] = useState(() => {
+        const saved = Number(options.get(optionName));
+        return MINUTE_STEPS.includes(saved) ? saved : MINUTE_STEPS[0];
+    });
+
+    /** Zooms out to the next larger step (1) or in to the next smaller one (-1), with a tick. */
+    function zoom(direction: 1 | -1) {
+        const next = MINUTE_STEPS[MINUTE_STEPS.indexOf(step) + direction];
+        if (!next) return;
+        vibrateTick();
+        setStep(next);
+        void options.save(optionName, next);
+    }
+
+    useZoomSteps(() => rootRef.current, zoom, () => getPinchDistance(rootRef.current));
+    useCapturedKeys((e) => {
+        const direction = isInside(rootRef.current, e.target) ? getZoomKeyStep(e) : 0;
+        if (direction === 0) return;
+        zoom(direction);
+        e.preventDefault();
+        e.stopPropagation();
+    });
+
+    return step;
+}
+
 /** The values of the columns: `undefined` for a column that shows "--". */
 interface TimeParts {
     hour: number | undefined;
@@ -177,17 +240,18 @@ interface TimeParts {
 
 /**
  * The parts of `given`, or the parts that `show()` set since, until `given` changes to a time other
- * than that of those parts. Parts without a time have their hour and period kept within `limits`.
- * The returned `time` is the time of the parts shown, `undefined` for parts without one.
+ * than that of those parts, or `key` changes. Parts without a time have their hour and period kept
+ * within `limits`. The returned `time` is the time of the parts shown, `undefined` for parts
+ * without one.
  */
-function useShownParts(given: number | undefined, limits: TimeLimits) {
-    const shownRef = useRef({ given, time: given, parts: toParts(given) });
+function useShownParts(given: number | undefined, limits: TimeLimits, key: string | undefined) {
+    const shownRef = useRef({ given, key, time: given, parts: toParts(given) });
     const [ , redraw ] = useState(0);
     const current = shownRef.current;
-    if (current.given !== given) {
-        shownRef.current = given === current.time
+    if (current.given !== given || current.key !== key) {
+        shownRef.current = given === current.time && key === current.key
             ? { ...current, given }
-            : { given, time: given, parts: toParts(given) };
+            : { given, key, time: given, parts: toParts(given) };
     }
     const limitedParts = limitPartialParts(shownRef.current.parts, limits);
     if (limitedParts !== shownRef.current.parts) {

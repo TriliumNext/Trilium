@@ -31,6 +31,7 @@ vi.mock("../../menus/context_menu", () => ({ default: { show: showContextMenu } 
 vi.mock("../../services/dialog", () => ({ default: { confirm: vi.fn(async () => true) } }));
 vi.mock("../../services/toast", () => ({ default: { showMessage: vi.fn(), showError: vi.fn() } }));
 
+import appContext from "../../components/app_context";
 import FAttribute, { FAttributeRow } from "../../entities/fattribute";
 import { holdAttributes } from "../../services/attribute_clipboard";
 import froca from "../../services/froca";
@@ -56,6 +57,7 @@ describe("AttributeList on a phone", () => {
         holdAttributes([]);
         put = vi.fn(async () => ({}));
         server.put = put as unknown as typeof server.put;
+        appContext.tabManager = { getActiveContext: () => null } as typeof appContext.tabManager;
         server.post = (async () => ({ results: [], count: 0 })) as unknown as typeof server.post;
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -193,6 +195,52 @@ describe("AttributeList on a phone", () => {
         expect(container.querySelector(".attribute-add-row")).toBeNull();
         expect(iconsIn(cards[2].querySelector(".card-header-buttons"))).toContain("bx bx-plus");
     });
+
+    it("takes the release of a long press for a part of it, picking or not", async () => {
+        vi.useFakeTimers();
+        renderPanel(noteWithRuns());
+        const row = section("attributes").querySelectorAll<HTMLElement>(".attribute-row")[0];
+        const longPress = () => {
+            act(() => { row.dispatchEvent(new Event("touchstart", { bubbles: true })); });
+            act(() => void vi.advanceTimersByTime(600));
+        };
+        const release = () => act(async () => {
+            row.dispatchEvent(new Event("touchend", { bubbles: true }));
+            row.click();
+        });
+
+        longPress();
+        await release();
+        expect(row.className).toContain("selected");
+        longPress();
+        await release();
+        expect(row.className).not.toContain("selected");
+        expect(openedName()).toBeNull();
+
+        // With nothing picked, a tap opens the attribute.
+        await release();
+        expect(openedName()?.value).toBe("author");
+        expect(row.className).not.toContain("selected");
+    });
+
+    it("adds a label and a relation on a page of their own, under a name to replace", async () => {
+        for (const [ index, name ] of [ "myLabel", "myRelation" ].entries()) {
+            render(null, container);
+            renderPanel(noteWithRuns());
+            act(() => toolbar()?.querySelector<HTMLElement>(".bx-plus")?.click());
+            const [ menu ] = showContextMenu.mock.lastCall as unknown as
+                [ { items: { handler?: () => void }[] } ];
+            await act(async () => menu.items[index].handler?.());
+            expect(openedName()?.value).toBe(name);
+            expect(namesIn(section("attributes"))).toContain(name);
+        }
+    });
+
+    /** The name in the page of the attribute being edited. */
+    function openedName() {
+        return container.querySelector<HTMLInputElement>(
+            ".attribute-detail-page .attr-input-name");
+    }
 
     function renderPanel(note: FNote) {
         shownNote.current = note;

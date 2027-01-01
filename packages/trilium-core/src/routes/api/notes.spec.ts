@@ -370,6 +370,119 @@ describe("Notes API (core)", () => {
             expect(unknown.status).toBe(409);
             expect(unknown.body.attachments).toStrictEqual([]);
         });
+
+        it("deletes the attachments that a save names, at the blob that it read", async () => {
+            const { noteId } = await createTextNote(api, { content: "<p>Host</p>" });
+            const note = becca.getNoteOrThrow(noteId);
+            const row = { role: "file", mime: "text/plain", content: "one" };
+            const saveRows = (attachments: SavedAttachmentRow[], isKeeping = false) =>
+                save(noteId, {
+                    content: "<p>Host</p>", base: getBase(noteId), attachments,
+                    keepOther: isKeeping || undefined
+                });
+            const getTitles = () => note.getAttachments().map(({ title }) => title).sort();
+            const saved = await saveRows([ "a", "b", "c" ].map((title) => ({ ...row, title })));
+            const [ { attachmentId, blobId } ] = saved.body.attachments;
+
+            // Another writer replaced one since, and the save knows no version of the other one.
+            const deletion = { ...row, content: "", isDeleted: true };
+            await saveRows([ { ...row, title: "a", content: "two", attachmentId, blobId } ]);
+            const latestBlobId = note.getAttachmentByTitle("a")?.blobId;
+            const named = { attachmentId, title: "a", blobId: latestBlobId };
+            for (const refused of [
+                { attachmentId, blobId }, { blobId }, { blobId: "" }, { blobId: undefined }
+            ]) {
+                const added = { ...row, title: "d" };
+                const answer = await saveRows([ { ...deletion, title: "a", ...refused }, added ]);
+                expect(answer.status).toBe(409);
+                expect(answer.body.attachments).toStrictEqual([ named ]);
+                expect(getTitles()).toStrictEqual([ "a", "b", "c" ]);
+            }
+
+            // The user keeps the version without it: a revision has the version of the conflict.
+            const kept = await saveRows([ { ...deletion, ...named } ], true);
+            expect(kept.status).toBe(200);
+            expect(getTitles()).toStrictEqual([ "b", "c" ]);
+            const [ revision ] = note.getRevisions();
+            expect(revision.getAttachmentByTitle("a").getContent()).toBe("two");
+
+            // One that is gone is no conflict, and neither is one of another role.
+            const repeated = await saveRows([
+                { ...deletion, ...named }, { ...deletion, title: "x", blobId: "" },
+                { ...deletion, title: "b", blobId },
+                { ...deletion, title: "c", blobId, role: "image" }
+            ]);
+            expect(repeated.status).toBe(200);
+            expect(repeated.body.attachments).toStrictEqual([]);
+            expect(getTitles()).toStrictEqual([ "c" ]);
+
+            // A save without a base deletes any version.
+            await save(noteId, {
+                content: "<p>Host</p>", attachments: [ { ...deletion, title: "c" } ]
+            });
+            expect(getTitles()).toStrictEqual([]);
+        });
+
+        it("saves a row by title at the blob that it read, or if the title is free", async () => {
+            const { noteId } = await createTextNote(api, { content: "<p>Host</p>" });
+            const note = becca.getNoteOrThrow(noteId);
+            const row = { role: "file", mime: "text/plain", title: "item" };
+            const saveRow = async (content: string, blobId?: string) => {
+                const { status, body } = await save(noteId, {
+                    content: "<p>Host</p>", base: getBase(noteId),
+                    attachments: [ { ...row, content, blobId } ]
+                });
+                return { status, blobId: body.attachments[0]?.blobId };
+            };
+            const readContents = () => note.getAttachments().map((other) => other.getContent());
+
+            // The attachment that the save read is gone, so it is saved again.
+            const first = await saveRow("one", "gone");
+            expect(readContents()).toStrictEqual([ "one" ]);
+            const second = await saveRow("two", first.blobId);
+            expect(second.status).toBe(200);
+            expect(await saveRow("three", first.blobId)).toStrictEqual(
+                { status: 409, blobId: second.blobId });
+            expect((await saveRow("three", "")).status).toBe(409);
+            expect(readContents()).toStrictEqual([ "two" ]);
+            // The save is sent again, as its answer got lost.
+            expect((await saveRow("two", first.blobId)).status).toBe(200);
+            expect((await saveRow("two", "")).status).toBe(200);
+            expect(readContents()).toStrictEqual([ "two" ]);
+        });
+
+        it("tells two attachments with one title apart", async () => {
+            const { noteId } = await createTextNote(api, { content: "<p>Host</p>" });
+            const note = becca.getNoteOrThrow(noteId);
+            const row = { role: "file", mime: "text/plain", title: "item" };
+            for (const content of [ "one", "two" ]) {
+                await api.post(`/api/notes/${noteId}/attachments`, { body: { ...row, content } });
+            }
+            const [ first, second ] = note.getAttachments();
+            expect(second.title).toBe(first.title);
+
+            // The first one counts for a row by title, and a row with an ID deletes the other one.
+            const saveRows = async (...attachments: SavedAttachmentRow[]) => {
+                const base = getBase(noteId);
+                const saved = await save(noteId, { content: "<p>Host</p>", base, attachments });
+                expect(saved.status).toBe(200);
+                return note.getAttachments()
+                    .map((other) => [ other.attachmentId, other.getContent() ]);
+            };
+            expect(await saveRows({ ...row, content: "three", position: 10, blobId: first.blobId }))
+                .toStrictEqual([ [ first.attachmentId, "three" ], [ second.attachmentId, "two" ] ]);
+            const deletionOf = ({ attachmentId, blobId }: typeof first) =>
+                ({ ...row, content: "", attachmentId, blobId, isDeleted: true });
+            expect(await saveRows(deletionOf(second)))
+                .toStrictEqual([ [ first.attachmentId, "three" ] ]);
+
+            // A new attachment gets the title of one that the same save deletes.
+            const [ changed ] = note.getAttachments();
+            const contents = await saveRows(
+                { ...row, content: "four", blobId: "" }, deletionOf(changed));
+            expect(contents).toStrictEqual([ [ expect.any(String), "four" ] ]);
+            expect(contents[0][0]).not.toBe(first.attachmentId);
+        });
     });
 
     describe("editing blocks", () => {

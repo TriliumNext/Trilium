@@ -85,6 +85,15 @@ describe("hidden_subtree (real DB)", () => {
             expect(taskStateNone.getParentBranches().some((b) => b.parentNoteId === "_taskStates")).toBe(true);
         });
 
+        it("creates the list of reminders, which keeps the hoisting and the content width", () => {
+            const list = becca.notes["_reminderList"];
+            expect(list?.type).toBe("contentWidget");
+            expect(list?.getParentBranches().some((b) => b.parentNoteId === "_hidden")).toBe(true);
+            expect(list?.hasOwnedLabel("keepCurrentHoisting")).toBe(true);
+            expect(list?.hasOwnedLabel("fullContentWidth")).toBe(false);
+            expect(list?.getOwnedLabelValue("iconClass")).toBe("bx bx-alarm-exclamation");
+        });
+
         it("derives an iconClass label from the item icon", () => {
             // _sqlConsole declares icon "bx-data"; the recursion turns the icon
             // into an iconClass label prefixed with "bx ".

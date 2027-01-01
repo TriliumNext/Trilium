@@ -96,7 +96,9 @@ Dokümantasyonumuz birden fazla formatta mevcuttur:
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Notlar arasında hızlı ve kolay
@@ -370,8 +372,6 @@ bağlantılardan bize ulaşmaktan çekinmeyin.
   [nriver](https://github.com/nriver).
 * Tuval üzerindeki özgün çalışması için [Thomas
   Frei](https://github.com/thfrei).
-* Özgün sözdizimi vurgulama widget'ı için
-  [antoniotejada](https://github.com/nriver).
 * Sistem tepsisi simgeleri için [Tabler Icons](https://tabler.io/icons).
 *   İçe aktarma penceresindeki uygulama simgeleri şunlardan alınmıştır:
     *   OneNote, Google Keep, Evernote için [Material Design

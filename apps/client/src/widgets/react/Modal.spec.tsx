@@ -60,6 +60,7 @@ vi.mock("./hooks/dom", async (importOriginal) => ({
 import appContext from "../../components/app_context";
 import { handleSystemBack } from "../../services/system_back";
 import Modal, { ScriptModal } from "./Modal";
+import { registerOpenPopup } from "./open_popups";
 
 let container: HTMLDivElement;
 const initialDevice = window.glob.device;
@@ -255,6 +256,24 @@ describe("Modal", () => {
         expect(dialog?.classList.contains("with-hue")).toBe(false);
         expect(dialog?.classList.contains("test-dialog")).toBe(true);
         expect(dialog?.classList.contains("show")).toBe(true);
+    });
+
+    it("limits the width of the dialog, not of its backdrop", async () => {
+        await act(async () => {
+            render(
+                <Modal size="md" show onHidden={() => {}} minWidth="400px" maxWidth={600}>
+                    body
+                </Modal>,
+                container
+            );
+        });
+        const styleOf = (selector: string) => {
+            const element = container.querySelector<HTMLElement>(selector);
+            const { minWidth, maxWidth } = element?.style ?? {};
+            return [ minWidth, maxWidth ];
+        };
+        expect(styleOf(".modal-dialog")).toEqual([ "400px", "600px" ]);
+        expect(styleOf(".modal")).toEqual([ "", "" ]);
     });
 
     it("renders without a class of the host's own", async () => {
@@ -474,6 +493,57 @@ describe("Modal stacking", () => {
         expect(onInnerShown).toHaveBeenCalledOnce();
         expect(onOuterShown).not.toHaveBeenCalled();
     });
+
+    it("marks only the modal that finished opening, until it is hidden", () => {
+        const { outer, inner } = renderNested();
+
+        fire(inner, "shown.bs.modal");
+        expect(inner.classList.contains("modal-shown")).toBe(true);
+        expect(outer.classList.contains("modal-shown")).toBe(false);
+
+        fire(outer, "shown.bs.modal");
+        fire(inner, "hidden.bs.modal");
+        expect(inner.classList.contains("modal-shown")).toBe(false);
+        expect(outer.classList.contains("modal-shown")).toBe(true);
+    });
+});
+
+describe("Modal status bar tint", () => {
+    const userAgent = navigator.userAgent;
+    const setUserAgent = (value: string) => Object.defineProperty(navigator, "userAgent", {
+        value, configurable: true
+    });
+
+    afterEach(() => {
+        setUserAgent(userAgent);
+        window.glob.device = initialDevice;
+    });
+
+    /** Renders a dialog, removes it and returns whether it had the strip. */
+    function hasTint(props: { isFullPageOnMobile?: boolean; hasMobileHeader?: boolean } = {}) {
+        act(() => render(
+            <Modal size="lg" title="Task" show onHidden={() => {}} {...props}>x</Modal>, container
+        ));
+        expect(container.querySelector(".modal-dialog")).not.toBeNull();
+        const found = !!container.querySelector(".modal > .modal-status-bar-tint");
+        act(() => render(null, container));
+        return found;
+    }
+
+    it("is only in the sheets of the mobile layout on iOS", () => {
+        setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)");
+        window.glob.device = "mobile";
+        expect(hasTint()).toBe(true);
+        expect(hasTint({ isFullPageOnMobile: true })).toBe(false);
+        expect(hasTint({ hasMobileHeader: true })).toBe(false);
+
+        window.glob.device = "desktop";
+        expect(hasTint()).toBe(false);
+
+        window.glob.device = "mobile";
+        setUserAgent("Mozilla/5.0 (Linux; Android 16) Mobile");
+        expect(hasTint()).toBe(false);
+    });
 });
 
 describe("Modal focus", () => {
@@ -512,6 +582,45 @@ describe("Modal focus", () => {
         expect(document.activeElement).toBe(before);
 
         before.remove();
+    });
+
+    it("leaves the focus in a popup opened from elsewhere, but not in one of its own", () => {
+        const before = document.createElement("button");
+        const popup = document.createElement("div");
+        popup.className = "tn-popup";
+        popup.tabIndex = -1;
+        document.body.append(before, popup);
+        before.focus();
+        act(() => render(
+            <Modal className="closing-modal" size="md" title="Closing" show onHidden={() => {}}>
+                <button className="toggle" />
+            </Modal>,
+            container
+        ));
+        const closing = container.querySelector<HTMLElement>(".closing-modal");
+        const ownToggle = container.querySelector<HTMLElement>(".toggle");
+        if (!closing || !ownToggle) {
+            throw new Error("The modal was not rendered");
+        }
+        const openPopupFrom = (anchor: Element) => registerOpenPopup(() => {}, {
+            contains: (target) => popup.contains(target),
+            getAnchor: () => anchor
+        });
+
+        const closeForeign = openPopupFrom(document.body);
+        popup.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(popup);
+        closeForeign();
+
+        const closeOwn = openPopupFrom(ownToggle);
+        popup.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(before);
+        closeOwn();
+
+        before.remove();
+        popup.remove();
     });
 });
 

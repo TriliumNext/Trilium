@@ -157,18 +157,19 @@ function quickSearch(req: Request<{}, { searchString?: string }>): QuickSearchRe
 function search(
     req: Request<{}, {
         searchString?: string, ancestorNoteId?: string, includeTokens?: string,
-        includeArchivedNotes?: string
+        includeArchivedNotes?: string, includeHiddenNotes?: string
     }>,
     res: Response
 ): string[] | SearchWithTokensResponse {
     const searchString = getSearchString(req);
-    const { ancestorNoteId, includeTokens, includeArchivedNotes } = req.query;
+    const { ancestorNoteId, includeTokens, includeArchivedNotes, includeHiddenNotes } = req.query;
 
     const searchContext = new SearchContext({
         fastSearch: false,
         // A collection that hides archived notes asks for them to be left out, so their content is
         // never read.
         includeArchivedNotes: includeArchivedNotes !== "false",
+        includeHiddenNotes: includeHiddenNotes === "true",
         fuzzyAttributeSearch: false,
         ignoreHoistedNote: true,
         // Restricts the results to one subtree, for callers that filter a collection rather

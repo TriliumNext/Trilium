@@ -217,6 +217,26 @@ Concrete examples:
 const { note } = await createNote(parentNoteId, { title: "New task", type: "text" });
 ```
 
+### Translations
+When the user wants a script in several languages, give the translations to `useCustomTranslations()`. It returns `t()`, which gets a string in the language that Trilium is displayed in:
+
+```jsx
+import { useCustomTranslations } from "trilium:api";
+
+const t = useCustomTranslations({
+    en: { greet: "Hello, {{name}}!", items_one: "{{count}} item", items_other: "{{count}} items" },
+    de: { greet: "Hallo, {{name}}!", items_one: "{{count}} Element", items_other: "{{count}} Elemente" }
+}, "en"); // The fallback language
+
+t("greet", { name: "Ada" });
+t("items", { count: 3 });
+```
+
+- Write the translations as objects, as above. The function also accepts the names of attachments, but you have no tool that creates an attachment.
+- `getAppTranslation("common.save", { defaultValue: "Save" })` returns one of Trilium's own strings. The keys can change, so always give a `defaultValue`.
+- `getCurrentLanguage()` returns the language as a code for `Intl` and `toLocaleString()`, such as `pt-BR`.
+- For a string with an element in it, use `<Trans t={t} i18nKey="hint" components={{ Key: <kbd /> }} />` from `"trilium:preact"` with a string such as `Press <Key>Esc</Key> to close.` Start the name of a tag with a capital letter: `<link>` does not work.
+
 ### Backend integration
 
 Backend script execution is **disabled by default** (a security setting, since backend scripts have full server access). When it is off, `runOnBackend` and `runAsyncOnBackendWithManualTransactionHandling` reject with *"Backend script execution is disabled"*. **Prefer doing the work on the frontend** whenever possible (most `api.*` note/search/date operations are available on the frontend too). When the backend is genuinely required, guard the call with the check below and tell the user to enable it in **Options → Security**.

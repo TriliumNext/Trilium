@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
     type CalendarSelection, eventAnchorRect, narrowAnchorRect, normalizeEventDates, occurrenceKey,
-    selectionMatch, withAllDay, withStart
+    pieceAnchorRect, selectionMatch, withAllDay, withStart
 } from "./selection";
 
 describe("narrowAnchorRect", () => {
@@ -93,6 +93,29 @@ describe("eventAnchorRect", () => {
         // An occurrence no longer drawn falls back to the chips of the whole series.
         expect(eventAnchorRect(container, "series", "2027-01-05", null)).toEqual(new DOMRect(10, 10, 100, 20));
         expect(eventAnchorRect(container, "series", undefined, null)).toEqual(new DOMRect(10, 10, 100, 20));
+    });
+});
+
+describe("pieceAnchorRect", () => {
+    const rects = [ new DOMRect(10, 10, 100, 20), new DOMRect(10, 40, 100, 20) ];
+    const pieces = rects.map((rect) => {
+        const piece = document.createElement("div");
+        piece.getBoundingClientRect = () => rect;
+        return piece;
+    });
+
+    it("picks the piece under the point, else the first or the last one", () => {
+        expect(pieceAnchorRect(pieces, "last", { x: 50, y: 20 })).toBe(rects[0]);
+        expect(pieceAnchorRect(pieces, "first", { x: 50, y: 50 })).toBe(rects[1]);
+        for (const point of [ null, { x: 50, y: 200 } ]) {
+            expect(pieceAnchorRect(pieces, "first", point)).toBe(rects[0]);
+            expect(pieceAnchorRect(pieces, "last", point)).toBe(rects[1]);
+        }
+    });
+
+    it("gives the point itself without pieces", () => {
+        expect(pieceAnchorRect([], "last", { x: 5, y: 6 })).toEqual(new DOMRect(5, 6, 0, 0));
+        expect(pieceAnchorRect(undefined, "first", null)).toEqual(new DOMRect(0, 0, 0, 0));
     });
 });
 

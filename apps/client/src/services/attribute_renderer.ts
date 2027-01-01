@@ -1,3 +1,5 @@
+import { parseTranslationName } from "@triliumnext/commons/src/lib/localized_labels.js";
+
 import ws from "./ws.js";
 import froca from "./froca.js";
 import type FAttribute from "../entities/fattribute.js";
@@ -12,12 +14,8 @@ async function renderAttribute(attribute: FAttribute, renderIsInheritable: boole
     }
 
     if (attribute.type === "label") {
-        $attr.append(document.createTextNode(`#${attribute.name}${isInheritable}`));
-
-        if (attribute.value) {
-            $attr.append("=");
-            $attr.append(document.createTextNode(formatValue(attribute.value)));
-        }
+        const text = formatLabel(attribute.name, attribute.value, isInheritable);
+        $attr.append(document.createTextNode(text));
     } else if (attribute.type === "relation") {
 
         // when the relation has just been created, then it might not have a value
@@ -34,6 +32,23 @@ async function renderAttribute(attribute: FAttribute, renderIsInheritable: boole
     }
 
     return $attr;
+}
+
+/**
+ * A label as the parser reads it back: a translation as `#name=<ro>value`, any other label under
+ * its stored name.
+ *
+ * @param suffix what follows the name, which is `(inheritable)` or nothing.
+ */
+export function formatLabel(name: string, value: string | undefined, suffix = "") {
+    // The parser refuses `#name=` and `#name=<ro>`, so an empty label is its stored name alone.
+    if (!value) {
+        return `#${name}${suffix}`;
+    }
+    const translation = parseTranslationName(name);
+    return translation
+        ? `#${translation.name}${suffix}=<${translation.localeId}>${formatValue(value)}`
+        : `#${name}${suffix}=${formatValue(value)}`;
 }
 
 /** A value as the lexer reads it back: bare where it can be, quoted with whichever quote it spares. */
@@ -108,7 +123,8 @@ const HIDDEN_ATTRIBUTES = [
 
 /**
  * The attributes a summary of the note shows: the ones its promoted definitions cover, or else its own
- * labels and relations short of definitions, auto-links and {@link HIDDEN_ATTRIBUTES}.
+ * labels and relations short of definitions, auto-links, translations and
+ * {@link HIDDEN_ATTRIBUTES}.
  */
 export function getNormalAttributes(note: FNote) {
     const promotedDefinitionAttributes = note.getPromotedDefinitionAttributes();
@@ -117,7 +133,9 @@ export function getNormalAttributes(note: FNote) {
     if (promotedDefinitionAttributes.length > 0) {
         return attrs.filter((attr) => !!promotedDefinitionAttributes.find((promAttr) => promAttr.isDefinitionFor(attr)));
     }
-    return attrs.filter((attr) => !attr.isDefinition() && !attr.isAutoLink && !HIDDEN_ATTRIBUTES.includes(attr.name) && attr.noteId === note.noteId);
+    return attrs.filter((attr) => !attr.isDefinition() && !attr.isAutoLink
+        && !HIDDEN_ATTRIBUTES.includes(attr.name) && !parseTranslationName(attr.name)
+        && attr.noteId === note.noteId);
 }
 
 async function renderNormalAttributes(note: FNote) {

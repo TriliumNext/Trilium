@@ -11,6 +11,7 @@ import FNote from "../../entities/fnote";
 import attributes from "../../services/attributes";
 import { getReadableTextColor } from "../../services/css_class_manager";
 import { formatDateTime } from "../../utils/formatters";
+import { safeUrlHref } from "../../utils/url";
 import { useTriliumEvent } from "../react/hooks/events";
 import Icon from "../react/Icon";
 import NoteLink from "../react/NoteLink";
@@ -113,7 +114,7 @@ function buildUserAttribute(attr: AttributeWithDefinitions): ComponentChildren {
                 content = <><Icon icon={value === "true" ? "bx bx-check-square" : "bx bx-square"} />{" "}<strong>{attr.friendlyName}</strong></>;
                 break;
             case "url":
-                content = <a href={value} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{attr.friendlyName}</a>;
+                content = <a href={safeUrlHref(value)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{attr.friendlyName}</a>;
                 break;
             // The address is short enough to show, and is the part worth clicking; the scheme check
             // keeps a value imported as a url label (already schemed) from being doubled.

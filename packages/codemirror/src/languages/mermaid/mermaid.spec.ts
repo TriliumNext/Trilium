@@ -5,28 +5,23 @@ import { toggleComment } from "@codemirror/commands";
 import { foldable, LanguageSupport } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { NodeProp } from "@lezer/common";
 import { fileTests } from "@lezer/generator/test";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
-import type { LRParser } from "@lezer/lr";
-import { describe, expect, it } from "vitest";
+import { firstPartyFacets } from "@mermaid-js/language-service";
+import { LEZER_HIGHLIGHTERS } from "@mermaid-js/language-service-codemirror";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildGrammar, listGrammars } from "../../../scripts/build_mermaid_grammars.mjs";
-import { DIAGRAM_PARSERS, foldByIndent, mermaid, mermaidLanguage } from "./index.js";
+import { detectDiagramType, foldByIndent, mermaid, OWN_PARSERS } from "./index.js";
+import { getHighlightCoverage, MIN_COVERAGE } from "./test/coverage.js";
 
+const support = await mermaid();
+const { parser: mermaidParser } = support.language;
 const grammars = listGrammars();
 const diagrams = grammars.map((grammarPath) => basename(dirname(grammarPath)));
-const parsers = import.meta.glob<LRParser>("./parsers/*/parser.ts", {
-    eager: true,
-    import: "parser"
-});
-const parserOf = (diagram: string) => diagram === "mermaid"
-    ? mermaidLanguage.parser
-    : parsers[`./parsers/${diagram}/parser.ts`];
 
 describe("Mermaid grammars", () => {
     it("has a committed parser that matches each grammar", () => {
-        expect(grammars.length).toBeGreaterThan(0);
         for (const grammarPath of grammars) {
             for (const [ path, content ] of Object.entries(buildGrammar(grammarPath))) {
                 // Run `pnpm --filter @triliumnext/codemirror build:mermaid-grammars` to regenerate.
@@ -35,253 +30,114 @@ describe("Mermaid grammars", () => {
         }
     });
 
-    it("wires the parser of every diagram into the top-level language", () => {
-        const { AgentflowDiagram, ...ownGrammars } = DIAGRAM_PARSERS;
-        const wired = new Set(Object.values(ownGrammars));
-        for (const diagram of diagrams.filter((name) => name !== "mermaid")) {
-            expect(wired.has(parserOf(diagram)), diagram).toBe(true);
-        }
-        expect(wired.size).toBe(diagrams.length - 1);
-        // Agent flow is the flowchart grammar in its `agentflow` dialect.
-        expect(AgentflowDiagram.nodeSet).toBe(parserOf("flowchart").nodeSet);
+    it("wires each grammar into the language", () => {
+        expect([ "mermaid", ...Object.keys(OWN_PARSERS) ].sort()).toEqual(diagrams.sort());
+    });
+});
+
+describe.each(Object.keys(OWN_PARSERS))("own grammar of %s", (type) => {
+    const sample = [ ...fileTests(readFixtures(type), `${type}.txt`) ][0].text;
+    const facet = firstPartyFacets.find((candidate) => candidate.type === type);
+
+    it("is for a type of Mermaid, whose sample it highlights", () => {
+        expect(facet, "Mermaid has no such type: remove or rename the grammar").toBeDefined();
+        expect(detectDiagramType(sample)).toBe(type);
+        expect(getHighlightCoverage(mermaidParser, sample)).toBeGreaterThan(MIN_COVERAGE);
+    });
+
+    it("is for a type that Mermaid does not highlight itself", async () => {
+        const advice = "Mermaid highlights this type now: merge what its parser lacks, then remove"
+            + " the grammar from `parsers/` and `OWN_PARSERS`";
+        expect(Object.keys(LEZER_HIGHLIGHTERS), advice).not.toContain(type);
+
+        // Mermaid can also extend the parser of a related type, as `railroad` covers four types.
+        const related = facet && LEZER_HIGHLIGHTERS[facet.id];
+        const coverage = related ? getHighlightCoverage(await related(), sample) : 0;
+        expect(coverage, advice).toBeLessThan(MIN_COVERAGE);
     });
 });
 
 describe.each(diagrams)("%s grammar", (diagram) => {
-    const parser = parserOf(diagram);
-    const fileName = `${diagram}.txt`;
-    const file = readFileSync(join(import.meta.dirname, "test", fileName), "utf8");
-
-    for (const { name, run } of fileTests(file, fileName)) {
+    const parser = OWN_PARSERS[diagram] ?? mermaidParser;
+    for (const { name, run } of fileTests(readFixtures(diagram), `${diagram}.txt`)) {
         it(name, () => run(parser));
     }
 });
 
 describe("mermaid", () => {
-    it("detects the diagram type and parses the rest with that diagram's grammar", () => {
-        const support = mermaid();
+    it("detects the type of a diagram as Mermaid does, and leaves other text plain", () => {
         expect(support).toBeInstanceOf(LanguageSupport);
-        expect(support.language).toBe(mermaidLanguage);
-
-        const tree = mermaidLanguage.parser.parse("%%{init: {}}%%\n\npie\n  \"A\": 1\n");
-        expect(tree.toString())
-            .toBe("MermaidDiagram(Directive,PieDiagram(DiagramName,String,Number))");
-        expect(mermaidLanguage.parser.parse("not a diagram\n").toString())
-            .toBe("MermaidDiagram(⚠)");
+        expect(detectDiagramType("swimlane-beta\n  A")).toBe("swimlane");
+        expect(detectDiagramType("ISHIKAWA-BETA\n  A")).toBe("ishikawa");
+        expect(detectDiagramType("not a diagram")).toBeUndefined();
+        expect(styles("not a diagram")).toEqual([]);
     });
 
-    it("accepts whitespace after front matter dashes and directives", () => {
-        // Kept out of the `.txt` fixtures, where an editor can strip trailing whitespace.
-        const tree = (doc: string) => mermaidLanguage.parser.parse(doc).toString();
-        const doc = "---\nconfig:\n  gantt: {}\n---\n%%{init: {}}%%\nsequenceDiagram\n  A->>B: hi";
-        expect(tree(doc)).toContain("FrontMatter");
-        expect(tree(doc)).toContain("Directive");
-        const padded = doc.replace("---\n", "--- \t\n").replace("\n---", "\n---  ")
-            .replace("}%%", "}%% \t");
-        expect(tree(padded)).toBe(tree(doc));
+    it("loads the language once, and again after a failed load", async () => {
+        expect((await mermaid()).language).toBe(support.language);
+
+        vi.resetModules();
+        const load = vi.spyOn(LEZER_HIGHLIGHTERS, "pie").mockRejectedValueOnce(new Error("gone"));
+        vi.doMock("@mermaid-js/language-service-codemirror", () => ({ LEZER_HIGHLIGHTERS }));
+        const { mermaid: freshMermaid } = await import("./index.js");
+        await expect(freshMermaid()).rejects.toThrow("gone");
+        expect((await freshMermaid()).language.name).toBe("mermaid");
+        expect(load).toHaveBeenCalledTimes(2);
+        vi.doUnmock("@mermaid-js/language-service-codemirror");
     });
 
-    it("toggles # comments in the front matter and %% comments in the diagram", () => {
+    it("leaves a type that has no parser plain", async () => {
+        vi.resetModules();
+        const highlighters = Object.fromEntries(Object.entries(LEZER_HIGHLIGHTERS)
+            .filter(([ id ]) => id !== "kanban"));
+        vi.doMock("@mermaid-js/language-service-codemirror", () => ({
+            LEZER_HIGHLIGHTERS: highlighters
+        }));
+        const { mermaid: freshMermaid } = await import("./index.js");
+        const { parser } = (await freshMermaid()).language;
+        vi.doUnmock("@mermaid-js/language-service-codemirror");
+
+        expect(parser.parse("kanban\n  Todo").toString()).toBe("MermaidDiagram(Diagram)");
+        expect(getHighlightCoverage(parser, "pie\n  \"Dogs\" : 386")).toBeGreaterThan(MIN_COVERAGE);
+    });
+
+    it("highlights the front matter as YAML, and the diagram after it", () => {
+        const doc = "---\ntitle: x\n---\n%%{init: {}}%%\n%% note\n\nflowchart LR\n  A --> B";
+        for (const text of [ doc, doc.replaceAll("\n", "\r\n") ]) {
+            const highlighted = styles(text).map((style) => style.trim());
+            expect(highlighted).toContain("title tok-propertyName tok-definition");
+            expect(highlighted).toContain("%%{init: {}}%% tok-meta");
+            expect(highlighted.some((style) => /^%% note\s* tok-comment$/.test(style))).toBe(true);
+            expect(highlighted).toContain("flowchart tok-keyword");
+            expect(highlighted).toContain("A tok-variableName");
+        }
+    });
+
+    it("highlights accessibility lines in Mermaid's parsers and in ours", () => {
+        const lines = "  accTitle: My title\n  accDescr {\n    My description\n  }\n";
+        for (const header of [ "flowchart LR", "c4-beta", "zenuml", "yaml" ]) {
+            const highlighted = styles(`${header}\n${lines}`).map((style) => style.trim());
+            const textOf = (style: string) => highlighted
+                .filter((entry) => entry.endsWith(style)).join(" ");
+            expect(textOf("tok-keyword"), header).toMatch(/accTitle.*accDescr/s);
+            expect(textOf("tok-string"), header).toMatch(/My title.*My description/s);
+        }
+    });
+
+    it("toggles # comments in YAML and %% comments in a diagram", () => {
         const doc = "---\ntitle: x\n---\nflowchart\n    A --> B";
-        const state = EditorState.create({ doc, extensions: [ mermaid() ] });
-        const view = new EditorView({ state });
-        const cases = [ [ 2, "# title: x" ], [ 5, "    %% A --> B" ] ] as const;
-        for (const [ lineNumber, commented ] of cases) {
-            view.dispatch({ selection: { anchor: view.state.doc.line(lineNumber).from } });
-            expect(toggleComment(view), commented).toBe(true);
-            expect(view.state.doc.line(lineNumber).text).toBe(commented);
-            toggleComment(view);
-            expect(view.state.doc.toString()).toBe(doc);
-        }
-        view.destroy();
+        expect(toggleCommentAt(doc, 2)).toBe(doc.replace("title", "# title"));
+        expect(toggleCommentAt(doc, 5)).toBe(doc.replace("A -->", "%% A -->"));
+        expect(toggleCommentAt("c4-beta\nperson a \"A\"", 2)).toBe("c4-beta\n%% person a \"A\"");
+        expect(toggleCommentAt("yaml\na: 1", 2)).toBe("yaml\n# a: 1");
     });
 
-    it("parses Windows line endings like Unix ones", () => {
-        // Kept out of the `.txt` fixtures, where Git normalizes CRLF to LF.
-        const tree = (doc: string) => mermaidLanguage.parser.parse(doc).toString();
-        const docs = [
-            "mindmap\n  root\n  \n    child\n", "mindmap\n#x\n  \n", "---\na: 1\n---\npie"
-        ];
-        for (const unix of docs) {
-            expect(tree(unix.replaceAll("\n", "\r\n")), JSON.stringify(unix)).toBe(tree(unix));
-        }
-    });
-});
-
-describe("accessibility lines", () => {
-    // The diagrams whose Mermaid parser stores accTitle and accDescr; the others read them as
-    // content or reject them.
-    const docs = [
-        "flowchart LR\n  A --> B", "sequenceDiagram\n  A->>B: hi", "classDiagram\n  class A",
-        "stateDiagram-v2\n  [*] --> A", "erDiagram\n  A ||--o{ B : has", "gantt\n  title X",
-        "pie\n  \"A\": 1", "journey\n  title X", "gitGraph\n  commit",
-        "requirementDiagram\n  requirement r {\n    id: 1\n  }", "C4Context\n  Person(a, \"A\")",
-        "quadrantChart\n  x-axis A --> B", "xychart-beta\n  bar [1, 2]",
-        "packet-beta\n  0-15: \"A\"", "architecture-beta\n  service a(server)[A]",
-        "radar-beta\n  axis a", "treemap-beta\n  \"A\": 1",
-        "treeView-beta\n  src", "wardley-beta\n  anchor A [0.5, 0.5]",
-        "cynefin-beta\n  complex", "railroad-beta\n  a = terminal(\"x\");",
-        "railroad-ebnf-beta\n  a = \"x\";", "railroad-abnf-beta\n  a = \"x\";",
-        "railroad-peg-beta\n  a <- \"x\";", "usecase-beta\n  actor User"
-    ];
-    const lines = [
-        "  accTitle: My title", "  accDescr: My description", "  accDescr {\n    Line one\n  }"
-    ].join("\n");
-
-    it("highlights them and the diagram around them", () => {
-        const doc = "flowchart LR\n  accTitle: My title\n  A --> B";
-        const tree = mermaidLanguage.parser.parse(doc);
-        const classes: Record<string, string> = {};
-        highlightTree(tree, classHighlighter, (from, to, style) => {
-            classes[doc.slice(from, to)] = style;
-        });
-        expect(classes).toMatchObject({
-            "flowchart": "tok-typeName",
-            "accTitle": "tok-keyword",
-            "My title": "tok-string",
-            "A": "tok-variableName"
-        });
-    });
-
-    it.each(docs)("leaves them out of the diagram grammar in %j", (doc) => {
-        const [ header, ...body ] = doc.split("\n");
-        const withLines = [ header, lines, ...body ].join("\n");
-        const blanked = [ header, lines.replace(/[^\n]/g, ""), ...body ].join("\n");
-
-        const tree = mermaidLanguage.parser.parse(withLines);
-        expect(tree.toString()).toContain("AccTitle(Keyword,\":\",AccText),"
-            + "AccDescr(Keyword,\":\",AccText),AccDescr(Keyword,\"{\",AccText,\"}\")");
-        const mounted = tree.topNode.lastChild?.tree?.prop(NodeProp.mounted);
-        expect(mounted?.overlay).toBeTruthy();
-        expect(`MermaidDiagram(${mounted?.tree.toString()})`)
-            .toBe(mermaidLanguage.parser.parse(blanked).toString());
-        expect(mounted?.tree.toString()).not.toContain("⚠");
-    });
-
-    it.each([
-        "flowchart TD\n  A[\"hello\naccDescr: world\nend\"] --> B\n  accTitle: real",
-        "classDiagram\n  class A {\n    accDescr: world\n  }\n  accTitle: real",
-        "stateDiagram-v2\n  state S {\n    accDescr: world\n    A --> B\n  }\n  accTitle: real"
-    ])("leaves the lines inside a string or body to the diagram in %j", (doc) => {
-        const highlighted = styles(doc);
-        expect(highlighted.filter((style) => style.includes("accDescr")))
-            .not.toContainEqual(expect.stringMatching(/^accDescr tok-keyword$/));
-        expect(highlighted).toContain("accTitle tok-keyword");
-        expect(highlighted).toContain("real tok-string");
-    });
-
-    it("keeps the statements in a body that holds statements, as in a C4 boundary", () => {
-        const doc = "C4Context\n  Boundary(b, \"B\") {\n    Person(a, \"A\")\n"
-            + "    accDescr: world\n  }";
-        expect(styles(doc)).toContain("accDescr tok-keyword");
-    });
-
-    it("mounts the diagram plainly when every statement is content", () => {
-        const doc = "classDiagram\n  class A {\n    accDescr: world\n  }";
-        // A plain mount, unlike an overlay, shows the diagram's own tree in place of the node.
-        expect(mermaidLanguage.parser.parse(doc).toString()).toBe("MermaidDiagram(ClassDiagram("
-            + "DiagramName,ClassDef(Class,ClassName,ClassBody(\"{\",Member,\"}\"))))");
-    });
-});
-
-describe("shape metadata", () => {
-    const key = "tok-propertyName tok-definition";
-    const metadata = "A@{ shape: rect, label: \"Start\" }\n  B@{\n    shape: tool\n  }";
-
-    it.each([
-        `flowchart TB\n  ${metadata}`, `agentflow-beta TB\n  ${metadata}`,
-        `kanban\n  todo\n    ${metadata.replaceAll("@", "[Task]@")}`
-    ])("highlights the YAML inside @{ } in %j", (doc) => {
-        expect(styles(doc).filter((style) => /^(@\{?|shape|label|"Start") /.test(style))).toEqual([
-            "@ tok-meta", `shape ${key}`, `label ${key}`, "\"Start\" tok-string", "@{ tok-meta",
-            `shape ${key}`
+    it("highlights the document of a YAML diagram after its statements", () => {
+        expect(styles("yaml\nstyle a fill:red\n# comment\na: 1")).toEqual([
+            "yaml tok-keyword", "style tok-keyword", "a tok-variableName", "fill:red tok-string",
+            "# comment tok-comment", "a tok-propertyName tok-definition", ": tok-punctuation",
+            "1 tok-number"
         ]);
-    });
-
-    it("reads unclosed kanban metadata to the end as a block mapping", () => {
-        expect(styles("kanban\n  todo\n    A[Task]@{ priority: high")).toContain(`priority ${key}`);
-        expect(styles("kanban\n  todo\n    A[Task]@{").at(-1)).toBe("@{ tok-meta");
-    });
-});
-
-describe("requirement highlighting", () => {
-    it("colours names, keys and values apart", () => {
-        const doc = [
-            "requirementDiagram", "  requirement test_req {", "    id: 1",
-            "    text: the test text.", "    risk: high", "  }", "  element \"test entity\" {",
-            "    type: simulation", "  }", "  test_entity - satisfies -> test_req"
-        ].join("\n");
-        const diagramKeywords = /^(requirementDiagram|requirement|element|-|->) /;
-        expect(styles(doc).filter((style) => !diagramKeywords.test(style))).toEqual([
-            "test_req tok-variableName", "{ tok-punctuation", "id tok-propertyName",
-            ": tok-punctuation", "1 tok-number", "text tok-propertyName", ": tok-punctuation",
-            "the test text. tok-string", "risk tok-propertyName", ": tok-punctuation",
-            "high tok-keyword", "} tok-punctuation", "\"test entity\" tok-variableName",
-            "{ tok-punctuation", "type tok-propertyName", ": tok-punctuation",
-            "simulation tok-string", "} tok-punctuation", "test_entity tok-variableName",
-            "satisfies tok-keyword", "test_req tok-variableName"
-        ]);
-    });
-});
-
-describe("mindmap highlighting", () => {
-    it("colours each node by its level, and ids, shapes, icons and classes apart", () => {
-        const doc = [
-            "mindmap", "  root((mindmap))", "    Origins", "      Long history",
-            "      ::icon(fa fa-book)", "      :::urgent", "        Buzan", "    Research",
-            "      Automatic creation", "        Uses", "            Argument mapping",
-            "              Pen and paper", "    id[Tools]"
-        ].join("\n");
-        expect(styles(doc)).toEqual([
-            "mindmap tok-typeName", "root tok-variableName", "(( tok-punctuation",
-            "mindmap tok-keyword", ")) tok-punctuation", "Origins tok-typeName",
-            "Long history tok-string", ":: tok-punctuation", "icon tok-keyword",
-            "( tok-punctuation", "fa fa-book tok-atom", ") tok-punctuation",
-            "::: tok-punctuation", "urgent tok-className", "Buzan tok-number",
-            "Research tok-typeName", "Automatic creation tok-string", "Uses tok-number",
-            "Argument mapping tok-propertyName", "Pen and paper tok-keyword",
-            "id tok-variableName", "[ tok-punctuation", "Tools tok-typeName", "] tok-punctuation"
-        ]);
-    });
-});
-
-describe("kanban grammar", () => {
-    it("ends a card id before the spaces that separate it from its text", () => {
-        const doc = "kanban\n  todo\n    my-card  [Task]";
-        const id = parserOf("kanban").parse(doc).topNode.getChild("Card")?.getChild("NodeId");
-        expect(id && doc.slice(id.from, id.to)).toBe("my-card");
-    });
-});
-
-describe("radar grammar", () => {
-    it("ends a title at a comment and leaves out the spaces around it", () => {
-        const doc = "radar-beta\n  title  Grades \t%% note\n  title\r\n  axis a";
-        const tree = parserOf("radar").parse(doc);
-        const titles = tree.topNode.getChildren("Title").map((title) => {
-            const text = title.getChild("TitleText");
-            return text && doc.slice(text.from, text.to);
-        });
-        expect(titles).toEqual([ "Grades", null ]);
-    });
-});
-
-describe("treemap grammar", () => {
-    it("ends the styles of a classDef before its semicolon and the spaces around them", () => {
-        const doc = "treemap\nclassDef hot  fill:#f00 ;\nclassDef cold\n\"A\": 1";
-        const tree = parserOf("treemap").parse(doc);
-        const styles = tree.topNode.getChildren("ClassDef").map((classDef) => {
-            const text = classDef.getChild("Styles");
-            return text && doc.slice(text.from, text.to);
-        });
-        expect(styles).toEqual([ "fill:#f00", null ]);
-    });
-});
-
-describe("ishikawa grammar", () => {
-    it("leaves the spaces after a line out of its node", () => {
-        const doc = "ishikawa-beta\n  Blurry photo \t\n  Process";
-        const effect = parserOf("ishikawa").parse(doc).topNode.getChild("Effect");
-        expect(effect && doc.slice(effect.from, effect.to)).toBe("Blurry photo");
     });
 });
 
@@ -311,10 +167,25 @@ describe("foldByIndent", () => {
     });
 });
 
+function readFixtures(diagram: string) {
+    return readFileSync(join(import.meta.dirname, "test", `${diagram}.txt`), "utf8");
+}
+
+/** The text of `doc` after the comment command runs on a line, counted from 1. */
+function toggleCommentAt(doc: string, lineNumber: number) {
+    const state = EditorState.create({ doc, extensions: [ support ] });
+    const view = new EditorView({ state });
+    view.dispatch({ selection: { anchor: state.doc.line(lineNumber).from } });
+    toggleComment(view);
+    const text = view.state.doc.toString();
+    view.destroy();
+    return text;
+}
+
 /** Each highlighted range of `doc` as its text and classes, in document order. */
 function styles(doc: string) {
     const result: string[] = [];
-    highlightTree(mermaidLanguage.parser.parse(doc), classHighlighter, (from, to, style) => {
+    highlightTree(mermaidParser.parse(doc), classHighlighter, (from, to, style) => {
         result.push(`${doc.slice(from, to)} ${style}`);
     });
     return result;

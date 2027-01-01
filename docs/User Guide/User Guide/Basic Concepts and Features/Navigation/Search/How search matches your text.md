@@ -114,12 +114,13 @@ The last point is the least obvious: if a note's only content is a reference lin
 
 ### Diacritics
 
-**Rule:** accents are normalized on both sides, so an accented word and its plain form match each other.
+**Rule:** accents are normalized on both sides, so an accented word and its plain form match each other. The Turkish dotless `ı` matches `i`.
 
 | Query | Example note content | Matches? |
 | --- | --- | --- |
 | `ktory` | `slovo ktorý znamena nieco` | Yes |
 | `ktorý` | `the word ktory appears here` | Yes |
+| `kasim` | `kasım ayı toplantısı` | Yes |
 
 ### Regular expressions (`%=`)
 

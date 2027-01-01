@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
     stored: {} as Record<string, string | boolean>,
     saved: [] as [ string, string | boolean ][],
     previewLineNumbers: [] as boolean[],
+    sampleText: "",
     colorScheme: "light" as "light" | "dark"
 }));
 
@@ -15,7 +16,7 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // it are what these cases read.
 vi.mock("@triliumnext/codemirror", () => ({
     default: class {
-        setText() {}
+        setText(text: string) { mocks.sampleText = text; }
         setMimeType() {}
         setLineWrapping() {}
         setLineNumbers(isShown: boolean) {
@@ -124,9 +125,23 @@ describe("the code note editor settings", () => {
 
         // A segment of its own, holding the editor rather than a control beside a label — and a
         // padded one, so the sample sits in the card the way a code block sits in a note.
-        const preview = host.querySelector(".code-note-preview");
+        const preview = host.querySelector(".code-theme-sample");
         expect(preview?.className).not.toContain("tn-no-padding");
-        expect(preview?.querySelector(".note-detail-readonly-code-content")).not.toBeNull();
+        const sample = preview?.querySelector(".note-detail-readonly-code-content");
+        expect(sample?.classList.contains("code-block-sample")).toBe(false);
+    });
+
+    it("indents the lines of its own sample by the tab width", () => {
+        for (const tabWidth of [ 2, 8 ]) {
+            mocks.stored = { ...mocks.stored, codeNoteTabWidth: String(tabWidth) };
+            open();
+            const indent = " ".repeat(tabWidth);
+            expect(mocks.sampleText.split(/\r?\n/)).toEqual(expect.arrayContaining([
+                "export default class CodeMirror extends EditorView {",
+                `${indent}private config: EditorConfig;`,
+                `${indent.repeat(3)}extensions.push(vim());`
+            ]));
+        }
     });
 
     it("keeps word wrapping on the editor card, where it belongs with the rest of the editing settings", () => {

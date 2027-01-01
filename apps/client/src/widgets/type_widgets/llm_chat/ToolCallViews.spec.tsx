@@ -4,6 +4,7 @@ vi.mock("../../../services/i18n.js", () => ({
     t: (key: string, options?: Record<string, unknown>) => (options ? `${key}${JSON.stringify(options)}` : key)
 }));
 
+import { renderInto } from "../../../test/render.js";
 import type { ToolCall } from "./llm_chat_types.js";
 import { getToolCallView, markdownToPlainPreview } from "./ToolCallViews.js";
 
@@ -23,6 +24,8 @@ describe("getToolCallView", () => {
             call("get_attributes", "{}"),
             call("get_attribute", "{\"type\":\"label\"}"),
             call("delete_attribute", "not json"),
+            call("delete_attribute", undefined, { noteId: "n1" }),
+            call("rename_note", undefined, { noteId: "n1" }),
             call("search_notes", "{\"totalResults\":\"many\",\"results\":[]}"),
             call("search_notes", "null"),
             call("search_help", "not json"),
@@ -66,6 +69,21 @@ describe("getToolCallView", () => {
         expect(getToolCallView(call("search_help", JSON.stringify({ totalResults: 0, results: [] })))?.body).toBeUndefined();
         expect(getToolCallView(call("search_icons", JSON.stringify({ totalResults: 0, results: [] })))?.body).toBeUndefined();
         expect(getToolCallView(call("get_child_notes", "[]"))?.body).toBeUndefined();
+        expect(getToolCallView(call("get_help_toc", JSON.stringify({ toc: "" }))))
+            .toEqual({ summary: "llm_chat.search_help_count{\"count\":0}", body: undefined });
+    });
+});
+
+describe("the attributes of a tool call", () => {
+    it("are written as in the attributes editor, translations included", () => {
+        const written = [
+            [ "greeting", "Hello there" ], [ "archived", "" ], [ "locale:ro:greeting", "Salut" ]
+        ].map(([ name, value ]) => {
+            const view = getToolCallView(
+                call("get_attribute", JSON.stringify({ type: "label", name, value })));
+            return renderInto(view?.lead).textContent;
+        });
+        expect(written).toEqual([ '#greeting="Hello there"', "#archived", "#greeting=<ro>Salut" ]);
     });
 });
 

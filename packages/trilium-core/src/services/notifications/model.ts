@@ -38,6 +38,7 @@ import {
     compactContent,
     copyAction,
     type FieldCheck,
+    formatTimeKey,
     hasValidFields,
     isActionList,
     isBoolean,
@@ -52,6 +53,7 @@ import {
     isToken,
     makeTextPrivate,
     type PrivateText,
+    TIME_KEY_LENGTH,
     toPrivateText
 } from "@triliumnext/commons/src/lib/notification_rules.js";
 
@@ -77,7 +79,6 @@ const STATUS_DATE_FIELDS = [
 ] as const;
 
 const ID_HASH_LENGTH = 12;
-const TIME_KEY_LENGTH = 9;
 const MAX_TIME_MS = 36 ** TIME_KEY_LENGTH;
 /** A `high` notification younger than this is not trimmed: a channel can still have to send it. */
 const YOUNG_HIGH_MS = 24 * 60 * 60 * 1000;
@@ -132,10 +133,6 @@ export function getIdHash(id: string) {
 /** The key of a generation: the hash of its ID, then its time in nine digits of base 36. */
 export function getNotificationId(id: string, raisedAtMs: number) {
     return getIdHash(id) + formatTimeKey(raisedAtMs);
-}
-
-export function formatTimeKey(timeMs: number) {
-    return timeMs.toString(36).padStart(TIME_KEY_LENGTH, "0");
 }
 
 export function getTimeOfNotificationId(notificationId: string) {

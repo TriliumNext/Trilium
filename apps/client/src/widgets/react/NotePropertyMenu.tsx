@@ -4,7 +4,6 @@ import { useContext, useEffect, useState } from "preact/hooks";
 
 import Component from "../../components/component";
 import FNote from "../../entities/fnote";
-import attributes from "../../services/attributes";
 import NoteContextAwareWidget from "../note_context_aware_widget";
 import { Card, OptionCardSection } from "./Card";
 import {
@@ -14,8 +13,7 @@ import FormSelect, { FormSelectWithGroups } from "./FormSelect";
 import FormToggle from "./FormToggle";
 import HelpTooltipButton from "./HelpTooltipButton";
 import FormTextBox from "./FormTextBox";
-import { useTriliumEvent } from "./hooks/events";
-import { useNoteLabel, useNoteLabelBoolean } from "./hooks/note";
+import { useAttributeRevision, useNoteLabel, useNoteLabelBoolean } from "./hooks/note";
 import { NoteContextContext, ParentComponent } from "./react_utils";
 
 export interface ClickContext {
@@ -47,6 +45,8 @@ export interface ToggleProperty {
     type: "toggle";
     label: string;
     icon?: string;
+    /** When provided, the switch is only rendered if this returns true for the current note. */
+    isVisible?: (note: FNote) => boolean;
     /** Reads the switch, again on each change of an attribute that affects the note. */
     read(note: FNote): ToggleState;
     write(note: FNote, isOn: boolean): Promise<void>;
@@ -538,12 +538,7 @@ function ComboBoxPropertySection({ note, property }: {
 
 /** Reads `property` from `note`, again on each change of an attribute that affects the note. */
 function useToggleState(note: FNote, property: ToggleProperty) {
-    const [ , setRevision ] = useState(0);
-    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        if (loadResults.getAttributeRows().some((row) => attributes.isAffecting(row, note))) {
-            setRevision((revision) => revision + 1);
-        }
-    });
+    useAttributeRevision(note);
     return property.read(note);
 }
 

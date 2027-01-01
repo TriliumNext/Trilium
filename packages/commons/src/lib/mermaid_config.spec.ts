@@ -3,14 +3,16 @@ import { describe, expect, it } from "vitest";
 import { getMermaidConfig, parseMermaidTheme } from "./mermaid_config.js";
 
 describe("getMermaidConfig", () => {
-    it("uses the given theme and pins the pre-12 layout and look", () => {
-        const config = getMermaidConfig("dark");
+    it("keeps the colors and the edges that diagrams had before Mermaid 13", () => {
+        expect(getMermaidConfig("default").theme).toBe("classic");
+        expect(getMermaidConfig("dark").theme).toBe("classic-dark");
+        expect(getMermaidConfig("forest").theme).toBe("forest");
 
-        expect(config.theme).toBe("dark");
-        expect(config.layout).toBe("dagre");
-        expect(config.look).toBe("classic");
-        expect(config.securityLevel).toBe("antiscript");
-        expect(config.flowchart).toEqual({ useMaxWidth: false });
+        const config = getMermaidConfig("dark");
+        expect(config.securityLevel).toBe("strict");
+        expect(config.imageLabels).toBe(true);
+        expect(config.output).toEqual({ cssVariables: false });
+        expect(config.flowchart).toEqual({ useMaxWidth: false, curve: "basis" });
         expect(config.pie).toEqual({ useMaxWidth: true });
     });
 });

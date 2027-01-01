@@ -178,6 +178,45 @@ describe("TesseractRecognizer", () => {
         expect(mockTesseract.createWorker).toHaveBeenCalledTimes(2);
     });
 
+    it("moves on to the next image when the worker of a language cannot be set up", async () => {
+        // tesseract.js reports the failure of a download to its error handler alone, and its promise never settles.
+        const terminate = vi.fn(async () => 0);
+        mockTesseract.createWorker.mockImplementationOnce((_language, _oem, config) => {
+            process.nextTick(() => process.emit("worker", { terminate } as never));
+            setTimeout(() => config.errorHandler("Network error while fetching"), 0);
+            return new Promise(() => undefined);
+        });
+        mockWorker.recognize.mockResolvedValue({ data: pageWithoutBlocks("text", 90) });
+
+        const failed = expect(recognizer.recognize(image, "xyz")).rejects.toThrow(/Network error/);
+        const next = recognizer.recognize(image, "eng");
+        await failed;
+        expect((await next).text).toBe("text");
+        expect(terminate).toHaveBeenCalledTimes(1);
+
+        // The failure of a later job rejects that job alone, and the worker stays.
+        mockTesseract.createWorker.mock.calls[1][2].errorHandler("undecodable image");
+        await recognizer.recognize(image, "eng");
+        expect(mockTesseract.createWorker).toHaveBeenCalledTimes(2);
+        expect(terminate).toHaveBeenCalledTimes(1);
+    }, 2_000);
+
+    it("gives up on a worker that never answers", async () => {
+        vi.useFakeTimers();
+        try {
+            mockTesseract.createWorker.mockReturnValueOnce(new Promise(() => undefined));
+            mockWorker.recognize.mockResolvedValue({ data: pageWithoutBlocks("text", 90) });
+            const failed = expect(recognizer.recognize(image, "eng")).rejects.toThrow(/did not start/);
+            const next = recognizer.recognize(image, "eng");
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+            await failed;
+            expect((await next).text).toBe("text");
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    }, 2_000);
+
     it("invokes the recognizing-text logger callback", async () => {
         mockWorker.recognize.mockResolvedValue({
             data: pageWithLines(50, [ [ [ "a", 50 ] ] ])

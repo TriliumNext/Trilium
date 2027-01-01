@@ -100,7 +100,9 @@ Tài liệu của chúng tôi có sẵn ở nhiều định dạng:
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [Điều hướng giữa các ghi
@@ -368,7 +370,6 @@ liệu](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/
   ứng dụng.
 * [Nriver](https://github.com/nriver) vì công việc quốc tế hóa.
 * [Thomas Frei](https://github.com/thfrei) vì công việc ban đầu về Canvas.
-* [Antoniotejada](https://github.com/nriver) vì widget tô sáng cú pháp ban đầu.
 * [Tabler Icons](https://tabler.io/icons) vì các biểu tượng khay hệ thống.
 *   Các biểu tượng ứng dụng trong hộp thoại nhập có nguồn gốc từ:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) cho

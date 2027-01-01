@@ -106,7 +106,10 @@ describe("paintArrowheads", () => {
     it("strokes the chevrons of one color as one path, leaving out those outside the view", () => {
         const [ a, b, c, far ] = [ node("a", 0), node("b", 100), node("c", 200), node("far", 5000) ];
         const links = [ link("ab", a, b), link("bc", b, c), link("ca", c, a), link("aFar", a, far), link("unresolved", "a", "b") ];
+        // Two notes in one place leave no direction to point in.
+        links.push(link("onto", a, node("onA", 0)));
         const colors: Record<string, string> = { ab: "#111111", bc: "#111111", ca: "#222222", aFar: "#333333" };
+        colors.onto = "#444444";
         const strokes: string[] = [];
         const ctx = {
             strokeStyle: "", lineWidth: 0,

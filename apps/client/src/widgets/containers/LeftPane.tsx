@@ -5,18 +5,17 @@ import type { ComponentChildren } from "preact";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import appContext from "../../components/app_context";
-import resizer from "../../services/resizer";
 import ShowAllNotesButton from "../buttons/show_all_notes_button";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useLegacyWidget } from "../react/hooks/legacy";
-import { useTriliumOptionInt } from "../react/hooks/options";
 import { useActiveNoteContext } from "../react/hooks/tree";
 import LazyQuickSearch from "../LazyQuickSearch";
 import { useLazyModule } from "../react/LazyComponent";
 import {
-    type PaneAction, type PaneModeController, reducePaneMode, usePaneMode, usePeekDismiss
+    type PaneAction, type PaneModeController, reducePaneMode, usePaneMode, usePaneWidth, usePeekDismiss
 } from "../react/peek_pane";
 import { ParentComponent } from "../react/react_utils";
+import ResizeGutter from "../react/ResizeGutter";
 
 export interface LeftPaneController extends PaneModeController {
     isHorizontalLayout: boolean;
@@ -89,10 +88,6 @@ export function useLeftPane(isHorizontalLayout: boolean): LeftPaneController {
         focusSelector: ".left-pane-peek-button"
     });
 
-    // After the paint, as `resizer` measures `#launcher-pane`, which is not in the page while the
-    // layout first renders into a fragment.
-    useEffect(() => resizer.setupLeftPaneResizer(mode), [ mode, isHorizontalLayout ]);
-
     return { ...pane, isHorizontalLayout };
 }
 
@@ -114,27 +109,29 @@ export default function LeftPane({ pane, between }: {
             settleNoteTreeFirstRender();
         }
     }, []);
-    // The width `resizer.setupLeftPaneResizer()` gives the docked pane, which Split.js applies only
-    // a frame after the pane is in the page. LeftPane.css holds the pane to it until then.
-    const [ leftPaneWidth ] = useTriliumOptionInt("leftPaneWidth");
+    const { hostRef, gutterProps } = usePaneWidth("leftPaneWidthInPixels", "leftPaneWidth");
 
     return (
-        <div
-            id="left-pane-host"
-            className={clsx("peek-pane-host side-start", mode === "peek" && "peek", !visible && "hidden-int")}
-            style={{ "--left-pane-width": `${Math.max(leftPaneWidth ?? 0, 5)}%` }}
-        >
-            <div id="left-pane" className="peek-pane">
-                {between?.(0, builtInCount)}
-                {!isHorizontalLayout && <LazyQuickSearch />}
-                {!isHorizontalLayout && between?.(1, builtInCount)}
-                <ShowAllNotesButton />
-                {between?.(builtInCount - 1, builtInCount)}
-                {wasShown.current && <NoteTree />}
-                {between?.(builtInCount, builtInCount)}
+        <>
+            <div
+                ref={hostRef}
+                id="left-pane-host"
+                className={clsx("peek-pane-host side-start", mode === "peek" && "peek", !visible && "hidden-int")}
+            >
+                <div id="left-pane" className="peek-pane">
+                    {between?.(0, builtInCount)}
+                    {!isHorizontalLayout && <LazyQuickSearch />}
+                    {!isHorizontalLayout && between?.(1, builtInCount)}
+                    <ShowAllNotesButton />
+                    {between?.(builtInCount - 1, builtInCount)}
+                    {wasShown.current && <NoteTree />}
+                    {between?.(builtInCount, builtInCount)}
+                </div>
+                {mode === "peek" && <ResizeGutter {...gutterProps} />}
+                <div className="peek-pane-spacer" />
             </div>
-            <div className="peek-pane-spacer" />
-        </div>
+            {mode === "docked" && <ResizeGutter {...gutterProps} />}
+        </>
     );
 }
 
