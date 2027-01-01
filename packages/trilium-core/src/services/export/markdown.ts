@@ -155,9 +155,21 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
+        // `escape()` gets only the text, so `process()` records whether that text is in a link.
+        let isInLink = false;
+        const processNode = instance.process.bind(instance);
+        instance.process = (node: Node) => {
+            const wasInLink = isInLink;
+            isInLink ||= node.nodeName === "A" && (node as Element).hasAttribute("href");
+            try {
+                return processNode(node);
+            } finally {
+                isInLink = wasInLink;
+            }
+        };
         const escapeText = instance.escape.bind(instance);
         instance.escape = (text: string) => unescapeBareUrls(EXTRA_TEXT_ESCAPES.reduce(
-            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)), isInLink);
         instances.set(headerlessTables, instance);
     }
 
@@ -216,11 +228,13 @@ const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
 /**
  * GFM keeps backslashes in bare URLs, so the escapes that cannot form emphasis or strikethrough there
  * are removed: an underscore between letters or digits, and a tilde, which the URL link takes first.
+ * The text of a link is not linked again, so a tilde there keeps its escape.
  */
-function unescapeBareUrls(markdown: string) {
-    return markdown.replace(BARE_URL_PATTERN, (url) => url
-        .replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_")
-        .replace(/(?<!\\)\\~/g, "~"));
+function unescapeBareUrls(markdown: string, isInLink: boolean) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => {
+        const unescaped = url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_");
+        return isInLink ? unescaped : unescaped.replace(/(?<!\\)\\~/g, "~");
+    });
 }
 
 /**

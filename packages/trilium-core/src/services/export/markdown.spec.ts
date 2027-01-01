@@ -90,6 +90,10 @@ describe("Markdown export", () => {
         // GFM keeps a backslash in a bare URL, where it would change the address.
         expect(markdownExportService.toMarkdown("<p>see https://example.com/a~~b and ~~</p>"))
             .toBe("see https://example.com/a~~b and \\~\\~");
+        // The text of a link is not linked again; the URL after the link is.
+        expect(markdownExportService.toMarkdown(
+            '<p><a href="https://example.com/a~~b">https://example.com/a~~b</a> https://example.com/a~~b</p>'
+        )).toBe("[https://example.com/a\\~\\~b](https://example.com/a~~b) https://example.com/a~~b");
     });
 
     it("joins touching inline elements of the same kind", () => {

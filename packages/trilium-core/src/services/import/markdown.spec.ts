@@ -72,6 +72,16 @@ describe("markdown", () => {
         const url = "https://example.com/a~~b~~c";
         expect(markdownService.renderToHtml(markdownExportService.toMarkdown(`<p>see ${url}</p>`), "Title"))
             .toBe(`<p>see <a href="${url}">${url}</a></p>`);
+
+        // No link forms inside the text of a link, so the tildes of a URL there need their escapes.
+        for (const html of [
+            `<p><a href="${url}">${url}</a></p>`,
+            `<p><a href="${url}"><strong>${url}</strong></a></p>`,
+            `<p><a href="${url}">https://example.com/a<del>b</del>c</a></p>`,
+            `<p><a href="${url}">link</a> then <a href="${url}">${url}</a></p>`
+        ]) {
+            expect.soft(markdownService.renderToHtml(markdownExportService.toMarkdown(html), "Title")).toBe(html);
+        }
     });
 
     it("keeps touching inline elements of the same kind through a round trip", () => {
