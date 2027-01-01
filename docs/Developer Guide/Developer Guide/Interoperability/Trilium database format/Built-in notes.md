@@ -25,7 +25,7 @@ Besides `root`, a new document has 114 built-in notes: `_hidden` and 113 notes b
 | `_reminderList` | Reminders | `contentWidget` | A page of the interface | No |
 | `_backendLog` | Backend Log | `contentWidget` | A page of the interface. The log itself isn't in the database. | Settings |
 | `_customDictionary` | Custom Dictionary | `code` | The [words](#dictionary-and-notification-sound) that the user added to the spell checker | Yes |
-| `_resources` | Resources | `book` | Files of built-in features, such as the [notification sound](#dictionary-and-notification-sound) | Yes |
+| `_resources` | Resources | `book` | Files of built-in features, such as the [notification sound](#dictionary-and-notification-sound) and the [Excalidraw libraries](#excalidraw-libraries) | Yes |
 | `_plugins` | Plugins | `book` | The installed [plugins](Note%20types/Other%20note%20types.md?bookmark=plugins) | Yes |
 | `_userHidden` | User Hidden | `doc` | A parent for the notes of scripts | Yes |
 | `_lbTplRoot` | Launch Bar Templates | `doc` | The [kinds of launchers](#launchers) | No |
@@ -53,6 +53,7 @@ A reader that starts at `root` and leaves out `_hidden` loses the data in this t
 | Notes under `_taskStates` | The [states](#task-states) that the user changed or added, their order, and the ones that the user deleted |
 | Notes under `_plugins` | The installed [plugins](Note%20types/Other%20note%20types.md?bookmark=plugins). The content of a note of the type `plugin` might be unreadable without its plugin. |
 | `_notificationSound` under `_resources` | A [sound](#dictionary-and-notification-sound) that the user uploaded |
+| Notes under `_resources` whose ID starts with `canvasLibrary_` | The [Excalidraw libraries](#excalidraw-libraries) that the user added from the public list |
 | The content of `_customDictionary` | The [words](#dictionary-and-notification-sound) that the user added |
 | Notes under `_userHidden` | The data of scripts |
 | Attributes of `_share` | Settings for all shared notes, such as a password in `#shareCredentials` |
@@ -345,6 +346,8 @@ The aliases are in the language of the interface at the time when Trilium create
 | `_template_dashboard` | `book` | `#viewType=dashboard` |
 | `_template_tasks` | `book` | `#viewType=tasks` |
 
+A note made from `_template_board`, `_template_presentation` or `_template_tasks` also inherits [`#subtreeHidden`](Note%20types/Collections.md?bookmark=labels-of-all-views), so the note tree doesn't show its children.
+
 These are the definitions of the calendar and of the geo map, with the English aliases:
 
 ```
@@ -382,6 +385,24 @@ Trilium sorts the words and separates them with a line feed, without one at the 
 | `audio/wav` | `RIFF`, 4 bytes with the size, and `WAVE` |
 
 The user can upload at most 1,048,576 bytes, but Trilium also plays a larger sound that another program wrote. It recognizes the format by the first bytes and not by the MIME type, so it plays the default sound for any other file.
+
+## Excalidraw libraries
+
+The user can add a library from the public list of Excalidraw, [libraries.excalidraw.com](https://libraries.excalidraw.com). Trilium saves it as a file note under `_resources`, and every [canvas](Note%20types/Canvas.md?bookmark=library-files) then offers its shapes:
+
+| Column or label | Value |
+| --- | --- |
+| `noteId` | `canvasLibrary_<name>_<digest>`, for example `canvasLibrary_childishgirl_aws_architecture_icons_10xl97r` |
+| `title` | The name of the library and the extension, such as `AWS Architecture Icons.excalidrawlib` |
+| `type`, `mime` | `file`, `application/vnd.excalidrawlib+json` |
+| `#originalFileName` | The name of the file in the public list, such as `aws-architecture-icons.excalidrawlib` |
+
+The ID comes from the path of the library in the public list, which is `childishgirl/aws-architecture-icons.excalidrawlib` in this example. Two devices that add the same library therefore create the same note:
+
+*   `<name>` is the path without `.excalidrawlib`. A `_` replaces each character except `0-9`, `A-Z`, `a-z` and `_`. Only the first 100 characters are used.
+*   `<digest>` is the 32-bit FNV-1a hash of the complete path, as a number in base 36 with lowercase letters. It keeps two paths apart that have the same `<name>`, such as `ada/a-b.excalidrawlib` and `ada/a_b.excalidrawlib`.
+
+A program that writes a library of its own uses a random ID, and can put the note anywhere in the tree.
 
 ## What Trilium restores
 

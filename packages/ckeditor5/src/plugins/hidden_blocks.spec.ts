@@ -39,7 +39,7 @@ describe("HiddenBlocks", () => {
                 "</table>" +
                 "<horizontalLine></horizontalLine>" +
                 "<blockQuote><paragraph>quote</paragraph></blockQuote>" +
-                "<contentEmbed language=\"text-plain\" source=\"code\"></contentEmbed>" +
+                "<contentEmbed source=\"code\" sourceLanguage=\"text-plain\"></contentEmbed>" +
                 "<paragraph listIndent=\"0\" listItemId=\"a\" listType=\"bulleted\">" +
                 "item</paragraph>" +
                 "<paragraph listIndent=\"1\" listItemId=\"b\" listType=\"numbered\">" +

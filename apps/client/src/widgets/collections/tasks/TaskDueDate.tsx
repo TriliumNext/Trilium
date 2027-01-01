@@ -39,6 +39,12 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
 /** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
 const PICKER_SUBMENU = "tn-picker-submenu";
+/** The popup of a {@link DueDatePicker}, shown as the one of a `DateInput`: a sheet on a phone. */
+export const DATE_POPUP_PROPS = {
+    autoClose: "outside",
+    mobileBottomSheet: true,
+    dropdownContainerClassName: "calendar-dropdown-menu"
+} as const;
 
 /**
  * The due date of `task` as a chip that opens a date picker, or nothing while it has none. `now`,
@@ -106,7 +112,7 @@ export function DueDateButton({ value, onChange }: { value: DueDate; onChange(va
                     ? clsx("overdue", getOverdueColorClass())
                     : undefined
             })}
-            autoClose="outside"
+            {...DATE_POPUP_PROPS}
             dropdownRef={dropdownRef}
             onHidden={onHidden}
         >
@@ -316,7 +322,7 @@ function DueDateChip({ value, rawDate, isDone, disabled, now, onPick }: {
                 icon="bx bx-calendar"
                 text={value.date ? formatDueDate(value.date, value.time, now.slice(0, 10)) : rawDate}
                 tooltip={value.date ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) }) : undefined}
-                dropdownProps={{ dropdownRef, disabled, onHidden }}
+                dropdownProps={{ ...DATE_POPUP_PROPS, dropdownRef, disabled, onHidden }}
             >
                 <DueDatePicker
                     value={value}

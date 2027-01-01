@@ -1,7 +1,7 @@
 # Trilium ZIP export format
 Trilium exports a [note](https://docs.triliumnotes.org/user-guide/concepts/notes) and its descendants as a ZIP archive. In HTML and Markdown exports, `!!!meta.json` describes [the tree of notes](https://docs.triliumnotes.org/user-guide/concepts/navigation/tree-concepts) with their [labels and relations](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes), and lists the files containing their content and [attachments](https://docs.triliumnotes.org/user-guide/concepts/notes/attachments). Some notes appear [only in the metadata](Trilium%20ZIP%20export%20format/Archive%20layout.md?bookmark=files-and-folders-of-a-note).
 
-Other programs can read such an archive without Trilium, or write one that Trilium imports. This guide covers version 2 of the format, as implemented in Trilium v0.110.0. [Versions](#versions) lists what changed before and after this release.
+Other programs can read such an archive without Trilium, or write one that Trilium imports. This guide covers version 2 of the format, as implemented in Trilium v0.110.0. For archives from earlier releases, see [Versions](#versions). The [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md) lists what changed after this release.
 
 > [!TIP]
 > Use an archive to exchange notes. To preserve a whole document, with its revisions and settings, use a [backup](Trilium%20Backup%20Container%20\(.tnbackup\)%20file%20format.md) or the [database](Trilium%20database%20format.md). To add single notes to a running Trilium, [ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) is simpler than an archive.
@@ -14,6 +14,7 @@ Other programs can read such an archive without Trilium, or write one that Trili
 | Create an archive that Trilium imports | [Writing an archive](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md), which begins with [a small complete archive](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md?bookmark=a-small-archive) |
 | Change an archive from Trilium | [Changing an archive](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md?bookmark=changing-an-archive) |
 | Check an archive before it is imported | [The JSON Schema of the metadata](Trilium%20ZIP%20export%20format/Metadata%20file.md?bookmark=json-schema) and the [checklist](Trilium%20ZIP%20export%20format/Writing%20an%20archive.md?bookmark=checklist) |
+| Adapt a program to a later version of Trilium | [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md) |
 
 ## The Garden example
 
@@ -66,6 +67,7 @@ style.css                            the styles of the pages
 *   [Links in an archive](Trilium%20ZIP%20export%20format/Links%20in%20an%20archive.md): how the files refer to each other.
 *   [Static website](Trilium%20ZIP%20export%20format/Static%20website.md): the format for a web server.
 *   [JSON Schemas](Trilium%20ZIP%20export%20format/JSON%20Schemas.md): for the types of notes that Trilium stores as JSON.
+*   [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md): what changed after Trilium v0.110.0.
 
 ## Terms
 
@@ -144,6 +146,7 @@ Archives from older versions have these differences:
 | Written by | Difference |
 | --- | --- |
 | Up to v0.109.0 | Addresses inside code can be paths too. For example, a code block about HTML has `href="Tomato.html"`, although the note has `href="#root/Tomato123456"`. |
+| Up to v0.109.0 | In the Markdown format, a `$` inside an HTML element is never written as `&#36;`, so ordinary text such as `$x$` in a `<details>` looks like a formula. |
 | Up to v0.107 | Links have no [place in their target](Trilium%20ZIP%20export%20format/Links%20in%20an%20archive.md?bookmark=places-in-a-note). A link to an attachment of another note leads to this note. In a link to an attachment of the note itself, the name of the file isn't percent-encoded, as in `<a href="Bills_Invoice #12.pdf">`. Compare the whole address with the names of the attachments first, as for a picture. |
 | Up to v0.106 | HTML files also have line breaks and indentation inside paragraphs. Treat all whitespace between two words as one space, except in `<pre>`. |
 | Up to v0.105 | The attributes include the relations `internalLink` and `imageLink`. They repeat the links of the content. |
@@ -160,3 +163,5 @@ Archives from older versions have these differences:
 | Up to v0.40 | The archive is a TAR file. |
 
 The import doesn't read `formatVersion`. It reads the ZIP archives of all these versions, and converts the old types `relation-map`, `note-map`, `web-view` and `geoMap`. A note with the type `aiChat` becomes a text note with the JSON as its text.
+
+When a later version changes the format, the pages name the first version with the change, as in "since v0.111.0". The [Version change log](Trilium%20ZIP%20export%20format/Version%20change%20log.md) lists all of these changes, with links to the sections that describe them.

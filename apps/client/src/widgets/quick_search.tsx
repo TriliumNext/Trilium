@@ -11,7 +11,7 @@ import { t } from "../services/i18n";
 import { calculateHash, type ViewScope } from "../services/navigation_state";
 import server from "../services/server";
 import type { ShortcutHintDefinition } from "../services/shortcut_hints";
-import { isMobile } from "../services/utils";
+import { isCtrlKey, isMobile } from "../services/utils";
 import ActionButton from "./react/ActionButton";
 import { ExtendedAdmonition } from "./react/Admonition";
 import { AttributeSnippetBadges } from "./react/Badge";
@@ -335,8 +335,16 @@ function QuickSearchResult({ result, viewScope, onOpen }: {
             className="dropdown-item no-tooltip-preview"
             tabIndex={0}
             href={calculateHash({ notePath: result.notePath, viewScope })}
-            onClick={onOpen}
-            onAuxClick={onOpen}
+            onClick={(e) => {
+                if (!isCtrlKey(e) && !e.shiftKey) {
+                    onOpen();
+                }
+            }}
+            onAuxClick={(e) => {
+                if (e.button === 2 && isCtrlKey(e)) {
+                    onOpen();
+                }
+            }}
         >
             <div className="quick-search-item">
                 <div className="quick-search-item-header">

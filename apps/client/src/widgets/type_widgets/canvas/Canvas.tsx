@@ -26,6 +26,7 @@ import CanvasToolChooser from "./CanvasToolChooser";
 import useCanvasPersistence from "./persistence";
 import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import LibraryBrowser from "./LibraryBrowser";
+import LibraryFiles, { followLibrary } from "./LibraryFiles";
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
 import { LANGUAGE_MAPPINGS } from "./i18n";
 import { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
@@ -112,22 +113,6 @@ export function CanvasEditor({
     const [ isLibraryBrowserShown, setLibraryBrowserShown ] = useState(false);
     // `useSidePanels()` and `usePropertiesSheet()` place the pickers of a drawing in a text note.
     useTopLayerPickers(isEmbedded ? null : rootEl);
-    // A canvas note loads the next note into the same Excalidraw editor, so a library that is
-    // still downloading is added only if the editor shows the note it was asked for from.
-    const noteIdRef = useRef(noteId);
-    noteIdRef.current = noteId;
-    const addLibrary = useCallback(async (library: Promise<Blob>) => {
-        const api = apiRef.current;
-        const libraryNoteId = noteIdRef.current;
-        const libraryItems = await library;
-        if (!api || apiRef.current !== api || noteIdRef.current !== libraryNoteId) return;
-        await api.updateLibrary({
-            libraryItems,
-            merge: true,
-            defaultStatus: "published",
-            openLibraryMenu: true
-        });
-    }, [ apiRef ]);
 
     // Excalidraw maps the pointer with the container position it read last. An embedded editor
     // moves with the note, so it reads the position again before the pointer acts or something
@@ -180,6 +165,11 @@ export function CanvasEditor({
         return noteId ? <NoteEmbeddable noteId={noteId} /> : null;
     }, []);
 
+    const onLibraryChange: ExcalidrawProps["onLibraryChange"] = (items) => {
+        followLibrary(apiRef.current, rootEl, items);
+        return persistence.onLibraryChange?.(items);
+    };
+
     return (
         <div
             ref={setRootEl}
@@ -217,6 +207,7 @@ export function CanvasEditor({
                     validateEmbeddable={validateEmbeddable}
                     renderEmbeddable={renderEmbeddable}
                     {...persistence}
+                    onLibraryChange={onLibraryChange}
                 >
                     {hasToolChooser && (
                         <CanvasToolChooser
@@ -229,13 +220,13 @@ export function CanvasEditor({
                             fullscreen={{ isFullscreen, onToggle: toggleFullscreen }}
                         />
                     )}
+                    {!isViewMode && <LibraryFiles apiRef={apiRef} root={rootEl} />}
                     {children}
                 </Excalidraw>
             </div>
             <LibraryBrowser
                 show={isLibraryBrowserShown}
                 onHidden={() => setLibraryBrowserShown(false)}
-                addLibrary={addLibrary}
             />
         </div>
     )

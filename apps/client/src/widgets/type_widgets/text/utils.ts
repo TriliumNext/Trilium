@@ -24,6 +24,7 @@ import { getInlineEmbedType } from "../../../services/source_embeds";
 import utils, { loadOnce } from "../../../services/utils";
 import { getExternalMediaSource } from "../file/media_source";
 import type { InlineSourceSaves } from "./attachment_saves";
+import { setupCodeBlockSelection } from "./code_block_selection";
 import {
     enterContentEmbed, MountedEmbedContext, watchContentEmbedTools
 } from "./content_embed_tools";
@@ -487,8 +488,9 @@ export async function getAttachmentHref(attachmentId: string) {
 
 /**
  * Unmounts the embed boxes, and what they show, once they leave `container`, and updates `editor`,
- * if any, when their content adds buttons to the toolbar of its embed. The returned function
- * stops watching and unmounts the boxes still in it.
+ * if any, when their content adds buttons to the toolbar of its embed. Also lets the selection
+ * extend into the code blocks and out of them. The returned function stops watching and unmounts
+ * the boxes still in it.
  */
 export function watchContentEmbeds(container: HTMLElement, editor?: CKTextEditor) {
     const observer = new MutationObserver(disposeRemoved);
@@ -504,7 +506,10 @@ export function watchContentEmbeds(container: HTMLElement, editor?: CKTextEditor
         });
     });
 
+    const stopCodeBlockSelection = setupCodeBlockSelection(container, editor);
+
     return () => {
+        stopCodeBlockSelection();
         stopWatchingTools();
         if (frame !== null) cancelAnimationFrame(frame);
         disposeRemoved(observer.takeRecords());

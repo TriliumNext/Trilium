@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "preact";
 import { act } from "preact/test-utils";
@@ -25,6 +28,7 @@ const { default: CanvasToolChooser } = await import("./CanvasToolChooser");
 const { default: Component } = await import("../../../components/component");
 const { collectShortcutHints } = await import("../../../services/shortcut_hints");
 const { ParentComponent } = await import("../../react/react_utils");
+const { default: options } = await import("../../../services/options");
 
 describe("CanvasToolChooser", () => {
     let container: HTMLElement;
@@ -34,6 +38,7 @@ describe("CanvasToolChooser", () => {
     beforeEach(() => {
         device.isMobile = false;
         layout.isMobile = false;
+        options.set("canvasPropertiesVisible", "true");
         api = createApi();
         undo = vi.fn();
         container = document.createElement("div");
@@ -150,6 +155,10 @@ describe("CanvasToolChooser", () => {
         const labels = () => buttons().map((element) => element.getAttribute("aria-label"));
 
         expect(root.hasAttribute("data-canvas-compact")).toBe(true);
+        // The bar leaves room for one button beside it, so the palette goes below the library.
+        const orientation = () => container.querySelector(".canvas-library")
+            ?.getAttribute("data-orientation");
+        expect(orientation()).toBe("vertical");
         const hintButton = () => container.querySelector(
             "button[aria-label=\"shortcut_hints.show_button\"]"
         );
@@ -190,6 +199,7 @@ describe("CanvasToolChooser", () => {
         width.mockReturnValue(800);
         act(() => resize());
         expect(root.hasAttribute("data-canvas-compact")).toBe(false);
+        expect(orientation()).toBeNull();
         expect(labels()).toHaveLength(14);
         expect(hintButton()).not.toBeNull();
     });
@@ -233,6 +243,50 @@ describe("CanvasToolChooser", () => {
 
         act(() => api.change({ openSidebar: { name: "default", tab: "search" } }));
         expect(button("bx-library").classList.contains("active")).toBe(false);
+    });
+
+    it("hides the properties panel, and remembers it on the device", async () => {
+        const save = vi.spyOn(options, "save").mockResolvedValue(undefined);
+        const root = mount();
+        const toggle = button("bx-palette");
+        expect(toggle.getAttribute("aria-label")).toBe("canvas.properties");
+        expect(toggle.closest(".canvas-library")).not.toBeNull();
+        expect(toggle.classList.contains("active")).toBe(true);
+        expect(root?.hasAttribute("data-canvas-properties-hidden")).toBe(false);
+
+        await act(async () => toggle.click());
+        expect(save).toHaveBeenLastCalledWith("canvasPropertiesVisible", "false");
+        expect(root?.hasAttribute("data-canvas-properties-hidden")).toBe(true);
+        expect(button("bx-palette").classList.contains("active")).toBe(false);
+
+        await act(async () => button("bx-palette").click());
+        expect(save).toHaveBeenLastCalledWith("canvasPropertiesVisible", "true");
+        expect(root?.hasAttribute("data-canvas-properties-hidden")).toBe(false);
+        save.mockRestore();
+
+        act(() => render(null, container));
+        options.set("canvasPropertiesVisible", "false");
+        expect(mount()?.hasAttribute("data-canvas-properties-hidden")).toBe(true);
+    });
+
+    it("shows the hidden properties panel while one of its pickers is open", () => {
+        const style = document.createElement("style");
+        style.textContent = readFileSync(join(__dirname, "CanvasToolChooser.css"), "utf8");
+        document.head.append(style);
+        const getDisplay = (rootAttribute: string, isPickerOpen: boolean) => {
+            container.innerHTML = `<div class="canvas-render" ${rootAttribute}>
+                <div class="excalidraw"><div class="Island App-menu__left">
+                    <button aria-expanded="${isPickerOpen}"></button>
+                </div></div></div>`;
+            const panel = container.querySelector(".App-menu__left");
+            if (!panel) throw new Error("Expected the panel.");
+            return getComputedStyle(panel).display;
+        };
+
+        expect(getDisplay("", false)).toBe("block");
+        expect(getDisplay("data-canvas-properties-hidden", false)).toBe("none");
+        expect(getDisplay("data-canvas-properties-hidden", true)).toBe("block");
+        style.remove();
     });
 
     it("leaves the toolbar and the footer to Excalidraw's phone layout", () => {

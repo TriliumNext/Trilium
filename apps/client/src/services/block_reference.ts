@@ -496,8 +496,8 @@ function getEmbedType(embed: ModelElement): BlockType {
     if (embed.hasAttribute("url")) {
         return embed.getAttribute("embedType") === "audio" ? "audio" : "video";
     }
-    if (embed.hasAttribute("language")) {
-        return embed.getAttribute("language") === "mermaid" ? "mermaid" : "code_block";
+    if (embed.hasAttribute("sourceLanguage")) {
+        return embed.getAttribute("sourceLanguage") === "mermaid" ? "mermaid" : "code_block";
     }
     if (embed.hasAttribute("noteId")) {
         return embed.hasAttribute("block") ? "excerpt" : "included_note";
@@ -801,18 +801,10 @@ export function getExcerptHtml(
 
 /** The note and the blocks that `href` links to, or `null` for a link to anything else. */
 function parseBlockReferenceHref(href: string): ClipboardBlockReference | null {
-    let state: ReturnType<typeof parseNavigationStateFromUrl>;
-    try {
-        state = parseNavigationStateFromUrl(
-            getNoteHashFromAppLink(href.trim(), [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ]) ?? href
-        );
-    } catch {
-        // A malformed percent escape.
-        return null;
-    }
-
-    const { notePath, noteId } = state;
-    const block = state.viewScope?.block;
+    const { notePath, noteId, viewScope } = parseNavigationStateFromUrl(
+        getNoteHashFromAppLink(href.trim(), [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ]) ?? href
+    );
+    const block = viewScope?.block;
     if (!notePath || !noteId || !block || !parseBlockRange(block)) {
         return null;
     }

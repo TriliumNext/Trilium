@@ -474,6 +474,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "eqv3Wo7rvOpA",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "Otzi9La2YAUX",
+                                                "WOcw2SLH6tbX",
+                                                "Dgg7bR3b6K9j",
+                                                "eqv3Wo7rvOpA"
+                                            ],
+                                            "title": "Packaged version for FreeBSD",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "freebsd",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-server",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Packaged version for FreeBSD.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "rWX5eY045zbE",
                                             "notePath": [
                                                 "pOsGYCXsbNQG",
@@ -483,7 +519,7 @@
                                                 "rWX5eY045zbE"
                                             ],
                                             "title": "Using Docker",
-                                            "notePosition": 20,
+                                            "notePosition": 30,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -519,7 +555,7 @@
                                                 "moVgBcoxE3EK"
                                             ],
                                             "title": "On NixOS",
-                                            "notePosition": 30,
+                                            "notePosition": 40,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -555,7 +591,7 @@
                                                 "J1Bb6lVlwU5T"
                                             ],
                                             "title": "Manually",
-                                            "notePosition": 40,
+                                            "notePosition": 50,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -591,7 +627,7 @@
                                                 "DCmT6e7clMoP"
                                             ],
                                             "title": "Using Kubernetes",
-                                            "notePosition": 50,
+                                            "notePosition": 60,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -627,7 +663,7 @@
                                                 "klCWNks3ReaQ"
                                             ],
                                             "title": "Multiple server instances",
-                                            "notePosition": 60,
+                                            "notePosition": 70,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -4152,6 +4188,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "M1yiWZZMAzYQ",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "gh7bpGYxajRS",
+                                "M1yiWZZMAzYQ"
+                            ],
+                            "title": "E-ink screens",
+                            "notePosition": 90,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "e-ink-screens",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-book-reader",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "E-ink screens.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "mHbBMPDPkVV5",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -4159,7 +4229,7 @@
                                 "mHbBMPDPkVV5"
                             ],
                             "title": "Import & Export",
-                            "notePosition": 90,
+                            "notePosition": 100,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4656,7 +4726,7 @@
                                 "rC3pL2aptaRE"
                             ],
                             "title": "Zen mode",
-                            "notePosition": 100,
+                            "notePosition": 110,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4707,7 +4777,7 @@
                                 "Q2MCMjHbxohz"
                             ],
                             "title": "Notifications",
-                            "notePosition": 110,
+                            "notePosition": 120,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4888,7 +4958,7 @@
                                 "YzMcWlCVeW09"
                             ],
                             "title": "Active content",
-                            "notePosition": 120,
+                            "notePosition": 130,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -12650,6 +12720,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "LPDY6xGzqvSC",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "LPDY6xGzqvSC"
+                            ],
+                            "title": "Translations in scripts",
+                            "notePosition": 150,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "translations",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-globe",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Translations in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "cNpC0ITcfX0N",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -12657,7 +12761,7 @@
                                 "cNpC0ITcfX0N"
                             ],
                             "title": "Breaking changes",
-                            "notePosition": 150,
+                            "notePosition": 160,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "book",
@@ -12888,7 +12992,7 @@
                                 "fiHicjpHjIRJ"
                             ],
                             "title": "Security",
-                            "notePosition": 160,
+                            "notePosition": 170,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

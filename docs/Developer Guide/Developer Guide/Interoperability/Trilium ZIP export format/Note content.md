@@ -117,7 +117,7 @@ The dialect is [GitHub Flavored Markdown](https://github.github.com/gfm/) with s
 Some HTML elements aren't the same as in the HTML format:
 
 *   The content of asides, columns, colored text and `<mark>` is Markdown. An empty line follows the opening tag of an aside or a column, and another one comes before its closing tag.
-*   The content of all other elements is HTML, without a `\` before the characters of Markdown. For this reason, a parser changes text such as `__init__` inside `<sub>`, `<sup>`, `<kbd>` and `<a>`. An empty line in a code block has the form `&#10;` there, because an empty line ends [an HTML block](https://spec.commonmark.org/0.31.2/#html-blocks).
+*   The content of all other elements is HTML, without a `\` before the characters of Markdown. For this reason, a parser changes text such as `__init__` inside `<sub>`, `<sup>`, `<kbd>` and `<a>`. An empty line in a code block has the form `&#10;` there, because an empty line ends [an HTML block](https://spec.commonmark.org/0.31.2/#html-blocks). The `$` around text that looks like a formula, such as `$x$`, and all `$` in elements inside a line have the form `&#36;`, because the import also reads formulas inside HTML.
 *   An `<aside>` without attributes is at the right side and has a color. In the HTML format, it is centered and has none. For more information, see [Asides](../Trilium%20database%20format/Note%20types/Code%20notes.md?bookmark=asides).
 *   `<details>` has no class, and a `<table>` usually isn't in a `<figure class="table">`.
 
@@ -127,7 +127,7 @@ Some HTML elements aren't the same as in the HTML format:
 
 *   Set `format` to `markdown`. Without this field, the import reads the file as HTML.
 *   Leave out the line with the title, and use the levels 2 to 6 for the headings. If there is a heading of the first level that isn't the title, the import moves all headings down by one level.
-*   Write a `\` before `$`, `==`, `[[` and the `@` of an email address in ordinary text, as in `\$5` and `a\==b`. Not every Markdown library does this. Otherwise, `$5 or 6$` becomes a formula, `a==b && c==d` becomes highlighted text, `[[x]]` becomes a link to a note that doesn't exist, and the address becomes a link that [the import damages](Links%20in%20an%20archive.md?bookmark=what-the-import-changes).
+*   Write a `\` before `$`, `==`, `[[` and the `@` of an email address in ordinary text, as in `\$5` and `a\==b`. Inside an HTML element, write `&#36;` in place of `$`. Not every Markdown library does this. Otherwise, `$5 or 6$` becomes a formula, `a==b && c==d` becomes highlighted text, `[[x]]` becomes a link to a note that doesn't exist, and the address becomes a link that [the import damages](Links%20in%20an%20archive.md?bookmark=what-the-import-changes).
 *   Leave an empty line between an HTML tag on a line of its own, such as `<aside>` or `</aside>`, and the Markdown after it. If the empty line is missing, the Markdown isn't parsed.
 *   Two spaces or a `\` at the end of a line make a line break. A line break alone doesn't.
 *   The import cleans HTML in Markdown files in the same way as [Safe import](Importing%20an%20archive.md?bookmark=safe-import), even when Safe import is disabled.

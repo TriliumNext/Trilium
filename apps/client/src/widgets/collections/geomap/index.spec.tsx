@@ -244,6 +244,18 @@ describe("the saved view", () => {
             imageView, view: { center: { lat: 3, lng: 4 }, zoom: 8 }
         });
     });
+
+    it("passes the center the map reported back as the same object", async () => {
+        const view = { center: { lat: 5, lng: 6 }, zoom: 9 };
+        await openMap(twoNotes(), { viewConfig: { view } });
+        const center = { lat: 1, lng: 2 };
+        propsOf("Map").viewportChanged(center, 7);
+        act(() => propsOf("DetailPane").onSelect({ noteId: "a" }));
+
+        // `Map` recognizes its own reports by identity, so a copy would move the camera.
+        expect(propsOf("Map").coordinates).toBe(center);
+        expect(propsOf("Map").zoom).toBe(7);
+    });
 });
 
 describe("placing notes", () => {

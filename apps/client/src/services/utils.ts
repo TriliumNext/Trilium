@@ -555,6 +555,19 @@ function copySelectionToClipboard() {
     }
 }
 
+/** The position in the page of the caret nearest to `x` and `y` in the window, or `null`. */
+export function caretFromPoint(x: number, y: number): { node: Node; offset: number } | null {
+    if (typeof document.caretPositionFromPoint === "function") {
+        const caret = document.caretPositionFromPoint(x, y);
+        return caret?.offsetNode ? { node: caret.offsetNode, offset: caret.offset } : null;
+    }
+    // Older versions of Safari only have the WebKit variant.
+    const { caretRangeFromPoint } = document as Document & {
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    const range = caretRangeFromPoint?.call(document, x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+}
 
 function timeLimit<T>(promise: Promise<T>, limitMs: number, errorMessage?: string) {
     if (!promise || !promise.then) {

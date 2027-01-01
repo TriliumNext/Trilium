@@ -11,6 +11,7 @@ import {
     type ModelElement,
     type ModelWriter,
     Paragraph,
+    TextPartLanguage,
     Undo,
     Widget
 } from "ckeditor5";
@@ -71,7 +72,7 @@ describe("ContentEmbedInlineSource", () => {
         );
 
         const embed = getEmbed();
-        expect(embed.getAttribute("language")).toBe("mermaid");
+        expect(embed.getAttribute("sourceLanguage")).toBe("mermaid");
         expect(embed.getAttribute("source")).toBe("graph TD;\n    A-->B");
         expect(embed.getAttribute("boxSize")).toBe("resizable");
         expect(embed.getAttribute("hideTitle")).toBe(true);
@@ -164,7 +165,7 @@ describe("ContentEmbedInlineSource", () => {
             + `<p><code class="language-mermaid">graph LR;</code></p>`
         );
 
-        const embed = /<contentEmbed [^>]*language="([^"]*)"[^>]*><\/contentEmbed>/g;
+        const embed = /<contentEmbed [^>]*sourceLanguage="([^"]*)"[^>]*><\/contentEmbed>/g;
         const model = getModelData(editor.model, { withoutSelection: true });
         expect(model.replace(embed, "[$1]"))
             .toBe("[mermaid]<paragraph>$ </paragraph>[text-x-sh]<paragraph>graph LR;</paragraph>");
@@ -255,7 +256,7 @@ describe("ContentEmbedInlineSource", () => {
 
         const embed = bare.model.document.getRoot()?.getChild(0) as ModelElement;
         expect(isExtendedCodeBlock(bare, embed)).toBe(true);
-        expect(embed.getAttribute("language")).toBe(MIME_TYPE_AUTO);
+        expect(embed.getAttribute("sourceLanguage")).toBe(MIME_TYPE_AUTO);
     });
 
     it("inserts a new embed editable and untitled, and has its content take the focus", () => {
@@ -264,7 +265,7 @@ describe("ContentEmbedInlineSource", () => {
         editor.execute(INSERT_INLINE_EMBED_COMMAND, { language: "mermaid", source: "graph TD;" });
 
         const embed = editor.model.document.selection.getSelectedElement();
-        expect(embed?.getAttribute("language")).toBe("mermaid");
+        expect(embed?.getAttribute("sourceLanguage")).toBe("mermaid");
         expect(embed?.getAttribute("source")).toBe("graph TD;");
         expect(embed?.getAttribute("boxSize")).toBe("resizable");
         expect(embed?.getAttribute("hideTitle")).toBe(true);
@@ -489,6 +490,41 @@ describe("ContentEmbedInlineSource", () => {
         });
     });
 
+    it("takes no part in the language of the text around it", async () => {
+        const mixed = await createTestEditor([
+            Essentials, Paragraph, Widget, ContentEmbed, TextPartLanguage
+        ], {
+            contentEmbed: { inlineLanguages: [ "mermaid" ], loadInline: loadInlineEmbed }
+        });
+        const command = mixed.commands.get("textPartLanguage");
+        const blocks = [
+            `<pre><code class="language-text-x-python">x</code></pre>`,
+            `<pre data-box-size="full" data-hide-title="true">`
+                + `<code class="language-mermaid">graph TD</code></pre>`,
+            `<figure class="include-note" data-note-id="n1" data-box-size="full">&nbsp;</figure>`
+        ];
+        const embeds = blocks.join("");
+        mixed.setData(`<p>a</p>${embeds}`);
+
+        mixed.execute("selectAll");
+        mixed.execute("textPartLanguage", { languageCode: "fr" });
+        expect(mixed.getData()).toBe(`<p><span lang="fr" dir="ltr">a</span></p>${embeds}`);
+        mixed.execute("textPartLanguage");
+        expect(mixed.getData()).toBe(`<p>a</p>${embeds}`);
+
+        for (const [ index, block ] of blocks.entries()) {
+            const embed = mixed.model.document.getRoot()?.getChild(index + 1) ?? null;
+            mixed.model.change((writer) => writer.setSelection(embed, "on"));
+            expect(command?.isEnabled, block).toBe(false);
+        }
+
+        // Other applications save the language of a text around its blocks.
+        for (const block of blocks) {
+            mixed.setData(`<span lang="fr" dir="ltr">${block}</span>`);
+            expect(mixed.getData()).toBe(block);
+        }
+    });
+
     describe("extended code blocks", () => {
         it("loads a code block of any language as an embed, and saves it back", () => {
             const source = "def a():\n    pass";
@@ -501,8 +537,9 @@ describe("ContentEmbedInlineSource", () => {
 
                 const embed = getEmbed();
                 expect(isExtendedCodeBlock(editor, embed)).toBe(true);
-                expect([ "language", "source", "boxSize", "hideTitle", "editable", "displayMode" ]
-                    .map((name) => embed.getAttribute(name)))
+                expect([
+                    "sourceLanguage", "source", "boxSize", "hideTitle", "editable", "displayMode"
+                ].map((name) => embed.getAttribute(name)))
                     .toEqual([ "text-x-python", source, "full", true, true, undefined ]);
                 expect(editor.getData()).toBe(html);
             }
@@ -608,7 +645,7 @@ describe("ContentEmbedInlineSource", () => {
             editor.model.change((writer) => writer.setSelection(getEmbed(), "on"));
 
             editor.execute(CODE_VIEW_COMMAND_NAME, { language: "text/x-c++src" });
-            expect(getEmbed().getAttribute("language")).toBe("text-x-c-src");
+            expect(getEmbed().getAttribute("sourceLanguage")).toBe("text-x-c-src");
             expect(getEmbed().getAttribute("codeLanguage")).toBeUndefined();
             expect(getLoadedSource().language).toBe("text-x-c-src");
             const figure = editor.editing.view.getDomRoot()?.querySelector("figure");
@@ -617,7 +654,7 @@ describe("ContentEmbedInlineSource", () => {
 
             // An extended code block always has a language.
             editor.execute(CODE_VIEW_COMMAND_NAME, { language: null });
-            expect(getEmbed().getAttribute("language")).toBe("text-x-c-src");
+            expect(getEmbed().getAttribute("sourceLanguage")).toBe("text-x-c-src");
         });
 
         it("inserts an embed of the box size given", () => {
@@ -663,13 +700,13 @@ describe("ContentEmbedInlineSource", () => {
 
             listed.setData(html);
             expect(getModelData(listed.model, { withoutSelection: true }))
-                .toMatch(/<contentEmbed [^>]*listItemId="[^>]*source="x">/);
+                .toMatch(/<contentEmbed [^>]*listItemId="[^>]*source="x"/);
             expect(listed.getData().replace(/ data-list-item-id="[^"]*"/g, "")).toBe(html);
 
             listed.setData(
                 `<ul><li>one<pre><code class="language-mermaid">a</code></pre></li></ul>`);
             const model = getModelData(listed.model, { withoutSelection: true });
-            expect(model).toMatch(/<contentEmbed [^>]*language="mermaid"/);
+            expect(model).toMatch(/<contentEmbed [^>]*sourceLanguage="mermaid"/);
             expect(model).not.toMatch(/<contentEmbed [^>]*listItemId/);
         });
 

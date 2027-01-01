@@ -591,9 +591,6 @@
     "advanced": "Avançadas",
     "view_revisions": "Revisões da nota..."
   },
-  "onclick_button": {
-    "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
-  },
   "protected_session_status": {
     "active": "Sessão protegida está ativada. Clique para deixar a sessão protegida.",
     "inactive": "Clique para entrar na sessão protegida"
@@ -829,7 +826,6 @@
   },
   "editable_text": {
     "placeholder": "Digite o conteúdo da sua nota aqui…",
-    "auto-detect-language": "Detetado automaticamente",
     "editor_crashed_details_button": "Ver mais detalhes...",
     "editor_crashed_details_title": "Informação técnica",
     "editor_crashed_details_intro": "Se teve este erro várias vezes, considerer reportar no GitHub disponibilizando a informação abaixo."
@@ -847,7 +843,6 @@
     "enter_password_instruction": "É necessário digitar a sua palavra-passe para mostrar notas protegidas:",
     "start_session_button": "Iniciar sessão protegida",
     "started": "A sessão protegida foi iniciada.",
-    "wrong_password": "Palavra-passe incorreta.",
     "protecting-finished-successfully": "A proteção foi finalizada com sucesso.",
     "unprotecting-finished-successfully": "A remoção da proteção foi finalizada com sucesso.",
     "protecting-in-progress": "Proteções em andamento: {{count}}",
@@ -987,9 +982,7 @@
   },
   "code_mime_types": {
     "title": "Tipos MIME disponíveis no dropdown",
-    "tooltip_syntax_highlighting": "Destaque de sintaxe",
-    "tooltip_code_block_syntax": "Blocos de código nas notas de texto",
-    "tooltip_code_note_syntax": "Notas de código"
+    "tooltip_syntax_highlighting": "Destaque de sintaxe"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Atribuições de teclas do Vim",
@@ -1437,15 +1430,10 @@
     "duplicate-launcher": "Duplicar o lançador <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Blocos de Código",
-    "description": "Controla o destaque de sintaxe para blocos de código dentro de notas de texto, notas de código não serão afetadas.",
-    "color-scheme": "Esquema de Cor"
+    "title": "Blocos de Código"
   },
   "code_block": {
     "word_wrapping": "Quebra automática de linhas",
-    "theme_none": "Sem destaque de sintaxe",
-    "theme_group_light": "Temas claros",
-    "theme_group_dark": "Temas escuros",
     "copy_title": "Copiar para a área de transferência"
   },
   "editor": {

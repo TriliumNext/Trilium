@@ -277,6 +277,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     rightPaneVisible: boolean;
     /** Whether a presentation shows its slide sidebar. Not synced, as the room for it differs by device. */
     presentationSidebarVisible: boolean;
+    /**
+     * Whether a canvas note shows the properties of the selection or the tool. Not synced, as the
+     * room for them differs by device.
+     */
+    canvasPropertiesVisible: boolean;
     nativeTitleBarVisible: boolean;
     hideArchivedNotes_main: boolean;
     debugModeEnabled: boolean;
@@ -382,6 +387,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * scrolls past.
      */
     textNoteStickyTableHeadersEnabled: boolean;
+    /**
+     * Whether the status bar shows how many words or characters a text, Markdown or plain text note
+     * has. Synced.
+     */
+    textNoteWordCountEnabled: boolean;
+    /** What the status bar counts while {@link textNoteWordCountEnabled} is on. Synced. */
+    textNoteWordCountUnit: "words" | "characters";
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.

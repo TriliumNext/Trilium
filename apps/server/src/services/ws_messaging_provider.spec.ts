@@ -329,7 +329,7 @@ describe("WebSocketMessagingProvider", () => {
             const open = admit(server, makeSocket(OPEN));
             const closed = admit(server, makeSocket(CLOSED));
 
-            provider.sendMessageToAllClients({ type: "sync-finished" } as WebSocketMessage);
+            provider.sendMessageToAllClients({ type: "reload-frontend", reason: "test" } as WebSocketMessage);
             expect(open.sent).toHaveLength(1);
             expect(closed.sent).toHaveLength(0);
             expect(getLogMock.info).toHaveBeenCalled();
@@ -341,11 +341,12 @@ describe("WebSocketMessagingProvider", () => {
 
             provider.sendMessageToAllClients({ type: "frontend-update" } as WebSocketMessage);
             provider.sendMessageToAllClients({ type: "sync-failed" } as WebSocketMessage);
+            provider.sendMessageToAllClients({ type: "sync-finished" } as WebSocketMessage);
             provider.sendMessageToAllClients({ type: "api-log-messages" } as WebSocketMessage);
 
             expect(getLogMock.info).not.toHaveBeenCalled();
             // suppressing the log must not suppress delivery
-            expect(open.sent).toHaveLength(3);
+            expect(open.sent).toHaveLength(4);
         });
 
         it("is a no-op when the server is not initialized", () => {

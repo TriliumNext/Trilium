@@ -57,8 +57,8 @@ guides under _Interoperability_ in the Developer Guide are the reference for the
 database format_, for the database and all content in it, and _Trilium ZIP export format_, for exported
 archives. Updating them in the same PR is a mandatory acceptance criterion. The way a note's content is
 serialized counts, as do a new label, option or attachment role. Trilium v0.110.0 is the baseline, and
-every later modification names the version since which it applies. A change of the database format is
-also listed on the guide's page _Version change log_, with links to all the sections that it updated.
+every later modification names the version since which it applies. It is also listed on the page
+_Version change log_ of its guide, with links to all the sections that it updated.
 `impact` searches only the User Guide, so find the pages with the index of the
 [database guide](../evolving-the-data-model/references/database-format-guide.md) or of the
 [ZIP guide](../managing-exporters/references/zip-export-format-guide.md).

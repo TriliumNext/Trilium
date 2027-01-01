@@ -29,7 +29,7 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
   never runs there. The bootstrap still reports the `eink` theme (before setup, on a detected
   device only), and `setBodyAttributes()` in `index.ts` sets `eink` and the three `*-disabled`
   classes from it, with or without a database. The pages' look is the
-  `&.setup` block of the theme: no gradient, the card framed, the
+  `&.setup` block of the theme: colored contour lines (an inline SVG) instead of the gradient, the card framed with the hard shadow, the
   switch framed; buttons and list rows follow the app-wide rules below. Setup.css nests `body:not(.electron) &`, so an override needs
   `&:not(.electron)` to outrank it.
 - **Reload**: `applyReloadedAppearance()` reapplies all of the above and the theme when
@@ -88,6 +88,11 @@ Two blocks, and the split matters:
   shortcuts and group headers as black at partial opacity, which dithers; a solid dark gray is a
   clean level on a 16-level panel and still reads as secondary. The "Saved" badge, at 40%
   opacity to stay out of the way, is written at full opacity in that gray.
+- **Text is at least 14px, headings at least weight 400.** Onyx's guide for Boox apps
+  (`doc/Eink-Develop-Guide.md` of `onyx-intl/OnyxAndroidDemo`) sets 14sp as the minimum, and the
+  Next theme's 300 weight headings read as faint. A smaller label joins the list that takes
+  `font-size: max(14px, .85em)`, which still follows a larger font size set by the user.
+  Thumbnail previews keep their size.
 - **Disabled is solid `#777` at full opacity**, plus a dashed frame on a push button. Opacity is
   the one thing the panel cannot draw; the two theme variables carry the button and menu
   opacities, `--ck-disabled-opacity` the editor's (its icons and labels fell back to 0.5 over
@@ -158,6 +163,20 @@ Two blocks, and the split matters:
 - **A rail's color swatch is ringed by an `outline`**, black at rest and white in an active
   button, which the theme fills black: black ink would vanish there otherwise.
 
+### Page buttons
+
+`widgets/page_buttons.tsx` moves a note by 87.5% of its view, as a scroll costs a refresh per frame.
+`EInkPageButtons` in `scroll_padding.tsx` loads it only in E-ink mode, as the last child of the
+scroller of a note split or of an AI chat (`ChatMessageList`), so that nothing is added to the startup of other screens.
+
+- The host is sticky at the bottom and takes room at the end of the note only while the buttons show,
+  so the last lines clear them. `getPageState()` leaves that room out, or a note that just fits would
+  show the buttons because of the buttons.
+- The page keys (`hasPageKeys`) act on the active split, not on the chat of the sidebar, and leave fields, editors, dialogs and the tree alone. On a
+  Boox, `OnyxDevice.toPageKey()` turns the tablet's page buttons into these keys.
+- Content that scrolls by itself (full-height collections, PDF files) has no buttons yet, and neither
+  has the quick edit popup.
+
 ### Specificity traps, each hit once
 
 - **A variable set on an element beats one set on `body` or `:root`.** Bootstrap sets
@@ -216,8 +235,8 @@ A comparison needs the same per-app refresh mode on the Boox for both sides: a f
   paint's theme and the Next-based check.
 - The option: `pnpm --filter server test options`, and under `standalone`.
 
-The User Guide describes the mode on the Themes page (`docs/User Guide/User Guide/Basic Concepts
-and Features/Themes.md`, "E-ink screens"); a change to what the mode does updates that section.
+The User Guide describes the mode on its own page (`docs/User Guide/User Guide/Basic Concepts and
+Features/E-ink screens.md`); a change to what the mode does updates that page.
 
 ## Pen latency on a Boox: what the web side can and cannot do
 

@@ -24,6 +24,7 @@
    the toast is rendered by Preact and never carries Bootstrap's `show` class, so without this the
    layout comes from whichever theme happens to define it, and toasts vanish under every other one. */
 #toast-container .toast {
+    position: relative;
     display: flex;
     flex-direction: column;
     z-index: 9999999999 !important;

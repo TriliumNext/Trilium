@@ -6,6 +6,7 @@ import { useRef, useState } from "preact/hooks";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import note_create from "../../../services/note_create";
+import { keyboardBarRef } from "../../mobile_widgets/virtual_keyboard";
 import { ComposerSubmitButton } from "../../react/Composer";
 import FormTextBox from "../../react/FormTextBox";
 import { type DueDate, DueDateButton } from "./TaskDueDate";
@@ -69,7 +70,7 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
     }
 
     return (
-        <form className="task-input-bar composer-card" onSubmit={addTask}>
+        <form ref={keyboardBarRef} className="task-input-bar composer-card" onSubmit={addTask}>
             <FormTextBox
                 className="task-input"
                 inputRef={inputRef}

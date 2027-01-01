@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -477,6 +478,36 @@ describe("buildAttributeMenuItems", () => {
             act(() => run(picker().onCancel));
             expect(writes.setLabelValues).toHaveBeenCalledTimes(1);
         });
+    });
+
+    it("shows the default of each label, whatever the display language", () => {
+        const note = buildNote({
+            title: "Card",
+            "#done": "true", "#locale:ro:done": "da",
+            "#state": "Doing", "#locale:ro:state": "Done",
+            "#day": "2026-12-31", "#locale:ro:day": "2027-01-01",
+            "#start": "2026-12-31T10:00", "#locale:ro:start": "2027-01-01T11:00",
+            "#at": "10:00", "#locale:ro:at": "11:00"
+        });
+        const language = i18next.language;
+        i18next.language = "ro";
+        const [ , done, state ] = buildAttributeMenuItems<string>({ notes: [ note ], attributes: [
+            attribute({ name: "done", labelType: "boolean" }),
+            attribute({ name: "state", labelType: "select", selectOptions: [ "Doing", "Done" ] })
+        ] });
+        const day = renderPicker(
+            DatePicker, [ attribute({ name: "day", labelType: "date" }) ], note)();
+        const start = renderPicker(
+            DatePicker, [ attribute({ name: "start", labelType: "datetime" }) ], note)();
+        const at = renderPicker(
+            TimePicker, [ attribute({ name: "at", labelType: "time" }) ], note)();
+        i18next.language = language;
+
+        expect(done).toMatchObject({ checked: true });
+        expect(marked(submenuOf(state))).toEqual([ `<span class="tn-menu-name">Doing</span>` ]);
+        expect(day.value).toBe("2026-12-31");
+        expect([ start.value, start.time ]).toEqual([ "2026-12-31", "10:00" ]);
+        expect(at.time).toBe("10:00");
     });
 
     it("escapes what a crafted name would plant in the menu", () => {

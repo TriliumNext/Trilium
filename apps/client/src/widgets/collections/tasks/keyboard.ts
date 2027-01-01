@@ -8,8 +8,9 @@ import { isIMEComposing } from "../../../services/shortcuts";
 /** The controls of a task row, whose clicks and keys act on their own instead of on the task. */
 export const ROW_CONTROLS = "button, input, label, .dropdown";
 
-const TASK_ROW = ".task-item";
+export const TASK_ROW = ".task-item";
 const TASK_INPUT = ".task-input";
+const TASK_TITLE_EDITOR = ".task-title-editor";
 
 /** A task as the list shows it. */
 export interface TaskRow {
@@ -26,6 +27,8 @@ interface TaskListKeyboardOptions {
     onSelect(task: FNote): void;
     /** Checks the task off or reopens it. Not given in a read-only list. */
     onToggle?(task: FNote): void;
+    /** Edits the title of the task in its row. Not given in a read-only list. */
+    onRename?(task: FNote): void;
     /** Moves the task past the one before (-1) or after (1) it. Not given where none can move. */
     onMove?(task: FNote, step: -1 | 1): void;
     /** Deletes the task after a confirmation; gives whether it did. Not given when read-only. */
@@ -34,14 +37,14 @@ interface TaskListKeyboardOptions {
 
 /**
  * The keys of the task list: the arrows, Home and End move the focus between the tasks and the
- * _Add a task_ field, Enter shows the details of the focused task, Space checks it off, Ctrl with
- * an arrow moves it and Delete deletes it. Returns the `keydown` handler of the list.
+ * _Add a task_ field, Enter shows the details of the focused task, Space checks it off, F2
+ * renames it, Ctrl with an arrow moves it and Delete deletes it. Returns the `keydown` handler of the list.
  *
  * It also keeps the focus in the list when a change takes away the element that had it. See
  * `findRowToFocus()`.
  */
 export function useTaskListKeyboard({
-    viewRef, rows, selectedNoteId, onSelect, onToggle, onMove, onDelete
+    viewRef, rows, selectedNoteId, onSelect, onToggle, onRename, onMove, onDelete
 }: TaskListKeyboardOptions) {
     const shownRef = useRef<ShownTasks>({ rows: [], selectedNoteId: undefined });
     // Read during the render, as the commit removes or moves the focused element, which blurs it.
@@ -60,6 +63,8 @@ export function useTaskListKeyboard({
         if (!view || !(e.target instanceof Element)) return;
         if (e.defaultPrevented || isIMEComposing(e)) return;
         if (e.altKey || e.metaKey || e.shiftKey) return;
+
+        if (e.target.matches(TASK_TITLE_EDITOR)) return;
 
         if (e.target.matches(TASK_INPUT)) {
             if (e.key === "ArrowUp" && !e.ctrlKey && rows.length > 0) {
@@ -95,6 +100,9 @@ export function useTaskListKeyboard({
         } else if (e.key === " " && onToggle) {
             take(e);
             if (!e.repeat) onToggle(task);
+        } else if (e.key === "F2" && onRename) {
+            take(e);
+            onRename(task);
         } else if (e.key === "Delete" && onDelete) {
             take(e);
             // Moved first, since the dialog gives the focus back to the element that had it.
@@ -193,6 +201,7 @@ function take(e: KeyboardEvent) {
 export function getTaskListHints(canEdit: boolean, canMove: boolean): ShortcutHintDefinition {
     const editing: ShortcutHint[] = [
         { keys: [ "Space" ], labelKey: "tasks_view.hints.toggle" },
+        { keys: [ "F2" ], labelKey: "tasks_view.hints.rename" },
         ...(canMove
             ? [ { keys: [ "Ctrl+Up", "Ctrl+Down" ], labelKey: "tasks_view.hints.move" } ]
             : []),

@@ -1,5 +1,5 @@
 # Trilium database format
-A Trilium document is one SQLite database, usually the file `document.db`. All the notes are in it, with their content, their attachments and their history, together with the settings and the records that synchronization needs. These pages describe version 249 of the database and version 42 of the synchronization protocol, as implemented in Trilium v0.110.0. They explain how a program reads a document, and how it creates or changes one while Trilium is closed. For a database of another version, see [Versions](#versions). The [Version change log](Trilium%20database%20format/Version%20change%20log.md) lists what changed after this release.
+A Trilium document is one SQLite database, usually the file `document.db`. All the notes are in it, with their content, their attachments and their history, together with the settings and the records that synchronization needs. These pages describe version 250 of the database and version 42 of the synchronization protocol, as implemented in Trilium v0.110.0. They explain how a program reads a document, and how it creates or changes one while Trilium is closed. For a database of another version, see [Versions](#versions). The [Version change log](Trilium%20database%20format/Version%20change%20log.md) lists what changed after this release.
 
 > [!TIP]
 > A program that works with a running Trilium doesn't need the database. Use [ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi), the REST API of Trilium, instead. The database format is for programs that work without Trilium: converters, recovery and archiving tools, and other applications that open Trilium documents.
@@ -115,12 +115,13 @@ The names of JSON fields are case-sensitive, so write them exactly as these page
 
 The [option](Trilium%20database%20format/Options.md) `dbVersion` has the version of the database as a decimal number. A program must check it first:
 
-*   **249**: these pages apply.
-*   **Lower**: the database was last opened by an earlier version of Trilium. These pages don't describe it. Open it once with Trilium v0.110.0, which updates every database of version 214 or later to version 249. A database with a lower version than 214 must be opened with Trilium v0.60.4 first.
-*   **Higher**: the database was last opened by a later version of Trilium. A reader can try to read it: from version 219 to version 249, none of the tables `notes`, `branches`, `attributes`, `blobs`, `attachments` and `revisions` lost or renamed a column. But the database can contain unknown note types and values. A writer must not write to it.
+*   **250**: these pages apply.
+*   **249**: these pages apply as well. Only four [indexes](Trilium%20database%20format/Tables.md?bookmark=indexes) differ.
+*   **Lower**: the database was last opened by an earlier version of Trilium. These pages don't describe it. Open it once with Trilium v0.110.0, which updates every database of version 214 or later to version 250. A database with a lower version than 214 must be opened with Trilium v0.60.4 first.
+*   **Higher**: the database was last opened by a later version of Trilium. A reader can try to read it: from version 219 to version 250, none of the tables `notes`, `branches`, `attributes`, `blobs`, `attachments` and `revisions` lost or renamed a column. But the database can contain unknown note types and values. A writer must not write to it.
 
 When a new version of Trilium opens a database, it changes the tables to its own version. Trilium calls this a _migration_. An earlier version then refuses the database, and there is no way back, except through a backup. Before a migration, a desktop app and a server write a [backup](Trilium%20database%20format/Database%20file.md?bookmark=backups-and-copies) with the name `backup-before-migration`, or `backup-before-migration-v060` for a database of version 214. Its folder and its extension are the same as for every other backup. The mobile app and the standalone version write none.
 
-A migration usually doesn't change the content of notes. For this reason, a database of version 249 can have content that was written by much earlier versions. The pages describe the older forms that are still valid.
+A migration usually doesn't change the content of notes. For this reason, a database of version 250 can have content that was written by much earlier versions. The pages describe the older forms that are still valid.
 
 When a later version changes the format, the pages name the first version with the change, as in "since version 250" or "since v0.111.0". The [Version change log](Trilium%20database%20format/Version%20change%20log.md) lists all of these changes, with links to the sections that describe them.

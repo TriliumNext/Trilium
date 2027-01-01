@@ -231,6 +231,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "rightPaneCollapsedItems", value: "[]", isSynced: false },
     { name: "rightPaneSelectedTab", value: "outline", isSynced: false },
     { name: "presentationSidebarVisible", value: "true", isSynced: false },
+    { name: "canvasPropertiesVisible", value: "true", isSynced: false },
     // Synced, unlike the rest of the pane's state: which map to read connections as is a preference
     // rather than where a window happens to be left standing.
     { name: "nativeTitleBarVisible", value: "false", isSynced: false },
@@ -356,6 +357,8 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteLinkTitleRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteLinkDetailsRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteStickyTableHeadersEnabled", value: "true", isSynced: false },
+    { name: "textNoteWordCountEnabled", value: "false", isSynced: true },
+    { name: "textNoteWordCountUnit", value: "words", isSynced: true },
     // Off: the tags this carries are the ones the editor has no feature for, and GHS's handling of
     // them is worse than their absence. See `textNoteHtmlSupportEnabled` for what turning it off costs.
     { name: "textNoteHtmlSupportEnabled", value: "false", isSynced: true },
@@ -460,7 +463,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "autoFixConsistencyIssues", "vimKeymapEnabled", "codeLineWrapEnabled", "codeLineNumbersEnabled",
     "transcriptionModel", "transcriptionKeepRecordings", "leftPaneWidth", "mobileLeftPaneWidth",
     "leftPaneVisible", "rightPaneWidth", "rightPaneVisible", "rightPaneCollapsedItems",
-    "rightPaneSelectedTab", "presentationSidebarVisible", "nativeTitleBarVisible",
+    "rightPaneSelectedTab", "presentationSidebarVisible", "canvasPropertiesVisible",
+    "nativeTitleBarVisible",
     "hideArchivedNotes_main", "debugModeEnabled", "treeDensity", "autoReadonlySizeText",
     "autoReadonlySizeCode", "dailyBackupEnabled", "weeklyBackupEnabled", "monthlyBackupEnabled",
     "customDbBackupDir", "backupEnableCompression", "backupEnableEncryption", "maxContentWidth",
@@ -586,6 +590,12 @@ export function initStartupOptions() {
             ])
         );
     }
+}
+
+/** Whether the database has every option, so that {@link initStartupOptions} has none to create. */
+export function hasAllDefaultOptions() {
+    const options = optionService.getOptionMap();
+    return defaultOptions.concat(getKeyboardDefaultOptions()).every(({ name }) => name in options);
 }
 
 /** The epoch as a UTC date time, older than every value a user writes. */

@@ -16,6 +16,7 @@ export type {
 } from "./plugins/content_embed/content_embed.js";
 export type { PositionValue } from "./plugins/positioned_widgets.js";
 export type { EmbedEdge } from "./plugins/content_embed/content_embed_caret.js";
+export type { CodeBlockPart } from "./plugins/content_embed/code_block_selection.js";
 export { default as EmbedHistory } from "./plugins/content_embed/embed_history.js";
 export type {
     EmbedHistoryEntry, EmbedHistoryStep
@@ -62,6 +63,7 @@ export { default as TriliumAiAssistant } from "./plugins/ai_assistant/ai_assista
 export type { AiAssistantConfig, AiCompletionRequest, AiCompletionUsage, AiConversationTurn, AiDiffFunction, AiDiffResult, AiQuickAction, AiQuickActionFooter, AiQuickActionGroup, AiReviewView, AiSanitizeFunction, AiStreamCallback, AiStreamFunction, AiSurroundings } from "./plugins/ai_assistant/ai_assistant_config.js";
 export { default as getCkLocale, registerCkTranslations } from "./i18n.js";
 export { MESSAGE_KEY_PREFIX, MESSAGE_OVERRIDES, slugify } from "./messages.js";
+export { getSelectionStatistics, getTextStatistics } from "./text_statistics.js";
 export * from "./utils.js";
 
 // Import with sideffects to ensure that type augmentations are present.
@@ -73,6 +75,7 @@ import "./plugins/collapsible_headings/collapsible_headings.js";
 import "./plugins/content_embed/content_embed.js";
 import "./plugins/cuttonote.js";
 import "./plugins/content_embed/content_embed_caret.js";
+import "./plugins/content_embed/code_block_selection.js";
 import "./plugins/delete_blocks.js";
 import "./plugins/find_in_link_widgets.js";
 import "./plugins/find_reveal.js";

@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import type FAttachment from "../../../entities/fattachment";
@@ -201,7 +202,10 @@ describe("annotatePdf", () => {
             id: "owner", title: "Slides.pdf", type: "file", mime: "application/pdf",
             children: [
                 { ...ofNote, "~annotates": "owner" },
-                { ...ofNote, id: "ofAttachment", "~annotates": "owner", "#annotatedAttachment": "att1" },
+                {
+                    ...ofNote, id: "ofAttachment", "~annotates": "owner",
+                    "#annotatedAttachment": "att1", "#locale:ro:annotatedAttachment": "other"
+                },
                 { ...ofNote, id: "unrelated" }
             ]
         });
@@ -210,9 +214,15 @@ describe("annotatePdf", () => {
 
         const attachment = (attachmentId: string) =>
             ({ attachmentId, ownerId: "owner", title: "a.pdf", mime: "application/pdf" }) as FAttachment;
-        await annotatePdf(attachment("att1"));
-        expect(setNote).toHaveBeenLastCalledWith("ofAttachment");
-        expect(openPdf).not.toHaveBeenCalled();
+        const { language } = i18next;
+        for (const displayLanguage of [ "en", "ro" ]) {
+            setNote.mockClear();
+            i18next.language = displayLanguage;
+            await annotatePdf(attachment("att1"));
+            i18next.language = language;
+            expect(setNote, displayLanguage).toHaveBeenLastCalledWith("ofAttachment");
+            expect(openPdf).not.toHaveBeenCalled();
+        }
         expect(post).not.toHaveBeenCalled();
 
         // Another attachment of the note has no annotation yet.

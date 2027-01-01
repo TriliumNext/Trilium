@@ -95,6 +95,23 @@ describe("Search API (core)", () => {
         expect(withoutArchived.body).not.toContain(archived.noteId);
     });
 
+    it("finds the notes of the hidden subtree in a full search only when asked to", async () => {
+        const token = "ZzHiddenSearchQwerty";
+        const visible = await createTextNote(api, { title: `${token} visible` });
+        const hidden = await createTextNote(api, {
+            parentNoteId: "_lbBookmarks", title: `${token} hidden`
+        });
+        const searchString = `# note.title *=* ${token} orderBy note.title`;
+        const search = async (includeHiddenNotes?: string) =>
+            (await api.get<string[]>("/api/search", {
+                query: { searchString, includeHiddenNotes }
+            })).body;
+
+        expect(await search()).toEqual([ visible.noteId ]);
+        expect(await search("false")).toEqual([ visible.noteId ]);
+        expect(await search("true")).toEqual([ hidden.noteId, visible.noteId ]);
+    });
+
     it("returns note ids with token infos and the error when includeTokens is set", async () => {
         const withTokens = await api.get<SearchWithTokensResponse>("/api/search", {
             query: { searchString: UNIQUE_TOKEN, includeTokens: "true" }

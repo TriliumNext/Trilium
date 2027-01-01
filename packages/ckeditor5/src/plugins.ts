@@ -59,6 +59,7 @@ import ClipboardImageEmbed from "./plugins/clipboard_image_embed.js";
 import ImageEditingSource from "./plugins/image_editing_source.js";
 import ClipboardPageStyles from "./plugins/clipboard_page_styles.js";
 import ClipboardPlainTextIndent from "./plugins/clipboard_plain_text_indent.js";
+import ClipboardTrailingObject from "./plugins/clipboard_trailing_object.js";
 import PasteFromVsCode from "./plugins/paste_from_vscode.js";
 import PasteFromWps from "./plugins/paste_from_wps.js";
 import TriliumSnippets from "./plugins/snippets/snippets.js";
@@ -77,6 +78,8 @@ import ContentEmbedPositionDropdown
     from "./plugins/content_embed/content_embed_position_dropdown.js";
 import ContentEmbedToolbar from "./plugins/content_embed/content_embed_toolbar.js";
 import ContentEmbedCaret from "./plugins/content_embed/content_embed_caret.js";
+import CodeBlockSelection from "./plugins/content_embed/code_block_selection.js";
+import ContentEmbedInsert from "./plugins/content_embed/content_embed_insert.js";
 import ExtendedCodeBlock from "./plugins/content_embed/extended_code_block.js";
 import LinkEmbedToolbar from "./plugins/link_embed/link_embed_toolbar.js";
 import LinkMenu from "./plugins/link_menu.js";
@@ -142,6 +145,8 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ContentEmbedPositionDropdown,
     ContentEmbedToolbar,
     ContentEmbedCaret,
+    ContentEmbedInsert,
+    CodeBlockSelection,
     ExtendedCodeBlock,
     LinkEmbedToolbar,
     NoteLinkToolbar,
@@ -180,6 +185,7 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ClipboardBareImage,
     ClipboardPageStyles,
     ClipboardPlainTextIndent,
+    ClipboardTrailingObject,
     PasteFromVsCode,
     PasteFromWps,
     AdaptiveColors,
@@ -304,6 +310,7 @@ export const TEXT_BOX_PLUGINS: typeof Plugin[] = [
     ImageStyle,
     ImageResize,
     InlineIconEditing,
+    ClipboardTrailingObject,
     AdaptiveColors,
     Math,
     AutoformatMath,

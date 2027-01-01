@@ -41,6 +41,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 (API 37+) requires explicit local network access for syncing with LAN servers. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- The ticks of the time columns and the calendar: the WebView ignores navigator.vibrate()
          without it. -->
     <uses-permission android:name="android.permission.VIBRATE" />

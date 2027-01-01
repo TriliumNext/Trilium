@@ -12,7 +12,7 @@ import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
 import BAttribute, { REMINDER_WRITE } from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
-import BNote from "../becca/entities/bnote.js";
+import BNote, { matchAttachmentRows } from "../becca/entities/bnote.js";
 import { DetailedConflictError, ValidationError } from "../errors.js";
 import { getLog } from "../services/log.js";
 import protectedSessionService from "../services/protected_session.js";
@@ -34,7 +34,7 @@ import { getSql } from "./sql/index.js";
 import type TaskContext from "./task_context.js";
 import { decodeBase64, decodeUtf8, encodeBase64 } from "./utils/binary.js";
 import date_utils from "./utils/date.js";
-import { isValidEntityId, newEntityId, replaceAll, toMap, unescapeHtml } from "./utils/index.js";
+import { isValidEntityId, newEntityId, replaceAll, unescapeHtml } from "./utils/index.js";
 import ws from "./ws.js";
 
 interface FoundLink {
@@ -574,12 +574,8 @@ function writeExtractedText(blobId: string | undefined, extractedText: string, i
         return;
     }
 
-    getSql().execute(
-        /*sql*/`UPDATE blobs SET textRepresentation = ? WHERE blobId = ?`,
-        [blobService.encryptTextRepresentation(extractedText, isProtected), blobId]
-    );
-
-    entityChangesService.putBlobEntityChange(blobId);
+    entityChangesService.putBlobTextRepresentation(
+        blobId, blobService.encryptTextRepresentation(extractedText, isProtected));
 }
 
 export function checkImageAttachments(note: BNote, content: string) {
@@ -1359,7 +1355,7 @@ export interface SavePrecondition {
 /** An attachment row of a save, as the client sends it. */
 type AttachmentSaveRow = Omit<AttachmentRow, "ownerId">
     & Partial<Pick<AttachmentRow, "ownerId">>
-    & Pick<SavedAttachmentRow, "blobId">;
+    & Pick<SavedAttachmentRow, "blobId" | "isDeleted">;
 
 /**
  * Saves `content` and the `attachments` rows as the content of the note `noteId`, and returns
@@ -1398,12 +1394,18 @@ function updateNoteData(
     // Saved before the links, so that `checkImageAttachments()` reads the drawings of this save.
     const savedAttachments: SavedAttachmentBase[] = [];
     if (attachments?.length > 0) {
-        const existingAttachmentsByTitle = toMap(note.getAttachments(), "title");
+        const matches = matchAttachmentRows(note.getAttachments(), attachments);
+        for (const [ row, attachment ] of matches) {
+            if (row.isDeleted) attachment.markAsDeleted();
+        }
 
         for (const row of attachments) {
+            if (row.isDeleted) continue;
+
             const { attachmentId, role, mime, title, position } = row;
+            const existing = matches.get(row);
             // An attachment deleted since the client read it, or one of another note, is not saved.
-            if (attachmentId && becca.getAttachment(attachmentId)?.ownerId !== noteId) {
+            if (attachmentId && !existing) {
                 getLog().info(
                     `Skipped attachment '${attachmentId}', which note '${noteId}' does not own.`
                 );
@@ -1413,7 +1415,6 @@ function updateNoteData(
             const decodedContent = row.encoding === "base64" && typeof row.content === "string"
                 ? decodeBase64(row.content) : row.content;
 
-            const existing = existingAttachmentsByTitle.get(title);
             let attachment: BAttachment;
             if (attachmentId || !existing) {
                 attachment = note.saveAttachment({
@@ -1451,8 +1452,8 @@ function updateNoteData(
 
 /**
  * Throws a {@link DetailedConflictError} when `note` has another format or another version than
- * `precondition` names, or when an attachment row does not hold: one that replaces an attachment
- * at another blob, or one that creates an attachment whose title the note has.
+ * `precondition` names, or when an attachment row does not hold: one that replaces or deletes an
+ * attachment at another blob, or one that creates an attachment whose title the note has.
  */
 function checkSavePrecondition(
     note: BNote,
@@ -1466,8 +1467,9 @@ function checkSavePrecondition(
             `Note '${note.noteId}' has another format than the save is based on.`, attachments);
     }
 
+    const matches = matchAttachmentRows(note.getAttachments(), attachments);
     const isSameVersion = note.blobId === base.blobId
-        && attachments.every((row) => isAttachmentRowValid(note, row));
+        && attachments.every((row) => isAttachmentRowValid(matches.get(row), row));
     if (!isSameVersion) {
         throw createSaveConflict(note, "version",
             `Note '${note.noteId}' has changed since the version that the save is based on.`,
@@ -1478,11 +1480,10 @@ function checkSavePrecondition(
 /** The attachments of `note` that `rows` name, by ID or by title, as the note has them now. */
 function getNamedAttachments(note: BNote, rows: AttachmentSaveRow[]): SavedAttachmentBase[] {
     const named: SavedAttachmentBase[] = [];
+    const matches = matchAttachmentRows(note.getAttachments(), rows);
     for (const row of rows) {
-        const attachment = row.attachmentId
-            ? becca.getAttachment(row.attachmentId)
-            : note.getAttachmentByTitle(row.title);
-        if (attachment?.ownerId === note.noteId && attachment.attachmentId && attachment.blobId) {
+        const attachment = matches.get(row);
+        if (attachment?.attachmentId && attachment.blobId) {
             const { attachmentId, title, blobId } = attachment;
             named.push({ attachmentId, title, blobId });
         }
@@ -1490,13 +1491,17 @@ function getNamedAttachments(note: BNote, rows: AttachmentSaveRow[]): SavedAttac
     return named;
 }
 
-/** Whether the attachment row `row` of a save with a base can be saved into `note`. */
-function isAttachmentRowValid(note: BNote, row: AttachmentSaveRow) {
-    if (!row.attachmentId) {
-        return !note.getAttachmentByTitle(row.title);
-    }
-    const attachment = becca.getAttachment(row.attachmentId);
-    return !row.blobId || attachment?.ownerId !== note.noteId || attachment.blobId === row.blobId;
+/** Whether a save with a base can replace or delete `attachment`, the one that `row` names. */
+function isAttachmentRowValid(attachment: BAttachment | undefined, row: AttachmentSaveRow) {
+    return !attachment || attachment.blobId === row.blobId
+        || (!!row.attachmentId && !row.blobId)
+        // The save is repeated, as its answer got lost.
+        || (!row.isDeleted && isSameContent(attachment, row));
+}
+
+function isSameContent(attachment: BAttachment, row: AttachmentSaveRow) {
+    const content: string | Uint8Array = attachment.getContent();
+    return content === row.content;
 }
 
 function createSaveConflict(

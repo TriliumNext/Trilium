@@ -73,6 +73,7 @@
 /packages/commons/src/lib/link_embed.ts
 /packages/commons/src/lib/link_embed_dom.ts
 /packages/commons/src/lib/link_embed_markup.ts
+/packages/commons/src/lib/localized_labels.ts
 /packages/commons/src/lib/mermaid_config.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
@@ -169,6 +170,7 @@
 /src/services/link.ts
 /src/services/link_embed.ts
 /src/services/load_results.ts
+/src/services/local_network.ts
 /src/services/mermaid.ts
 /src/services/mime_types.ts
 /src/services/navigation_state.ts

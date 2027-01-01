@@ -228,6 +228,18 @@ The `api` global available inside **backend** script notes (`application/javascr
             <td><pre><code class="language-application-typescript">getAppInfo(): AppInfo</code></pre><p>Application info (version, build date, etc.).</p></td>
         </tr>
         <tr>
+            <td><code>useCustomTranslations</code></td>
+            <td><pre><code class="language-application-typescript">useCustomTranslations(files: Record&lt;string, string | TranslationTexts&gt;, fallbackLanguage?: string): Translate</code></pre><p>Loads the translations of the script. Returns a function, usually called <code>t()</code>, that gives the text of a key in the language that Trilium is displayed in. A text that this language lacks comes from the same language without its region, such as <code>pt</code> for <code>pt-BR</code>, and then from the fallback language.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>files</code></td><td><code>Record&lt;string, string</code> | <a href="#type-TranslationTexts"><code>TranslationTexts</code></a><code>&gt;</code><br>the JSON file of each language: the title of an attachment of the script note, or <code>rel:</code> and the name of a relation of the script note to a note with the JSON. The texts themselves work too, as an object. A language is a code such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</td></tr><tr><td><code>fallbackLanguage</code><br><em>optional</em></td><td><code>string</code><br>the language for all other languages and for missing texts, <code>en</code> by default</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getAppTranslation</code></td>
+            <td><pre><code class="language-application-typescript">getAppTranslation(key: string, options?: TranslationOptions): string</code></pre><p>Returns one of the texts of Trilium's backend in the language that Trilium is displayed in, such as <code>weekdays.monday</code>. The texts of the app are only available to frontend scripts. The keys can change with each version of Trilium, so give a <code>defaultValue</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>key</code></td><td><code>string</code><br>the key of the text</td></tr><tr><td><code>options</code><br><em>optional</em></td><td><a href="#type-TranslationOptions"><code>TranslationOptions</code></a><br>the values of the placeholders, and <code>defaultValue</code></td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getCurrentLanguage</code></td>
+            <td><pre><code class="language-application-typescript">getCurrentLanguage(): string</code></pre><p>Returns the language that Trilium is displayed in, as a code that <code>Intl</code> and <code>toLocaleString()</code> accept, such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</p></td>
+        </tr>
+        <tr>
             <td><code>createOrUpdateLauncher</code></td>
             <td><pre><code class="language-application-typescript">createOrUpdateLauncher(opts: { id: string; type: "note" | "script" | "customWidget"; title: string; isVisible: boolean; icon: string; keyboardShortcut: string; targetNoteId?: string; scriptNoteId?: string; widgetNoteId?: string }): { note: BNote }</code></pre><p>Creates a new launcher to the launchbar. If the launcher (id) already exists, it will be updated.</p></td>
         </tr>
@@ -576,11 +588,11 @@ A note as seen by backend scripts (subset of trilium-core's `BNote`).
         </tr>
         <tr>
             <td><code>getAttributeValue</code></td>
-            <td><pre><code class="language-application-typescript">getAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name, inherited ones included, or <code>null</code> if there is none. For a relation, the value is the target note's ID.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>"label"</code> or <code>"relation"</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name, inherited ones included, or <code>null</code> if there is none. For a relation, the value is the target note's ID. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>"label"</code> or <code>"relation"</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getOwnedAttributeValue</code></td>
-            <td><pre><code class="language-application-typescript">getOwnedAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name defined directly on this note, or <code>null</code> if there is none. For a relation, the value is the target note's ID.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>"label"</code> or <code>"relation"</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getOwnedAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name defined directly on this note, or <code>null</code> if there is none. For a relation, the value is the target note's ID. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>"label"</code> or <code>"relation"</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getAttributeById</code></td>
@@ -612,7 +624,7 @@ A note as seen by backend scripts (subset of trilium-core's `BNote`).
         </tr>
         <tr>
             <td><code>getLabel</code></td>
-            <td><pre><code class="language-application-typescript">getLabel(name: string): Attribute | null</code></pre><p>Returns the first label with the given name, inherited ones included, or <code>null</code> if there is none. Pass the name without the leading <code>#</code>.</p></td>
+            <td><pre><code class="language-application-typescript">getLabel(name: string): Attribute | null</code></pre><p>Returns the first label with the given name, inherited ones included, or <code>null</code> if there is none. Pass the name without the leading <code>#</code>. The <code>value</code> of the label is never a translation.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabel</code></td>
@@ -628,15 +640,15 @@ A note as seen by backend scripts (subset of trilium-core's `BNote`).
         </tr>
         <tr>
             <td><code>getLabelValue</code></td>
-            <td><pre><code class="language-application-typescript">getLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name, inherited ones included, or <code>null</code> if there is none. A label without a value returns an empty string.</p></td>
+            <td><pre><code class="language-application-typescript">getLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name, inherited ones included, or <code>null</code> if there is none. A label without a value returns an empty string. If the label has a translation for the language that Trilium is displayed in, returns the translation. To compare, sort or save a value, use <code>getLabel(name)?.value</code>, which is the same in every language.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabelValue</code></td>
-            <td><pre><code class="language-application-typescript">getOwnedLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name defined directly on this note, or <code>null</code> if there is none.</p></td>
+            <td><pre><code class="language-application-typescript">getOwnedLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name defined directly on this note, or <code>null</code> if there is none. Gives the translation of the label, as <code>getLabelValue()</code> does.</p></td>
         </tr>
         <tr>
             <td><code>getLabelValues</code></td>
-            <td><pre><code class="language-application-typescript">getLabelValues(name: string): string[]</code></pre><p>Returns the values of all labels with the given name, inherited ones included, for labels that can occur more than once.</p></td>
+            <td><pre><code class="language-application-typescript">getLabelValues(name: string): string[]</code></pre><p>Returns the values of all labels with the given name, inherited ones included, for labels that can occur more than once. Translations are left out.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabelValues</code></td>
@@ -708,7 +720,7 @@ A note as seen by backend scripts (subset of trilium-core's `BNote`).
         </tr>
         <tr>
             <td><code>setLabel</code></td>
-            <td><pre><code class="language-application-typescript">setLabel(name: string, value?: string): void</code></pre><p>Sets the value of the first label with the given name defined directly on this note, or adds a non-inheritable label if the note has none of its own. Inherited labels are left alone. The change is saved immediately.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>The new value. Defaults to an empty string.</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">setLabel(name: string, value?: string): void</code></pre><p>Sets the value of the first label with the given name defined directly on this note, or adds a non-inheritable label if the note has none of its own. Inherited labels are left alone. The change is saved immediately. Translations of the label stay as they are. To set one, give its own name: <code>note.setLabel("locale:ro:greeting", "Salut")</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>The new value. Defaults to an empty string.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>setRelation</code></td>
@@ -736,7 +748,7 @@ A note as seen by backend scripts (subset of trilium-core's `BNote`).
         </tr>
         <tr>
             <td><code>removeLabel</code></td>
-            <td><pre><code class="language-application-typescript">removeLabel(name: string, value?: string): void</code></pre><p>Removes every label with the given name defined directly on this note. Inherited labels are not affected.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>The value to match; when omitted, labels with any value are removed.</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">removeLabel(name: string, value?: string): void</code></pre><p>Removes every label with the given name defined directly on this note. Inherited labels are not affected. Translations of the label stay, and have no effect without it.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>The value to match; when omitted, labels with any value are removed.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>removeRelation</code></td>
@@ -1555,6 +1567,28 @@ Information about the running Trilium, as `api.getAppInfo()` returns it.
 | `dataDirectory`  <br>_optional_ | `string`  <br>The directory that holds the database and the other data; absent in the standalone and mobile apps. |
 | `clipperProtocolVersion` | `string`  <br>The version of the protocol the web clipper speaks with Trilium. |
 | `utcDateTime` | `string`  <br>The date and time, in UTC, that Trilium started, in ISO 8601 form. |
+
+### <a id="type-TranslationTexts"></a>`TranslationTexts`
+
+The texts of a language by their keys. A key can have an object with more keys, which are joined with a dot: `dialog.title`.
+
+### <a id="type-Translate"></a>`Translate`
+
+Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them if the text becomes HTML.
+
+```typescript
+type Translate = (key: string, options?: TranslationOptions) => string
+```
+
+### <a id="type-TranslationOptions"></a>`TranslationOptions`
+
+The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below have a special meaning.
+
+| Property | Description |
+| --- | --- |
+| `count`  <br>_optional_ | `number`  <br>A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. Some languages have more forms, such as `items_few`. |
+| `context`  <br>_optional_ | `string`  <br>Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. |
+| `defaultValue`  <br>_optional_ | `string`  <br>The text to return if no language has the key. Without it, the key itself is returned. |
 
 ### <a id="type-ChannelPayload"></a>`ChannelPayload`
 
