@@ -26,6 +26,20 @@ vi.mock("../../services/i18n.js", () => ({
     t: (key: string) => key
 }));
 
+// In the production bundle, `NoteTypeSwitcher.tsx` can be evaluated before `note_types.ts`, so the
+// constant stays undefined until the imports of this file finish.
+const imports = vi.hoisted(() => ({ done: false }));
+vi.mock("../../services/note_types.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../services/note_types.js")>();
+    return {
+        ...actual,
+        get MARKDOWN_NOTE_TYPE_MIME() {
+            return imports.done ? actual.MARKDOWN_NOTE_TYPE_MIME : undefined;
+        }
+    };
+});
+imports.done = true;
+
 let container: HTMLDivElement | undefined;
 
 afterEach(() => {
@@ -373,79 +387,6 @@ describe("codeLanguageItems", () => {
         // Without a way to open the options, there is no row for them.
         expect(codeLanguageItems({ mimeTypes, changeNoteType })).toHaveLength(2);
     });
-});
-
-// Keep this block last so `vi.resetModules()` cannot invalidate spies used by earlier tests.
-describe("NoteTypeBadges initialization order", () => {
-    it("resolves the Markdown pill when MARKDOWN_NOTE_TYPE_MIME is undefined at module evaluation",
-        async () => {
-            vi.resetModules();
-            let markdownMime: string | undefined;
-            vi.doMock("../../services/note_types", async () => {
-                const actual = await vi.importActual<typeof import("../../services/note_types.js")>(
-                    "../../services/note_types.js"
-                );
-                return {
-                    ...actual,
-                    get MARKDOWN_NOTE_TYPE_MIME() {
-                        return markdownMime;
-                    }
-                };
-            });
-            const host = document.createElement("div");
-            document.body.appendChild(host);
-            let unmount: (() => void) | undefined;
-            try {
-                const [
-                    freshPreact, freshTestUtils, freshServer, freshFroca,
-                    freshParent, freshComponent, freshSwitcher
-                ] = await Promise.all([
-                    import("preact"),
-                    import("preact/test-utils"),
-                    import("../../services/server.js"),
-                    import("../../test/easy-froca.js"),
-                    import("../react/react_utils.js"),
-                    import("../../components/component.js"),
-                    import("./NoteTypeSwitcher.js")
-                ]);
-                markdownMime = "text/x-markdown";
-                freshFroca.buildNote({ id: "_templates", title: "Templates" });
-                vi.spyOn(freshServer.default, "get").mockImplementation(async (url: string) => (
-                    url === "search-templates"
-                        ? { templateNoteIds: [], newTemplateNoteIds: [] }
-                        : []
-                ));
-                const put = vi.spyOn(freshServer.default, "put").mockResolvedValue({});
-                const parent = new freshComponent.default();
-                unmount = () => freshTestUtils.act(() => freshPreact.render(null, host));
-                freshTestUtils.act(() => freshPreact.render(
-                    <freshParent.ParentComponent.Provider value={parent}>
-                        <freshSwitcher.NoteTypeBadges noteId="someNote" />
-                    </freshParent.ParentComponent.Provider>,
-                    host
-                ));
-                for (let i = 0; i < 3; i++) {
-                    await freshTestUtils.act(async () => {
-                        await new Promise((resolve) => setTimeout(resolve));
-                    });
-                }
-                const selector = ".ext-badge > .bx:first-child, .ext-badge .bx:not(.arrow)";
-                const icons = [ ...host.querySelectorAll(selector) ]
-                    .map((icon) => [ ...icon.classList ].find((name) => name !== "bx"));
-                expect(icons.slice(0, 3)).toEqual([ "bxl-markdown", "bx-chalkboard", "bx-pencil" ]);
-
-                host.querySelector<HTMLElement>(".ext-badge:has(.bxl-markdown)")?.click();
-                expect(put).toHaveBeenCalledWith(
-                    "notes/someNote/type",
-                    { type: "code", mime: "text/x-markdown" }
-                );
-            } finally {
-                unmount?.();
-                host.remove();
-                vi.doUnmock("../../services/note_types");
-                vi.resetModules();
-            }
-        });
 });
 
 function mount(content: ComponentChildren, host = new Component()) {
