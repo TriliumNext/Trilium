@@ -205,9 +205,7 @@ describe("streamToChunks", () => {
     });
 
     it("reports a call whose input fails validation as a failed result, so its card settles", async () => {
-        // The SDK emits `tool-error` (not `tool-result`) when tool input fails
-        // schema validation or `execute` throws; dropping it left the call
-        // showing as "[Stopped]" instead of the error.
+        // A `tool-error` part settles the call as a failed result.
         const error = new Error("Invalid input for tool get_subtree: depth must be at most 5");
         error.name = "AI_InvalidToolInputError";
         const chunks = await collect(fakeResult(
