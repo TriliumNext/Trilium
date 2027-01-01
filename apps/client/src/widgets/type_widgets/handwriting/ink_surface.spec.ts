@@ -2325,6 +2325,35 @@ describe("ink surface input", () => {
                 expect(Math.min(...moved.map(({ bounds }) => bounds.minX))).toBeCloseTo(left.bounds.maxX);
             });
 
+            it("moves boxes with the insert space tool, and stops them at what lies before them but not beside them", () => {
+                surface.destroy();
+                surface = new InkSurface(container, {
+                    onChange, onGesture, onStateChange, loadImage, getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+                });
+                const text = { id: "t", order: 0, x: 100, y: 300, width: 100, html: "<p>a</p>" };
+                const above = { id: "above", order: 1, noteId: "other", x: 100, y: 100, width: 60, height: 40 };
+                const beside = { id: "beside", order: 2, noteId: "other", x: 300, y: 150, width: 60, height: 200 };
+                surface.load({
+                    version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ above, beside ]
+                });
+                surface.tool = "insertSpace";
+
+                press("pointerdown", "mouse", 1, 50, 200);
+                press("pointermove", "mouse", 1, 50, 230);
+                press("pointermove", "mouse", 1, 50, 260);
+                press("pointerup", "mouse", 1, 50, 260);
+                expect(surface.getTextBoxes()).toEqual([ { ...text, y: 360 } ]);
+                surface.undo();
+
+                // The box stops at the bottom of the one above, and passes the one that the press crosses.
+                press("pointerdown", "mouse", 2, 50, 200);
+                press("pointermove", "mouse", 2, 50, 150);
+                press("pointermove", "mouse", 2, 50, 0);
+                press("pointerup", "mouse", 2, 50, 0);
+                expect(surface.getTextBoxes()).toEqual([ { ...text, y: 140 } ]);
+                expect(surface.getNoteBoxes()).toEqual([ above, beside ]);
+            });
+
             it("cancels a drag of the insert space tool when another tool is picked", async () => {
                 drawStroke(1, 50, 300);
                 surface.tool = "insertSpace";

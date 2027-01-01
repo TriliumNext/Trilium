@@ -1297,9 +1297,7 @@ export default class InkSurface {
      * Moves the dragged objects along the axis of the insert space drag to `x, y`, in world units. The first
      * movement past `TAP_SLOP` picks the axis: down for objects below the press, right for those right of it.
      */
-    private moveSpaceDrag(e: PointerEvent, x: number, y: number) {
-        const drag = this.spaceDrag;
-        if (!drag) return;
+    private moveSpaceDrag(e: PointerEvent, drag: NonNullable<typeof this.spaceDrag>, x: number, y: number) {
         if (!drag.axis) {
             const dx = e.clientX - drag.clientX;
             const dy = e.clientY - drag.clientY;
@@ -1536,7 +1534,7 @@ export default class InkSurface {
             if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
-            else if (this.spaceDrag) this.moveSpaceDrag(e, x, y);
+            else if (this.spaceDrag) this.moveSpaceDrag(e, this.spaceDrag, x, y);
             else this.selection.moveDrag(x, y, e.shiftKey);
         } else if (this.mode === "pan" && (!touch || touch.moved) && this.isPastPanSlop(e)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
