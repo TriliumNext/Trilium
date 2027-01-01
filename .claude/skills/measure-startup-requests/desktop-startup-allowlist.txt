@@ -243,6 +243,8 @@
 /src/widgets/collections/view_mode_storage.ts
 /src/widgets/containers/LeftPane.css
 /src/widgets/containers/LeftPane.tsx
+/src/widgets/containers/NoteSplitPanes.css
+/src/widgets/containers/NoteSplitPanes.tsx
 /src/widgets/containers/container.ts
 /src/widgets/containers/flex_container.ts
 /src/widgets/containers/scroll_anchor.ts

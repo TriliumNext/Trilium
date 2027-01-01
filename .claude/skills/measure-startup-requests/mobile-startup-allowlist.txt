@@ -256,6 +256,8 @@
 /src/widgets/collections/legacy/NoteContent.css
 /src/widgets/collections/legacy/NoteContent.tsx
 /src/widgets/collections/view_mode_storage.ts
+/src/widgets/containers/NoteSplitPanes.css
+/src/widgets/containers/NoteSplitPanes.tsx
 /src/widgets/containers/container.ts
 /src/widgets/containers/flex_container.ts
 /src/widgets/containers/scroll_anchor.ts
