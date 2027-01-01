@@ -89,6 +89,14 @@ class ValueExtractor {
         }
     }
 
+    /**
+     * The search context holds the debug info that holds this extractor,
+     * so serializing the extractor would loop. Expose only the path.
+    */
+    toJSON() {
+        return { propertyPath: this.propertyPath };
+    }
+
     extract(note: BNote) {
         let cursor: BNote | null = note;
 

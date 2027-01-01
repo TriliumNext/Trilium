@@ -307,6 +307,18 @@ describe("Search API (core)", () => {
         expect(exec.status).toBe(204);
     });
 
+    it("runs a debug saved search with ordering", async () => {
+        const searchNoteId = await createSearchNote(`note.title = ${UNIQUE_TOKEN} orderBy note.title`);
+        await api.post(`/api/notes/${searchNoteId}/attributes`, {
+            body: { type: "label", name: "debug", value: "" }
+        });
+
+        const res = await api.get<{ searchResultNoteIds: string[] }>(`/api/search-note/${searchNoteId}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.searchResultNoteIds).toContain(createdNoteId);
+    });
+
     it("400s when executing a note that is not a search note", async () => {
         const res = await api.post("/api/search-and-execute-note/root");
         expect(res.status).toBe(400);
