@@ -96,16 +96,18 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
   maith le comhaid a bhfuil [amharcán
   PDF](https://docs.triliumnotes.org/user-guide/note-types/file/pdf) ionsuite
   acu
-* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
-  group of notes as a
-  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
-  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
-  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
-  with due dates and reminders, a [geo
-  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
-  location pins and GPX tracks, or a
-  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
+* Taispeánann
+  [bailiúcháin](https://docs.triliumnotes.org/user-guide/collections) grúpa
+  nótaí mar
+  [fhéilire](https://docs.triliumnotes.org/user-guide/collections/calendar),
+  [tábla](https://docs.triliumnotes.org/user-guide/collections/table), [chlár
+  Kanban](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
+  [liosta
+  tascanna](https://docs.triliumnotes.org/user-guide/collections/task-list) a
+  bhfuil dátaí dlite agus meabhrúcháin ag gabháil leis, [léarscáil
+  gheografach](https://docs.triliumnotes.org/user-guide/collections/geomap) ina
+  bhfuil pionnaí suímh agus rianta GPX, nó [cur i
+  láthair](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Nascleanúint thapa agus éasca idir
   nótaí(https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   cuardach téacs iomlán agus [ardú
