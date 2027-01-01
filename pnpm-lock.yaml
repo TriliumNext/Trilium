@@ -19,7 +19,7 @@ overrides:
   '@ai-sdk/provider-utils': 5.0.96
   '@agentclientprotocol/codex-acp>@openai/codex': '-'
   zod: 4.6.7
-  mermaid: 13.0.0
+  '@excalidraw/mermaid-to-excalidraw': 3.6.0
   preact: 11.3.0
   roughjs: 4.6.6
   '@types/express-serve-static-core': 5.1.5
@@ -207,6 +207,12 @@ importers:
       '@fullcalendar/rrule':
         specifier: 7.2.0
         version: 7.2.0(rrule@2.8.1)(temporal-polyfill@1.0.9)
+      '@iconify-json/fa-solid':
+        specifier: 1.2.2
+        version: 1.2.2
+      '@mermaid-js/mermaid-max':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)
       '@popperjs/core':
         specifier: 2.11.8
         version: 2.11.8
@@ -312,9 +318,6 @@ importers:
       marked:
         specifier: 18.4.2
         version: 18.4.2
-      mermaid:
-        specifier: 13.0.0
-        version: 13.0.0
       mind-elixir:
         specifier: 6.0.3
         version: 6.0.3
@@ -842,6 +845,12 @@ importers:
       '@floating-ui/dom':
         specifier: 1.8.0
         version: 1.8.0
+      '@iconify-json/fa-solid':
+        specifier: 1.2.2
+        version: 1.2.2
+      '@mermaid-js/mermaid-max':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)
       '@noble/ciphers':
         specifier: 2.5.0
         version: 2.5.0
@@ -929,9 +938,6 @@ importers:
       marked:
         specifier: 18.4.2
         version: 18.4.2
-      mermaid:
-        specifier: 13.0.0
-        version: 13.0.0
       mind-elixir:
         specifier: 6.0.3
         version: 6.0.3
@@ -1389,6 +1395,12 @@ importers:
 
   packages/share-theme:
     dependencies:
+      '@iconify-json/fa-solid':
+        specifier: 1.2.2
+        version: 1.2.2
+      '@mermaid-js/mermaid-max':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)
       '@triliumnext/commons':
         specifier: workspace:*
         version: link:../commons
@@ -1398,9 +1410,6 @@ importers:
       katex:
         specifier: 0.19.1
         version: 0.19.1
-      mermaid:
-        specifier: 13.0.0
-        version: 13.0.0
     devDependencies:
       '@triliumnext/ckeditor5':
         specifier: workspace:*
@@ -1874,21 +1883,6 @@ packages:
 
   '@catppuccin/palette@1.8.0':
     resolution: {integrity: sha512-qXhwKiLzQomUygUJYB36YAFgs+dET5bIocfkiaFIatQF5Pwc7L112TlF9P8J5Oqs3x3XTjYSucG0ncHXSCuk7Q==}
-
-  '@chevrotain/cst-dts-gen@11.0.3':
-    resolution: {integrity: sha512-BvIKpRLeS/8UbfxXxgC33xOumsacaeCKAjAeLyOn7Pcp95HiRbrpl14S+9vaZLolnbssPIUuiUd8IvgkRyt6NQ==}
-
-  '@chevrotain/gast@11.0.3':
-    resolution: {integrity: sha512-+qNfcoNk70PyS/uxmj3li5NiECO+2YKZZQMbmjTqRI3Qchu8Hig/Q9vgkHpI3alNjr7M+a2St5pw5w5F6NL5/Q==}
-
-  '@chevrotain/regexp-to-ast@11.0.3':
-    resolution: {integrity: sha512-1fMHaBZxLFvWI067AVbGJav1eRY7N8DDvYCTwGBiE/ytKBgP8azTdgyrKyWZ9Mfh09eHWb5PgTSO8wi7U824RA==}
-
-  '@chevrotain/types@11.0.3':
-    resolution: {integrity: sha512-gsiM3G8b58kZC2HaWR50gu6Y1440cHiJ+i3JUvcp/35JchYejb2+5MVeJK0iKThYpAa/P2PYFV4hoi44HD+aHQ==}
-
-  '@chevrotain/utils@11.0.3':
-    resolution: {integrity: sha512-YslZMgtJUyuMbZ+aKvfF3x1f5liK4mWNxghFRv7jqRR9C3R3fAOGTTKvxXDa2Y1s9zSbcpuO0cAxDYsc9SrXoQ==}
 
   '@ckeditor/ckeditor5-adapter-ckfinder@49.3.1':
     resolution: {integrity: sha512-u7GNC1EGjPxbGf4Tr5uXEqRxkjmxSpvPlOmm9BGZa33vtVaMa58TJwhZ2QoPfZu9GHjAp0ue0YpzrH1JS2YDXA==}
@@ -2603,8 +2597,8 @@ packages:
   '@excalidraw/markdown-to-text@0.1.2':
     resolution: {integrity: sha512-1nDXBNAojfi3oSFwJswKREkFm5wrSjqay81QlyRv2pkITG/XYB5v+oChENVBQLcxQwX4IUATWvXM5BcaNhPiIg==}
 
-  '@excalidraw/mermaid-to-excalidraw@2.2.2':
-    resolution: {integrity: sha512-5VKQq5CdRocC82vOIUpQ5ufJOVV9FpBTdHGA+ULqazeIVV+cr299877omQCibsdS3Bpitz2fsnTwnIXEmLVDSg==}
+  '@excalidraw/mermaid-to-excalidraw@3.6.0':
+    resolution: {integrity: sha512-h21Mr9FxmfLDds78iw0iTRDzes+/CDRFJ5kndFAmH+EVQLG6PHoMyn4Lms1dHiYgDTal+MkBJnqKJC9Xj080uA==}
 
   '@excalidraw/random-username@1.1.0':
     resolution: {integrity: sha512-nULYsQxkWHnbmHvcs+efMkJ4/9TtvNyFeLyHdeGxW0zHs6P+jYVqcRff9A6Vq9w9JXeDRnRh2VKvTtS19GW2qA==}
@@ -2997,6 +2991,12 @@ packages:
   '@hyzyla/pdfium@3.0.1':
     resolution: {integrity: sha512-/SyNGvZh/XVIKRrKtLpAzowo8nLKWXRz3bQ2yJxoHrYsvhkIuW1q2MlmvMqekMtfy7+eAHp5gOHlp2xwGj9niQ==}
     engines: {node: '>=22'}
+
+  '@iconify-json/fa-solid@1.2.2':
+    resolution: {integrity: sha512-V8TDk62dGswAwbWwoSTnaoiTVEfQyjLCq4/TPmI29evFb9GwPyU0OGX4+BdQMGsDDzk8ByR81RjR618FtELSaw==}
+
+  '@iconify/types@2.0.0':
+    resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -3730,12 +3730,61 @@ packages:
       '@mermaid-js/core': 13.0.0
       '@mermaid-js/shared': 13.0.0
 
+  '@mermaid-js/layout-elk@13.0.0':
+    resolution: {integrity: sha512-Lf3/uJ6U989ygPYG4QA0kjald1vNONrsEXBCtdBU6sz8Nsek7t+oX3DnrnDOoJnSl2yj5w4dppDIDCmKL2sveQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/layout-grid@13.0.0':
+    resolution: {integrity: sha512-YiqF3j8QviOUYBpdQBWwC2jKSQ9njuASegOxEB2OXGpNu0xDmY+bnuj+Zl0dEfKDcP8uM92AEPv2p8Kqpb/nHQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/layout-tidy-tree@13.0.0':
+    resolution: {integrity: sha512-jE5ImG+14OehXZ+2VNnnxGPgUBDcZSAsfbl7bFwVIt3AahE2xCAJRK1Z+RfAjKGV+h1Ad0X6VDT/KeRog2RfJA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
   '@mermaid-js/mermaid-base@13.0.0':
     resolution: {integrity: sha512-PwJMOTxGztNyocJeGWtWVtny3xnPdWjFK74q+LKk8zOWjjD0n10R00TStRT2AM+Bb9bieRM6axzNrioW/1Yi8A==}
     engines: {node: '>=20'}
 
-  '@mermaid-js/parser@0.6.3':
-    resolution: {integrity: sha512-lnjOhe7zyHjc+If7yT4zoedx2vo4sHaTmtkl1+or8BRTnCtDmcTpAjpzDSfCZrshM5bCoz0GyidzadJAH1xobA==}
+  '@mermaid-js/mermaid-max@13.0.0':
+    resolution: {integrity: sha512-s1h5zfzOcg+fp1qmxPqV7SNedeJ572Fl7HNKjn7kdBXexUYYYKQLbdjMvg+zY8dqdZhqLJzUtJsj13HEKwJbHg==}
+    engines: {node: '>=20'}
+
+  '@mermaid-js/plugin-hand-drawn@13.0.0':
+    resolution: {integrity: sha512-5v+AFRDZPTaDiu1NLMImJRfoDEkVmuPowkYgRjhViNvG2jWFSbiD4ucEJqRZfFJNCnk53+qvdJMbzPCKF5TQOg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/plugin-html-labels@13.0.0':
+    resolution: {integrity: sha512-fvQVZo9wJlEC44rp64dS7fUi7AivbjsWJ7kFhJTdxbWdOJfeo2xYddrJd5DVE51DJfnzVsrOLs/bB1Dm9z9rXg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/plugin-icons@13.0.0':
+    resolution: {integrity: sha512-qrezVUCzVRQZY1H36F5YE8uiPF4jMnZh2svqABR0TPwhnz5v2Jj0csNO7SPaB0m654jA3rUSvSLbwM9wWfydew==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/plugin-interactions@13.0.0':
+    resolution: {integrity: sha512-D7HqAzPscr5tQUbNvQI6ADpTtPfvDhKmEXyESl+a8CZ2KA832BAPPLi2alWRTCEoD0K3+hg3rHPxsyaZWURLDw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/plugin-math@13.0.0':
+    resolution: {integrity: sha512-apcVIOPwJk7DCNhQHU3U0FHKwVvazHmNFErZ2XykETLRlujIWwOKDpRjueDncBzi1uZgENf4hxMmnT9Pfo0PSQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
 
   '@mermaid-js/shared@13.0.0':
     resolution: {integrity: sha512-6joIC1KFJ4v2GaAFG72ypXk5Ja5oH/HwN51gY7H28+gCb7ZRg91Z7cPDrW0e8QTSsOjXIEMkzDw4vtg1mNm8CQ==}
@@ -6206,14 +6255,6 @@ packages:
     resolution: {integrity: sha512-WDrybc/gKFpTYQutKIK6UvfcuxijIZfMfXaYm8NMsPQxSYvf+13fXUJ4rztGGbJcBQ/GF55gvrZ0Bc0bj/mqvg==}
     engines: {node: '>=20.18.1'}
 
-  chevrotain-allstar@0.3.1:
-    resolution: {integrity: sha512-b7g+y9A0v4mxCW1qUhf3BSVPg+/NvGErk/dOkrDaHA0nQIQGAtrOjlX//9OQtRlSCy+x9rfB5N8yC71lH1nvMw==}
-    peerDependencies:
-      chevrotain: ^11.0.0
-
-  chevrotain@11.0.3:
-    resolution: {integrity: sha512-ci2iJH6LeIkvP9eJW6gpueU8cnZhv85ELY8w8WiFtNjMHA5ad6pQLaJo9mEly/9qUyCpvqX8/POVUTf18/HFdw==}
-
   chokidar@3.6.0:
     resolution: {integrity: sha512-7VT13fmjotKpGipCW9JEQAusEPE+Ei8nl6/g4FBAmIm0GOOLMua9NDDo/DWp0ZAxCr3cPq5ZpBqmPAQgDda2Pw==}
     engines: {node: '>= 8.10.0'}
@@ -6833,6 +6874,9 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
+
   dompurify@3.5.1:
     resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
@@ -6935,6 +6979,9 @@ packages:
   elementtree@0.1.7:
     resolution: {integrity: sha512-wkgGT6kugeQk/P6VZ/f4T+4HB41BVgNBq5CDIZVbQ02nvTVqAiVTbskxxu3eA/X96lMlfYOwnLQpN2v5E1zDEg==}
     engines: {node: '>= 0.4.0'}
+
+  elkjs@0.12.0:
+    resolution: {integrity: sha512-YZcKynxVxYoKIOEpywEPwCFdg+BTbxQRNf3pbwdDCvc8O3kQD8bmIwSxKU1eOTVc4Xo+VG9Te+575mlfvOrhEQ==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -7408,7 +7455,7 @@ packages:
     resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
     engines: {node: '>=4.0'}
     peerDependencies:
-      debug: '*'
+      debug: '>=3.2.7'
     peerDependenciesMeta:
       debug:
         optional: true
@@ -8418,10 +8465,6 @@ packages:
   ky@1.14.3:
     resolution: {integrity: sha512-9zy9lkjac+TR1c2tG+mkNSVlyOpInnWdSMiue4F+kq8TwJSgv6o8jhLRg8Ho6SnZ9wOYUq/yozts9qQCfk7bIw==}
     engines: {node: '>=18'}
-
-  langium@3.3.1:
-    resolution: {integrity: sha512-QJv/h939gDpvT+9SiLVlY7tZC3xB2qK57v0J04Sh9wpMb6MP1q8gB21L3WIo8T5P1MSMg3Ep14L7KkDCFG3y4w==}
-    engines: {node: '>=16.0.0'}
 
   latest-version@9.0.0:
     resolution: {integrity: sha512-7W0vV3rqv5tokqkBAFV1LbR7HPOWzXQDpDgEuib/aJ1jsZZx6x3c2mBI+TJhJzOhkGeaLbCKEHXEXLfirtG2JA==}
@@ -9441,6 +9484,10 @@ packages:
   pe-library@1.0.1:
     resolution: {integrity: sha512-nh39Mo1eGWmZS7y+mK/dQIqg7S1lp38DpRxkyoHf0ZcUs/HDc+yyTjuOtTvSMZHmfSLuSQaX945u05Y2Q6UWZg==}
     engines: {node: '>=14', npm: '>=7'}
+
+  pele@1.13.0:
+    resolution: {integrity: sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw==}
+    engines: {node: '>=20'}
 
   pend@1.2.0:
     resolution: {integrity: sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==}
@@ -11169,29 +11216,9 @@ packages:
       jsdom:
         optional: true
 
-  vscode-jsonrpc@8.2.0:
-    resolution: {integrity: sha512-C+r0eKJUIfiDIfwJhria30+TYWPtuHJXHtI7J0YlOmKAo7ogxP20T0zxB7HZQIFhIyvoBPwWskjxrvAtfjyZfA==}
-    engines: {node: '>=14.0.0'}
-
   vscode-jsonrpc@9.0.3:
     resolution: {integrity: sha512-qETYf9PCl1lVfwR+oBmMfc4vP2nqLNA35ABxorw3j06+xlKRgDVxbLgKm4Y/xPL0YWdeDjLoI4ImICIT3nB0zQ==}
     engines: {node: '>=14.0.0'}
-
-  vscode-languageserver-protocol@3.17.5:
-    resolution: {integrity: sha512-mb1bvRJN8SVznADSGWM9u/b07H7Ecg0I3OgXDuLdn307rl/J3A9YD6/eYOssqhecL27hK1IPZAsaqh00i/Jljg==}
-
-  vscode-languageserver-textdocument@1.0.14:
-    resolution: {integrity: sha512-EQyqJMi552E4ZTf46izQ4Fj6XquqxCySR3J5ZSD1SisMf6RfpeOWHxGBE8Gr6V0/3GHIGdAzDn8F8+1nTGCnoQ==}
-
-  vscode-languageserver-types@3.17.5:
-    resolution: {integrity: sha512-Ld1VelNuX9pdF39h2Hgaeb5hEZM2Z3jUrrMgWQAu82jMtZp7p3vJT3BzToKtZI7NgQssZje5o0zryOrhQvzQAg==}
-
-  vscode-languageserver@9.0.1:
-    resolution: {integrity: sha512-woByF3PDpkHFUreUa7Hos7+pUWdeWMXRd26+ZX2A8cFx6v/JPTtd4/uN0/jB6XQHYaOlHbio03NTHCqrgG5n7g==}
-    hasBin: true
-
-  vscode-uri@3.0.8:
-    resolution: {integrity: sha512-AyFQ0EVmsOZOlAnxoFOGOq1SQDWAB7C6aqMGS23svWAllfOaxbuFvcT8D1i8z3Gyn8fraVeZNNmN6e9bxxXkKw==}
 
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
@@ -11908,23 +11935,6 @@ snapshots:
   '@catppuccin/highlightjs@1.0.1': {}
 
   '@catppuccin/palette@1.8.0': {}
-
-  '@chevrotain/cst-dts-gen@11.0.3':
-    dependencies:
-      '@chevrotain/gast': 11.0.3
-      '@chevrotain/types': 11.0.3
-      lodash-es: 4.18.1
-
-  '@chevrotain/gast@11.0.3':
-    dependencies:
-      '@chevrotain/types': 11.0.3
-      lodash-es: 4.18.1
-
-  '@chevrotain/regexp-to-ast@11.0.3': {}
-
-  '@chevrotain/types@11.0.3': {}
-
-  '@chevrotain/utils@11.0.3': {}
 
   '@ckeditor/ckeditor5-adapter-ckfinder@49.3.1':
     dependencies:
@@ -13267,7 +13277,7 @@ snapshots:
     dependencies:
       '@braintree/sanitize-url': 6.0.2
       '@excalidraw/laser-pointer': 1.3.1
-      '@excalidraw/mermaid-to-excalidraw': 2.2.2
+      '@excalidraw/mermaid-to-excalidraw': 3.6.0
       '@excalidraw/random-username': 1.1.0
       '@radix-ui/react-popover': 1.1.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@radix-ui/react-tabs': 1.0.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -13307,12 +13317,11 @@ snapshots:
 
   '@excalidraw/markdown-to-text@0.1.2': {}
 
-  '@excalidraw/mermaid-to-excalidraw@2.2.2':
+  '@excalidraw/mermaid-to-excalidraw@3.6.0':
     dependencies:
       '@excalidraw/markdown-to-text': 0.1.2
-      '@mermaid-js/parser': 0.6.3
-      mermaid: 13.0.0
       nanoid: 6.0.1
+      pele: 1.13.0
 
   '@excalidraw/random-username@1.1.0': {}
 
@@ -13701,6 +13710,12 @@ snapshots:
   '@humanwhocodes/retry@0.4.3': {}
 
   '@hyzyla/pdfium@3.0.1': {}
+
+  '@iconify-json/fa-solid@1.2.2':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify/types@2.0.0': {}
 
   '@img/colour@1.1.0': {}
 
@@ -14542,13 +14557,59 @@ snapshots:
       '@mermaid-js/core': 13.0.0
       '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
 
+  '@mermaid-js/layout-elk@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      elkjs: 0.12.0
+
+  '@mermaid-js/layout-grid@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/layout-tidy-tree@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+
   '@mermaid-js/mermaid-base@13.0.0':
     dependencies:
       '@mermaid-js/core': 13.0.0
 
-  '@mermaid-js/parser@0.6.3':
+  '@mermaid-js/mermaid-max@13.0.0(@mermaid-js/core@13.0.0)':
     dependencies:
-      langium: 3.3.1
+      '@mermaid-js/layout-elk': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/layout-grid': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/layout-tidy-tree': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/mermaid-base': 13.0.0
+      '@mermaid-js/plugin-hand-drawn': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/plugin-html-labels': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/plugin-icons': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/plugin-interactions': 13.0.0(@mermaid-js/core@13.0.0)
+      '@mermaid-js/plugin-math': 13.0.0(@mermaid-js/core@13.0.0)
+      mermaid: 13.0.0
+    transitivePeerDependencies:
+      - '@mermaid-js/core'
+
+  '@mermaid-js/plugin-hand-drawn@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      roughjs: 4.6.6
+
+  '@mermaid-js/plugin-html-labels@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      dompurify: 3.5.0
+
+  '@mermaid-js/plugin-icons@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/plugin-interactions@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/plugin-math@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
 
   '@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0)':
     dependencies:
@@ -17321,20 +17382,6 @@ snapshots:
       undici: 8.14.1
       whatwg-mimetype: 4.0.0
 
-  chevrotain-allstar@0.3.1(chevrotain@11.0.3):
-    dependencies:
-      chevrotain: 11.0.3
-      lodash-es: 4.18.1
-
-  chevrotain@11.0.3:
-    dependencies:
-      '@chevrotain/cst-dts-gen': 11.0.3
-      '@chevrotain/gast': 11.0.3
-      '@chevrotain/regexp-to-ast': 11.0.3
-      '@chevrotain/types': 11.0.3
-      '@chevrotain/utils': 11.0.3
-      lodash-es: 4.18.1
-
   chokidar@3.6.0:
     dependencies:
       anymatch: 3.1.3
@@ -18010,6 +18057,10 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
+  dompurify@3.5.0:
+    optionalDependencies:
+      '@types/trusted-types': 2.0.7
+
   dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
@@ -18168,6 +18219,8 @@ snapshots:
   elementtree@0.1.7:
     dependencies:
       sax: 1.1.4
+
+  elkjs@0.12.0: {}
 
   emoji-regex@10.6.0: {}
 
@@ -19966,14 +20019,6 @@ snapshots:
 
   ky@1.14.3: {}
 
-  langium@3.3.1:
-    dependencies:
-      chevrotain: 11.0.3
-      chevrotain-allstar: 0.3.1(chevrotain@11.0.3)
-      vscode-languageserver: 9.0.1
-      vscode-languageserver-textdocument: 1.0.14
-      vscode-uri: 3.0.8
-
   latest-version@9.0.0:
     dependencies:
       package-json: 10.0.1
@@ -21200,6 +21245,8 @@ snapshots:
       '@napi-rs/canvas': 1.1.0
 
   pe-library@1.0.1: {}
+
+  pele@1.13.0: {}
 
   pend@1.2.0: {}
 
@@ -23108,24 +23155,7 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
-  vscode-jsonrpc@8.2.0: {}
-
   vscode-jsonrpc@9.0.3: {}
-
-  vscode-languageserver-protocol@3.17.5:
-    dependencies:
-      vscode-jsonrpc: 8.2.0
-      vscode-languageserver-types: 3.17.5
-
-  vscode-languageserver-textdocument@1.0.14: {}
-
-  vscode-languageserver-types@3.17.5: {}
-
-  vscode-languageserver@9.0.1:
-    dependencies:
-      vscode-languageserver-protocol: 3.17.5
-
-  vscode-uri@3.0.8: {}
 
   w3c-keyname@2.2.8: {}
 

@@ -16,6 +16,8 @@
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "@floating-ui/dom": "1.8.0",
+    "@iconify-json/fa-solid": "1.2.2",
+    "@mermaid-js/mermaid-max": "13.0.0",
     "@noble/ciphers": "2.5.0",
     "@noble/hashes": "2.5.0",
     "@popperjs/core": "2.11.8",
@@ -45,7 +47,6 @@
     "katex": "0.19.1",
     "maplibre-gl": "6.22.0",
     "marked": "18.4.2",
-    "mermaid": "13.0.0",
     "mind-elixir": "6.0.3",
     "preact": "11.3.0",
     "react-i18next": "18.0.3",

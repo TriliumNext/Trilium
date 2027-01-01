@@ -32,7 +32,9 @@ import { t } from "./i18n.js";
 import { applyNoteImageVersions, resolveContentImageUrls } from "./image_urls.js";
 import link from "./link.js";
 import { applyLinkEmbeds } from "./link_embed.js";
-import { getMermaidConfig, getMermaidTheme, postprocessMermaidSvg } from "./mermaid.js";
+import {
+    getMermaidConfig, getMermaidTheme, loadMermaid, postprocessMermaidSvg
+} from "./mermaid.js";
 import { PLAIN_TEXT_MIME } from "./mime_types.js";
 import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import { getSourceEmbedTypeByLanguage } from "./source_embeds.js";
@@ -487,7 +489,7 @@ export async function applyInlineMermaid(
         return;
     }
 
-    const mermaid = (await import("mermaid")).default;
+    const mermaid = await loadMermaid();
     mermaid.initialize({ ...getMermaidConfig(theme), startOnLoad: false });
 
     // Render each diagram to an SVG string via mermaid.render() — the same API the

@@ -52,6 +52,30 @@ It's possible to switch between the two layouts at any time by pressing the <sp
     *   A diagram that is not open is drawn from its saved source, in the colors of the current theme.
 *   The note can be marked as [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md), case in which it switches by default to the preview (although it can be switched back using the source/preview buttons) and the source is no longer editable.
 
+## Icons in labels
+
+Labels can show the solid icons of [Font Awesome 5](https://fontawesome.com/v5/search?o=r&m=free&s=solid), written as `fa:` followed by the name of the icon:
+
+```
+flowchart LR
+  home[fa:fa-home Home] --> work[fa:fa-car Work]
+```
+
+The other Font Awesome icons (such as the brand icons, written as `fab:`) are shown as text.
+
+## Theme of the diagram
+
+A diagram is drawn in the colors of the current theme. To always draw it in a theme of its own, set one in the front matter at the start of the diagram:
+
+```yaml
+---
+config:
+  theme: forest
+---
+```
+
+Trilium uses the `classic` theme for light themes and `classic-dark` for dark ones. Mermaid's own `default` and `dark` themes have different colors and shapes.
+
 ## Errors in the diagram
 
 If there is an error in the source code, the error will be displayed in an information pane.

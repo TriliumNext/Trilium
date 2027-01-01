@@ -2,7 +2,7 @@ import { DIAGRAM_PARSERS } from "@triliumnext/codemirror/src/languages/mermaid/i
 import {
     parser as dispatcher
 } from "@triliumnext/codemirror/src/languages/mermaid/parsers/mermaid/parser.js";
-import mermaid from "mermaid";
+import mermaid from "@mermaid-js/mermaid-max";
 import { describe, expect, it } from "vitest";
 
 import SAMPLE_DIAGRAMS from "./sample_diagrams";
@@ -16,6 +16,7 @@ const HIGHLIGHTED_AS: Record<string, string> = {
     "architecture": "ArchitectureDiagram",
     "block": "BlockDiagram",
     "c4": "C4Diagram",
+    "c4beta": "C4BetaDiagram",
     "classDiagram": "ClassDiagram",
     "cynefin": "CynefinDiagram",
     "er": "ERDiagram",
@@ -26,6 +27,7 @@ const HIGHLIGHTED_AS: Record<string, string> = {
     "gitGraph": "GitDiagram",
     "ishikawa": "IshikawaDiagram",
     "journey": "JourneyDiagram",
+    "json": "JsonDiagram",
     "kanban": "KanbanDiagram",
     "mindmap": "MindmapDiagram",
     "packet": "PacketDiagram",
@@ -47,7 +49,9 @@ const HIGHLIGHTED_AS: Record<string, string> = {
     "usecase": "UsecaseDiagram",
     "venn": "VennDiagram",
     "wardley": "WardleyDiagram",
-    "xychart": "XYChartDiagram"
+    "xychart": "XYChartDiagram",
+    "yaml": "YamlDiagram",
+    "zenuml": "ZenUMLDiagram"
 };
 
 /**

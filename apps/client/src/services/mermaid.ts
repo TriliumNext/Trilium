@@ -1,10 +1,12 @@
 import {
     getMermaidConfig as getSharedMermaidConfig, type MermaidTheme, parseMermaidTheme
 } from "@triliumnext/commons/src/lib/mermaid_config.js";
-import type { MermaidConfig } from "mermaid";
+import type { InitializeConfig } from "@mermaid-js/mermaid-max";
 
 /** The Mermaid configuration in `theme`, or else in the `--mermaid-theme` of the page. */
-export function getMermaidConfig(theme = getMermaidTheme(document.documentElement)): MermaidConfig {
+export function getMermaidConfig(
+    theme = getMermaidTheme(document.documentElement)
+): InitializeConfig {
     return getSharedMermaidConfig(theme);
 }
 
@@ -18,6 +20,14 @@ export function getMermaidTheme(element: Element) {
     return parseMermaidTheme(style.getPropertyValue("--mermaid-theme"));
 }
 
+/** Loads Mermaid with the Font Awesome icons that labels name, as in `fa:fa-car`. */
+export async function loadMermaid() {
+    const { default: mermaid } = await import("@mermaid-js/mermaid-max");
+    const loader = async () => (await import("@iconify-json/fa-solid/icons.json")).default;
+    mermaid.registerIconPacks([ { name: "fa", loader }, { name: "fas", loader } ]);
+    return mermaid;
+}
+
 let renderId = 0;
 
 /**
@@ -29,11 +39,8 @@ export async function renderMermaidSvg(source: string, theme?: MermaidTheme) {
         return "";
     }
 
-    const mermaid = (await import("mermaid")).default;
-    mermaid.initialize({
-        startOnLoad: false,
-        ...(getMermaidConfig(theme) as any),
-    });
+    const mermaid = await loadMermaid();
+    mermaid.initialize({ ...getMermaidConfig(theme), startOnLoad: false });
 
     renderId++;
     const { svg } = await mermaid.render(`mermaid-graph-${renderId}`, source);

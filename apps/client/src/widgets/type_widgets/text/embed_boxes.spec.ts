@@ -16,8 +16,9 @@ vi.mock("../../../services/link", () => ({
         })
     }
 }));
-vi.mock("mermaid", () => ({
+vi.mock("@mermaid-js/mermaid-max", () => ({
     default: {
+        registerIconPacks: vi.fn(),
         initialize: vi.fn(),
         render: async (_id: string, source: string) => ({ svg: `<svg>${source}</svg>` })
     }

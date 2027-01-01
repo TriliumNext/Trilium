@@ -3,13 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 
 const mermaidMock = vi.hoisted(() => ({
     initialize: vi.fn(),
+    registerIconPacks: vi.fn((_packs: IconPack[]) => {}),
     render: vi.fn(async (_id: string, _source: string) => ({ svg: "<svg><br>&nbsp;</svg>" }))
 }));
-vi.mock("mermaid", () => ({ default: mermaidMock }));
+vi.mock("@mermaid-js/mermaid-max", () => ({ default: mermaidMock }));
 
 import {
     getMermaidConfig, getMermaidTheme, postprocessMermaidSvg, renderMermaidSvg
 } from "./mermaid.js";
+
+interface IconPack {
+    name: string;
+    loader: () => Promise<{ icons: Record<string, unknown> }>;
+}
 
 describe("Mermaid", () => {
     it("converts <br> properly", () => {
@@ -49,16 +55,14 @@ describe("Mermaid", () => {
 });
 
 describe("getMermaidConfig", () => {
-    it("reads the --mermaid-theme CSS variable (trimmed), pins the pre-12 layout and look, and keeps the static useMaxWidth flags", () => {
+    it("reads the --mermaid-theme CSS variable (trimmed) and keeps the static options", () => {
         document.documentElement.style.setProperty("--mermaid-theme", "  dark  ");
 
         const config = getMermaidConfig();
 
-        expect(config.theme).toBe("dark");
-        expect(config.layout).toBe("dagre");
-        expect(config.look).toBe("classic");
-        expect(config.securityLevel).toBe("antiscript");
-        expect(config.flowchart).toEqual({ useMaxWidth: false });
+        expect(config.theme).toBe("classic-dark");
+        expect(config.securityLevel).toBe("strict");
+        expect(config.flowchart).toEqual({ useMaxWidth: false, curve: "basis" });
         expect(config.sequence).toEqual({ useMaxWidth: false });
         expect(config.gantt).toEqual({ useMaxWidth: false });
         expect(config.class).toEqual({ useMaxWidth: false });
@@ -72,7 +76,7 @@ describe("getMermaidConfig", () => {
 
     it("takes a theme given to it over the --mermaid-theme of the page", () => {
         document.documentElement.style.setProperty("--mermaid-theme", "default");
-        expect(getMermaidConfig("dark").theme).toBe("dark");
+        expect(getMermaidConfig("dark").theme).toBe("classic-dark");
         document.documentElement.style.removeProperty("--mermaid-theme");
     });
 });
@@ -103,12 +107,21 @@ describe("renderMermaidSvg", () => {
         await renderMermaidSvg("graph TD; B-->C");
 
         expect(mermaidMock.initialize).toHaveBeenCalledWith(
-            expect.objectContaining({ startOnLoad: false, layout: "dagre" }));
+            expect.objectContaining({ startOnLoad: false, theme: "classic" }));
         const [ firstId, firstSource ] = mermaidMock.render.mock.calls[0];
         const [ secondId ] = mermaidMock.render.mock.calls[1];
         expect(firstSource).toBe("graph TD; A-->B");
         expect(firstId).toMatch(/^mermaid-graph-\d+$/);
         expect(secondId).not.toBe(firstId);
+    });
+
+    it("registers the Font Awesome icons that labels name", async () => {
+        await renderMermaidSvg("graph TD; A[fa:fa-car]");
+        const packs = mermaidMock.registerIconPacks.mock.lastCall?.[0] ?? [];
+        expect(packs.map(({ name }) => name)).toEqual([ "fa", "fas" ]);
+        for (const { loader } of packs) {
+            expect((await loader()).icons).toHaveProperty("car");
+        }
     });
 
     it("renders in the theme given to it", async () => {
@@ -117,6 +130,6 @@ describe("renderMermaidSvg", () => {
         await renderMermaidSvg("graph TD; A-->B", "dark");
         document.documentElement.style.removeProperty("--mermaid-theme");
         expect(mermaidMock.initialize)
-            .toHaveBeenCalledWith(expect.objectContaining({ theme: "dark" }));
+            .toHaveBeenCalledWith(expect.objectContaining({ theme: "classic-dark" }));
     });
 });
