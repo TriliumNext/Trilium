@@ -44,7 +44,7 @@ Editor modules are in `packages/ckeditor5/src/plugins/vim/`.
 
 | What | File | Identifiers |
 | --- | --- | --- |
-| Plugin, the types of its config and status | `vim.ts` | `TriliumVim` (`status`, `setEnabled()`, `refreshStartupCommands()`, `refreshHints()`, `getKeyReference()`), `VimHost`, `VimConfig`, `VimStatus`, `getLinkUnderCursor()`, the marker names |
+| Plugin, the types of its config and status | `vim.ts` | `TriliumVim` (`status`, `watchStatus()`, `setEnabled()`, `refreshStartupCommands()`, `refreshHints()`, `getKeyReference()`), `VimHost`, `VimConfig`, `VimStatus`, `getLinkUnderCursor()`, the marker names |
 | Session, key routing, Escape, command line, status | `vim_session.ts` | `VimSession`. `setEnabled()` imports it with the engine, so an editor without Vim mode loads only `vim.ts`; keep every other module of the folder out of the static imports of `vim.ts` (`vim_shell.spec.ts` fails otherwise) |
 | Engine loading, startup commands | `vim_engine.ts` | `loadVimEngine()`, `getLoadedVimEngine()`, `runStartupCommands()` |
 | The editor that the engine drives | `vim_adapter.ts` | `VimAdapter`, `VimAdapterHost`, `VimPosition`, `getActiveAdapter()` |
@@ -75,8 +75,8 @@ list of names, so most new structures get lines without code:
 
 | Model | Lines |
 | --- | --- |
-| A block that takes text (`schema.checkChild(block, "$text")`): paragraph, heading, list item block, code block, caption, `summary` | One line, or one per part between `softBreak` elements. A code block is one block with a line per code line |
-| An object with no block to write in (`schema.isObject()` and not `isContainerObject()`): image with its caption, horizontal line, embed | One line of one character, `OBJECT_CHARACTER` |
+| A block that takes text (`schema.checkChild(block, "$text")`): paragraph, heading, list item block, caption, `summary` | One line, or one per part between `softBreak` elements |
+| An object with no block to write in (`schema.isObject()` and not `isContainerObject()`): image with its caption, horizontal line, embed, code block (an embed too) | One line of one character, `OBJECT_CHARACTER` |
 | Anything else: quote, admonition, table, row, cell, column layout, tabs, collapsible block, aside | No line of its own. Its blocks add theirs in document order |
 | An inline object in a text line: note reference, inline image | One `OBJECT_CHARACTER` in the text, so `ch` equals the model offset |
 | Hidden content: the section of a collapsed heading, the nested items of a collapsed list item, the body of a closed collapsible block | No lines in `index()`. A closed `details` shows its `summary` |
@@ -128,8 +128,8 @@ list of names, so most new structures get lines without code:
    typed text for `.` and for macros.
 6. When the outermost operation ends, `onBeforeEndOperation()` runs the handlers of the engine,
    scrolls the cursor into view after an operation of Vim, and calls `host.onOperationEnd()`. The
-   session then sets `TriliumVim#status`, an observable that the status bar follows through
-   `change:status`, and moves the cursor markers.
+   session then sets `TriliumVim#status`, an observable that the client follows through
+   `watchStatus()`, and moves the cursor markers.
 
 **Escape** is not a key of step 3. A plain `Esc` is handled on the view document's `keydown` in the
 `$capture` context, before `Widget`, by `escape()`. It does one thing per press, in this order:
@@ -219,6 +219,9 @@ else: other browsers distort the numbers.
 - **The status bar reads the `vimMode` context data**, which `usePublishedVim()` sets to the
   plugin of the focused editor. A note switch clears all context data, so the hook publishes
   again, keyed on the note ID. Only a displayed type widget publishes (`isVisible`).
+- **A component follows `status` with `TriliumVim#watchStatus()`**, not `on()` and `off()`. The
+  `off()` of CKEditor keeps a reference to the callback while the event has other listeners, so
+  the editor of every closed embed would stay in memory.
 - **The command line** is an element that the plugin builds and the host mounts.
   `mountCommandLine()` appends it to `VimCommandLineSlot` when the status bar shows this editor,
   and returns `false` otherwise; the plugin then shows it in a panel under the editor

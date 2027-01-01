@@ -2,7 +2,10 @@ import type {
     AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType,
     RevisionRow, RevisionSource, SavedAttachmentRow
 } from "@triliumnext/commons";
-import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons";
+import {
+    dayjs, findTranslation, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isMarkdownMime
+} from "@triliumnext/commons";
+import i18next from "i18next";
 
 import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
@@ -27,6 +30,9 @@ import { getSql } from "../../services/sql/index.js";
 import { decodeBase64 } from "../../services/utils/binary.js";
 import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll } from "../../services/utils/index.js";
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
+
+/** How many notes `getAllNotePaths()` visits at most. */
+const MAX_PATH_STEPS = 20_000;
 
 const LABEL = "label";
 const RELATION = "relation";
@@ -529,6 +535,10 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getOwnedAttribute(RELATION, name);
     }
 
+    /**
+     * The value of a label, or its translation for the display language. A value that is compared,
+     * sorted or saved must not depend on the language: use `getLabel(name)?.value` for it.
+     */
     getLabelValue(name: string): string | null {
         return this.getAttributeValue(LABEL, name);
     }
@@ -556,15 +566,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     getAttributeValue(type: string, name: string): string | null {
-        const attr = this.getAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getAttribute(type, name));
     }
 
     getOwnedAttributeValue(type: string, name: string): string | null {
-        const attr = this.getOwnedAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getOwnedAttribute(type, name));
     }
 
     getLabels(name?: string): BAttribute[] {
@@ -1067,21 +1073,30 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getAttachments().filter((attachment) => attachment.title === title)[0];
     }
 
+    /** Every path from the root to the note, up to what `MAX_PATH_STEPS` allows to walk. */
     getAllNotePaths(): string[][] {
-        if (this.noteId === "root") {
-            return [["root"]];
-        }
+        const notePaths: string[][] = [];
+        const pathToHere: string[] = [];
+        let steps = 0;
 
-        const parentNotes = this.getParentNotes();
+        const walk = (note: BNote) => {
+            // Clones multiply the paths: n levels of two notes, each below both notes of the level
+            // above, have 2^n.
+            if (++steps > MAX_PATH_STEPS || pathToHere.includes(note.noteId)) {
+                return;
+            }
 
-        const notePaths =
-            parentNotes.length === 1
-                ? parentNotes[0].getAllNotePaths() // optimization for the most common case
-                : parentNotes.flatMap((parentNote) => parentNote.getAllNotePaths());
-
-        for (const notePath of notePaths) {
-            notePath.push(this.noteId);
-        }
+            pathToHere.push(note.noteId);
+            if (note.noteId === "root") {
+                notePaths.push(pathToHere.slice().reverse());
+            } else {
+                for (const parentNote of note.getParentNotes()) {
+                    walk(parentNote);
+                }
+            }
+            pathToHere.pop();
+        };
+        walk(this);
 
         return notePaths;
     }
@@ -1111,18 +1126,26 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return notePath?.join("/");
     }
 
+    /**
+     * Whether every path of the note to the root goes through `_hidden`. The root and `_hidden`
+     * itself are visible. Each note and parent link is visited once per call.
+     */
     isHiddenCompletely() {
         if (this.noteId === "root") {
             return false;
         }
 
-        for (const parentNote of this.parents) {
-            if (parentNote.noteId === "root") {
-                return false;
-            } else if (parentNote.noteId === "_hidden") {
-                continue;
-            } else if (!parentNote.isHiddenCompletely()) {
-                return false;
+        const visited = new Set<string>([ this.noteId ]);
+        const pending: BNote[] = [ this ];
+        for (let note = pending.pop(); note; note = pending.pop()) {
+            for (const parentNote of note.parents) {
+                if (parentNote.noteId === "root") {
+                    return false;
+                }
+                if (parentNote.noteId !== "_hidden" && !visited.has(parentNote.noteId)) {
+                    visited.add(parentNote.noteId);
+                    pending.push(parentNote);
+                }
             }
         }
 
@@ -1130,9 +1153,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     isDescendantOfNote(ancestorNoteId: string): boolean {
-        const notePaths = this.getAllNotePaths();
-
-        return notePaths.some((path) => path.includes(ancestorNoteId));
+        return this.noteId === ancestorNoteId || this.getAncestorNoteIds().includes(ancestorNoteId);
     }
 
     setAttribute(type: AttributeType, name: string, value?: string) {
@@ -1411,26 +1432,26 @@ class BNote extends AbstractBeccaEntity<BNote> {
      */
     private copyAttachments(ownerId: string, edits: SavedAttachmentRow[]) {
         const attachmentIds = new Map<string, string>();
-        const usedEdits = new Set<SavedAttachmentRow>();
-        for (const noteAttachment of this.getPortableAttachments()) {
-            const edit = edits.find((row) => row.attachmentId
-                ? row.attachmentId === noteAttachment.attachmentId
-                : row.title === noteAttachment.title);
+        const noteAttachments = this.getPortableAttachments();
+        const matches = matchAttachmentRows(noteAttachments, edits);
+        const usedEdits = new Map(Array.from(matches, ([ edit, { attachmentId } ]) =>
+            [ attachmentId, edit ]));
+        for (const noteAttachment of noteAttachments) {
+            const edit = usedEdits.get(noteAttachment.attachmentId);
+            if (edit?.isDeleted) continue;
+
             const copy = noteAttachment.copy();
             copy.ownerId = ownerId;
-            if (edit) {
-                usedEdits.add(edit);
-                copy.setContent(decodeAttachmentRow(edit), { forceSave: true });
-            } else {
-                copy.setContent(noteAttachment.getContent(), { forceSave: true });
-            }
+            copy.position = edit?.position ?? noteAttachment.position;
+            const editedContent = edit && decodeAttachmentRow(edit);
+            copy.setContent(editedContent ?? noteAttachment.getContent(), { forceSave: true });
             // Both are saved, so both have an ID.
             attachmentIds.set(noteAttachment.attachmentId as string, copy.attachmentId as string);
         }
 
         // An attachment of a draft that the note does not have: a new one, or one deleted since.
         for (const edit of edits) {
-            if (!usedEdits.has(edit)) {
+            if (!matches.has(edit) && !edit.isDeleted) {
                 const { role, mime, title, position } = edit;
                 const { isProtected } = this;
                 const copy = new BAttachment({ ownerId, role, mime, title, position, isProtected });
@@ -1622,7 +1643,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
             type: this.type,
             mime: this.mime,
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
-            workspaceIconClass: undefined,
+            workspaceIconClass: this.getLabels("workspaceIconClass")[0]?.value,
             isFolder: this.isFolder.bind(this),
             getLabelValue: this.getLabelValue.bind(this),
             pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
@@ -1772,9 +1793,49 @@ export function toAttachmentReferenceLinks(
         });
 }
 
+/**
+ * The attachments that the rows of a save replace or delete, by these rows. `attachments` has those
+ * of the note. A row without an ID goes by its title, to the first attachment that no other row
+ * has. Deletions come before, so that a save can use the title of an attachment that it deletes.
+ */
+export function matchAttachmentRows<T extends MatchedAttachmentRow>(
+    attachments: BAttachment[], rows: T[]
+) {
+    const matches = new Map<T, BAttachment>();
+    const remaining = new Set(attachments);
+    const getRank = (row: T) => (row.attachmentId ? 0 : row.isDeleted ? 1 : 2);
+    for (const row of [ ...rows ].sort((a, b) => getRank(a) - getRank(b))) {
+        const attachment = Array.from(remaining).find(({ attachmentId, title, role }) =>
+            (row.attachmentId ? attachmentId === row.attachmentId : title === row.title)
+            && (!row.isDeleted || role === row.role));
+        if (attachment) {
+            matches.set(row, attachment);
+            remaining.delete(attachment);
+        }
+    }
+    return matches;
+}
+
+type MatchedAttachmentRow = Pick<
+    SavedAttachmentRow, "attachmentId" | "title" | "role" | "isDeleted"
+>;
+
 /** The content of `row`, decoded when its `encoding` is `base64`. */
 export function decodeAttachmentRow(row: Pick<SavedAttachmentRow, "content" | "encoding">) {
     return row.encoding === "base64" ? decodeBase64(row.content) : row.content;
 }
 
 export default BNote;
+
+/**
+ * The value of an attribute in the display language. The translation comes from the note that owns
+ * the attribute, so that a value of a note is not replaced by a translation it inherits.
+ */
+function getDisplayValue(attribute: BAttribute | null) {
+    if (!attribute) {
+        return null;
+    }
+    // Becca can drop a note before its attributes, as during a sync.
+    const ownerAttributes = attribute.note?.ownedAttributes ?? [];
+    return (findTranslation(attribute, ownerAttributes, i18next.language) ?? attribute).value;
+}

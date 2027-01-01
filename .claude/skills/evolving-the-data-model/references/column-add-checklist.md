@@ -140,4 +140,5 @@ If you append `color` to the `SELECT` but forget the `update()` destructure (or 
 - [ ] entity: property declared; `updateFromRow`, `update([...])`, `getPojo()` all updated; `hashedProperties` decision made
 - [ ] `becca_loader.ts` SELECT lists the column in the **same position** as `update([...])` (notes/branches/attributes only)
 - [ ] spec written (see [assets/migration-spec.template.ts](../assets/migration-spec.template.ts))
+- [ ] the database format guide updated in the same PR (mandatory): the schema in _Tables_, the page of the table, "since version N" in the text, and an item in the _Version change log_ with links to all the updated sections ([index of the guide](database-format-guide.md#the-version-change-log))
 - [ ] `pnpm --filter server test packages/trilium-core/src/migrations/...` green; `migrations.spec.ts` (unique+descending guard) still green

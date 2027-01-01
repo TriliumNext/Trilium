@@ -1,4 +1,4 @@
-import mermaid from "mermaid";
+import mermaid from "@mermaid-js/mermaid-max";
 import { describe, expect, it } from "vitest";
 
 import SAMPLE_DIAGRAMS from "./sample_diagrams";

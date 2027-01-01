@@ -53,6 +53,19 @@ Note: `#customResourceProvider` notes never execute a script — the note's cont
 ### Note content
 Text notes store **HTML**, not Markdown: pass HTML to `api.createTextNote()` and `note.setContent()`, or convert with `api.markdownToHtml()`. `note.setContent()` saves immediately; there is no need to call `note.save()` afterwards.
 
+### Translations
+When the user wants a script in several languages, give the translations to `api.useCustomTranslations()`. It returns `t()`, which gets a string in the language that Trilium is displayed in:
+```javascript
+const t = api.useCustomTranslations({
+    en: { done_one: "{{count}} note archived", done_other: "{{count}} notes archived" },
+    de: { done_one: "{{count}} Notiz archiviert", done_other: "{{count}} Notizen archiviert" }
+}, "en"); // The fallback language
+
+api.log(t("done", { count: 12 }));
+```
+
+Write the translations as objects, as above. The function also accepts the names of attachments, but you have no tool that creates an attachment. `api.getCurrentLanguage()` returns the language as a code for `Intl` and `toLocaleString()`, such as `pt-BR`.
+
 ### HTTP Requests
 Use the native `fetch()` API for HTTP requests. Since `fetch()` is async and top-level `await` is not allowed (see "Async code" above), wrap it in an async IIFE:
 ```javascript

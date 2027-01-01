@@ -99,7 +99,9 @@ personal knowledge bases.
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Швидка та проста [навігація між
@@ -368,8 +370,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
   програми.
 * [nriver](https://github.com/nriver) за його роботу з інтернаціоналізації.
 * [Thomas Frei](https://github.com/thfrei) за його оригінальну роботу на Canvas.
-* [antoniotejada](https://github.com/nriver) для оригінального віджета
-  підсвічування синтаксису.
 * [Tabler Icons](https://tabler.io/icons) для значків у системному треї.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

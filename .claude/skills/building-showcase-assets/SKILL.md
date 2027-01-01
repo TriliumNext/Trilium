@@ -179,17 +179,20 @@ document with the demo, then `seedDocument()` runs `SEED` and `PIN_NOTE_DATES`, 
   seed, not imported.
 
 The notes the shots show live in the demo itself, under "Trilium Demo": the "Trip to Rome"
-subtree (itinerary, board, calendar, table, budget, Python and Markdown notes, the PDF, the
+subtree (itinerary, board, task list, calendar, table, budget, Python and Markdown notes, the PDF, the
 packing list, the dashboard), the "Introducing Trilium Notes" presentation and the geo map's
 view. `SEED` (in `shared/seed.ts`) adds only the "Packing for Rome" AI chat, which stays out of
 the demo because it names a provider and model the user has not set up, and returns early
-when it exists. `PIN_NOTE_DATES` fixes every note's dates so the shots do not depend on the
+when it exists. `SEED_TASK_DATES` gives the demo's "Before the trip" Task List its due dates and
+groups it by them: in the demo it has none and is grouped by priority, since they would all be
+overdue there. Its scene sets the page's clock with `now` (`TASKS_NOW`), so its groups do not
+depend on the day of the build. `PIN_NOTE_DATES` fixes every note's dates so the shots do not depend on the
 day of the build.
 
 ### Scenes
 
 `SCENES` in `scenes.ts` is the listing order. Each scene: `query` (finds the note), optional
-`prepare(page)` (runs in Node after the note shows), `tablet` (replaces `query`, `prepare`,
+`now` (the moment the page's clock shows), `prepare(page)` (runs in Node after the note shows), `tablet` (replaces `query`, `prepare`,
 `alt` in the tablet layout), `desktopQuery` / `desktopPrepare` (Flathub and website),
 `keepFocus`, `colorScheme`, `caption` (`\n` between its two lines), `alt` (≤ 140 chars).
 

@@ -1,0 +1,44 @@
+.page-buttons-host {
+    --page-button-size: 48px;
+    --page-buttons-inset-end: 16px;
+
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    flex-shrink: 0;
+    overflow-anchor: none;
+    pointer-events: none;
+
+    &.component {
+        contain: none;
+    }
+
+    &:has(.tn-overlay-control-group) {
+        height: calc(2 * var(--page-button-size) + 24px);
+    }
+
+    .tn-overlay-control-group {
+        --overlay-button-height: var(--page-button-size);
+        --overlay-button-icon-size: 28px;
+        --overlay-group-inset-end: var(--page-buttons-inset-end);
+
+        pointer-events: auto;
+
+        .tn-overlay-icon-button {
+            width: var(--page-button-size);
+
+            &:not(:disabled):hover {
+                background-color: var(--_overlay-surface);
+                color: var(--_overlay-ink);
+            }
+
+            &:active {
+                font-size: var(--overlay-button-icon-size);
+            }
+        }
+    }
+}
+
+.chat-message-list > .page-buttons-host {
+    --page-buttons-inset-end: 0px;
+}

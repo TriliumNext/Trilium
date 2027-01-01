@@ -165,11 +165,15 @@ describe("etapi/the labels of reminders", () => {
             .mockReturnValue(new Set([ "notifications:read" ]));
 
         for (const name of [ "reminder", "child:notificationGroup", "reminder:snooze",
-            "reminder:notifyBeforeStart", "reminder:notifyBeforeEnd", "reminder:priority" ]) {
+            "reminder:notifyBeforeStart", "reminder:notifyBeforeEnd", "reminder:priority", "due",
+            "child:due", "due:notifyBeforeStart", "due:priority" ]) {
             const refused = await post({ noteId, type: "label", name, value: "1d" }).expect(403);
             expect(refused.body).toMatchObject({ code: "PERMISSION_DENIED" });
         }
-        await post({ noteId, type: "label", name: "plain", value: "x" }).expect(201);
+        // The dates and the state of a task are plain labels.
+        for (const name of [ "plain", "dueDate", "taskState", "taskRecurrence" ]) {
+            await post({ noteId, type: "label", name, value: "x" }).expect(201);
+        }
         await post({ noteId, type: "relation", name: "reminder", value: noteId }).expect(201);
 
         getPermissions.mockReturnValue(new Set(BOTH_FLAGS));

@@ -1,4 +1,6 @@
 import { LINK_TARGET_PARAMS } from "@triliumnext/commons";
+import { renderToHtml } from "@triliumnext/commons/src/lib/markdown_renderer.js";
+import { parse } from "node-html-parser";
 
 import { NoteMeta } from "../../meta";
 
@@ -18,38 +20,135 @@ export function rewriteMarkdownContentLinks(
         ownerId: string, attachmentId: string, sourceMeta: NoteMeta
     ) => string | null
 ): string {
-    // Attachment images: ![alt](api/attachments/{id}/image/{filename})
-    content = content.replace(
-        /!\[([^\]]*)\]\([^)]*?api\/attachments\/([a-zA-Z0-9_]+)\/image\/[^)]*\)/g,
-        (match, alt, attachmentId) => {
-            const url = findAttachmentUrl(noteMeta, attachmentId);
-            return url ? `![${alt}](${url})` : match;
-        }
-    );
-
-    // Image notes: ![alt](api/images/{id}/{filename})
-    content = content.replace(
-        /!\[([^\]]*)\]\([^)]*?api\/images\/([a-zA-Z0-9_]+)\/[^)]*\)/g,
-        (match, alt, noteId) => {
-            const url = getNoteTargetUrl(noteId, noteMeta);
-            return url ? `![${alt}](${url})` : match;
-        }
-    );
-
-    // Links to notes and to attachments: [text](#root/.../noteId?block=…). The last note of the
-    // path of a link to an attachment is the owner of the attachment.
-    content = content.replace(
-        /\[([^\]]*)\]\(#root[a-zA-Z0-9_\/]*\/([a-zA-Z0-9_]+)([^)]*)\)/g,
-        (match, text, noteId, suffix) => {
+    return mapMarkdownAddresses(content, (address, isImage) => {
+        // Links to notes and to attachments: [text](#root/.../noteId?block=…). The last note of the
+        // path of a link to an attachment is the owner of the attachment.
+        const link = /^#root[a-zA-Z0-9_\/]*\/([a-zA-Z0-9_]+)([^]*)$/.exec(address);
+        if (link) {
+            const [ , noteId, suffix ] = link;
             const attachmentId = getLinkAttachmentId(suffix);
             const url = attachmentId
                 ? getAttachmentTargetUrl(noteId, attachmentId, noteMeta)
                 : getNoteTargetUrl(noteId, noteMeta);
-            return url ? `[${text}](${url}${getArchivedLinkSuffix(suffix, "markdown")})` : match;
+            return url ? `${url}${getArchivedLinkSuffix(suffix, "markdown")}` : null;
         }
-    );
 
-    return content;
+        // Attachment images: ![alt](api/attachments/{id}/image/{filename})
+        // Image notes: ![alt](api/images/{id}/{filename})
+        const image = isImage && IMAGE_ADDRESS.exec(address);
+        if (!image) {
+            return null;
+        }
+        const [ , attachmentId, noteId ] = image;
+        return attachmentId
+            ? findAttachmentUrl(noteMeta, attachmentId)
+            : getNoteTargetUrl(noteId, noteMeta) || null;
+    });
+}
+
+/** The address of an image. Group 1 is the ID of its attachment; group 2 that of its note. */
+const IMAGE_ADDRESS = /api\/(?:attachments\/([a-zA-Z0-9_]+)\/image|images\/([a-zA-Z0-9_]+))\//;
+
+/** A start tag. A `>` inside quotes is part of a value. */
+const START_TAG = /<[a-zA-Z][^"'<>]*(?:"[^"]*"[^"'<>]*|'[^']*'[^"'<>]*)*>/g;
+
+/**
+ * `html` with each of its start tags changed by `mapTag`. The text stays as it is, such as
+ * `src="…"` in a code block.
+ */
+export function mapStartTags(html: string, mapTag: (tag: string) => string) {
+    return html.replace(START_TAG, (tag) => mapTag(tag));
+}
+
+/**
+ * `source`, a Markdown note, with the address of each of its links and images changed by
+ * `mapAddress`, which returns `null` to keep it.
+ */
+export function mapMarkdownAddresses(
+    source: string,
+    mapAddress: (address: string, isImage: boolean) => string | null
+) {
+    const replacements: MarkdownReplacement[] = [];
+    const add = (pattern: RegExp, isImage: boolean) => {
+        for (const match of source.matchAll(pattern)) {
+            const to = match.index + match[0].length - 1;
+            const text = mapAddress(match[1], isImage);
+            if (text !== null) {
+                const from = to - match[1].length;
+                replacements.push({ from, to, text, attributes: [ "href", "src" ] });
+            }
+        }
+    };
+
+    // Images first: the image of `[![alt](image)](link)` also matches as a link.
+    add(/!\[[^\]]*\]\(([^)]+)\)/g, true);
+    add(/(?<!!)\[[^\]]*\]\(([^)]+)\)/g, false);
+    return replaceRendered(source, replacements);
+}
+
+/** A part of a Markdown source, its new text, and the attributes it can be in once rendered. */
+export interface MarkdownReplacement {
+    from: number;
+    to: number;
+    text: string;
+    attributes: string[];
+}
+
+/**
+ * `source`, a Markdown note, with `replacements` applied. Only a part that the note renders in one
+ * of its attributes changes: an example in a code block, a code span or an HTML comment stays as
+ * it is. The first of two parts that overlap is used.
+ */
+export function replaceRendered(source: string, replacements: MarkdownReplacement[]) {
+    const parts = replacements
+        .filter(({ from, to, text }) => source.slice(from, to) !== text)
+        .sort((first, second) => first.from - second.from)
+        .filter(({ from }, index, sorted) => index === 0 || from >= sorted[index - 1].to);
+    if (!parts.length) {
+        return source;
+    }
+
+    // Each part gets a placeholder; the rendered HTML shows which ones are in an attribute.
+    let marker = "TriliumIdCandidate";
+    while (source.includes(marker)) {
+        marker += "X";
+    }
+    const probe = replaceParts(source, parts, (_part, index) => `${marker}${index}${marker}`);
+    const html = renderToHtml(probe, "", {
+        sanitize: (dirtyHtml) => dirtyHtml,
+        demoteH1: false,
+        wikiLink: { formatHref: (target) => `#root/${target}` }
+    });
+
+    const rendered = new Set<number>();
+    const placeholder = new RegExp(`${marker}(\\d+)${marker}`, "g");
+    for (const element of parse(html).querySelectorAll("*")) {
+        for (const [ name, value ] of Object.entries(element.attributes)) {
+            for (const [ , index ] of value.matchAll(placeholder)) {
+                if (parts[Number(index)].attributes.includes(name.toLowerCase())) {
+                    rendered.add(Number(index));
+                }
+            }
+        }
+    }
+
+    return replaceParts(source, parts, ({ from, to, text }, index) =>
+        (rendered.has(index) ? text : source.slice(from, to)));
+}
+
+/** `source` with each of `parts`, sorted by position, replaced by what `getText` returns. */
+function replaceParts(
+    source: string,
+    parts: MarkdownReplacement[],
+    getText: (part: MarkdownReplacement, index: number) => string
+) {
+    let result = "";
+    let position = 0;
+    for (const [ index, part ] of parts.entries()) {
+        result += source.slice(position, part.from) + getText(part, index);
+        position = part.to;
+    }
+    return result + source.slice(position);
 }
 
 /** Where an archived link is written: an HTML attribute or Markdown. */
@@ -109,8 +208,8 @@ function readLinkTargetValues(suffix: string) {
     return values;
 }
 
-function findAttachmentUrl(noteMeta: NoteMeta, attachmentId: string): string | undefined {
+function findAttachmentUrl(noteMeta: NoteMeta, attachmentId: string): string | null {
     return (noteMeta.attachments || [])
         .find((a) => a.attachmentId === attachmentId)
-        ?.dataFileName;
+        ?.dataFileName ?? null;
 }

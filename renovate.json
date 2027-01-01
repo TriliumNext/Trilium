@@ -46,6 +46,11 @@
     ],
     "packageRules": [
         {
+            "description": "Mermaid and the packages that highlight its diagrams detect the diagram types together, so they must stay at the same version",
+            "matchPackageNames": ["@mermaid-js/mermaid-max", "@mermaid-js/core", "@mermaid-js/language-service", "@mermaid-js/language-service-codemirror"],
+            "groupName": "mermaid"
+        },
+        {
             "description": "Never auto-update the Android Gradle Plugin; it must track the installed Android Studio, not the latest release",
             "matchPackageNames": ["com.android.tools.build:gradle"],
             "enabled": false

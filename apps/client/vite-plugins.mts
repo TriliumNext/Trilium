@@ -13,9 +13,6 @@ import {
     resolveShareThemeGroups, SHARE_CODE_PREVIEW_THEMES, SHARE_HOSTED_NOTE_TYPES,
     SHARE_HOSTED_VIEW_TYPES
 } from "@triliumnext/commons/src/lib/share_hosting.js";
-import {
-    buildVsCodeThemeCss, VS_CODE_DARK, VS_CODE_LIGHT
-} from "@triliumnext/highlightjs/src/vs_code_theme.js";
 import { bundleAsync, Features, transform } from "lightningcss";
 import {
     build, type Connect, type InlineConfig, normalizePath, parse, type Plugin,
@@ -691,10 +688,8 @@ async function emitShareTheme(
 }
 
 /**
- * Serves `virtual:code-themes.css`: the VS Code highlighting themes code notes also use, one per
- * share theme mode, for the highlight.js code blocks of text notes and for the code notes that
- * `renderCodePreview()` renders. `:where()` keeps the block rules as weak as a stock highlight.js
- * theme's, so the share theme's own `.ck-content code` colors still win inside text notes.
+ * Serves `virtual:code-themes.css`: the colors of the code notes and the code blocks that
+ * `renderCodePreview()` renders, in a CodeMirror theme per share theme mode.
  */
 function codeThemesPlugin(): Plugin {
     return {
@@ -712,11 +707,7 @@ function codeThemesPlugin(): Plugin {
                     return buildCodePreviewCss({ theme, key }, scope);
                 }
             ));
-            return [
-                buildVsCodeThemeCss(VS_CODE_LIGHT, ":where(html.theme-light)"),
-                buildVsCodeThemeCss(VS_CODE_DARK, ":where(html.theme-dark)"),
-                ...codePreviewCss
-            ].join("\n");
+            return codePreviewCss.join("\n");
         }
     };
 }

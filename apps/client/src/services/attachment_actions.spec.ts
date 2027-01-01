@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
     server: { upload: vi.fn(), put: vi.fn(), remove: vi.fn(), post: vi.fn() },
     toast: { showMessage: vi.fn(), showError: vi.fn() },
     utils: { isElectron: vi.fn(() => true), copyHtmlToClipboard: vi.fn() },
-    createLink: vi.fn(),
+    copyReferenceWithToast: vi.fn(),
+    getNoteFromCache: vi.fn(),
     triggerCommand: vi.fn(),
     setNote: vi.fn(),
     showImageCompressionDialog: vi.fn(),
@@ -26,7 +27,8 @@ vi.mock("./server", () => ({ default: mocks.server }));
 vi.mock("./toast", () => ({ default: mocks.toast }));
 vi.mock("./utils", () => ({ default: mocks.utils }));
 vi.mock("./ws", () => ({ default: { waitForMaxKnownEntityChangeId: vi.fn() } }));
-vi.mock("./link", () => ({ default: { createLink: mocks.createLink } }));
+vi.mock("./clipboard_ext", () => ({ copyReferenceWithToast: mocks.copyReferenceWithToast }));
+vi.mock("./froca", () => ({ default: { getNoteFromCache: mocks.getNoteFromCache } }));
 vi.mock("../components/app_context", () => ({
     default: {
         triggerCommand: mocks.triggerCommand,
@@ -246,17 +248,19 @@ describe("getAttachmentActionGroups", () => {
 });
 
 describe("copyAttachmentReference", () => {
-    it("puts a reference link to the attachment on the clipboard", async () => {
-        const html = "<a class=\"reference-link\">x</a>";
-        mocks.createLink.mockResolvedValue([ { outerHTML: html } ]);
+    it("copies a portable reference link under the best path of the owner", async () => {
+        mocks.getNoteFromCache.mockReturnValue({ getBestNotePathString: () => "root/parent1/owner1" });
 
         await copyAttachmentReference(attachmentOf("file"));
 
-        expect(mocks.createLink).toHaveBeenCalledWith("owner1", {
-            referenceLink: true,
-            viewScope: { viewMode: "attachments", attachmentId: "att1" }
-        });
-        expect(mocks.utils.copyHtmlToClipboard).toHaveBeenCalledWith(html);
-        expect(mocks.toast.showMessage).toHaveBeenCalledWith("attachment_detail_2.link_copied");
+        expect(mocks.getNoteFromCache).toHaveBeenCalledWith("owner1");
+        expect(mocks.copyReferenceWithToast).toHaveBeenCalledWith(
+            "#root/parent1/owner1?viewMode=attachments&attachmentId=att1", { isPortable: true });
+
+        // An owner that is not loaded is named by its ID.
+        mocks.getNoteFromCache.mockReturnValue(undefined);
+        await copyAttachmentReference(attachmentOf("file"));
+        expect(mocks.copyReferenceWithToast).toHaveBeenLastCalledWith(
+            "#owner1?viewMode=attachments&attachmentId=att1", { isPortable: true });
     });
 });

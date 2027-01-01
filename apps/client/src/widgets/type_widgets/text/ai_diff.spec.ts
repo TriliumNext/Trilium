@@ -156,3 +156,53 @@ describe("diffAiResponse", () => {
         }
     });
 });
+
+describe("diffAiResponse on blocks without words", () => {
+    const first = "<figure class=\"image\"><img src=\"a.png\"></figure>";
+    const second = "<figure class=\"image\"><img src=\"b.png\"></figure>";
+
+    it("keeps an untouched image, and marks a swapped one as replaced", () => {
+        expect(diffAiResponse(first, first)).toEqual({
+            html: first, rewriteRatio: 0, isUnchanged: true
+        });
+        expect(diffAiResponse(first, second)).toEqual({
+            html: `<del class="diffdel diffblock">${first}</del>`
+                + `<ins class="diffins diffblock">${second}</ins>`,
+            rewriteRatio: 0,
+            isUnchanged: false
+        });
+    });
+
+    it("strikes through a block the response dropped", () => {
+        const { html, rewriteRatio } = diffAiResponse("<p>Keep.</p><p>Drop.</p>", "<p>Keep.</p>");
+        expect(html).toBe("<p>Keep.</p><del class=\"diffdel diffblock\"><p>Drop.</p></del>");
+        expect(rewriteRatio).toBe(0);
+    });
+
+    it("replaces a paragraph of punctuation with the words that took its place", () => {
+        const { html, rewriteRatio } = diffAiResponse("<p>???</p>", "<p>Backups</p>");
+        expect(html).toBe("<del class=\"diffdel diffblock\"><p>???</p></del>"
+            + "<ins class=\"diffins diffblock\"><p>Backups</p></ins>");
+        expect(rewriteRatio).toBe(1);
+    });
+
+    it("keeps the space between two loose inline elements", () => {
+        const loose = "<strong>One</strong> <em>two</em>";
+        expect(diffAiResponse(loose, loose).html).toBe(loose);
+    });
+
+    it("takes the whitespace between two blocks for formatting", () => {
+        const { html, rewriteRatio } = diffAiResponse(
+            "<p>One</p>\n<p>Two</p>\n", "<p>One</p>\n\n<p>Two</p>");
+        expect(html).toBe("<p>One</p><p>Two</p>");
+        expect(rewriteRatio).toBe(0);
+    });
+
+    it("keeps a line between blocks, also one that got other attributes", () => {
+        const text = (rule: string) => `<p>One</p>${rule}<p>Two</p>`;
+        expect(diffAiResponse(text("<hr>"), text("<hr>")).html).toBe(text("<hr>"));
+        const { html } = diffAiResponse(text(`<hr class="a">`), text("<hr>"));
+        expect(html).toBe(text(`<del class="diffdel diffblock"><hr class="a"></del>`
+            + `<ins class="diffins diffblock"><hr></ins>`));
+    });
+});

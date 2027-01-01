@@ -6,7 +6,8 @@
  * it and the row after it, and makes its source notes wait: the owners of both rows of an
  * attribute, the children of both rows of a branch. A note waits when a source note that waits is
  * the note, an ancestor, a note that it takes as `template` or `inherit`, or an ancestor of such a
- * note.
+ * note. A row on which the reminders of every task depend (`createSharedRowTest()`) has the
+ * parent of the task states as its source note, for which every note with a state waits.
  *
  * - On a client, the notes of each pulled batch wait until a run converges.
  * - On a sync server, the notes of each pushed batch wait until the pusher completes its push up to
@@ -16,9 +17,7 @@
  */
 
 import { compareText, REMINDER_GRANT_LABELS, REMINDER_SERVICE_LABELS } from "@triliumnext/commons";
-import {
-    EVENT_LABELS, RECURRENCE_EXCEPTION_LABEL
-} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
 
 import becca from "../../becca/becca.js";
 import events from "../events.js";
@@ -26,6 +25,8 @@ import { getLog } from "../log.js";
 import { getSql } from "../sql/index.js";
 import sqlInit from "../sql_init.js";
 import { randomString } from "../utils/index.js";
+import { createSharedRowTest } from "./candidates.js";
+import { NOTIFY_CALLBACKS } from "./class_behavior.js";
 import type { ReminderHolds, ReminderHooks, TouchedChange } from "./hooks.js";
 import * as records from "./local_records.js";
 
@@ -43,6 +44,7 @@ export type SyncWaitEvent =
 /** The fields of a row that the wait reads. */
 interface TouchedRow {
     noteId?: string;
+    parentNoteId?: string;
     type?: string;
     name?: string;
 }
@@ -59,8 +61,10 @@ interface WaitState {
 const HOUR_MS = 60 * 60 * 1000;
 const READ_LABELS = new Set<string>([
     ...REMINDER_GRANT_LABELS, ...REMINDER_SERVICE_LABELS, "archived", "template",
-    ...EVENT_LABELS, ...EVENT_LABELS.map((name) => `calendar:${name}`), RECURRENCE_EXCEPTION_LABEL
+    ...REMINDER_CLASSES.flatMap(({ dateLabels }) => dateLabels),
+    ...NOTIFY_CALLBACKS.flatMap(({ labels }) => labels)
 ]);
+const RENAME_LABELS = REMINDER_CLASSES.flatMap(({ renameLabels }) => renameLabels);
 const TEMPLATE_RELATIONS = new Set([ "template", "inherit" ]);
 
 /**
@@ -84,20 +88,33 @@ export function isReminderReadRow(entityName: string, row: TouchedRow | null): b
 }
 
 /**
+ * Whether an attribute has a name that the reader of reminders reads, of the fixed names that
+ * `isReminderReadRow()` counts: the `calendar:` aliases that other labels give are left out.
+ */
+export function isFixedReadName(type: string, name: string) {
+    return type === "relation"
+        ? TEMPLATE_RELATIONS.has(name)
+        : type === "label" && READ_LABELS.has(name);
+}
+
+/**
  * The source notes of a change: the owners of both rows of an attribute, the children of both rows
- * of a branch, none when neither row makes a note wait.
+ * of a branch, none when neither row makes a note wait. A shared row also has the parent of the
+ * definitions as its source.
  */
 export function getTouchedNotes(
-    entityName: string, before: TouchedRow | null, after: TouchedRow | null
+    entityName: string, before: TouchedRow | null, after: TouchedRow | null,
+    getSharedSource = createSharedRowTest()
 ): string[] {
-    if (!isReminderReadRow(entityName, before) && !isReminderReadRow(entityName, after)) {
-        return [];
-    }
-
+    const isCounted = isReminderReadRow(entityName, before) || isReminderReadRow(entityName, after);
     const noteIds = new Set<string>();
     for (const row of [ before, after ]) {
-        if (row?.noteId) {
+        if (isCounted && row?.noteId) {
             noteIds.add(row.noteId);
+        }
+        const sharedSource = getSharedSource(entityName, row);
+        if (sharedSource) {
+            noteIds.add(sharedSource);
         }
     }
     return [ ...noteIds ];
@@ -108,6 +125,7 @@ export class SyncWait {
 
     private state: WaitState | null = null;
     private readonly listeners = new Set<(event: SyncWaitEvent) => void>();
+    private readonly rowListeners = new Set<(changes: TouchedChange[]) => void>();
     /** Names this memory of the push holds, so that a version names a list of one process. */
     private listStamp: string | null = null;
     /** Grows with each change of the push holds. */
@@ -147,6 +165,11 @@ export class SyncWait {
                     pending.push(relation.value);
                 }
             }
+            for (const { labels, shared } of note ? NOTIFY_CALLBACKS : []) {
+                if (labels.some((name) => note.hasOwnedLabel(name))) {
+                    pending.push(shared.parentNoteId);
+                }
+            }
         }
         return false;
     }
@@ -181,10 +204,25 @@ export class SyncWait {
     }
 
     /**
+     * Calls the listener with every change (`TouchedChange`) that a pulled or pushed batch
+     * applied, both rows of each, inside the transaction of the batch and before the wait picks
+     * the changes that count. The holds and `applied` do not depend on it.
+     *
+     * @returns a function that ends the subscription.
+     */
+    subscribeRows(listener: (changes: TouchedChange[]) => void): () => void {
+        this.rowListeners.add(listener);
+        return () => {
+            this.rowListeners.delete(listener);
+        };
+    }
+
+    /**
      * Saves the source notes of a pulled batch in the pull set, in one statement. A database that
      * is not initialized saves none: its first converged sync comes before its reminders.
      */
     takePullBatch(changes: TouchedChange[]) {
+        this.emitRows(changes);
         const { counting, noteIds } = getCounting(changes);
         if (counting.length === 0) {
             return;
@@ -207,6 +245,7 @@ export class SyncWait {
      */
     takePushBatch(instanceId: string, position: number, changes: TouchedChange[],
         nowMs = Date.now()) {
+        this.emitRows(changes);
         const { counting, noteIds } = getCounting(changes);
         if (counting.length === 0) {
             return;
@@ -376,6 +415,19 @@ export class SyncWait {
         }
     }
 
+    private emitRows(changes: TouchedChange[]) {
+        if (changes.length === 0) {
+            return;
+        }
+        for (const listener of [ ...this.rowListeners ]) {
+            try {
+                listener(changes);
+            } catch {
+                getLog().error("A listener of the synced rows of reminders failed: internal.");
+            }
+        }
+    }
+
 }
 
 let current = new SyncWait();
@@ -424,8 +476,10 @@ function isSourceWaiting(state: WaitState, noteId: string, nowMs: number) {
 function getCounting(changes: TouchedChange[]) {
     const counting: TouchedChange[] = [];
     const noteIds = new Set<string>();
+    const getSharedSource = createSharedRowTest();
     for (const change of changes) {
-        const touched = getTouchedNotes(change.entityName, change.before, change.after);
+        const touched = getTouchedNotes(change.entityName, change.before, change.after,
+            getSharedSource);
         if (touched.length > 0) {
             counting.push(change);
             for (const noteId of touched) {
@@ -438,6 +492,6 @@ function getCounting(changes: TouchedChange[]) {
 
 /** Whether a `calendar:` label names the label as a date of an event. */
 function isRenamedEventLabel(name: string) {
-    return EVENT_LABELS.some((label) => becca.findAttributes("label", `calendar:${label}`)
+    return RENAME_LABELS.some((label) => becca.findAttributes("label", label)
         .some((attribute) => attribute.value === name));
 }

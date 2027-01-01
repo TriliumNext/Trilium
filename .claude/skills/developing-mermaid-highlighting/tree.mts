@@ -3,7 +3,7 @@
  *
  *   npx tsx .claude/skills/developing-mermaid-highlighting/tree.mts <diagram> '<input>' [--spans]
  *
- * <diagram> is a directory under packages/codemirror/src/languages/mermaid/parsers/ (`flowchart`,
+ * <diagram> is a directory under packages/codemirror/src/languages/mermaid/parsers/ (`c4beta`,
  * `kanban`, …); `mermaid` parses with the top-level language, which mounts the diagram's grammar
  * the way the editor does. `\n`, `\r` and `\t` in <input> are unescaped. `--spans` also prints
  * every node with the text it covers, which a fixture's tree cannot show.
@@ -20,7 +20,7 @@ if (!diagram || raw === undefined) {
 
 const input = raw.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\t/g, "\t");
 const { parser } = diagram === "mermaid"
-    ? { parser: (await import(join(PARSERS, "index.ts"))).mermaidLanguage.parser }
+    ? (await (await import(join(PARSERS, "index.ts"))).mermaid()).language
     : await import(join(PARSERS, "parsers", diagram, "parser.ts"));
 
 const tree = parser.parse(input);

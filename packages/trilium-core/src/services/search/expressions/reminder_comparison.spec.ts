@@ -11,7 +11,7 @@ import { isReminderCategoryOff } from "../../reminders/index.js";
 import { matchesRange } from "../../reminders/schedule.js";
 import { formatReminderState, readState } from "../../reminders/state.js";
 import SearchContext from "../search_context.js";
-import { parseReminderRange, readProcessClock } from "../services/reminder_range.js";
+import { parseDateRange, readProcessClock } from "../services/date_range.js";
 import searchService from "../services/search.js";
 import type { SearchParams } from "../services/types.js";
 import type Expression from "./expression.js";
@@ -19,12 +19,13 @@ import ReminderComparisonExp, { ReminderQueryState } from "./reminder_comparison
 
 const T0 = Date.UTC(2026, 0, 1);
 const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };
+const EXAMPLE = "note.hasReminderFor(TODAY -> TODAY+7)";
 const ERRORS = {
-    operator: "\"note.reminder\" can only be compared with \"=\". Example: note.reminder = TODAY",
-    missing: "Add a date or a range of dates after \"note.reminder =\". "
-        + "Example: note.reminder = TODAY",
-    range: (value: string) => `"${value}" is not a date or a range of dates. `
-        + "Example: note.reminder = 2026-12-01 -> 2026-12-09",
+    notCalled: "\"hasReminderFor\" is a search function, so its value goes in parentheses. "
+        + `Example: ${EXAMPLE}`,
+    missing: "Add a date or a range of dates between the parentheses of \"hasReminderFor\". "
+        + `Example: ${EXAMPLE}`,
+    dates: (value: string) => `"${value}" is not a date or a range of dates. Example: ${EXAMPLE}`,
     endBeforeStart: (value: string) => `The range "${value}" ends before it starts.`,
     notAvailable: "Reminders cannot be searched here.",
     brackets: "Did not find matching right parenthesis.",
@@ -90,7 +91,8 @@ describe("which notes", () => {
             const everything: SearchParams = {
                 includeArchivedNotes: true, includeHiddenNotes: true
             };
-            expect(find("note.reminder = 2026-12-09", everything).noteIds).toEqual([ "visible" ]);
+            expect(find("note.hasReminderFor(2026-12-09)", everything).noteIds)
+                .toEqual([ "visible" ]);
             // The label itself is found on all of them.
             expect(find("#reminder = \"2026-12-09\"", everything).noteIds)
                 .toEqual([ "archived", "hidden", "visible" ]);
@@ -107,7 +109,7 @@ describe("which notes", () => {
         makeLabel("other", "scope", "", T0);
 
         expect(findByReminder("2026-12-09")).toEqual([ "child" ]);
-        expect(find("#scope and note.reminder = 2026-12-09").noteIds).toEqual([ "child" ]);
+        expect(find("#scope and note.hasReminderFor(2026-12-09)").noteIds).toEqual([ "child" ]);
     });
 
     it("misses no note that has a reminder, through the hidden root and around saved searches",
@@ -125,7 +127,7 @@ describe("which notes", () => {
             makeRelation("searchTaker", "template", "search", T0);
 
             expect(findByReminder("2026-12-09")).toEqual([ "clone", "searchTaker" ]);
-            expect(find("note.reminder = 2026-12-09", { includeHiddenNotes: true }).noteIds)
+            expect(find("note.hasReminderFor(2026-12-09)", { includeHiddenNotes: true }).noteIds)
                 .toEqual([ "clone", "searchTaker" ]);
         });
 
@@ -216,7 +218,7 @@ describe("what does not count", () => {
     it("finds an answered occurrence, one before effectiveSince, and with the category off", () => {
         reminderNote("dismissed", "2026-12-09 14:30");
         const key = getReminderKey({
-            anchorId: null, start: "2026-12-09T14:30", recurrence: null,
+            reminderClass: "reminder", anchorId: null, start: "2026-12-09T14:30", recurrence: null,
             leadTime: { days: 0, minutes: 0 }, end: null
         });
         const answeredMs = Date.UTC(2026, 11, 9, 12, 31);
@@ -242,12 +244,12 @@ describe("what does not count", () => {
         reminderNote("birthday", "2026-12-09 notifyBeforeStart=1d");
         setOption("reminderAllDayTime", "18:00");
 
-        expect(find("note.reminder = 2026-12-08 18:00").noteIds).toEqual([ "birthday" ]);
-        expect(find("note.reminder = 2026-12-08 09:00").noteIds).toEqual([]);
+        expect(find("note.hasReminderFor(2026-12-08 18:00)").noteIds).toEqual([ "birthday" ]);
+        expect(find("note.hasReminderFor(2026-12-08 09:00)").noteIds).toEqual([]);
 
         // Without the option, a reminder without a time is at 09:00.
         delete becca.options.reminderAllDayTime;
-        expect(find("note.reminder = 2026-12-08 09:00").noteIds).toEqual([ "birthday" ]);
+        expect(find("note.hasReminderFor(2026-12-08 09:00)").noteIds).toEqual([ "birthday" ]);
     });
 });
 
@@ -269,36 +271,42 @@ describe("with the rest of the search", () => {
     });
 
     it("combines with and, or, a group, not() and full text", () => {
-        expect(find("note.reminder = 2026-12-09 and #x").noteIds).toEqual([ "weeklyMeeting" ]);
-        expect(find("#x and note.reminder = 2026-12-09").noteIds).toEqual([ "weeklyMeeting" ]);
-        expect(find("note.reminder = 2026-12-09 or #x").noteIds)
+        expect(find("note.hasReminderFor(2026-12-09) and #x").noteIds)
+            .toEqual([ "weeklyMeeting" ]);
+        expect(find("#x and note.hasReminderFor(2026-12-09)").noteIds)
+            .toEqual([ "weeklyMeeting" ]);
+        expect(find("note.hasReminderFor(2026-12-09) #x").noteIds).toEqual([ "weeklyMeeting" ]);
+        expect(find("note.hasReminderFor(2026-12-09) or #x").noteIds)
             .toEqual([ "call", "plain", "weeklyMeeting" ]);
-        expect(find("(note.reminder = 2026-12-09 10:00 or note.reminder = 2026-12-09 11:00) and #x")
-            .noteIds).toEqual([ "weeklyMeeting" ]);
-        expect(find("#x and not(note.reminder = 2026-12-09)").noteIds).toEqual([ "plain" ]);
-        expect(find("meeting note.reminder = 2026-12-09").noteIds).toEqual([ "weeklyMeeting" ]);
+        expect(find("(note.hasReminderFor(2026-12-09 10:00) "
+            + "or note.hasReminderFor(2026-12-09 11:00)) and #x").noteIds)
+            .toEqual([ "weeklyMeeting" ]);
+        expect(find("#x and not(note.hasReminderFor(2026-12-09))").noteIds).toEqual([ "plain" ]);
+        expect(find("meeting note.hasReminderFor(2026-12-09)").noteIds)
+            .toEqual([ "weeklyMeeting" ]);
     });
 
     it("follows relations and traversals to the notes that have the reminder", () => {
-        expect(find("~event.reminder = 2026-12-09").noteIds).toEqual([ "pointer" ]);
-        expect(find("note.parents.reminder = 2026-12-09").noteIds).toEqual([ "child" ]);
-        expect(find("note.children.reminder = 2026-12-09").noteIds).toEqual([ "parent", "work" ]);
+        expect(find("~event.hasReminderFor(2026-12-09)").noteIds).toEqual([ "pointer" ]);
+        expect(find("note.parents.hasReminderFor(2026-12-09)").noteIds).toEqual([ "child" ]);
+        expect(find("note.children.hasReminderFor(2026-12-09)").noteIds)
+            .toEqual([ "parent", "work" ]);
         // A subtree includes its own root, so `ancestors` finds the notes themselves too.
-        expect(find("note.ancestors.reminder = 2026-12-09").noteIds)
+        expect(find("note.ancestors.hasReminderFor(2026-12-09)").noteIds)
             .toEqual([ "call", "child", "grandchild", "weeklyMeeting" ]);
         expect(find("note.labels.reminder = off").noteIds).toEqual([ "offNote" ]);
     });
 
     it("keeps orderBy, limit and a fast search", () => {
-        const ordered = find("note.reminder = 2026-12-09 orderBy note.title desc limit 1");
+        const ordered = find("note.hasReminderFor(2026-12-09) orderBy note.title desc limit 1");
         expect(ordered).toEqual({ noteIds: [ "weeklyMeeting" ], error: null });
-        expect(find("note.reminder = 2026-12-09", { fastSearch: true }).noteIds)
+        expect(find("note.hasReminderFor(2026-12-09)", { fastSearch: true }).noteIds)
             .toEqual([ "call", "weeklyMeeting" ]);
     });
 
     it("keeps the parameters of a search: the quick search, an ancestor, an order and a limit",
         () => {
-            const day = "note.reminder = 2026-12-09";
+            const day = "note.hasReminderFor(2026-12-09)";
             expect(find(day, { fuzzyAttributeSearch: true }).noteIds)
                 .toEqual([ "call", "weeklyMeeting" ]);
             expect(find(day, { ancestorNoteId: "work" }).noteIds).toEqual([ "weeklyMeeting" ]);
@@ -308,23 +316,26 @@ describe("with the rest of the search", () => {
 
     it("finds nothing for a saved search in error, and gives its error", () => {
         makeNote("saved", { type: "search" });
-        makeLabel("saved", "searchString", "note.reminder = 2026-02-30", T0);
+        makeLabel("saved", "searchString", "note.hasReminderFor(2026-02-30)", T0);
 
         const saved = searchService.searchFromNote(becca.getNoteOrThrow("saved"));
         expect(saved.searchResultNoteIds).toEqual([]);
-        expect(saved.error).toBe(ERRORS.range("2026-02-30"));
+        expect(saved.error).toBe(ERRORS.dates("2026-02-30"));
     });
 
-    it("reads the operand in every form: quoted, either arrow, any spacing and case", () => {
+    it("reads the dates in every form: quoted, either arrow, any spacing and case", () => {
         const expected = [ "call", "weeklyMeeting" ];
         for (const query of [
-            "note.reminder = 2026-12-08 -> 2026-12-09",
-            "note.reminder = \"2026-12-08 -> 2026-12-09\"",
-            "note.reminder = 2026-12-08→2026-12-09", "note.reminder=2026-12-08->2026-12-09",
-            "NOTE.REMINDER = 2026-12-08 → 2026-12-09",
-            "note.reminder = '2026-12-08'->'2026-12-09'",
-            "note.reminder = 2026-12-09 09:00 -> 11:00", "note.reminder = 2026-12-09T10:00->11:00",
-            "=note.reminder = 2026-12-08 -> 2026-12-09"
+            "note.hasReminderFor(2026-12-08 -> 2026-12-09)",
+            "note.hasReminderFor(\"2026-12-08 -> 2026-12-09\")",
+            "note.hasReminderFor(2026-12-08→2026-12-09)",
+            "note.hasReminderFor(2026-12-08->2026-12-09)",
+            "NOTE.HASREMINDERFOR(2026-12-08 → 2026-12-09)",
+            "note.hasReminderFor('2026-12-08'->'2026-12-09')",
+            "note.hasReminderFor ( 2026-12-08\n-> 2026-12-09 )",
+            "note.hasReminderFor(2026-12-09 09:00 -> 11:00)",
+            "note.hasReminderFor(2026-12-09T10:00->11:00)",
+            "=note.hasReminderFor(2026-12-08 -> 2026-12-09)"
         ]) {
             expect(find(query), query).toEqual({ noteIds: expected, error: null });
         }
@@ -338,14 +349,15 @@ describe("the clock", () => {
         reminderNote("nextWeek", "2026-12-12");
         reminderNote("lastMonth", "2026-11-30 23:59");
 
-        expect(find("note.reminder = TODAY").noteIds).toEqual([ "today" ]);
+        expect(find("note.hasReminderFor(TODAY)").noteIds).toEqual([ "today" ]);
         // A quoted keyword still names today: a range has no text to compare.
-        expect(find("note.reminder = \"today\"").noteIds).toEqual([ "today" ]);
-        expect(find("note.reminder = today -> today + 6").noteIds).toEqual([ "nextWeek", "today" ]);
-        expect(find("note.reminder = MONTH").noteIds).toEqual([ "nextWeek", "today" ]);
-        expect(find("note.reminder = TODAY+1").noteIds).toEqual([]);
-        expect(find("note.reminder = NOW -> 18:00").noteIds).toEqual([ "today" ]);
-        expect(find("note.reminder = MONTH-1").noteIds).toEqual([ "lastMonth" ]);
+        expect(find("note.hasReminderFor(\"today\")").noteIds).toEqual([ "today" ]);
+        expect(find("note.hasReminderFor(today -> today + 6)").noteIds)
+            .toEqual([ "nextWeek", "today" ]);
+        expect(find("note.hasReminderFor(MONTH)").noteIds).toEqual([ "nextWeek", "today" ]);
+        expect(find("note.hasReminderFor(TODAY+1)").noteIds).toEqual([]);
+        expect(find("note.hasReminderFor(NOW -> 18:00)").noteIds).toEqual([ "today" ]);
+        expect(find("note.hasReminderFor(MONTH-1)").noteIds).toEqual([ "lastMonth" ]);
     });
 });
 
@@ -362,24 +374,23 @@ describe("a query in error", () => {
         makeRelation("pointer", "event", "target", T0);
     });
 
-    it("finds no note for every refusal of the comparison, with its text", () => {
+    it("finds no note for every refusal of the function, with its text", () => {
         const rows: [ string, string ][] = [
-            [ "note.reminder", ERRORS.operator ],
-            [ "note.reminder >= TODAY", ERRORS.operator ],
-            [ "note.reminder != TODAY", ERRORS.operator ],
-            [ "note.reminder *=* x", ERRORS.operator ],
-            [ "note.reminder TODAY", ERRORS.operator ],
-            [ "note.reminder =", ERRORS.missing ],
-            [ "note.reminder = #x", ERRORS.missing ],
-            [ "note.reminder = tomorrow", ERRORS.range("TOMORROW") ],
-            [ "note.reminder = 2026-02-30", ERRORS.range("2026-02-30") ],
-            [ "note.reminder = TODAY meeting", ERRORS.range("TODAY MEETING") ],
-            [ "#scope and not(note.reminder = 2026-02-30)", ERRORS.range("2026-02-30") ],
-            [ "#scope or note.reminder = 2026-02-30", ERRORS.range("2026-02-30") ],
-            [ "note.reminder = 2026-12-09 -> 2026-12-01",
+            [ "note.hasReminderFor", ERRORS.notCalled ],
+            [ "note.hasReminderFor = TODAY", ERRORS.notCalled ],
+            [ "note.hasReminderFor >= TODAY", ERRORS.notCalled ],
+            [ "note.hasReminderFor TODAY", ERRORS.notCalled ],
+            [ "note.hasReminderFor()", ERRORS.missing ],
+            [ "note.hasReminderFor(\"\")", ERRORS.missing ],
+            [ "note.hasReminderFor(tomorrow)", ERRORS.dates("TOMORROW") ],
+            [ "note.hasReminderFor(2026-02-30)", ERRORS.dates("2026-02-30") ],
+            [ "note.hasReminderFor(TODAY meeting)", ERRORS.dates("TODAY MEETING") ],
+            [ "#scope and not(note.hasReminderFor(2026-02-30))", ERRORS.dates("2026-02-30") ],
+            [ "#scope or note.hasReminderFor(2026-02-30)", ERRORS.dates("2026-02-30") ],
+            [ "note.hasReminderFor(2026-12-09 -> 2026-12-01)",
                 ERRORS.endBeforeStart("2026-12-09 -> 2026-12-01") ],
-            [ "~event.reminder = 2026-02-30", ERRORS.range("2026-02-30") ],
-            [ "note.parents.reminder = 2026-02-30", ERRORS.range("2026-02-30") ]
+            [ "~event.hasReminderFor(2026-02-30)", ERRORS.dates("2026-02-30") ],
+            [ "note.parents.hasReminderFor(2026-02-30)", ERRORS.dates("2026-02-30") ]
         ];
         for (const [ query, error ] of rows) {
             expect(find(query), query).toEqual({ noteIds: [], error });
@@ -388,26 +399,25 @@ describe("a query in error", () => {
         }
     });
 
-    it("finds no note for an error elsewhere in a query that compares the property", () => {
+    it("finds no note for an error elsewhere in a query that calls the function", () => {
         const rows: [ string, string ][] = [
-            [ "#scope and not(note.reminder = TODAY", ERRORS.brackets ],
-            [ "#scope and (note.reminder = TODAY", ERRORS.brackets ],
-            [ "note.foo = 1 and note.reminder = TODAY", "Unrecognized note property \"foo\"" ],
-            [ "note.reminder = TODAY and note.foo = 1", "Unrecognized note property \"foo\"" ],
-            [ "note.reminder = TODAY or note.content >= x", "operator >= given" ],
-            [ "#scope and note.relations.labels.reminder = 2026-02-30",
-                ERRORS.range("2026-02-30") ],
-            [ "#scope and note.relations.relations.reminder = 2026-02-30",
-                ERRORS.range("2026-02-30") ],
-            [ "#scope and note.\"reminder\" = 2026-02-30", ERRORS.range("2026-02-30") ],
-            [ "#scope and note.reminder = TODAY orderBy note.reminder",
-                "Unrecognized property specifier reminder" ],
-            [ "note.labels.limit = x and note.foo = 1 and note.reminder = TODAY",
+            [ "#scope and not(note.hasReminderFor(TODAY)", ERRORS.brackets ],
+            [ "#scope and (note.hasReminderFor(TODAY", ERRORS.brackets ],
+            [ "note.foo = 1 and note.hasReminderFor(TODAY)", "Unrecognized note property \"foo\"" ],
+            [ "note.hasReminderFor(TODAY) and note.foo = 1", "Unrecognized note property \"foo\"" ],
+            [ "note.hasReminderFor(TODAY) or note.content >= x", "operator >= given" ],
+            [ "#scope and note.relations.labels.hasReminderFor(2026-02-30)",
+                ERRORS.dates("2026-02-30") ],
+            [ "#scope and note.relations.relations.hasReminderFor(2026-02-30)",
+                ERRORS.dates("2026-02-30") ],
+            [ "#scope and note.\"hasReminderFor\"(2026-02-30)", ERRORS.dates("2026-02-30") ],
+            [ "#scope and note.hasReminderFor(TODAY) orderBy note.hasReminderFor",
+                "Unrecognized property specifier hasreminderfor" ],
+            [ "note.labels.limit = x and note.foo = 1 and note.hasReminderFor(TODAY)",
                 "Unrecognized note property \"foo\"" ],
-            [ "note.labels.orderby = x and note.foo = 1 and note.reminder = TODAY",
+            [ "note.labels.orderby = x and note.foo = 1 and note.hasReminderFor(TODAY)",
                 "Unrecognized note property \"foo\"" ],
-            [ "#scope and note.reminder→TODAY", "Unrecognized note property \"reminder→today\"" ],
-            [ "note.reminder = TODAY and not()", ERRORS.emptyNot ]
+            [ "note.hasReminderFor(TODAY) and not()", ERRORS.emptyNot ]
         ];
         for (const [ query, error ] of rows) {
             const { noteIds, error: reported } = find(query);
@@ -417,11 +427,12 @@ describe("a query in error", () => {
         }
     });
 
-    it("keeps what a query without the comparison returns, error and notes", () => {
-        becca.getNoteOrThrow("target").title = "note.reminder = TODAY";
+    it("keeps what a query without the function returns, error and notes", () => {
+        becca.getNoteOrThrow("target").title = "note.hasReminderFor(TODAY)";
         const everyNote = [ "due", "pointer", "root", "scoped", "scopedDue", "target" ];
-        expect(find("#scope orderBy note.reminder")).toEqual({
-            noteIds: [ "scoped", "scopedDue" ], error: "Unrecognized property specifier reminder"
+        expect(find("#scope orderBy note.hasReminderFor")).toEqual({
+            noteIds: [ "scoped", "scopedDue" ],
+            error: "Unrecognized property specifier hasreminderfor"
         });
         expect(find("#scope and (#x")).toEqual({ noteIds: everyNote, error: ERRORS.brackets });
         // An empty `not()` keeps its notes and reports its error.
@@ -429,35 +440,37 @@ describe("a query in error", () => {
         const labelled = find("note.labels.reminder = off and note.foo = 1");
         expect(labelled.noteIds).toEqual(everyNote);
         expect(labelled.error).toContain("Unrecognized note property \"foo\"");
-        expect(find("\"note.reminder = TODAY\"")).toEqual({ noteIds: [ "target" ], error: null });
+        expect(find("\"note.hasReminderFor(TODAY)\""))
+            .toEqual({ noteIds: [ "target" ], error: null });
     });
 
-    it("refuses the property where a filter limits the notes that the query can read", () => {
+    it("refuses the function where a filter limits the notes that the query can read", () => {
         const filtered: SearchParams = { noteFilter: () => true };
         for (const query of [
-            "#scope and not(note.reminder = TODAY)", "#scope or note.reminder = TODAY",
-            "note.reminder = TODAY", "#scope and note.relations.labels.reminder = TODAY"
+            "#scope and not(note.hasReminderFor(TODAY))", "#scope or note.hasReminderFor(TODAY)",
+            "note.hasReminderFor(TODAY)", "note.hasReminderFor()", "note.hasReminderFor(tomorrow)",
+            "#scope and note.relations.labels.hasReminderFor(TODAY)"
         ]) {
             expect(find(query, filtered), query)
                 .toEqual({ noteIds: [], error: ERRORS.notAvailable });
             expect(searchService.searchNotes(query, filtered), query).toEqual([]);
         }
-        expect(find("#scope and (note.reminder = TODAY", filtered))
+        expect(find("#scope and (note.hasReminderFor(TODAY", filtered))
             .toEqual({ noteIds: [], error: ERRORS.brackets });
         // The share's lint route validates without the filter.
-        expect(searchService.validateSearchQuery("note.reminder = TODAY")).toBeNull();
+        expect(searchService.validateSearchQuery("note.hasReminderFor(TODAY)")).toBeNull();
     });
 
-    it("counts each comparison of the property, and the errors of its own query", () => {
+    it("counts each call of the function, and the errors of its own query", () => {
         const context = new SearchContext();
         searchService.findResultsWithQuery(
-            "note.reminder = TODAY and note.parents.reminder = TODAY", context);
+            "note.hasReminderFor(TODAY) and note.parents.hasReminderFor(TODAY)", context);
         expect([ context.strictClauseCount, context.errorCount ]).toEqual([ 2, 0 ]);
 
         searchService.findResultsWithQuery("note.foo = 1", context);
         expect([ context.strictClauseCount, context.errorCount ]).toEqual([ 2, 1 ]);
         // The error of an earlier query refuses nothing, and `getError()` keeps the first one.
-        expect(ids(searchService.findResultsWithQuery("note.reminder = TODAY", context)))
+        expect(ids(searchService.findResultsWithQuery("note.hasReminderFor(TODAY)", context)))
             .toEqual([ "due", "pointer", "scopedDue" ]);
         expect(context.getError()).toContain("Unrecognized note property \"foo\"");
     });
@@ -474,11 +487,11 @@ describe("one state per query", () => {
         vi.useFakeTimers({ now: new Date(2026, 11, 6, 10, 15), toFake: [ "Date" ] });
     });
 
-    it("reads the candidates once, for every comparison and every relation", () => {
+    it("reads the candidates once, for every call and every relation", () => {
         const reads = vi.spyOn(becca, "findAttributes");
         const context = new SearchContext({ debug: true });
         const found = searchService.findResultsWithQuery(
-            "note.reminder = MONTH and not(note.reminder = TODAY)", context);
+            "note.hasReminderFor(MONTH) and not(note.hasReminderFor(TODAY))", context);
         expect(ids(found)).toEqual([ "month" ]);
         expect(countReminderReads(reads)).toBe(1);
         const comparisons = findComparisons(readDebugExpression(context));
@@ -490,19 +503,19 @@ describe("one state per query", () => {
         expect(debugOutput).toContain("\"reminders\":{}");
 
         reads.mockClear();
-        expect(find("~event.reminder = TODAY").noteIds).toEqual([ "a", "b" ]);
+        expect(find("~event.hasReminderFor(TODAY)").noteIds).toEqual([ "a", "b" ]);
         expect(countReminderReads(reads)).toBe(1);
     });
 
     it("reads nothing for an empty input", () => {
         const reads = vi.spyOn(becca, "findAttributes");
-        expect(find("#nothing and note.reminder = TODAY").noteIds).toEqual([]);
+        expect(find("#nothing and note.hasReminderFor(TODAY)").noteIds).toEqual([]);
         expect(countReminderReads(reads)).toBe(0);
     });
 
     it("answers a second run as the first, as a progressive search runs it", () => {
         const context = new SearchContext({ debug: true });
-        expect(ids(searchService.findResultsWithQuery("note.reminder = TODAY", context)))
+        expect(ids(searchService.findResultsWithQuery("note.hasReminderFor(TODAY)", context)))
             .toEqual([ "today" ]);
         const expression = readDebugExpression(context);
         becca.getNoteOrThrow("today").getOwnedLabels("reminder")[0].value = "2026-12-07";
@@ -511,7 +524,7 @@ describe("one state per query", () => {
         const again = expression.execute(becca.getAllNoteSet(), {}, context);
         expect(again.notes.map(({ noteId }) => noteId)).toEqual([ "today" ]);
         expect(reads).not.toHaveBeenCalled();
-        expect(find("note.reminder = TODAY").noteIds).toEqual([]);
+        expect(find("note.hasReminderFor(TODAY)").noteIds).toEqual([]);
     });
 
     it("reads the clock once", () => {
@@ -522,12 +535,14 @@ describe("one state per query", () => {
     it("keeps, for a query, the occurrence of each reminder of the notes that match", () => {
         reminderNote("dentist", "2026-12-09 14:30");
         reminderNote("later", "2026-12-20");
-        const parsed = parseReminderRange("2026-12-09", readProcessClock());
+        const parsed = parseDateRange("2026-12-09", readProcessClock());
         if (!("range" in parsed)) {
             throw new Error("The range does not read.");
         }
-        const expression = new ReminderComparisonExp(parsed.range, new ReminderQueryState(),
-            { includeDismissed: true, includeAdvanceNotification: false, startsAfter: null });
+        const expression = new ReminderComparisonExp(parsed.range, new ReminderQueryState(), {
+            reminderClass: null,
+            query: { includeDismissed: true, includeAdvanceNotification: false, startsAfter: null }
+        });
         const matched = expression.execute(becca.getAllNoteSet());
         expect(matched.notes.map(({ noteId }) => noteId)).toEqual([ "dentist" ]);
         expect(expression.getFound("dentist").map(({ definition, isDismissed }) =>
@@ -537,14 +552,14 @@ describe("one state per query", () => {
 
     it("gives a context used for a second query a new state", () => {
         const context = new SearchContext();
-        expect(ids(searchService.findResultsWithQuery("note.reminder = TODAY", context)))
+        expect(ids(searchService.findResultsWithQuery("note.hasReminderFor(TODAY)", context)))
             .toEqual([ "today" ]);
         becca.getNoteOrThrow("today").getOwnedLabels("reminder")[0].value = "2026-12-07";
-        expect(ids(searchService.findResultsWithQuery("note.reminder = TODAY", context)))
+        expect(ids(searchService.findResultsWithQuery("note.hasReminderFor(TODAY)", context)))
             .toEqual([]);
 
         vi.setSystemTime(new Date(2026, 11, 7, 10, 15));
-        expect(ids(searchService.findResultsWithQuery("note.reminder = TODAY", context)))
+        expect(ids(searchService.findResultsWithQuery("note.hasReminderFor(TODAY)", context)))
             .toEqual([ "today" ]);
     });
 });
@@ -561,10 +576,10 @@ function find(query: string, params: SearchParams = {}) {
  * and that every note with a reminder is a candidate.
  */
 function findByReminder(operand: string) {
-    const { noteIds, error } = find(`note.reminder = ${operand}`);
+    const { noteIds, error } = find(`note.hasReminderFor(${operand})`);
     expect(error, operand).toBeNull();
 
-    const parsed = parseReminderRange(operand, readProcessClock());
+    const parsed = parseDateRange(operand, readProcessClock());
     if (!("range" in parsed)) {
         throw new Error(`${operand} is a range.`);
     }
@@ -623,7 +638,7 @@ function readDebugExpression(context: SearchContext) {
     return info.expression;
 }
 
-/** The comparisons of `reminder` in an expression tree. */
+/** The `ReminderComparisonExp` nodes of an expression tree. */
 function findComparisons(root: object): ReminderComparisonExp[] {
     const found: ReminderComparisonExp[] = [];
     const pending: unknown[] = [ root ];

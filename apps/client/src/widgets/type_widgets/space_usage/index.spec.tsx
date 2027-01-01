@@ -12,8 +12,11 @@ const mocks = vi.hoisted(() => ({
     /** The token the page last asked each view to measure at. */
     overviewToken: undefined as number | undefined,
     browseToken: undefined as number | undefined,
-    reportBrowseLoading: undefined as ((loading: boolean) => void) | undefined
+    reportBrowseLoading: undefined as ((loading: boolean) => void) | undefined,
+    showCleanupDialog: vi.fn<() => Promise<number | null>>()
 }));
+
+vi.mock("./cleanup_dialog", () => ({ showCleanupDialog: mocks.showCleanupDialog }));
 
 vi.mock("../../react/use_fetch", () => ({
     useFetch: (_url: string, refreshToken: number) => {
@@ -175,6 +178,22 @@ describe("SpaceUsage page", () => {
         // Browse measures a different endpoint, so it needs the same signal to follow along.
         expect(mocks.overviewToken).toBe(initialToken + 1);
         expect(mocks.browseToken).toBe(initialToken + 1);
+    });
+
+    it("takes a fresh reading once a cleanup has run, and none for a dismissed one", async () => {
+        mocks.overview = OVERVIEW;
+        const probe = renderPage();
+        const initialToken = mocks.overviewToken ?? 0;
+        const cleanUp = async (reclaimed: number | null) => {
+            mocks.showCleanupDialog.mockResolvedValueOnce(reclaimed);
+            probe.querySelector<HTMLButtonElement>(".space-usage-cleanup")?.click();
+            await flushRender();
+            return (mocks.overviewToken ?? 0) - initialToken;
+        };
+
+        expect(await cleanUp(null)).toBe(0);
+        // A run that gave nothing back can still have erased notes.
+        expect(await cleanUp(0)).toBe(1);
     });
 
     it("keeps the refresh button out while a reading is being taken", () => {

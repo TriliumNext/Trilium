@@ -15,12 +15,13 @@ const pendingEntities = new Set<BNote | BAttachment>();
  *
  * Listens to the `blobs` change that `_setContent()` emits whenever a note or attachment gets other
  * content, whichever route stored it. OCR runs on the next turn, after the transaction that stored
- * the content, and once per entity: `createNewNote()` emits the change a second time.
+ * the content, and once per entity: `createNewNote()` emits the change a second time. The option is
+ * missing while `createInitialDatabase()` stores the root note.
  */
 export function registerOcrHandlers() {
     events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
         if (entityName !== "blobs" || !(entity instanceof BNote || entity instanceof BAttachment)
-            || !optionService.getOptionBool("ocrAutoProcessImages")) {
+            || optionService.getOptionOrNull("ocrAutoProcessImages") !== "true") {
             return;
         }
 

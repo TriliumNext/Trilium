@@ -5,7 +5,7 @@ function mapNoteToPojo(note: BNote) {
     return {
         noteId: note.noteId,
         isProtected: note.isProtected,
-        title: note.getTitleOrProtected(),
+        title: note.isProtected ? "[protected]" : note.title,
         type: note.type,
         mime: note.mime,
         blobId: note.blobId,
@@ -52,7 +52,7 @@ function mapAttachmentToPojo(attachment: BAttachment) {
         ownerId: attachment.ownerId,
         role: attachment.role,
         mime: attachment.mime,
-        title: attachment.getTitleOrProtected(),
+        title: attachment.isProtected ? "[protected]" : attachment.title,
         position: attachment.position,
         blobId: attachment.blobId,
         dateModified: attachment.dateModified,

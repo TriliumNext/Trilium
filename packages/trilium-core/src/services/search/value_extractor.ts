@@ -36,12 +36,16 @@ export const PROP_MAPPING: Record<string, string> = {
 
 interface SearchContext {
     dbLoadNeeded: boolean;
+    /** Whether the search can read a note. */
+    canRead(note: BNote): boolean;
 }
 
 class ValueExtractor {
     private propertyPath: string[];
+    private searchContext: SearchContext;
 
     constructor(searchContext: SearchContext, propertyPath: string[]) {
+        this.searchContext = searchContext;
         this.propertyPath = propertyPath.map((pathEl) => pathEl.toLowerCase());
 
         if (this.propertyPath[0].startsWith("#")) {
@@ -85,12 +89,22 @@ class ValueExtractor {
         }
     }
 
+    /**
+     * The search context holds the debug info that holds this extractor,
+     * so serializing the extractor would loop. Expose only the path.
+    */
+    toJSON() {
+        return { propertyPath: this.propertyPath };
+    }
+
     extract(note: BNote) {
         let cursor: BNote | null = note;
 
         let i: number = 0;
 
         const cur = () => this.propertyPath[i];
+        const canRead = (candidate: BNote | null | undefined) =>
+            !!candidate && this.searchContext.canRead(candidate);
 
         for (i = 0; i < this.propertyPath.length; i++) {
             if (!cursor) {
@@ -102,18 +116,19 @@ class ValueExtractor {
 
                 const attr = cursor.getAttributeCaseInsensitive("label", cur());
 
-                return attr ? attr.value : null;
+                return attr && canRead(attr.note) ? attr.value : null;
             }
 
             if (cur() === "relations") {
                 i++;
 
                 const attr = cursor.getAttributeCaseInsensitive("relation", cur());
-                cursor = attr?.targetNote || null;
+                const target = canRead(attr?.note) ? attr?.targetNote : null;
+                cursor = target && canRead(target) ? target : null;
             } else if (cur() === "parents") {
-                cursor = cursor.parents[0];
+                cursor = cursor.parents.find(canRead) ?? null;
             } else if (cur() === "children") {
-                cursor = cursor.children[0];
+                cursor = cursor.children.find(canRead) ?? null;
             } else if (cur() === "random") {
                 return Math.random().toString(); // string is expected for comparison
             } else if (cur() in PROP_MAPPING) {

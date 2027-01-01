@@ -299,6 +299,12 @@ describe("buildExportMenuItems", () => {
             "header:export.export_type_single",
             "Python .py"
         ]);
+
+        // An imported note can hold code in a language that the app does not know.
+        buildNote({ id: "exportOdd", title: "Odd", type: "code", mime: "text/x-odd",
+            children: [ { id: "exportOddChild", title: "Child" } ] });
+        expect((menuFor("exportOdd").items ?? []).map(describeRow).at(-1))
+            .toMatch(/^export\.format_original_name/);
     });
 
     it("offers a mind map as its file and as SVG and PNG pictures", () => {
@@ -319,6 +325,8 @@ describe("buildExportMenuItems", () => {
         mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportMindMap" } };
         click(pngRow);
         expect(mocks.triggerEvent).toHaveBeenLastCalledWith("exportPng", { ntxId: "tab1" });
+        click(svgRow);
+        expect(mocks.triggerEvent).toHaveBeenLastCalledWith("exportSvg", { ntxId: "tab1" });
 
         mocks.activeContext = null;
         vi.spyOn(mindMap, "getAttachments").mockResolvedValue([

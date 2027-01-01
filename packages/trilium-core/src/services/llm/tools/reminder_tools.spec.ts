@@ -1,4 +1,5 @@
 import * as shorthand from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../../becca/becca.js";
@@ -28,7 +29,6 @@ import {
 } from "../../reminders/answers.js";
 import { buildCapNotice, REMINDER_PRODUCER } from "../../reminders/payload.js";
 import { readState } from "../../reminders/state.js";
-import { parseReminderTag } from "../../reminders/tags.js";
 import { getSql } from "../../sql/index.js";
 import { toolKind } from "./index.js";
 import { reminderTools } from "./reminder_tools.js";
@@ -67,8 +67,7 @@ beforeEach(() => {
         clearTables(TABLES);
     }));
     setOptions({ reminderTimeZone: ZONE, reminderAllDayTime: "09:00",
-        reminderDefaultSnooze: "10m", notificationDisabledCategories: "[]",
-        formattingLocale: "" });
+        notificationDisabledCategories: "[]", formattingLocale: "" });
     becca.notifications = {};
     becca.notificationMarks = {};
     becca.notificationPrivateTexts = {};
@@ -89,7 +88,7 @@ describe("get_reminder_settings", () => {
     it("gives the minute and the weekday in the zone, with the settings", () => {
         expect(call("get_reminder_settings")).toEqual({ date: "2026-12-14", time: "09:20",
             weekday: "Monday", timeZone: ZONE, isTimeZoneSet: true, allDayTime: "09:00",
-            defaultSnoozeMinutes: 10, areRemindersOn: true });
+            areRemindersOn: true });
         // 22:30 UTC is past midnight in the zone.
         vi.setSystemTime(Date.UTC(2026, 11, 14, 22, 30));
         expect(call("get_reminder_settings")).toMatchObject({ date: "2026-12-15",
@@ -97,10 +96,10 @@ describe("get_reminder_settings", () => {
 
         vi.setSystemTime(NOW);
         setOptions({ reminderTimeZone: "", reminderAllDayTime: "08:30",
-            reminderDefaultSnooze: "1d", notificationDisabledCategories: "[\"reminder\"]" });
+            notificationDisabledCategories: "[\"reminder\"]" });
         expect(call("get_reminder_settings")).toEqual({ date: "2026-12-14", time: "07:20",
             weekday: "Monday", timeZone: "UTC", isTimeZoneSet: false, allDayTime: "08:30",
-            defaultSnoozeMinutes: 1440, areRemindersOn: false });
+            areRemindersOn: false });
         setOptions({ reminderTimeZone: "Mars/Olympus" });
         expect(call("get_reminder_settings"))
             .toMatchObject({ timeZone: "UTC", isTimeZoneSet: false });
@@ -108,7 +107,7 @@ describe("get_reminder_settings", () => {
         // A database without the options has their defaults.
         vi.spyOn(optionService, "getOptionOrNull").mockReturnValue(null);
         expect(call("get_reminder_settings")).toMatchObject({ timeZone: "UTC",
-            allDayTime: "09:00", defaultSnoozeMinutes: 10, areRemindersOn: true });
+            allDayTime: "09:00", areRemindersOn: true });
     });
 });
 
@@ -248,10 +247,12 @@ describe("get_pending_reminders", () => {
                 timeZone: ZONE,
                 areRemindersOn: true,
                 waiting: [ { id: dentistCard.id, raisedAt: "2026-12-14 07:00:00.000Z",
-                    noteId: dentist.noteId, title: "Dentist", description: "Call the dentist",
+                    noteId: dentist.noteId, title: "Dentist", class: "reminder",
+                    description: "Call the dentist",
                     date: "2026-12-14", time: "09:00", notifyBefore: "start",
                     followsEvent: false, asksForReschedule: false, snoozeMinutes: 10 } ],
-                snoozed: [ { noteId: bill.noteId, title: "Bill", description: "Pay the bill",
+                snoozed: [ { noteId: bill.noteId, title: "Bill", class: "reminder",
+                    description: "Pay the bill",
                     date: "2026-12-14", time: "09:00", until: "2026-12-14 10:20" } ]
             });
         });
@@ -809,6 +810,139 @@ describe("the notifications about the start and the end", () => {
             return first.isCopyable;
         });
         expect(copyable).toEqual([ ...heads.map(([ , isCopyable ]) => isCopyable), true ]);
+    });
+});
+
+describe("the due dates of tasks", () => {
+    /** A task due on 14 December at 09:00 that notifies, with other labels. */
+    const createTask = (labels: readonly LabelSpec[] = []) => createNote([ [ "due", "" ],
+        [ "dueDate", "2026-12-14" ], ...labels ], { title: "Invoice" });
+
+    it("are written by both creating tools, listed with their class, and found alone", () => {
+        const report = createNote([], { title: "Report" });
+        const created = call("create_reminder", { noteId: report, class: "due",
+            startDate: "2026-12-18", description: "Second draft" });
+        expect(created).toMatchObject({ success: true, class: "due", outlook: "scheduled",
+            definition: `due:${report}@2026-12-18 | Second draft`, followsEvent: false,
+            isCopyable: true });
+        expect(created).not.toHaveProperty("isSuppressed");
+        expect(created).not.toHaveProperty("endOutlook");
+        call("create_reminder", { noteId: report, startDate: "2026-12-18", startTime: "10:00" });
+
+        const task = createNote([ [ "dueDate", "2026-12-18" ], [ "startDate", "2026-12-18" ],
+            [ "reminder", "" ] ]);
+        const armed = call("create_event_reminder", { noteId: task, class: "due", minutes: 60 });
+        expect(armed).toMatchObject({ success: true, class: "due", definition: `due:${task}`,
+            followsEvent: true, notifyBeforeStartMinutes: 60, outlook: "scheduled" });
+        // The event's own reminder is no notification of the due date.
+        expect(armed.eventReminders.map(({ definition }: ToolResult) => definition))
+            .toEqual([ `due:${task}` ]);
+
+        const classesOf = (filter: object) => call("search_reminders",
+            { range: "2026-12-18", ...filter }).results.map((result: ToolResult) =>
+            result.class ?? "none").sort();
+        expect(classesOf({})).toEqual([ "due", "due", "none", "none" ]);
+        expect(classesOf({ class: "due" })).toEqual([ "due", "due" ]);
+        expect(classesOf({ class: "reminder" })).toEqual([ "none", "none" ]);
+        expect(call("get_note_reminders", { noteId: task }).reminders
+            .map((reminder: ToolResult) => reminder.class)).toEqual([ undefined, "due" ]);
+
+        expect(call("delete_reminder", { definition: `due:${task}` })).toMatchObject({
+            success: true, remainingReminders: [ { definition: `reminder:${task}` } ] });
+        expect(becca.getNoteOrThrow(task).getLabelValue("dueDate")).toBe("2026-12-18");
+    });
+
+    it("take no end, and are refused in the words of a task", () => {
+        const plain = createNote();
+        const event = createNote([ [ "startDate", "2026-12-18" ], [ "endDate", "2026-12-20" ] ]);
+        const optedOut = createNote([ [ "dueDate", "2026-12-18" ] ],
+            { parentNoteId: createNote([ [ "due", "off", true ] ]) });
+        const hourly = createNote([ [ "dueDate", "2026-12-18" ],
+            [ "taskRecurrence", "RRULE:FREQ=HOURLY" ] ]);
+        const rows: [ string, ToolResult, string, string ][] = [
+            [ "create_reminder", { noteId: plain, startDate: "2026-12-18", endDate: "2026-12-20" },
+                "invalid-input", "takes no end" ],
+            [ "create_event_reminder", { noteId: event }, "no-start-date", "#dueDate" ],
+            [ "create_event_reminder", { noteId: optedOut }, "reminder-off", "#due=off" ],
+            [ "create_event_reminder", { noteId: hourly }, "unsupported-rule", "The task" ]
+        ];
+        for (const [ tool, args, code, words ] of rows) {
+            const before = tableState();
+            expect(call(tool, { ...args, class: "due" }), code).toEqual({ code,
+                error: expect.stringContaining(words) });
+            expect(tableState(), code).toEqual(before);
+        }
+        // `updates` names a reminder of the class of the call.
+        const both = createNote([ [ "reminder", "2026-12-18" ], [ "due", "2026-12-18" ] ]);
+        for (const [ args, updates ] of [ [ {}, `due:${both}@2026-12-18` ],
+            [ { class: "due" }, `reminder:${both}@2026-12-18` ] ] as const) {
+            expect(call("create_reminder", { noteId: both, startDate: "2026-12-18",
+                description: "New", updates, ...args })).toMatchObject({ code: "invalid-input" });
+        }
+        expect(call("create_reminder", { noteId: both, startDate: "2026-12-18", class: "due",
+            description: "New", updates: `due:${both}@2026-12-18` }))
+            .toMatchObject({ success: true });
+    });
+
+    it("are listed as pending with their class, also a card whose reminder is gone", () => {
+        const [ waiting, snoozed, gone ] = [ 1, 2, 3 ].map(() => createTask());
+        const [ waitingCard, snoozedCard, goneCard ] = [ waiting, snoozed, gone ].map((noteId) =>
+            raise(becca.getNoteOrThrow(noteId))[0]);
+        expect(call("snooze_reminder", { id: snoozedCard.id, raisedAt: snoozedCard.raisedAt,
+            minutes: 60 })).toMatchObject({ success: true });
+        // The label goes, and the service has not read the note since.
+        getContext().init(() => becca.getNoteOrThrow(gone).removeLabel("due"));
+        const pending = call("get_pending_reminders");
+        expect(new Map(pending.waiting.map((card: ToolResult) => [ card.id, card.class ])))
+            .toEqual(new Map([ [ waitingCard.id, "due" ], [ goneCard.id, null ] ]));
+        expect(pending.waiting.find(({ id }: ToolResult) => id === waitingCard.id))
+            .toMatchObject({ title: "Invoice", description: "Due on Dec 14, 2026.",
+                date: "2026-12-14", followsEvent: true });
+        expect(pending.snoozed).toMatchObject([ { noteId: snoozed, class: "due",
+            until: "2026-12-14 10:20" } ]);
+        expect(call("dismiss_reminder", { id: goneCard.id, raisedAt: goneCard.raisedAt }))
+            .toMatchObject({ success: true, answer: "dismissed" });
+    });
+
+    it("say while a task is closed that nothing shows, and that it does again after", () => {
+        const task = createTask([ [ "taskState", "done" ] ]);
+        const created = call("create_reminder", { noteId: task, startDate: "2026-12-18" });
+        expect(created).toMatchObject({ success: true, isSuppressed: true, outlook: "suppressed" });
+        const armed = call("create_event_reminder", { noteId: createNote([
+            [ "dueDate", "2026-12-18" ], [ "taskState", "cancelled" ] ]), class: "due" });
+        expect(armed).toMatchObject({ isSuppressed: true, outlook: "suppressed" });
+        // A due date that repeats goes on with its next date.
+        const weekly = call("create_event_reminder", { noteId: createNote([
+            [ "dueDate", "2026-12-18" ], [ "taskState", "cancelled" ],
+            [ "taskRecurrence", "RRULE:FREQ=WEEKLY" ] ]), class: "due" });
+        expect(weekly).toMatchObject({ outlook: "scheduled" });
+        expect(weekly).not.toHaveProperty("isSuppressed");
+
+        getContext().init(() => becca.getNoteOrThrow(task).setLabel("taskState", "none"));
+        const listed = call("get_note_reminders", { noteId: task }).reminders;
+        expect(listed.map(({ isSuppressed }: ToolResult) => isSuppressed))
+            .toEqual([ undefined, undefined ]);
+        // A date in the past stays refused on a closed task.
+        const closed = createNote([ [ "taskState", "done" ] ]);
+        expect(call("create_reminder", { noteId: closed, class: "due", startDate: "2026-12-01" }))
+            .toMatchObject({ code: "date-passed" });
+    });
+
+    it("take no answer for a closed task, and no new date from a program", () => {
+        const [ closed, open ] = [ 1, 2 ].map(() => createTask([ [ "due:askForReschedule", "" ] ]));
+        const [ closedCard, openCard ] = [ closed, open ].map((noteId) =>
+            raise(becca.getNoteOrThrow(noteId))[0]);
+        getContext().init(() => becca.getNoteOrThrow(closed).setLabel("taskState", "done"));
+        expect(call("get_pending_reminders").waiting.map(({ id }: ToolResult) => id))
+            .toEqual([ openCard.id ]);
+        for (const tool of [ "snooze_reminder", "dismiss_reminder" ]) {
+            expect(call(tool, { id: closedCard.id, raisedAt: closedCard.raisedAt }), tool)
+                .toMatchObject({ code: "not-waiting" });
+        }
+        expect(call("dismiss_reminder", { id: openCard.id, raisedAt: openCard.raisedAt,
+            newStartDate: "2026-12-20" })).toEqual({ code: "moves-event",
+            error: expect.stringContaining("the due date of a task") });
+        expect(becca.getNoteOrThrow(open).getLabelValue("dueDate")).toBe("2026-12-14");
     });
 });
 

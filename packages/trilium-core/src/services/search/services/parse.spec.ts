@@ -62,8 +62,8 @@ describe("Parser", () => {
             AndExp
         );
 
-        assertIsArchived(rootExp.subExpressions[0]);
-        const labelComparisonExp = expectExpression(rootExp.subExpressions[2], LabelComparisonExp);
+        const labelComparisonExp = expectExpression(rootExp.subExpressions[0], LabelComparisonExp);
+        assertIsArchived(rootExp.subExpressions[1]);
         expect(labelComparisonExp.attributeType).toEqual("label");
         expect(labelComparisonExp.attributeName).toEqual("mylabel");
         expect(labelComparisonExp.comparator).toBeTruthy();
@@ -111,10 +111,8 @@ describe("Parser", () => {
             AndExp
         );
 
-        assertIsArchived(rootExp.subExpressions[0]);
-
-        const andExp = expectExpression(rootExp.subExpressions[2], AndExp);
-        const [firstSub, secondSub] = expectSubexpressions(andExp, LabelComparisonExp, LabelComparisonExp);
+        const [firstSub, secondSub] = expectSubexpressions(rootExp, LabelComparisonExp, LabelComparisonExp);
+        assertIsArchived(rootExp.subExpressions[2]);
 
         expect(firstSub.attributeName).toEqual("first");
         expect(secondSub.attributeName).toEqual("second");
@@ -130,10 +128,8 @@ describe("Parser", () => {
             AndExp
         );
 
-        assertIsArchived(rootExp.subExpressions[0]);
-
-        const andExp = expectExpression(rootExp.subExpressions[2], AndExp);
-        const [firstSub, secondSub] = expectSubexpressions(andExp, LabelComparisonExp, LabelComparisonExp);
+        const [firstSub, secondSub] = expectSubexpressions(rootExp, LabelComparisonExp, LabelComparisonExp);
+        assertIsArchived(rootExp.subExpressions[2]);
 
         expect(firstSub.attributeName).toEqual("first");
         expect(secondSub.attributeName).toEqual("second");
@@ -209,10 +205,11 @@ describe("Parser", () => {
             AndExp
         );
 
-        assertIsArchived(rootExp.subExpressions[0]);
+        const firstSub = expectExpression(rootExp.subExpressions[0], AttributeExistsExp);
+        assertIsArchived(rootExp.subExpressions[1]);
 
-        const andExp = expectExpression(rootExp.subExpressions[2], AndExp);
-        const [firstSub, secondSub, thirdSub] = expectSubexpressions(andExp, AttributeExistsExp, OrExp, AttributeExistsExp);
+        const andExp = expectExpression(rootExp.subExpressions[3], AndExp);
+        const [secondSub, thirdSub] = expectSubexpressions(andExp, OrExp, AttributeExistsExp);
 
         expect(firstSub.attributeName).toEqual("first");
 
@@ -277,7 +274,7 @@ describe("Fuzzy operator parsing (#9426)", () => {
         );
 
         expect(searchContext.error).toBeNull();
-        const labelComparisonExp = expectExpression(rootExp.subExpressions[2], LabelComparisonExp);
+        const labelComparisonExp = expectExpression(rootExp.subExpressions[0], LabelComparisonExp);
         expect(labelComparisonExp.attributeName).toEqual("title");
         expect(labelComparisonExp.comparator).toBeTruthy();
     });
@@ -344,9 +341,8 @@ describe("Invalid expressions", () => {
             AndExp
         );
 
-        assertIsArchived(rootExp.subExpressions[0]);
-
-        const labelComparisonExp = expectExpression(rootExp.subExpressions[2], LabelComparisonExp);
+        const labelComparisonExp = expectExpression(rootExp.subExpressions[0], LabelComparisonExp);
+        assertIsArchived(rootExp.subExpressions[1]);
         expect(labelComparisonExp.attributeType).toEqual("label");
         expect(labelComparisonExp.attributeName).toEqual("first");
         expect(labelComparisonExp.comparator).toBeTruthy();
@@ -365,9 +361,8 @@ describe("Invalid expressions", () => {
             AndExp
         );
 
-        assertIsArchived(rootExp2.subExpressions[0]);
-
-        const labelComparisonExp2 = expectExpression(rootExp2.subExpressions[2], LabelComparisonExp);
+        const labelComparisonExp2 = expectExpression(rootExp2.subExpressions[0], LabelComparisonExp);
+        assertIsArchived(rootExp2.subExpressions[1]);
         expect(labelComparisonExp2.attributeType).toEqual("label");
         expect(labelComparisonExp2.attributeName).toEqual("cliptype");
         expect(labelComparisonExp2.comparator).toBeTruthy();

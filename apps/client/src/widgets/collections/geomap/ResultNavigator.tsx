@@ -6,6 +6,7 @@ import { t } from "../../../services/i18n";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import { ParentMap } from "./map";
 import { frameResult, type SearchResult } from "./results";
+import { MapSpaceContext } from "./space";
 
 interface ResultNavigatorProps {
     /** What the search turned up, in the order the list offered it. */
@@ -28,13 +29,14 @@ interface ResultNavigatorProps {
  */
 export default function ResultNavigator({ results, index, onStep }: ResultNavigatorProps) {
     const map = useContext(ParentMap);
+    const { noteZoom } = useContext(MapSpaceContext);
 
     // Nothing to step between, and nothing worth saying about where one stands among one.
     if (!map || results.length < 2) return null;
 
     const step = (to: number) => {
         onStep(to);
-        frameResult(map, results[to]);
+        frameResult(map, results[to], noteZoom);
     };
 
     return (

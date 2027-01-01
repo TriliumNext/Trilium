@@ -291,7 +291,8 @@ async function harvestPage() {
         const url = urls.find((candidate) => /woff2/i.test(candidate)) ?? urls[0];
         if (!url) continue;
         let descriptors = "";
-        for (const name of face.style) {
+        for (let index = 0; index < face.style.length; index++) {
+            const name = face.style.item(index);
             if (name !== "src") descriptors += `${name}:${face.style.getPropertyValue(name)};`;
         }
         const base = face.parentStyleSheet?.href ?? document.baseURI;

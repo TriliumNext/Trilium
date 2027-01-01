@@ -358,14 +358,15 @@ export interface ScriptFNote {
     getOwnedAttribute(type: string, name: string): ScriptAttribute | null;
     /**
      * Returns the value of the first attribute of the given type and name, including inherited
-     * ones, or `null` if the note has none.
+     * ones, or `null` if the note has none. Gives the translation of a label, as
+     * `getLabelValue()` does.
      *
      * @param type `label` or `relation`.
      */
     getAttributeValue(type: string, name: string): string | null;
     /**
      * Returns the value of the first of the note's own attributes with the given type and name, or
-     * `null` if the note has none.
+     * `null` if the note has none. Gives the translation of a label, as `getLabelValue()` does.
      *
      * @param type `label` or `relation`.
      */
@@ -404,7 +405,7 @@ export interface ScriptFNote {
     getOwnedLabels(name?: string): ScriptAttribute[];
     /**
      * Returns the first label with the given name, including inherited ones, or `undefined` if the
-     * note has none.
+     * note has none. Its `value` is never a translation.
      */
     getLabel(name: string): ScriptAttribute | null;
     /**
@@ -414,12 +415,14 @@ export interface ScriptFNote {
     getOwnedLabel(name: string): ScriptAttribute | null;
     /**
      * Returns the value of the first label with the given name, including inherited ones, or
-     * `null` if the note has none.
+     * `null` if the note has none. If the label has a translation for the language that Trilium is
+     * displayed in, returns the translation. To compare, sort or save a value, use
+     * `getLabel(name)?.value`, which is the same in every language.
      */
     getLabelValue(name: string): string | null;
     /**
      * Returns the value of the first of the note's own labels with the given name, or `null` if the
-     * note has none.
+     * note has none. Gives the translation of the label, as `getLabelValue()` does.
      */
     getOwnedLabelValue(name: string): string | null;
     /** Returns whether the note has a label with the given name, including inherited ones. */
@@ -474,7 +477,8 @@ export interface ScriptFNote {
     hasOwnedRelation(name: string): boolean;
     /**
      * Returns the value of a label or relation, inherited ones included, or `null` if the note has
-     * none. A relation's value is the ID of its target note.
+     * none. A relation's value is the ID of its target note. Gives the translation of a label, as
+     * `getLabelValue()` does.
      *
      * @param nameWithPrefix the attribute name prefixed with `#` for a label or `~` for a relation.
      * A name without a prefix is looked up as a label.
@@ -547,7 +551,8 @@ export interface ScriptFNote {
     // --- Type & state predicates -------------------------------------------
     /**
      * Returns the CSS classes of the note's icon, such as `tn-icon bx bx-note`. The icon comes from
-     * the `iconClass` label, then the `workspaceIconClass` label, then a default for the note type.
+     * the `iconClass` label, then the legacy `workspaceIconClass` label, then a default for the note
+     * type.
      */
     getIcon(): string;
     /**
@@ -630,6 +635,8 @@ export interface ScriptFNote {
     /**
      * Returns the value of the note's `workspaceIconClass` label, or an empty string if it has
      * none.
+     *
+     * @deprecated Use `getIcon()` instead. The icon picker no longer writes this label.
      */
     getWorkspaceIconClass(): string;
     /**
@@ -1367,6 +1374,37 @@ export interface ScriptFrontendNotificationApi extends ScriptNotificationApi {
 }
 
 /**
+ * The texts of a language by their keys. A key can have an object with more keys, which are joined
+ * with a dot: `dialog.title`.
+ */
+export interface ScriptTranslationTexts {
+    [key: string]: string | ScriptTranslationTexts;
+}
+
+/**
+ * The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below
+ * have a special meaning.
+ */
+export interface ScriptTranslationOptions {
+    /**
+     * A number that fills `{{count}}` and selects the plural form of the text: for the key `items`,
+     * `items_one` or `items_other`. Some languages have more forms, such as `items_few`.
+     */
+    count?: number;
+    /** Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. */
+    context?: string;
+    /** The text to return if no language has the key. Without it, the key itself is returned. */
+    defaultValue?: string;
+    [name: string]: unknown;
+}
+
+/**
+ * Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them
+ * if the text becomes HTML.
+ */
+export type ScriptTranslate = (key: string, options?: ScriptTranslationOptions) => string;
+
+/**
  * The `api` global available inside **frontend** script notes
  * (`application/javascript;env=frontend`).
  */
@@ -1499,10 +1537,11 @@ export interface FrontendApi {
      */
     searchForNote(searchString: string): Promise<ScriptFNote | null>;
     /**
-     * Gives a note a reminder, as a `#reminder` label, and returns it once the change has reached
-     * this window. A reminder of the note with the same date, time and repetition that notifies
-     * at one of the same times is changed instead. The object returned is the notification about
-     * the start, or the one about the end for a reminder without a notification about the start.
+     * Gives a note a reminder, as a `#reminder` label, or a due date, as a `#due` label, and
+     * returns it once the change has reached this window. A reminder of the note of the same class
+     * with the same date, time and repetition that notifies at one of the same times is changed
+     * instead. The object returned is the notification about the start, or the one about the end
+     * for a reminder without a notification about the start.
      *
      * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
      *     `no-end` for a notification about the end of an event without one, `no-notification`
@@ -1519,26 +1558,30 @@ export interface FrontendApi {
      * A reminder that notifies about the start and about the end is two results, one for each
      * notification.
      *
+     * A reminder of a task that is done or canceled is found too, with `isSuppressed` while it
+     * does not notify.
+     *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
-     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search. `TODAY` and
-     *     `NOW` follow the clock of the server.
+     *     `TODAY -> TODAY+6`: every form that `note.hasReminderFor()` takes in the search. `TODAY`
+     *     and `NOW` follow the clock of the server.
      * @throws Error `invalid-range` for a range that cannot be read.
      */
     searchForReminders(
         range: string, params?: ScriptReminderSearchParams
     ): Promise<ScriptReminder[]>;
     /**
-     * Returns the reminders of a note, one object for each notification, or an empty array if it
-     * has none. Of two labels that give a notification with the same date, time, repetition and
-     * time of the notification, only the first gives it.
+     * Returns the reminders and the due dates of a note, one object for each notification, or an
+     * empty array if it has none. Of two labels of one class that give a notification with the
+     * same date, time, repetition and time of the notification, only the first gives it.
      */
     getReminders(noteId: string): Promise<ScriptReminder[]>;
     /**
      * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
      * or by its definition, and resolves once the change has reached this window. The reminder of
      * a calendar entry is removed without changing the dates of the entry; an entry that takes its
-     * reminder from its calendar gets `#reminder=off`. A removal can bring another label of the
-     * note into effect, so to clear a note, read its reminders again after each removal.
+     * reminder from its calendar gets `#reminder=off`. In the same way, a task keeps its `#dueDate`
+     * and gets `#due=off` where its task list makes it notify. A removal can bring another label
+     * of the note into effect, so to clear a note, read its reminders again after each removal.
      *
      * @returns whether a reminder was removed.
      * @throws Error `shared-labels` where the removal changes a label that another note takes,
@@ -1577,7 +1620,8 @@ export interface FrontendApi {
     /**
      * Sets the value of the first label of that name that the note owns, or adds a label that is
      * not inheritable when the note owns none. Works on the frontend, without backend scripting,
-     * and resolves once the frontend cache holds the change.
+     * and resolves once the frontend cache holds the change. Translations of the label stay as they
+     * are. To set one, give its own name, such as `locale:ro:greeting`.
      *
      * @param noteId the note to change
      * @param name the name of the label, without `#`
@@ -1585,8 +1629,8 @@ export interface FrontendApi {
      */
     setLabel(noteId: string, name: string, value?: string): Promise<void>;
     /**
-     * Removes the labels of that name that the note owns. Inherited labels stay. Works like
-     * `setLabel()`.
+     * Removes the labels of that name that the note owns. Inherited labels stay, and so do
+     * translations of the label, which have no effect without it. Works like `setLabel()`.
      *
      * @param noteId the note to change
      * @param name the name of the label, without `#`
@@ -1616,6 +1660,48 @@ export interface FrontendApi {
      * if some action needs to happen on only one specific instance.
      */
     getInstanceName(): string | null;
+    /**
+     * Loads the translations of the script. Returns a function, usually called `t()`, that gives
+     * the text of a key in the language that Trilium is displayed in. A text that this language
+     * lacks comes from the same language without its region, such as `pt` for `pt-BR`, and then
+     * from the fallback language.
+     *
+     * Write out the name of each file in the script, as in the example. The list can also be in a
+     * variable of the same note.
+     *
+     * @example
+     * const t = api.useCustomTranslations({
+     *     en: "translation.json",
+     *     de: "translation-de.json",
+     *     es: "rel:spanishTexts"
+     * }, "en");
+     * api.showMessage(t("greet", { name: "Ada" }));
+     * @param files the JSON file of each language: the title of an attachment of the script note,
+     *              or `rel:` and the name of a relation of the script note to a note with the JSON.
+     *              The texts themselves work too, as an object. A language is a code such as
+     *              `de`, `pt-BR` or `zh-CN`.
+     * @param fallbackLanguage the language for all other languages and for missing texts, `en` by
+     *              default
+     * @throws Error if the texts of the fallback language cannot be read, or if a language code is
+     *         wrong
+     */
+    useCustomTranslations(
+        files: Record<string, string | ScriptTranslationTexts>,
+        fallbackLanguage?: string
+    ): ScriptTranslate;
+    /**
+     * Returns one of Trilium's own texts in the language that Trilium is displayed in, such as
+     * `common.save`. The keys can change with each version of Trilium, so give a `defaultValue`.
+     *
+     * @param key the key of the text
+     * @param options the values of the placeholders, and `defaultValue`
+     */
+    getAppTranslation(key: string, options?: ScriptTranslationOptions): string;
+    /**
+     * Returns the language that Trilium is displayed in, as a code that `Intl` and
+     * `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`.
+     */
+    getCurrentLanguage(): string;
 
     /**
      * Adds given text to the editor cursor
@@ -2135,6 +2221,12 @@ export interface ScriptSearchParams {
 
 /** The fields of a reminder, as `api.createReminder()` takes them. */
 export interface ScriptReminderInput {
+    /**
+     * `reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a
+     * `#due` label. A due date takes no `endDate`, `endTime`, `notifyBeforeEndMinutes` or
+     * `trackOngoingProgress`.
+     */
+    class?: "reminder" | "due";
     /** The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. */
     startDate: string;
     /**
@@ -2181,15 +2273,15 @@ export interface ScriptReminderInput {
      */
     priority?: "low" | "medium" | "high";
     /**
-     * How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button
-     * suggests the _Default snooze_ setting.
+     * How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040.
+     * Without it, _Custom_ starts from 10 minutes.
      */
     snoozeMinutes?: number;
     /** Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. */
     askForReschedule?: boolean;
     /**
-     * Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later
-     * version of Trilium uses it.
+     * Whether the reminder shows the progress of an ongoing event. This is an upcoming feature,
+     * which has no effect yet.
      */
     trackOngoingProgress?: boolean;
 }
@@ -2229,17 +2321,25 @@ export interface ScriptReminder extends ScriptReminderInput {
     /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
     notifyBefore: "start" | "end";
     /**
-     * The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar
-     * entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value.
-     * `api.removeReminder()` takes it. It changes when the label changes, so do not store it.
+     * The labels that define the reminder, as `api.removeReminder()` takes them:
+     * `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a
+     * `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and
+     * for a `#due` label. It changes when the label changes, so do not store it.
      */
     definition: string;
+    /**
+     * Set while the note is a task that is done or canceled, and no date of the reminder is left
+     * that notifies until the task is open again. `api.createReminder()` ignores it.
+     */
+    isSuppressed?: true;
     /** The occurrence that `api.searchForReminders()` found. Absent in every other result. */
     occurrence?: ScriptReminderOccurrence;
 }
 
 /** Options of `api.searchForReminders()`. */
 export interface ScriptReminderSearchParams {
+    /** Only the reminders of this class; without it, reminders and due dates are found. */
+    class?: "reminder" | "due";
     /** Whether to return dismissed occurrences. Defaults to `false`. */
     includeDismissed?: boolean;
     /**
@@ -2837,13 +2937,15 @@ export interface ScriptBNote {
     /**
      * Returns the value of the first attribute of the given type and name, inherited ones
      * included, or `null` if there is none. For a relation, the value is the target note's ID.
+     * Gives the translation of a label, as `getLabelValue()` does.
      *
      * @param type `"label"` or `"relation"`.
      */
     getAttributeValue(type: string, name: string): string | null;
     /**
      * Returns the value of the first attribute of the given type and name defined directly on this
-     * note, or `null` if there is none. For a relation, the value is the target note's ID.
+     * note, or `null` if there is none. For a relation, the value is the target note's ID. Gives
+     * the translation of a label, as `getLabelValue()` does.
      *
      * @param type `"label"` or `"relation"`.
      */
@@ -2900,7 +3002,7 @@ export interface ScriptBNote {
     // --- Labels ------------------------------------------------------------
     /**
      * Returns the first label with the given name, inherited ones included, or `null` if there is
-     * none. Pass the name without the leading `#`.
+     * none. Pass the name without the leading `#`. The `value` of the label is never a translation.
      */
     getLabel(name: string): ScriptAttribute | null;
     /**
@@ -2917,17 +3019,20 @@ export interface ScriptBNote {
     getOwnedLabels(name: string): ScriptAttribute[];
     /**
      * Returns the value of the first label with the given name, inherited ones included, or `null`
-     * if there is none. A label without a value returns an empty string.
+     * if there is none. A label without a value returns an empty string. If the label has a
+     * translation for the language that Trilium is displayed in, returns the translation. To
+     * compare, sort or save a value, use `getLabel(name)?.value`, which is the same in every
+     * language.
      */
     getLabelValue(name: string): string | null;
     /**
      * Returns the value of the first label with the given name defined directly on this note, or
-     * `null` if there is none.
+     * `null` if there is none. Gives the translation of the label, as `getLabelValue()` does.
      */
     getOwnedLabelValue(name: string): string | null;
     /**
      * Returns the values of all labels with the given name, inherited ones included, for labels
-     * that can occur more than once.
+     * that can occur more than once. Translations are left out.
      */
     getLabelValues(name: string): string[];
     /** Returns the values of all labels with the given name defined directly on this note. */
@@ -3040,7 +3145,8 @@ export interface ScriptBNote {
     /**
      * Sets the value of the first label with the given name defined directly on this note, or adds
      * a non-inheritable label if the note has none of its own. Inherited labels are left alone. The
-     * change is saved immediately.
+     * change is saved immediately. Translations of the label stay as they are. To set one, give its
+     * own name: `note.setLabel("locale:ro:greeting", "Salut")`.
      *
      * @param value The new value. Defaults to an empty string.
      */
@@ -3090,7 +3196,7 @@ export interface ScriptBNote {
     toggleAttribute(type: string, enabled: boolean, name: string, value?: string): void;
     /**
      * Removes every label with the given name defined directly on this note. Inherited labels are
-     * not affected.
+     * not affected. Translations of the label stay, and have no effect without it.
      *
      * @param value The value to match; when omitted, labels with any value are removed.
      */
@@ -3477,10 +3583,11 @@ export interface BackendApi {
      */
     searchForNote(query: string, searchParams?: ScriptSearchParams): ScriptBNote | null;
     /**
-     * Gives a note a reminder, as a `#reminder` label, and returns it. A reminder of the note
-     * with the same date, time and repetition that notifies at one of the same times is changed
-     * instead. The object returned is the notification about the start, or the one about the end
-     * for a reminder without a notification about the start.
+     * Gives a note a reminder, as a `#reminder` label, or a due date, as a `#due` label, and
+     * returns it. A reminder of the note of the same class with the same date, time and repetition
+     * that notifies at one of the same times is changed instead. The object returned is the
+     * notification about the start, or the one about the end for a reminder without a
+     * notification about the start.
      *
      * A custom request handler that creates reminders lets whoever can reach its URL put
      * notifications on every device.
@@ -3500,23 +3607,27 @@ export interface BackendApi {
      * A reminder that notifies about the start and about the end is two results, one for each
      * notification.
      *
+     * A reminder of a task that is done or canceled is found too, with `isSuppressed` while it
+     * does not notify.
+     *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
-     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search.
+     *     `TODAY -> TODAY+6`: every form that `note.hasReminderFor()` takes in the search.
      * @throws Error `invalid-range` for a range that cannot be read.
      */
     searchForReminders(range: string, params?: ScriptReminderSearchParams): ScriptReminder[];
     /**
-     * Returns the reminders of a note, one object for each notification, or an empty array if it
-     * has none. Of two labels that give a notification with the same date, time, repetition and
-     * time of the notification, only the first gives it.
+     * Returns the reminders and the due dates of a note, one object for each notification, or an
+     * empty array if it has none. Of two labels of one class that give a notification with the
+     * same date, time, repetition and time of the notification, only the first gives it.
      */
     getReminders(noteId: string): ScriptReminder[];
     /**
      * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
      * or by its definition. The reminder of a calendar entry is removed without changing the dates
-     * of the entry; an entry that takes its reminder from its calendar gets `#reminder=off`.
-     * A removal can bring another label of the note into effect, so to clear a note, read its
-     * reminders again after each removal.
+     * of the entry; an entry that takes its reminder from its calendar gets `#reminder=off`. In
+     * the same way, a task keeps its `#dueDate` and gets `#due=off` where its task list makes it
+     * notify. A removal can bring another label of the note into effect, so to clear a note, read
+     * its reminders again after each removal.
      *
      * @returns whether a reminder was removed.
      * @throws Error `shared-labels` where the removal changes a label that another note takes,
@@ -3706,6 +3817,46 @@ export interface BackendApi {
     sql: ScriptSql;
     /** Application info (version, build date, etc.). */
     getAppInfo(): ScriptAppInfo;
+    /**
+     * Loads the translations of the script. Returns a function, usually called `t()`, that gives
+     * the text of a key in the language that Trilium is displayed in. A text that this language
+     * lacks comes from the same language without its region, such as `pt` for `pt-BR`, and then
+     * from the fallback language.
+     *
+     * @example
+     * const t = api.useCustomTranslations({
+     *     en: "translation.json",
+     *     de: "translation-de.json",
+     *     es: "rel:spanishTexts"
+     * }, "en");
+     * api.log(t("greet", { name: "Ada" }));
+     * @param files the JSON file of each language: the title of an attachment of the script note,
+     *              or `rel:` and the name of a relation of the script note to a note with the JSON.
+     *              The texts themselves work too, as an object. A language is a code such as
+     *              `de`, `pt-BR` or `zh-CN`.
+     * @param fallbackLanguage the language for all other languages and for missing texts, `en` by
+     *              default
+     * @throws Error if the texts of the fallback language cannot be read, or if a language code is
+     *         wrong
+     */
+    useCustomTranslations(
+        files: Record<string, string | ScriptTranslationTexts>,
+        fallbackLanguage?: string
+    ): ScriptTranslate;
+    /**
+     * Returns one of the texts of Trilium's backend in the language that Trilium is displayed in,
+     * such as `weekdays.monday`. The texts of the app are only available to frontend scripts. The
+     * keys can change with each version of Trilium, so give a `defaultValue`.
+     *
+     * @param key the key of the text
+     * @param options the values of the placeholders, and `defaultValue`
+     */
+    getAppTranslation(key: string, options?: ScriptTranslationOptions): string;
+    /**
+     * Returns the language that Trilium is displayed in, as a code that `Intl` and
+     * `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`.
+     */
+    getCurrentLanguage(): string;
 
     /**
      * Creates a new launcher to the launchbar. If the launcher (id) already exists, it will be updated.

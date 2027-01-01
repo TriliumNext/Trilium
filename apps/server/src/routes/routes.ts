@@ -45,7 +45,7 @@ import systemInfoRoute, { checkCpuArchMismatch } from "./api/system_info.js";
 import totp from './api/totp.js';
 import { doubleCsrfProtection as csrfMiddleware } from "./csrf_protection.js";
 import * as indexRoute from "./index.js";
-import loginRoute, { createLoginRateLimiter } from "./login.js";
+import loginRoute, { createLoginRateLimiter, rejectOtherSites } from "./login.js";
 import {
     apiResultHandler, apiRoute, asyncApiRoute, asyncRoute, importMiddlewareWithErrorHandling, route,
     router, shareTargetMiddlewareWithErrorHandling, soundUploadMiddleware,
@@ -65,10 +65,10 @@ function register(app: express.Application) {
     const loginRateLimiter = createLoginRateLimiter();
 
     route(GET, "/bootstrap", [ auth.checkAuth ], indexRoute.bootstrap);
-    asyncRoute(PST, "/login", [loginRateLimiter], loginRoute.login, null);
+    asyncRoute(PST, "/login", [rejectOtherSites, loginRateLimiter], loginRoute.login, null);
     route(PST, "/logout", [csrfMiddleware, auth.checkAuth], loginRoute.logout);
     asyncRoute(PST, "/set-password",
-        [auth.checkAppInitialized, auth.checkPasswordNotSet, loginRateLimiter],
+        [rejectOtherSites, auth.checkAppInitialized, auth.checkPasswordNotSet, loginRateLimiter],
         loginRoute.setPassword, null);
 
     // Restoring a backup, which only the setup screen offers: `checkAppNotInitialized` is what keeps

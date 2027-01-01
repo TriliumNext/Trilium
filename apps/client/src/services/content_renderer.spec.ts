@@ -89,10 +89,11 @@ vi.mock("../widgets/type_widgets/file/toc_build.js", async (importOriginal) => (
 }));
 
 const mermaidRender = vi.fn(async (..._args: any[]) => ({ svg: "<g/>" }));
-vi.mock("mermaid", () => ({
+vi.mock("@mermaid-js/mermaid-max", () => ({
     default: {
-        render: (...a: any[]) => mermaidRender(...a),
-        mermaidAPI: { render: (...a: any[]) => mermaidRender(...a) }
+        registerIconPacks: vi.fn(),
+        initialize: vi.fn(),
+        render: (...a: any[]) => mermaidRender(...a)
     }
 }));
 
@@ -342,6 +343,12 @@ describe("hasRenderedPreview", () => {
             buildNote({ title: "Notes", type: "file", mime: "text/plain" }),
             buildNote({ title: "Blank page", type: "webView" })
         ].map(hasRenderedPreview)).toEqual([ false, false, false ]);
+    });
+
+    it("goes by the MIME type of an attached file, not by its name", () => {
+        expect([ "text/plain", "text/x-ini", "application/octet-stream" ]
+            .map((mime) => buildAttachment({ role: "file", title: "config.ini", mime }))
+            .map(hasRenderedPreview)).toEqual([ true, true, false ]);
     });
 });
 

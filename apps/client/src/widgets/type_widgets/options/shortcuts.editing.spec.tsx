@@ -37,7 +37,11 @@ const mocks = vi.hoisted(() => ({
     /** Every option write, which is how a shortcut is stored. */
     saved: [] as [ string, string ][],
     savedMany: [] as Record<string, string>[],
-    confirm: vi.fn(async () => true)
+    /** The options as stored, by name. */
+    stored: {} as Record<string, string>,
+    reload: vi.fn(),
+    confirm: vi.fn(async () => true),
+    electron: true
 }));
 
 // A fresh copy per request: `keyboard_actions` reads the same route as it loads and normalizes what
@@ -52,14 +56,15 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // rather than a mark saying that a shortcut already is one.
 vi.mock("../../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/utils")>()),
-    isElectron: () => true
+    isElectron: () => mocks.electron,
+    reloadFrontendApp: mocks.reload
 }));
 
 vi.mock("../../../services/options", () => ({
     default: {
         save: (name: string, value: string) => void mocks.saved.push([ name, value ]),
         saveMany: (values: Record<string, string>) => void mocks.savedMany.push(values),
-        get: () => "[]"
+        get: (name: string) => mocks.stored[name] ?? "[]"
     }
 }));
 
@@ -75,22 +80,39 @@ vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
     useStaticTooltip: vi.fn()
 }));
 
+import type { EventData } from "../../../components/app_context";
+import Component from "../../../components/component";
+
 import { preloadDropdownPopups } from "../../react/Dropdown";
+import { ParentComponent } from "../../react/react_utils";
 import ShortcutSettings from "./shortcuts";
 
 beforeAll(() => preloadDropdownPopups());
 
 let host: HTMLElement;
+let component: Component;
+
+/** Mounts the page and waits for its list, which is fetched as it mounts. */
+async function openPage() {
+    await act(async () => {
+        render(null, host);
+        render(
+            <ParentComponent.Provider value={component}>
+                <ShortcutSettings />
+            </ParentComponent.Provider>,
+            host);
+    });
+    await act(async () => {});
+}
 
 beforeEach(async () => {
+    component = new Component();
+    mocks.stored = {};
     mocks.saved = [];
     mocks.savedMany = [];
     host = document.body.appendChild(document.createElement("div"));
-    await act(async () => {
-        render(<ShortcutSettings />, host);
-    });
-    // The list is fetched as the page mounts, so it arrives a turn after the first render.
-    await act(async () => {});
+    mocks.electron = true;
+    await openPage();
 });
 
 afterEach(() => {
@@ -158,6 +180,13 @@ describe("flagging conflicts", () => {
 });
 
 describe("the filter menu", () => {
+    it("shows the same conflicts as the badge", async () => {
+        await chooseFilter(1);
+
+        expect(categories()).toEqual([ "Ctrl+J" ]);
+        expect(shortcutNames()).toHaveLength(2);
+    });
+
     it("keeps only the actions carrying an OS-level shortcut", async () => {
         // All, conflicts, global, modified — in the order the menu offers them.
         await chooseFilter(2);
@@ -179,6 +208,41 @@ describe("the filter menu", () => {
         await chooseFilter(0);
 
         expect(categories()).toEqual([ "Navigation", "Editing" ]);
+    });
+});
+
+describe("a list with nothing for the filter to keep", () => {
+    it("says that no shortcuts conflict any longer, or that none match", async () => {
+        const store = (name: string, shortcut: string) => act(async () => {
+            mocks.stored[name] = JSON.stringify([ shortcut ]);
+            await component.handleEvent("entitiesReloaded", {
+                loadResults: { getOptionNames: () => [ name ] }
+            } as unknown as EventData<"entitiesReloaded">);
+        });
+        const message = () => host.querySelector(".no-items")?.textContent?.trim();
+        await chooseFilter(1);
+        expect(message()).toBeUndefined();
+        await store("keyboardShortcutsBold", "Ctrl+B");
+        expect(message()).toBe("shortcuts.no_conflicts");
+
+        await chooseFilter(2);
+        expect(message()).toBeUndefined();
+        await store("keyboardShortcutsJumpTo", "Ctrl+J");
+        expect(message()).toBe("shortcuts.no_matches");
+    });
+});
+
+describe("a global shortcut outside the desktop app", () => {
+    it("is only marked as one, with no button to change it", async () => {
+        const chips = () => [ ...rowFor("Jump to note")?.querySelectorAll(".shortcut-chip") ?? [] ];
+        const marks = (selector: string) => chips().map((chip) => !!chip.querySelector(selector));
+        expect(marks("button.shortcut-chip-global")).toEqual([ true, true ]);
+        expect(marks(".shortcut-chip-global-indicator")).toEqual([ false, false ]);
+
+        mocks.electron = false;
+        await openPage();
+        expect(marks("button.shortcut-chip-global")).toEqual([ false, false ]);
+        expect(marks(".shortcut-chip-global-indicator")).toEqual([ false, true ]);
     });
 });
 
@@ -212,6 +276,67 @@ describe("editing an action's shortcuts", () => {
         await act(async () => revert?.click());
 
         expect(storedFor("bold")).toEqual([ "Ctrl+B" ]);
+    });
+});
+
+describe("recording a shortcut", () => {
+    const record = async (name: string, init: KeyboardEventInit) => {
+        const recorder = rowFor(name)?.querySelector<HTMLElement>(".shortcut-recorder");
+        expect(recorder).toBeTruthy();
+        await act(async () => recorder?.click());
+        expect(rowFor(name)?.querySelector(".shortcut-recorder.recording")).not.toBeNull();
+        await act(async () => void document.dispatchEvent(
+            new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
+    };
+
+    it("adds it to the ones of the action, unless it is there already", async () => {
+        await record("Back", { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
+        expect(rowFor("Back")?.querySelector(".shortcut-recorder.recording")).toBeNull();
+        expect(mocks.saved).toEqual([]);
+
+        await record("Back", { key: "k", code: "KeyK", ctrlKey: true });
+        expect(storedFor("back")).toEqual([ "Alt+Left", "Ctrl+K" ]);
+    });
+
+    it("stops when the button loses the focus", async () => {
+        const recorder = () => rowFor("Back")?.querySelector<HTMLElement>(".shortcut-recorder");
+        await act(async () => recorder()?.click());
+        expect(recorder()?.classList.contains("recording")).toBe(true);
+        await act(async () => void recorder()
+            ?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+        expect(recorder()?.classList.contains("recording")).toBe(false);
+    });
+});
+
+describe("a shortcut stored elsewhere", () => {
+    it("is shown once its option arrives", async () => {
+        const reload = (...names: string[]) => act(async () => {
+            await component.handleEvent("entitiesReloaded", {
+                loadResults: { getOptionNames: () => names }
+            } as unknown as EventData<"entitiesReloaded">);
+        });
+        const chipsOf = (name: string) =>
+            [ ...rowFor(name)?.querySelectorAll(".shortcut-chip kbd") ?? [] ]
+                .map((chip) => chip.textContent);
+        mocks.stored = { keyboardShortcutsBack: JSON.stringify([ "Ctrl+J", "F7" ]) };
+
+        const before = chipsOf("Back");
+        expect(before).toHaveLength(1);
+        await reload("theme", "keyboardShortcutsUnknown");
+        expect(chipsOf("Back")).toEqual(before);
+
+        await reload("theme", "keyboardShortcutsBack");
+        expect(chipsOf("Back")).toEqual([ "keyboard_shortcut_keys.ctrl+J", "F7" ]);
+        expect(rowFor("Back")?.querySelector(".shortcut-chip.conflict")).not.toBeNull();
+        expect(chipsOf("Bold")).toEqual([ "keyboard_shortcut_keys.ctrl+J" ]);
+    });
+
+    it("takes effect with a reload, which the page offers", async () => {
+        const button = [ ...host.querySelectorAll<HTMLElement>(".header-stub button") ]
+            .find((entry) => entry.textContent?.includes("shortcuts.reload_app"));
+        await act(async () => button?.click());
+        // No argument: the first one is the reason that is logged.
+        expect(mocks.reload).toHaveBeenCalledExactlyOnceWith();
     });
 });
 

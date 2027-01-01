@@ -181,6 +181,12 @@ of `Basic Concepts and Features/Notes/Printing & Exporting as PDF.md`. The AI as
 building presentations is `packages/trilium-core/src/assets/llm/skills/presentations.md`; update
 it when what a slide supports changes.
 
+Other programs read the settings in `presentation.json` from the database and from exported ZIPs. A change
+of them updates the page _Collections_ of two guides in the Developer Guide in the same PR, which is a
+mandatory acceptance criterion: the database format guide, with the version since which it applies
+([index](../evolving-the-data-model/references/database-format-guide.md)), and the ZIP export format guide
+([index](../managing-exporters/references/zip-export-format-guide.md)).
+
 ## Related
 
 - `developing-content-embeds`: embeds on a text slide (inline Mermaid, code, included notes).

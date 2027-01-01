@@ -99,7 +99,9 @@ Dokumentasi kami tersedia dalam beberapa format:
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [Navigasi antar
@@ -366,8 +368,6 @@ melalui tautan yang dijelaskan pada bagian "Diskusi bersama kami" di atas.
 * [nriver](https://github.com/nriver) untuk kontribusinya dalam
   internasionalisasi.
 * [Thomas Frei](https://github.com/thfrei) atas karya awalnya pada Canvas.
-* [antoniotejada](https://github.com/nriver) atas widget syntax highlighting
-  asli.
 * [Tabler Icons](https://tabler.io/icons) untuk ikon system tray.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

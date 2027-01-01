@@ -5,6 +5,7 @@ import appContext, { type CommandListenerData, type CommandNames, type EventData
 import type NoteContext from "../components/note_context.js";
 import type { MenuItem } from "../menus/context_menu.js";
 import attributeService from "../services/attributes.js";
+import { copyNoteLinkWithToast } from "../services/clipboard_ext.js";
 import cssClassManager from "../services/css_class_manager.js";
 import froca from "../services/froca.js";
 import { t } from "../services/i18n.js";
@@ -446,7 +447,22 @@ export default class TabRowWidget extends BasicWidget {
                 { kind: "separator" },
 
                 { title: t("tab_row.move_tab_to_new_window"), command: "moveTabToNewWindow", uiIcon: "bx bx-window-open", enabled: !isPinned },
-                { title: t("tab_row.copy_tab_to_new_window"), command: "copyTabToNewWindow", uiIcon: "bx bx-empty" }
+                { title: t("tab_row.copy_tab_to_new_window"), command: "copyTabToNewWindow", uiIcon: "bx bx-empty" },
+
+                { kind: "separator" },
+
+                {
+                    title: t("tree-context-menu.copy-link-to-note"),
+                    uiIcon: "bx bx-link",
+                    keyboardShortcut: "copyNoteLink",
+                    enabled: !!mainContext?.notePath,
+                    // Copied in the pick itself, which the clipboard write needs.
+                    handler: () => {
+                        if (mainContext?.notePath) {
+                            void copyNoteLinkWithToast(mainContext.notePath);
+                        }
+                    }
+                }
             ];
             const { pageX: x, pageY: y } = e;
             void import("../menus/context_menu.js").then(({ default: contextMenu }) => {
@@ -1041,7 +1057,7 @@ export default class TabRowWidget extends BasicWidget {
                 ...(workspaceNotes.length ? [ { kind: "separator" } as const ] : []),
                 ...workspaceNotes.map((workspaceNote) => ({
                     title: utils.escapeHtml(workspaceNote.title),
-                    uiIcon: workspaceNote.getWorkspaceIconClass() || workspaceNote.getIcon(),
+                    uiIcon: workspaceNote.getIcon(),
                     iconColorClass: cssClassManager.createClassForColor(workspaceNote.getWorkspaceTabBackgroundColor()) || undefined,
                     handler: () => {
                         void appContext.tabManager.openContextWithNote(workspaceNote.noteId, {
@@ -1154,8 +1170,8 @@ export default class TabRowWidget extends BasicWidget {
         const hoistedNote = froca.getNoteFromCache(mainContext.hoistedNoteId);
         if (hoistedNote) {
             $tab.find(".note-tab-wrapper").css("--workspace-tab-background-color", hoistedNote.getWorkspaceTabBackgroundColor());
-            if (!this.showNoteIcons) {
-                noteIcon = hoistedNote.getWorkspaceIconClass();
+            if (!this.showNoteIcons && hoistedNote.isLabelTruthy("workspace")) {
+                noteIcon = hoistedNote.getIcon();
             }
         } else {
             $tab.find(".note-tab-wrapper").removeAttr("style");

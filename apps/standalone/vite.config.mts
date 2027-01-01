@@ -6,10 +6,11 @@ import prefresh from "@prefresh/vite";
 import { defaultClientConditions, defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
+import { MERMAID_HIGHLIGHTING_GROUP, startupChunkGroup } from "../client/startup-chunks.mjs";
 import { translationCatalogues } from "../client/translation-catalogues.mjs";
 import {
-    bundleStylesheet, narrowThirdPartySelectors, pluginFrame, shareTheme, stripUniverEmojiData,
-    stripUniverHyphenation
+    bundleStylesheet, narrowThirdPartySelectors, pluginFrame, SHARE_THEME_APP_LOADERS, shareTheme,
+    stripUniverEmojiData, stripUniverHyphenation
 } from "../client/vite-plugins.mjs";
 
 const clientAssets = ["assets", "stylesheets", "fonts"];
@@ -356,6 +357,8 @@ export default defineConfig(() => ({
                 find: "@client",
                 replacement: join(__dirname, "../client/src")
             },
+            // The parser from the build that `import "sucrase"` takes, or the bundle has it twice.
+            { find: /^sucrase\/dist\/parser\//, replacement: "sucrase/dist/esm/parser/" },
             // The readable browser bundle rather than the `browser` entry, `exceljs.min.js`:
             // `patches/exceljs@4.4.0.patch` edits this file and leaves the minified one alone.
             {
@@ -484,7 +487,20 @@ export default defineConfig(() => ({
                     return "src/[name]-[hash].js";
                 },
                 chunkFileNames: "src/[name]-[hash].js",
-                assetFileNames: "src/[name]-[hash].[ext]"
+                assetFileNames: "src/[name]-[hash].[ext]",
+                // The chunks of the server's client build. The mobile shells answer each request
+                // natively, one by one, so a start depends on how many files it loads.
+                codeSplitting: {
+                    includeDependenciesRecursively: false,
+                    groups: [
+                        startupChunkGroup(join(__dirname, "../client"), {
+                            entry: join(__dirname, "src/index.html"),
+                            entryImports: [ join(__dirname, "../client/src/index.ts") ],
+                            appLoaders: SHARE_THEME_APP_LOADERS
+                        }),
+                        MERMAID_HIGHLIGHTING_GROUP
+                    ]
+                }
             }
         }
     },

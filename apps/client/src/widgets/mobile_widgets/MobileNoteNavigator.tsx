@@ -674,14 +674,13 @@ export function BookmarkList({ renderRow }: { renderRow: (bookmark: Bookmark) =>
 
 function WorkspaceCard({ note, onClick }: { note: FNote, onClick: () => void }) {
     const icon = useNoteIcon(note);
-    const [ workspaceIconClass ] = useNoteLabel(note, "workspaceIconClass");
     const [ workspaceColor ] = useNoteLabel(note, "workspaceTabBackgroundColor");
     const title = useNoteTitle(note.noteId, undefined);
 
     return (
         <button type="button" className="mobile-navigator-workspace" onClick={onClick}>
             <Icon
-                icon={workspaceIconClass || icon}
+                icon={icon}
                 className={clsx(
                     "mobile-navigator-workspace-icon",
                     cssClassManager.createClassForColor(workspaceColor ?? null)

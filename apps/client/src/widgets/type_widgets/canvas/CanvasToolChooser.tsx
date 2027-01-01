@@ -4,7 +4,7 @@ import { CaptureUpdateAction, useDevice } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import clsx from "clsx";
 import { Fragment, type RefObject } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import type { ShortcutHint, ShortcutHintDefinition } from "../../../services/shortcut_hints";
@@ -16,6 +16,7 @@ import {
 import OverlayControlGroup, {
     OverlayControlButton, OverlayControlDropdown, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
+import { useTriliumOptionBool } from "../../react/hooks/options";
 import { useContextualShortcutHints } from "../../react/hooks/shortcuts";
 import { ShortcutHintOverlayButton } from "../../shortcut_hints/shortcut_hint_button";
 import type { ContentEmbedTool } from "../text/content_embed_tools";
@@ -27,8 +28,11 @@ import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 
 /** The groups of `CanvasTools` in the bar over the top of the drawing. */
 const TOP_GROUPS = new Set([ "lock", "tools" ]);
-/** The width of the drawing under which the bar moves `FOLDED_TOOLS` into the menu of shapes. */
-export const COMPACT_WIDTH = 600;
+/**
+ * The width of the drawing under which the bar moves `FOLDED_TOOLS` into the menu of shapes. The
+ * full bar leaves room for the two buttons at the top end from this width on.
+ */
+export const COMPACT_WIDTH = 640;
 /** The tools of the menu of shapes on a narrow drawing, in its order, apart from the lock. */
 const FOLDED_TOOLS = [ "rectangle", "diamond", "ellipse", "arrow", "line", "laser" ];
 /** The tools of the menu of shapes that a divider sets apart from those before them. */
@@ -63,9 +67,10 @@ interface ZoomState {
 
 /**
  * The tools of a canvas note and the menu with its background, as overlay controls over the top
- * of the drawing, the library, over the top end, undo and redo, over the bottom start, and the
- * zoom, over the bottom end, in place of the toolbar, the library button, the background of the
- * main menu and the footer buttons of Excalidraw's desktop layout.
+ * of the drawing, the library and the switch of the properties panel, over the top end, undo and
+ * redo, over the bottom start, and the zoom, over the bottom end, in place of the toolbar, the
+ * library button, the background of the main menu and the footer buttons of Excalidraw's desktop
+ * layout.
  * `CanvasTools` gives them, as it gives the embed toolbar of a drawing in a text note. Renders
  * inside `<Excalidraw>`, for its translations and its layout.
  */
@@ -86,6 +91,8 @@ export default function CanvasToolChooser({
     const [ zoomState, setZoomState ] = useState<ZoomState | null>(null);
     const [ background, setBackground ] = useState(TRANSPARENT);
     const [ isCompact, setIsCompact ] = useState(false);
+    const [ arePropertiesVisible, setPropertiesVisible ] =
+        useTriliumOptionBool("canvasPropertiesVisible");
     useContextualShortcutHints(() => getShortcutHints(shownTools));
 
     useEffect(() => tools.setTranslate(translate), [ tools, translate, langCode ]);
@@ -133,6 +140,12 @@ export default function CanvasToolChooser({
         };
     }, [ tools, apiRef, isDesktopLayout ]);
 
+    useLayoutEffect(() => {
+        const root = elementRef.current?.closest(".canvas-render");
+        root?.toggleAttribute("data-canvas-properties-hidden", !arePropertiesVisible);
+        return () => root?.removeAttribute("data-canvas-properties-hidden");
+    }, [ arePropertiesVisible ]);
+
     const isShown = isDesktopLayout && isEditable;
     const allTopTools = shownTools.filter(({ group }) => group && TOP_GROUPS.has(group));
     const foldedTools = isCompact ? getFoldedTools(allTopTools) : [];
@@ -177,8 +190,19 @@ export default function CanvasToolChooser({
                 </OverlayControlGroup>
             )}
             {isShown && libraryTool && (
-                <OverlayControlGroup placement="top-end" className="canvas-library" overCanvas>
+                <OverlayControlGroup
+                    placement="top-end"
+                    className="canvas-library"
+                    vertical={isCompact}
+                    overCanvas
+                >
                     <ToolButton tool={libraryTool} tools={tools} />
+                    <OverlayControlButton
+                        title={t("canvas.properties")}
+                        icon="bx-palette"
+                        active={arePropertiesVisible}
+                        onClick={() => setPropertiesVisible(!arePropertiesVisible)}
+                    />
                 </OverlayControlGroup>
             )}
             {isDesktopLayout && zoomState && (

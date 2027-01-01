@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    type CheckedTransientInput, checkTransientInput, compactContent, copyAction,
+    type CheckedTransientInput, checkTransientInput, compactContent, copyAction, formatTimeKey,
     type HeldTransientNotification, isActionList, isIcon, isLineText, isNoteId, isPathSafeId,
     isProgress, isReservedName, isText, isToken, makeTextPrivate, matchesNotificationFilter,
     MAX_ACTIONS, readTransientScope, splitTransientText, toPrivateText, toTransientView,
@@ -310,6 +310,15 @@ describe("readTransientScope", () => {
             { scope: 1 } ]) {
             expect(readTransientScope(options), JSON.stringify(options)).toBeNull();
         }
+    });
+});
+
+describe("the key of a time", () => {
+    it("has nine digits of base 36, and sorts as the time does", () => {
+        expect(formatTimeKey(35)).toBe("00000000z");
+        const time = Date.UTC(2026, 11, 14, 7);
+        expect(parseInt(formatTimeKey(time), 36)).toBe(time);
+        expect(formatTimeKey(time) < formatTimeKey(time + 1)).toBe(true);
     });
 });
 

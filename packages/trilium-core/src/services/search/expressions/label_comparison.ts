@@ -26,6 +26,11 @@ class LabelComparisonExp extends Expression {
 
         for (const attr of attrs) {
             const note = attr.note;
+
+            if (!searchContext.canRead(note)) {
+                continue;
+            }
+
             const value = attr.value?.toLowerCase();
 
             if (this.comparator(value)) {

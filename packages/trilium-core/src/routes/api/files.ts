@@ -173,6 +173,9 @@ async function sendOfficePreview(req: Request, res: Response, entity: BNote | BA
         res.status(409).send({ reason: "changed", message });
         return;
     }
+    // The client shows the preview itself. Opened by its address, it must not run in the app's origin.
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     const format = getTocFormatOf(entity);
     const variant = [ trim ? "trim" : "full", format?.name ].filter(Boolean).join("-");
     await sendConversion(req, res, source, variant, "text/html; charset=utf-8", async (content) => {

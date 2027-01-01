@@ -73,7 +73,7 @@ export default function MarkdownEmbed({
     previewRef.current = previewElement;
     useSyncedScrolling(shownView, previewElement);
     useSyncedHighlight(shownView, previewElement, renderedContent);
-    useNoteLinkChips(shownView);
+    useNoteLinkChips(shownView, note?.noteId);
     const recordHooks = useBlockMarkers(shownView, useMemo(() => (note && editor
         ? {
             getNote: () => note,
@@ -155,6 +155,7 @@ function useDisplayModeTools(
         return registerContentEmbedTools(root, {
             hasEditableFlag: canEdit,
             hasDisplayModes: true,
+            acceptsText: true,
             boxSizeIcon: moveVerticalIcon,
             getTools: () => [],
             execute: () => {},

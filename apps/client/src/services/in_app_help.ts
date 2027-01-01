@@ -34,7 +34,8 @@ export const byBookType: Record<ViewTypeOptions, string | null> = {
     geoMap: "81SGnPGMk7Xc",
     board: "CtBQqbwXDx1w",
     presentation: "zP3PMqaG71Ct",
-    dashboard: "IF7Q6I9x7zuw"
+    dashboard: "IF7Q6I9x7zuw",
+    tasks: "l5l4ga4e857F"
 };
 
 /** The help page of each type of block, which the heading of the block handle menu opens. */

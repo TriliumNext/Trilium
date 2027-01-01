@@ -67,6 +67,44 @@ describe("calculateHash", () => {
         expect(calculateHash({ notePath: "root/abcd", splits: [ { notePath: "root/efgh" } ] }))
             .toBe("#root/abcd?splits=root%2Fefgh");
     });
+
+    it("writes popup for a link that opens in quick edit, which the parser reads back", () => {
+        expect(calculateHash({ notePath: "root/abcd", openInPopup: true }))
+            .toBe("#root/abcd?popup");
+        const hash = calculateHash({
+            notePath: "root/abcd", viewScope: { page: "3" }, openInPopup: true
+        });
+        expect(hash).toBe("#root/abcd?page=3&popup");
+        expect(parse(hash)).toMatchObject({
+            notePath: "root/abcd", openInPopup: true, viewScope: { page: "3" }
+        });
+        expect(calculateHash({ notePath: "root/abcd", openInPopup: false })).toBe("#root/abcd");
+    });
+
+    it("writes the subtree of the list of reminders, which the parser and the tab keep", () => {
+        const hash = calculateHash({
+            notePath: "_hidden/_reminderList", viewScope: { ancestorNoteId: "abcd" }
+        });
+        expect(hash).toBe("#_hidden/_reminderList?ancestorNoteId=abcd");
+        expect(parse(hash)).toMatchObject({
+            noteId: "_reminderList", viewScope: { viewMode: "default", ancestorNoteId: "abcd" }
+        });
+        expect(getNavigationTarget({ viewMode: "default", ancestorNoteId: "abcd" }))
+            .toEqual({ viewMode: "default", ancestorNoteId: "abcd" });
+    });
+
+    it("writes the period that the list of reminders opens at, which the parser and the tab keep",
+        () => {
+            const hash = calculateHash({
+                notePath: "_hidden/_reminderList", viewScope: { period: "2027-03" }
+            });
+            expect(hash).toBe("#_hidden/_reminderList?period=2027-03");
+            expect(parse(hash)).toMatchObject({
+                noteId: "_reminderList", viewScope: { viewMode: "default", period: "2027-03" }
+            });
+            expect(getNavigationTarget({ viewMode: "default", period: "2027-03" }))
+                .toEqual({ viewMode: "default", period: "2027-03" });
+        });
 });
 
 describe("calculateExtraWindowUrl", () => {
@@ -118,6 +156,11 @@ describe("parseNavigationStateFromUrl", () => {
         });
         expect(warn).toHaveBeenCalledOnce();
         warn.mockRestore();
+    });
+
+    it("drops a parameter with a malformed escape, and keeps the others", () => {
+        expect(parse("#root/abcd?bookmark=50%&page=4&%=x&block=%E0%A4").viewScope)
+            .toEqual({ viewMode: "default", page: "4" });
     });
 
     it("rejects a hash that is not a note path", () => {

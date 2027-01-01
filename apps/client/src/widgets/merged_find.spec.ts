@@ -5,6 +5,7 @@ import MergedFind, { type FindTarget, type HostFindTarget } from "./merged_find"
 import {
     registerEmbedFindTarget, revealContentEmbed
 } from "./type_widgets/text/content_embed_tools";
+import { mountInTurn } from "./type_widgets/text/mount_turns";
 
 vi.mock("../services/highlight_matches", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../services/highlight_matches")>()),
@@ -255,6 +256,39 @@ describe("MergedFind", () => {
         log = [];
         find.highlight(3);
         expect(log).toEqual([ "a.highlight(1)" ]);
+    });
+
+    it("mounts the content that still waits in its embeds, to search it as well", async () => {
+        const { find, host, embeds } = setUp();
+        const onChange = vi.fn();
+        cleanups.push(find.watchEmbeds(document.body, onChange));
+        const late = createTarget("b", 3);
+        const addWaitingContent = () => {
+            const [ placeholder, container ] = [ "div", "div" ].map(
+                (name) => document.createElement(name));
+            embeds.b.append(placeholder);
+            void mountInTurn(placeholder, container, async () => {
+                cleanups.push(registerEmbedFindTarget(container, late));
+            });
+        };
+
+        addWaitingContent();
+        expect(await find.find("needle", OPTIONS)).toBe(11);
+        expect(late.find).toHaveBeenCalledTimes(1);
+        // Its target is in the result, which stays up to date until the target goes.
+        expect(onChange).not.toHaveBeenCalled();
+        cleanups.pop()?.();
+        expect(onChange).toHaveBeenCalledExactlyOnceWith("targets");
+
+        // A search that a newer one overtook, or that its check gave up, stops there.
+        host.find.mockClear();
+        addWaitingContent();
+        const overtaken = find.find("slow", OPTIONS);
+        const latest = find.find("fast", OPTIONS);
+        await Promise.all([ overtaken, latest ]);
+        addWaitingContent();
+        await find.find("unwanted", OPTIONS, () => false);
+        expect(host.find.mock.calls.map(([ term ]) => term)).toEqual([ "fast" ]);
     });
 
     it("closes the targets of embeds that left, and ignores an overtaken search", async () => {

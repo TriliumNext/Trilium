@@ -34,10 +34,17 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
+    /** The same, for the connections of one session. */
+    disconnectSessionClients(sessionId: string, reason: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
     return typeof (provider as Partial<HttpAttachableMessagingProvider>).attachToHttpServer === "function";
+}
+
+interface ClientEntry {
+    ws: WebSocket;
+    sessionId?: string;
 }
 
 /**
@@ -54,7 +61,9 @@ export function isHttpAttachableMessagingProvider(provider: MessagingProvider): 
  */
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
     private webSocketServer!: WebSocketServer;
-    private clientMap = new Map<string, WebSocket>();
+    private clientMap = new Map<string, ClientEntry>();
+    /** The connections that have not sent their CSRF token yet, which get no messages. */
+    private pendingClients = new Map<string, ClientEntry>();
     private clientMessageHandler?: ClientMessageHandler;
 
     attachToHttpServer(
@@ -82,6 +91,8 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             const id = randomString(10);
             (ws as any).id = id;
             let admission: "pending" | "admitted" | "refused" = "pending";
+            const entry: ClientEntry = { ws, sessionId: (req as express.Request).sessionID };
+            this.pendingClients.set(id, entry);
 
             // The cookie comes with every page of the site, another port or a sibling subdomain
             // included, so a connection is admitted only once it sends the page's CSRF token.
@@ -111,9 +122,11 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 }
                 if (admission === "pending") {
                     clearTimeout(deadline);
-                    if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
+                    if (!this.pendingClients.delete(id)) {
+                        refuse("its session ended");
+                    } else if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
                         admission = "admitted";
-                        this.clientMap.set(id, ws);
+                        this.clientMap.set(id, entry);
                     } else {
                         refuse("wrong CSRF token");
                     }
@@ -137,6 +150,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
 
             ws.on("close", () => {
                 clearTimeout(deadline);
+                this.pendingClients.delete(id);
                 this.clientMap.delete(id);
             });
         });
@@ -162,9 +176,9 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 getLog().info(`Sending message to all clients: ${jsonStr}`);
             }
 
-            for (const client of this.clientMap.values()) {
-                if (client.readyState === WebSocket.OPEN) {
-                    client.send(jsonStr);
+            for (const { ws } of this.clientMap.values()) {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(jsonStr);
                 }
             }
         }
@@ -175,23 +189,35 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
      * only when a connection opens, so a revoked session keeps receiving messages until then.
      */
     disconnectAllClients(reason: string): void {
-        const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
-
+        this.pendingClients.clear();
         for (const client of this.webSocketServer?.clients ?? []) {
-            if (client.readyState === WebSocket.OPEN) {
-                client.send(jsonStr);
-            }
-            client.close();
+            this.disconnect(client, reason);
         }
     }
 
+    disconnectSessionClients(sessionId: string, reason: string): void {
+        for (const [ id, entry ] of [ ...this.pendingClients, ...this.clientMap ]) {
+            if (entry.sessionId === sessionId) {
+                this.pendingClients.delete(id);
+                this.disconnect(entry.ws, reason);
+            }
+        }
+    }
+
+    private disconnect(ws: WebSocket, reason: string) {
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage));
+        }
+        ws.close();
+    }
+
     sendMessageToClient(clientId: string, message: WebSocketMessage): boolean {
-        const client = this.clientMap.get(clientId);
-        if (!client || client.readyState !== WebSocket.OPEN) {
+        const entry = this.clientMap.get(clientId);
+        if (!entry || entry.ws.readyState !== WebSocket.OPEN) {
             return false;
         }
 
-        client.send(JSON.stringify(message));
+        entry.ws.send(JSON.stringify(message));
         return true;
     }
 

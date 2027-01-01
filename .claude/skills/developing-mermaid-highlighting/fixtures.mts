@@ -27,7 +27,7 @@ for (const [ diagram, name, input ] of cases) {
         continue;
     }
     const { parser } = diagram === "mermaid"
-        ? { parser: (await import(join(ROOT, "index.ts"))).mermaidLanguage.parser }
+        ? (await (await import(join(ROOT, "index.ts"))).mermaid()).language
         : await import(join(ROOT, "parsers", diagram, "parser.ts"));
     const block = `# ${name}\n\n${input}\n\n==>\n\n${parser.parse(input).toString()}\n`;
 

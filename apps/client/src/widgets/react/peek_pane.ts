@@ -10,6 +10,7 @@ import options from "../../services/options";
 import { FLOATING_LAYER_SELECTOR } from "./floating_layers";
 import { useTriliumEvent } from "./hooks/events";
 import { ParentComponent } from "./react_utils";
+import type { ResizeGutterProps } from "./ResizeGutter";
 
 /**
  * A reusable side pane that can be in one of three modes:
@@ -130,6 +131,46 @@ export function usePaneMode(visibleOption: OptionNames, pane: PaneId): PaneModeC
     const dismiss = useCallback(() => apply("dismiss"), [ apply ]);
 
     return { mode, visible: mode !== "closed", mounted, togglePeek, toggleDocked, dock, close, dismiss };
+}
+
+/**
+ * Gives a side pane its width, as the `--side-pane-width` of its host, and the props of the
+ * `ResizeGutter` that changes it. The stylesheet limits the width to the room there is, and only the
+ * width the pane took is saved. Each window keeps its own width, and starts from the saved one.
+ *
+ * @param widthOption the width in pixels; `0` until the user first resizes the pane.
+ * @param percentOption the width until then, as a percentage. Without it, the stylesheet decides.
+ */
+export function usePaneWidth(widthOption: OptionNames, percentOption?: OptionNames) {
+    const hostRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const width = options.getInt(widthOption) || 0;
+        const percent = percentOption ? options.getInt(percentOption) || 0 : 0;
+        if (width > 0) {
+            setPaneWidth(hostRef.current, `${width}px`);
+        } else if (percent > 0) {
+            setPaneWidth(hostRef.current, `${percent}%`);
+        }
+    }, [ widthOption, percentOption ]);
+
+    const gutterProps: Pick<ResizeGutterProps, "orientation" | "getPane" | "onResize" | "onResizeEnd"> = {
+        orientation: "horizontal",
+        getPane: () => {
+            const host = hostRef.current;
+            // A peeking host covers the content, with the pane inside it.
+            return host?.classList.contains("peek") ? host.querySelector<HTMLElement>(":scope > .peek-pane") ?? host : host;
+        },
+        onResize: (width) => setPaneWidth(hostRef.current, `${width}px`),
+        onResizeEnd: (width) => {
+            setPaneWidth(hostRef.current, `${width}px`);
+            void options.save(widthOption, width);
+        }
+    };
+    return { hostRef, gutterProps };
+}
+
+function setPaneWidth(host: HTMLElement | null, width: string) {
+    host?.style.setProperty("--side-pane-width", width);
 }
 
 // The app-wide popup roots that render outside the pane (on document.body) but must NOT dismiss a

@@ -18,6 +18,7 @@ Apart from normal <a class="reference-link" href="../Sharing.md">Sharing</a>, e
 *   The `favicon.ico` is not handled automatically, it needs to be manually added on the server after the export is generated.
 *   The “Last updated” for notes is not available.
 *   The search functionality works slightly different since the normal one requires an active API to work. In the static export, search still works but uses a different mechanism so results might be different.
+*   The exported pages do not ask for the username and password of `#shareCredentials`. If a page embeds a note that has credentials and is outside the export, a message replaces the content of that note, unless the exported note has the same credentials.
 
 ## Differences from normal .zip export
 

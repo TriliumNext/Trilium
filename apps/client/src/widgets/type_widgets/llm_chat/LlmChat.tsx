@@ -84,6 +84,7 @@ export default function LlmChat({ note, noteContext, isVisible }: TypeWidgetProp
                 chat={chat}
                 className="llm-chat-messages"
                 emptyStateText={t("llm_chat.empty_state")}
+                hasPageKeys
             />
             {readOnly ? (
                 <ChatReadOnlyNotice />

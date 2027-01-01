@@ -35,7 +35,7 @@ vi.mock("@triliumnext/client/src/widgets/note_map/NoteMap.js", () => ({ default:
 vi.mock("@triliumnext/client/src/widgets/type_widgets/relation_map/RelationMap.js", () => ({
     default: mocks.relationMap
 }));
-vi.mock("mermaid", () => ({ default: {} }));
+vi.mock("@mermaid-js/mermaid-max", () => ({ default: {} }));
 vi.mock("./mermaid.js", () => ({
     loadMermaid: async () => ({}),
     drawMermaid: mocks.drawMermaid,

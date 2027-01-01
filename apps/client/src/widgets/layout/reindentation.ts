@@ -4,6 +4,18 @@ export interface IndentStyle {
 }
 
 /**
+ * Whether `content` is indented with tabs rather than with spaces, by the first character of its
+ * indented lines, or `undefined` when neither is more frequent. A single leading space is no
+ * indentation, as in a block comment.
+ */
+export function isIndentedWithTabs(content: string): boolean | undefined {
+    const indents = content.match(/^(?:\t| {2})/gm) ?? [];
+    const tabCount = indents.filter((indent) => indent === "\t").length;
+    const spaceCount = indents.length - tabCount;
+    return tabCount === spaceCount ? undefined : tabCount > spaceCount;
+}
+
+/**
  * Computes the visual column span of a leading-whitespace run. Tabs advance to the next
  * multiple of `tabWidth`; spaces advance by 1.
  */

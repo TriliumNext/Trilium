@@ -131,13 +131,17 @@ describe("setupProtectedSession", () => {
     });
 
     it("shows an error and aborts on a failed login", async () => {
-        server.post = vi.fn(async () => ({ success: false })) as typeof server.post;
+        // A wrong password, and a request past the rate limit, reject once `server` showed the message.
+        server.post = vi.fn(async () => {
+            throw JSON.stringify({ message: "wrong" });
+        }) as typeof server.post;
         protectedSessionHolder.enableProtectedSession = vi.fn();
         const showError = vi.spyOn(toastService, "showError").mockReturnValue(undefined as any);
+        showError.mockClear();
 
         expect(await protectedSession.setupProtectedSession("wrong")).toBe(false);
 
-        expect(showError).toHaveBeenCalled();
+        expect(showError).not.toHaveBeenCalled();
         expect(protectedSessionHolder.enableProtectedSession).not.toHaveBeenCalled();
     });
 

@@ -1,3 +1,4 @@
+import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +31,9 @@ const serverMock = vi.hoisted(() => ({
     post: vi.fn(async (_url: string, _data?: unknown): Promise<unknown> => ({}))
 }));
 vi.mock("./services/server", () => ({ default: serverMock }));
+
+const syncNativeWindowWithTheme = vi.hoisted(() => vi.fn());
+vi.mock("./services/native_window", () => ({ syncNativeWindowWithTheme }));
 
 import { afterLanguage, getNetworkAddresses, initialState, openedAtRestore, renderState, SyncFailed, SyncFromServer, SyncInProgress } from "./setup";
 
@@ -83,6 +87,7 @@ afterEach(() => {
     container.remove();
     vi.useRealTimers();
     vi.clearAllMocks();
+    delete window.Capacitor;
 });
 
 describe("the unlock screen, as the wizard renders it", () => {
@@ -221,6 +226,13 @@ describe("the menu, and what each way out of it commits to", () => {
             await flushEffects();
 
             expect(container.querySelector(".page-error")?.textContent).toContain("the database is in use");
+
+            // A request that the browser drops rejects with a word, not with an `Error`.
+            serverMock.post.mockRejectedValue("rejected by browser");
+            card("setup.sync-from-desktop")?.click();
+            await flushEffects();
+            expect(container.querySelector(".page-error")?.textContent)
+                .toContain("rejected by browser");
             expect(setState).not.toHaveBeenCalled();
         });
     });
@@ -329,6 +341,28 @@ describe("SyncInProgress", () => {
         expect(setState).not.toHaveBeenCalled();
     });
 
+    it("draws this device as what it is, and asks a phone to stay on the page", async () => {
+        const draw = async (globals: object) => {
+            for (const [ name, value ] of Object.entries(globals)) vi.stubGlobal(name, value);
+            const c = renderInto(<SyncInProgress device="server" setState={vi.fn()} />);
+            await flushEffects();
+            const devices = [ ...c.querySelectorAll(".sync-illustration .tn-icon") ];
+            const drawn = {
+                icon: devices[0]?.className.match(/bx-[\w-]+/)?.[0],
+                hasBanner: !!c.querySelector(".sync-banner")
+            };
+            render(null, c);
+            c.remove();
+            vi.unstubAllGlobals();
+            return drawn;
+        };
+
+        expect(await draw({})).toEqual({ icon: "bx-globe", hasBanner: false });
+        expect(await draw({ electronApi: {} })).toEqual({ icon: "bx-desktop", hasBanner: false });
+        expect(await draw({ Capacitor: { isNativePlatform: () => true } }))
+            .toEqual({ icon: "bx-mobile-alt", hasBanner: true });
+    });
+
     it("stays on the progress screen while the sync is healthy", async () => {
         const setState = vi.fn();
         renderInto(<SyncInProgress device="server" setState={setState} />);
@@ -358,6 +392,76 @@ describe("SyncInProgress", () => {
         }
     });
 
+    it("follows the pull through its steps, and stays between 0% and 100%", async () => {
+        const c = renderInto(<SyncInProgress device="server" setState={vi.fn()} />);
+        const progressAt = async (outstandingPullCount: number, totalPullCount: number | null) => {
+            stats = { ...stats, outstandingPullCount, totalPullCount };
+            await nextPoll();
+            const sections = [ ...c.querySelectorAll(".sync-steps .tn-card-section") ];
+            return [
+                sections.findIndex((section) => section.classList.contains("active")),
+                sections.filter((section) => section.classList.contains("completed")).length,
+                c.querySelector(".sync-progress span")?.textContent
+            ];
+        };
+        await flushEffects();
+        expect(await progressAt(0, null)).toEqual([ 0, 0, "0%" ]);
+        expect(await progressAt(75, 100)).toEqual([ 1, 1, "25%" ]);
+        // The remote gains changes during the sync.
+        expect(await progressAt(120, 100)).toEqual([ 1, 1, "0%" ]);
+        expect(await progressAt(0, 100)).toEqual([ 2, 2, "100%" ]);
+    });
+
+    it("keeps the screen on while it is shown, and again after a return to the page", async () => {
+        const locks: { release: ReturnType<typeof vi.fn> }[] = [];
+        const request = vi.fn(async () => {
+            const lock = { release: vi.fn() };
+            locks.push(lock);
+            return lock;
+        });
+        Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+        const changeVisibility = (state: string) => {
+            Object.defineProperty(
+                document, "visibilityState", { value: state, configurable: true });
+            document.dispatchEvent(new Event("visibilitychange"));
+        };
+        try {
+            const c = renderInto(<SyncInProgress device="server" setState={vi.fn()} />);
+            await flushEffects();
+            expect(request).toHaveBeenCalledExactlyOnceWith("screen");
+
+            // The browser drops the lock of a hidden page.
+            changeVisibility("hidden");
+            expect(request).toHaveBeenCalledOnce();
+            changeVisibility("visible");
+            await flushEffects();
+            expect(request).toHaveBeenCalledTimes(2);
+
+            render(null, c);
+            await flushEffects();
+            expect(locks[1].release).toHaveBeenCalledOnce();
+            changeVisibility("visible");
+            expect(request).toHaveBeenCalledTimes(2);
+
+            // A lock granted only after the page is gone is given back.
+            let grant: (lock: { release(): void }) => void = () => {};
+            request.mockReturnValueOnce(new Promise((resolve) => {
+                grant = resolve as typeof grant;
+            }));
+            const late = renderInto(<SyncInProgress device="server" setState={vi.fn()} />);
+            await flushEffects();
+            render(null, late);
+            await flushEffects();
+            const lock = { release: vi.fn() };
+            grant(lock);
+            await flushEffects();
+            expect(lock.release).toHaveBeenCalledOnce();
+        } finally {
+            Reflect.deleteProperty(navigator, "wakeLock");
+            Reflect.deleteProperty(document, "visibilityState");
+        }
+    });
+
     it("is wired for both flows in renderState", async () => {
         for (const state of ["syncFromServerInProgress", "syncFromDesktopInProgress"] as const) {
             const c = renderInto(renderState(state, vi.fn()));
@@ -368,6 +472,18 @@ describe("SyncInProgress", () => {
         }
     });
 });
+
+/** Puts the plugin of the Android app in place, which answers the permission prompt with `state`. */
+function stubLocalNetwork(state: string) {
+    const plugin = {
+        requestPermissions: vi.fn(async () => ({ localNetwork: state })),
+        openSettings: vi.fn(async () => {})
+    };
+    window.Capacitor = {
+        isNativePlatform: () => true, isPluginAvailable: () => true, Plugins: { LocalNetwork: plugin }
+    };
+    return plugin;
+}
 
 describe("SyncFailed", () => {
     it("shows the recorded error and a hint, and renderState wires the syncFailed case", async () => {
@@ -395,6 +511,22 @@ describe("SyncFailed", () => {
         stats = { ...stats, lastSyncError: null };
         await nextPoll();
         expect(setState).toHaveBeenCalledWith("syncFromServerInProgress");
+    });
+
+    it("asks for the local network before it retries a sync that Android blocked", async () => {
+        const plugin = stubLocalNetwork("granted");
+        stats = { ...stats, lastSyncError: LOCAL_NETWORK_BLOCKED_ERROR };
+        const c = renderInto(<SyncFailed setState={vi.fn()} />);
+        await flushEffects();
+        expect(c.querySelector("pre")).toBeNull();
+        expect(c.querySelector(".admonition")?.textContent).toContain("setup.local-network-blocked");
+        expect(plugin.requestPermissions).not.toHaveBeenCalled();
+
+        c.querySelector<HTMLElement>("footer button")?.click();
+        expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+        expect(serverMock.post).not.toHaveBeenCalledWith("sync/now");
+        await flushEffects();
+        expect(serverMock.post).toHaveBeenCalledWith("sync/now");
     });
 
     it("finishes setup directly when the retry converges before the next transition", async () => {
@@ -553,6 +685,145 @@ describe("SyncFromServer", () => {
         expect(errorOf(totp)).toBeUndefined();
     });
 
+    it("explains that Android blocks the local network instead of showing the raw error", async () => {
+        mockRoutes({ "setup/status": {} });
+        serverMock.post.mockResolvedValue({ result: "failure", error: LOCAL_NETWORK_BLOCKED_ERROR });
+        const plugin = stubLocalNetwork("denied");
+        const setState = vi.fn();
+        const c = renderInto(<SyncFromServer setState={setState} />);
+        await flushEffects();
+        fillSyncForm(c);
+        await flushEffects();
+
+        const finish = c.querySelector<HTMLElement>("footer button");
+        finish?.click();
+        await flushEffects();
+        expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+        expect(c.querySelector(".page-error-message p")?.textContent).toBe("setup.local-network-blocked");
+        c.querySelector<HTMLElement>(".page-error-message button")?.click();
+        expect(plugin.openSettings).toHaveBeenCalledTimes(1);
+
+        // Allowed this time, the setup goes on without another press.
+        plugin.requestPermissions.mockResolvedValue({ localNetwork: "granted" });
+        serverMock.post.mockResolvedValueOnce({ result: "failure", error: LOCAL_NETWORK_BLOCKED_ERROR })
+            .mockResolvedValueOnce({ result: "success" });
+        finish?.click();
+        await flushEffects();
+        expect(setState).toHaveBeenCalledWith("syncFromServerInProgress");
+        expect(c.querySelector(".page-error")).toBeNull();
+    });
+
+    it("spins and disables the button while the server is contacted, until it can be tried again", async () => {
+        mockRoutes({ "setup/status": {} });
+        const setState = vi.fn();
+        const c = renderInto(<SyncFromServer setState={setState} />);
+        await flushEffects();
+        fillSyncForm(c);
+        await flushEffects();
+
+        const finish = c.querySelector<HTMLButtonElement>("footer button");
+        const isBusy = () => finish?.disabled === true && finish.querySelector(".bx-spin") !== null;
+        const isIdle = () => finish?.disabled === false && finish.querySelector(".bx-spin") === null;
+        const attempt = async () => {
+            let resolve: (response: unknown) => void = () => {};
+            let reject: (error: Error) => void = () => {};
+            serverMock.post.mockReturnValueOnce(new Promise((res, rej) => {
+                resolve = res;
+                reject = rej;
+            }));
+            finish?.click();
+            await flushEffects();
+            expect(isBusy()).toBe(true);
+            return { resolve, reject };
+        };
+        expect(isIdle()).toBe(true);
+
+        (await attempt()).resolve({ result: "failure", error: "Incorrect password" });
+        await flushEffects();
+        expect(isIdle()).toBe(true);
+
+        (await attempt()).resolve({ result: "failure", error: "timeout after 30000ms" });
+        await flushEffects();
+        expect(isIdle()).toBe(true);
+        expect(c.querySelector(".page-error-message")?.textContent).toBe("timeout after 30000ms");
+
+        // Another attempt takes the error of the last one away.
+        const rejected = await attempt();
+        expect(c.querySelector(".page-error")).toBeNull();
+        rejected.reject(new Error("offline"));
+        await flushEffects();
+        expect(isIdle()).toBe(true);
+
+        // The page is about to change, so the button stays off.
+        (await attempt()).resolve({ result: "success" });
+        await flushEffects();
+        expect(setState).toHaveBeenCalledExactlyOnceWith("syncFromServerInProgress");
+        expect(isBusy()).toBe(true);
+    });
+
+    it("cleans up the address, limits blobs on a phone, and moves on or says why not", async () => {
+        const setState = vi.fn();
+        const c = renderInto(renderState("syncFromServer", setState));
+        await flushEffects();
+        const finish = c.querySelector<HTMLButtonElement>("footer button");
+        expect(finish?.disabled).toBe(true);
+        fillSyncForm(c);
+        const host = c.querySelector<HTMLInputElement>("input:not([type=password])");
+        if (host) host.value = " https://srv// ";
+        host?.dispatchEvent(new Event("input", { bubbles: true }));
+        await flushEffects();
+        expect(finish?.disabled).toBe(false);
+
+        serverMock.post.mockRejectedValueOnce(new Error("offline"));
+        finish?.click();
+        await flushEffects();
+        expect(c.querySelector(".page-error-message")?.textContent).toBe("offline");
+        serverMock.post.mockRejectedValueOnce("rejected by browser");
+        finish?.click();
+        await flushEffects();
+        expect(c.querySelector(".page-error-message")?.textContent).toBe("rejected by browser");
+        expect(setState).not.toHaveBeenCalled();
+        expect(serverMock.post).toHaveBeenLastCalledWith("setup/sync-from-server", {
+            syncServerHost: "https://srv", syncProxy: "", password: "pw", totpToken: "",
+            syncMaxBlobContentSize: 0
+        });
+
+        serverMock.post.mockResolvedValue({ result: "success" });
+        vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+        try {
+            finish?.click();
+            await flushEffects();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+        const request = serverMock.post.mock.lastCall?.[1] as { syncMaxBlobContentSize: number };
+        expect(request.syncMaxBlobContentSize).toBeGreaterThan(0);
+        expect(setState).toHaveBeenCalledExactlyOnceWith("syncFromServerInProgress");
+
+        c.querySelector<HTMLElement>(".back-button")?.click();
+        expect(setState).toHaveBeenLastCalledWith("firstOptions");
+    });
+
+    it("explains the proxy of the system in the desktop app only", async () => {
+        const explains = async () => {
+            const c = renderInto(<SyncFromServer setState={vi.fn()} />);
+            await flushEffects();
+            const text = c.textContent ?? "";
+            render(null, c);
+            c.remove();
+            expect(text).toContain("setup.proxy-server");
+            return text.includes("setup.proxy-instruction");
+        };
+
+        expect(await explains()).toBe(false);
+        vi.stubGlobal("electronApi", {});
+        try {
+            expect(await explains()).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it("leaves the form empty on a fresh setup (no stored sync options)", async () => {
         mockRoutes({ "setup/status": { isInitialized: false, schemaExists: false } });
         const c = renderInto(<SyncFromServer setState={vi.fn()} />);
@@ -560,6 +831,240 @@ describe("SyncFromServer", () => {
 
         const host = c.querySelector<HTMLInputElement>("input");
         expect(host?.value).toBe("");
+    });
+});
+
+describe("SyncFromDesktop", () => {
+    const NETWORK = { addresses: [ "http://192.168.1.20:8080" ], reachableOnNetwork: true };
+
+    afterEach(() => {
+        Reflect.deleteProperty(window, "electronApi");
+    });
+
+    it("lists the addresses, and moves on once another device pushes its database", async () => {
+        const setState = vi.fn();
+        mockRoutes({ "network-addresses": NETWORK, "setup/status": { schemaExists: false } });
+        const c = renderInto(renderState("syncFromDesktop", setState));
+        await flushEffects();
+        expect([ ...c.querySelectorAll(".ip-addresses .tn-card-section") ]
+            .map((section) => section.textContent)).toEqual(NETWORK.addresses);
+
+        await nextPoll();
+        expect(serverMock.get).toHaveBeenCalledWith("setup/status");
+        expect(setState).not.toHaveBeenCalled();
+        mockRoutes({ "setup/status": { schemaExists: true } });
+        await nextPoll();
+        expect(setState).toHaveBeenCalledWith("syncFromDesktopInProgress");
+
+        c.querySelector<HTMLElement>(".back-button")?.click();
+        expect(setState).toHaveBeenLastCalledWith("firstOptions");
+
+        render(null, c);
+        serverMock.get.mockClear();
+        await nextPoll();
+        expect(serverMock.get).not.toHaveBeenCalled();
+    });
+
+    it("waits for nothing while unreachable, and offers the desktop app a way out", async () => {
+        const setLanAccessEnabled = vi.fn(async () => false);
+        const restartApp = vi.fn();
+        Object.assign(window, {
+            electronApi: { security: { setLanAccessEnabled }, window: { restartApp } }
+        });
+        mockRoutes({
+            "network-addresses": { addresses: [], reachableOnNetwork: false },
+            "setup/status": { schemaExists: true }
+        });
+        const setState = vi.fn();
+        const c = renderInto(renderState("syncFromDesktop", setState));
+        await flushEffects();
+        expect(c.querySelector(".sync-from-desktop-unreachable")).not.toBeNull();
+        expect(c.querySelector(".sync-from-desktop-waiting")).toBeNull();
+        await nextPoll();
+        expect(serverMock.get).not.toHaveBeenCalledWith("setup/status");
+        expect(setState).not.toHaveBeenCalled();
+
+        // The app restarts only once the user has confirmed.
+        const allow = c.querySelector<HTMLElement>(".unreachable-actions button");
+        allow?.click();
+        await flushEffects();
+        expect(setLanAccessEnabled).toHaveBeenCalledExactlyOnceWith(true);
+        expect(restartApp).not.toHaveBeenCalled();
+        setLanAccessEnabled.mockResolvedValue(true);
+        allow?.click();
+        await flushEffects();
+        expect(restartApp).toHaveBeenCalledOnce();
+    });
+});
+
+describe("the other screens of the wizard", () => {
+    afterEach(() => {
+        window.glob.hasExistingData = undefined;
+        window.glob.setupTargetScreen = undefined;
+        window.glob.isStandalone = false;
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it("asks for a new document with the demo or without it, and leads back", async () => {
+        const setState = vi.fn();
+        const c = renderInto(renderState("createNewDocumentOptions", setState));
+        await flushEffects();
+        for (const card of c.querySelectorAll<HTMLElement>(".setup-option-card")) card.click();
+        c.querySelector<HTMLElement>(".back-button")?.click();
+        expect(setState.mock.calls).toEqual([
+            [ "createNewDocumentWithDemo" ], [ "createNewDocumentEmpty" ], [ "firstOptions" ]
+        ]);
+    });
+
+    it("leaves the menu for the step before it", async () => {
+        const backOf = async (hasExistingData: boolean) => {
+            window.glob.hasExistingData = hasExistingData;
+            const setState = vi.fn();
+            const c = renderInto(renderState("firstOptions", setState));
+            await flushEffects();
+            c.querySelector<HTMLElement>(".back-button")?.click();
+            render(null, c);
+            c.remove();
+            return setState.mock.calls;
+        };
+        expect(await backOf(false)).toEqual([ [ "selectLanguage" ] ]);
+        expect(await backOf(true)).toEqual([ [ "existingData" ] ]);
+    });
+
+    it("offers no push from a desktop to standalone, which cannot be reached", async () => {
+        window.glob.isStandalone = true;
+        const setState = vi.fn();
+        const c = renderInto(renderState("firstOptions", setState));
+        await flushEffects();
+        const disabled = c.querySelectorAll<HTMLElement>(".setup-option-card.disabled");
+        expect([ ...disabled ].map((card) => card.querySelector("h3")?.textContent))
+            .toEqual([ "setup.sync-from-desktop" ]);
+        disabled[0].click();
+        await flushEffects();
+        expect(setState).not.toHaveBeenCalled();
+    });
+
+    it("leads back from the restore, unless the wizard was opened for it", async () => {
+        const setState = vi.fn();
+        const c = renderInto(renderState("restoreFromBackup", setState));
+        await flushEffects();
+        c.querySelector<HTMLElement>(".back-button")?.click();
+        expect(setState).toHaveBeenCalledExactlyOnceWith("firstOptions");
+        render(null, c);
+        c.remove();
+
+        window.glob.setupTargetScreen = "restore-backup";
+        renderInto(renderState("restoreFromBackup", setState));
+        await flushEffects();
+        expect(container.querySelector(".page")).not.toBeNull();
+        expect(container.querySelector(".back-button")).toBeNull();
+    });
+
+    it("goes on once unlocked, straight to the backup it was opened for", async () => {
+        window.glob.hasExistingData = true;
+        window.glob.setupTargetScreen = "backup-database";
+        vi.stubGlobal("fetch", vi.fn(async () =>
+            new Response(JSON.stringify({ authenticated: true, token: "secret" }))));
+        const setState = vi.fn();
+        const c = renderInto(renderState("unlock", setState));
+        await flushEffects();
+        const password = c.querySelector<HTMLInputElement>("input[type=password]");
+        if (password) password.value = "pw";
+        password?.dispatchEvent(new Event("input", { bubbles: true }));
+        await flushEffects();
+        c.querySelector("form")
+            ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await vi.waitFor(() =>
+            expect(setState).toHaveBeenCalledExactlyOnceWith("backupDatabase"));
+    });
+
+    it("returns to the database after its backup, even if the server cannot say so", async () => {
+        const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        serverMock.post.mockRejectedValue(new Error("offline"));
+        const c = renderInto(renderState("backupDatabase", vi.fn()));
+        await flushEffects();
+        const finish = [ ...c.querySelectorAll("button") ]
+            .find((button) => button.textContent?.includes("setup.backup-finish"));
+        finish?.click();
+        await flushEffects();
+        expect(serverMock.post).toHaveBeenCalledWith("setup/existing/keep");
+        expect(reload).toHaveBeenCalledOnce();
+        expect(error).toHaveBeenCalledOnce();
+    });
+
+    it("goes to the menu after the offer of a copy", async () => {
+        window.glob.hasExistingData = true;
+        const setState = vi.fn();
+        const c = renderInto(renderState("existingData", setState));
+        await flushEffects();
+        const skip = c.querySelector<HTMLInputElement>(".existing-data-destructive input");
+        if (skip) skip.checked = true;
+        skip?.dispatchEvent(new Event("change", { bubbles: true }));
+        await flushEffects();
+        c.querySelector<HTMLElement>("footer .btn-primary")?.click();
+        await flushEffects();
+        expect(setState).toHaveBeenCalledExactlyOnceWith("firstOptions");
+    });
+});
+
+describe("the page of the wizard", () => {
+    /** Loads the module as the app does, which draws the page. */
+    async function openWizard() {
+        vi.stubEnv("MODE", "production");
+        vi.resetModules();
+        const { ready } = await import("./setup");
+        await ready;
+        await flushEffects();
+        container = document.querySelector<HTMLDivElement>(".setup-outer-wrapper") ?? container;
+    }
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        mockRoutes({ "keyboard-actions": [] });
+    });
+
+    afterEach(() => {
+        document.body.className = "";
+        window.glob.syncInProgress = undefined;
+        window.glob.device = undefined as unknown as typeof window.glob.device;
+        window.glob.hasBackgroundEffects = false;
+        Reflect.deleteProperty(window, "electronApi");
+        vi.unstubAllEnvs();
+    });
+
+    it("opens at the language step in a browser", async () => {
+        document.body.append(document.createElement("main"));
+        await openWizard();
+        // The page takes the place of what the server sent.
+        expect([ ...document.body.children ]).toEqual([ container ]);
+        expect(container.querySelector(".page.select-language")).not.toBeNull();
+        expect([ ...document.body.classList ]).toEqual([ "setup", "desktop" ]);
+        expect(syncNativeWindowWithTheme).not.toHaveBeenCalled();
+        expect(serverMock.post).not.toHaveBeenCalled();
+    });
+
+    it("dresses the window on desktop, transparent only over a backdrop", async () => {
+        window.glob.platform = "win32";
+        Object.assign(window, { electronApi: {} });
+        await openWizard();
+        expect([ ...document.body.classList ])
+            .toEqual([ "setup", "desktop", "electron", "platform-win32" ]);
+        expect(syncNativeWindowWithTheme).toHaveBeenCalledOnce();
+
+        render(null, container);
+        window.glob.hasBackgroundEffects = true;
+        await openWizard();
+        expect(document.body.classList.contains("background-effects")).toBe(true);
+    });
+
+    it("resumes an interrupted sync on its own", async () => {
+        window.glob.syncInProgress = true;
+        serverMock.post.mockRejectedValue(new Error("already running"));
+        await openWizard();
+        expect(container.querySelector(".page.sync-in-progress")).not.toBeNull();
+        expect(serverMock.post).toHaveBeenCalledExactlyOnceWith("sync/now");
     });
 });
 

@@ -84,6 +84,23 @@ describe("automatic OCR on stored content", () => {
 
         expect(ocrService.processNoteOCR).not.toHaveBeenCalled();
     });
+
+    it("does nothing and logs no error before the options exist", async () => {
+        const error = vi.spyOn(getLog(), "error");
+        const option = becca.options["ocrAutoProcessImages"];
+        expect(option).toBeDefined();
+
+        delete becca.options["ocrAutoProcessImages"];
+        try {
+            createNote({ type: "file", mime: "application/pdf", content: PDF });
+            await settle();
+        } finally {
+            becca.options["ocrAutoProcessImages"] = option;
+        }
+
+        expect(ocrService.processNoteOCR).not.toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+    });
 });
 
 interface NoteFixture {

@@ -12,11 +12,11 @@
  * The occurrence is written as the start is, and the line as the nine base-36 digits of a tag.
  */
 
+import { formatTimeKey } from "@triliumnext/commons/src/lib/notification_rules.js";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 
 import becca from "../../becca/becca.js";
 import type BAttribute from "../../becca/entities/battribute.js";
-import { formatTimeKey } from "../notifications/model.js";
 import type { MarkFacts } from "./decide.js";
 import { getMarkAttributeId, getStateAttributeId } from "./identity.js";
 import { saveServiceLabel, STATE_LABEL } from "./state.js";
