@@ -144,6 +144,7 @@ Markdown files lack these parts of a text note, which the HTML format keeps:
 *   The width and the position of all tables. The caption becomes a paragraph below the table.
 *   Tables with only one cell, and the outer one of two nested tables. Their text stays.
 *   Italic text directly beside a letter or a digit, as in `un_believ_able`. Bold or struck text whose first or last character is a punctuation mark directly beside a letter or a digit, as in `**Note:**text`. The characters of Markdown then stay in the text.
+*   The border between two touching elements of the same kind without attributes, such as `<em>a</em><em>b</em>`. Italic, bold, struck text and code are each written as one, as in `_ab_`.
 *   An embedded note or file without a caption, if nothing else is in the same quote, admonition, list item, aside, column or tab.
 
 ### Markdown notes
