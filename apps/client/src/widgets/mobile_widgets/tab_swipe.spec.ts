@@ -281,7 +281,7 @@ describe("TabSwipe", () => {
             expect(startViewTransition).not.toHaveBeenCalled();
             expect(isTabSwipeActive()).toBe(true);
             expect(document.documentElement.dataset.tabDrag).toBe("left");
-            expect(incoming()?.classList.contains("tab-slide-incoming")).toBe(true);
+            expect(incoming()?.hasAttribute("data-tab-slide-incoming")).toBe(true);
 
             swipe.move(0.5);
             expect(splits.style.transform).toBe("translateX(calc((100% + var(--tab-slide-gap)) * -0.5))");
@@ -291,7 +291,7 @@ describe("TabSwipe", () => {
             await vi.waitFor(() => expect(isTabSwipeActive()).toBe(false));
             expect(log).toEqual([ "activateNextTab" ]);
             expect(splits.style.transform).toBe("");
-            expect(incoming()?.classList.contains("tab-slide-incoming")).toBe(false);
+            expect(incoming()?.hasAttribute("data-tab-slide-incoming")).toBe(false);
             expect(document.documentElement.dataset.tabDrag).toBeUndefined();
         });
 
@@ -306,7 +306,7 @@ describe("TabSwipe", () => {
             await vi.waitFor(() => expect(isTabSwipeActive()).toBe(false));
             expect(log).toEqual([]);
             expect(splits.style.transform).toBe("");
-            expect(incoming()?.classList.contains("tab-slide-incoming")).toBe(false);
+            expect(incoming()?.hasAttribute("data-tab-slide-incoming")).toBe(false);
         });
 
         it("pulls the note past the last tab against a growing resistance, and springs it back", async () => {
@@ -322,7 +322,7 @@ describe("TabSwipe", () => {
             expect(startViewTransition).not.toHaveBeenCalled();
             expect(isTabSwipeActive()).toBe(true);
             expect(document.documentElement.dataset.tabOverscroll).toBe("");
-            expect(splits.querySelector(".tab-slide-incoming")).toBeNull();
+            expect(splits.querySelector("[data-tab-slide-incoming]")).toBeNull();
             const [ short, half, full ] = [ pulled(0.1), pulled(0.5), pulled(1) ];
             expect(short).toBeLessThan(0);
             expect(half).toBeLessThan(short);
@@ -353,7 +353,7 @@ describe("TabSwipe", () => {
             incoming()?.classList.add("empty-note");
             new TabSwipe("next");
             expect(startViewTransition).toHaveBeenCalledTimes(1);
-            expect(incoming()?.classList.contains("tab-slide-incoming")).toBe(false);
+            expect(incoming()?.hasAttribute("data-tab-slide-incoming")).toBe(false);
 
             incoming()?.classList.remove("empty-note");
             setTabScreen("second", "tree");

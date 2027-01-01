@@ -4,8 +4,8 @@ import { useEffect } from "preact/hooks";
 import type { WidgetsByParent } from "../../../services/bundle";
 
 /**
- * The widgets of the `#widget` notes, which the layout loads after its first paint. The note splits
- * are legacy widgets, which take no Preact context, so the slots in them read the widgets from here.
+ * The widgets of the `#widget` notes, which the layout loads after its first paint. Each part of a
+ * note split is a Preact root of its own, which takes no context, so the slots read the widgets here.
  */
 let customWidgets: WidgetsByParent | undefined;
 const customWidgetsListeners = new Set<() => void>();

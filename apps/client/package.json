@@ -26,7 +26,6 @@
     "@triliumnext/codemirror": "workspace:*",
     "@triliumnext/commons": "workspace:*",
     "@triliumnext/highlightjs": "workspace:*",
-    "@triliumnext/split.js": "workspace:*",
     "@univerjs/preset-sheets-conditional-formatting": "1.6.3",
     "@univerjs/preset-sheets-core": "1.6.3",
     "@univerjs/preset-sheets-data-validation": "1.6.3",

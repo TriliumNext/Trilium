@@ -178,10 +178,16 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imageJpegQuality: number;
     /** JPEG quality a lossless image is converted at, kept apart from {@link imageJpegQuality}. */
     imageConversionQuality: number;
+    /** The width of the left pane until the user first resizes it, as a percentage. Never written. */
     leftPaneWidth: number;
+    /** The width of the left pane, in pixels; `0` until the user resizes it. Per device. */
+    leftPaneWidthInPixels: number;
     /** The width of the tree docked beside the note on a tablet, in pixels; `0` for the default. */
     mobileLeftPaneWidth: number;
+    /** The width of the right pane until the user first resizes it, as a percentage. Never written. */
     rightPaneWidth: number;
+    /** The width of the right pane, in pixels; `0` until the user resizes it. Per device. */
+    rightPaneWidthInPixels: number;
     rightPaneCollapsedItems: string;
     rightPaneSelectedTab: string;
     eraseEntitiesAfterTimeInSeconds: number;

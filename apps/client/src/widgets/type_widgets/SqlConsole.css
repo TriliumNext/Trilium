@@ -1,5 +1,7 @@
 .sql-console-widget-container {
     .note-detail-split.split-vertical {
+        --preview-size: 70%;
+
         flex-direction: column-reverse;
     }
 

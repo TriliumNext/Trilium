@@ -60,8 +60,8 @@ export default class Entrypoints extends Component {
         }
     }
 
-    async hoistNoteCommand({ noteId }: { noteId: string }) {
-        const noteContext = appContext.tabManager.getActiveContext();
+    async hoistNoteCommand({ noteId, ntxId }: { noteId: string; ntxId?: string | null }) {
+        const noteContext = appContext.tabManager.getCommandContext(ntxId);
 
         if (!noteContext) {
             logError("hoistNoteCommand: noteContext is null");
@@ -70,6 +70,9 @@ export default class Entrypoints extends Component {
 
         if (noteContext.hoistedNoteId !== noteId) {
             await noteContext.setHoistedNoteId(noteId);
+        } else if (noteContext.isEmpty()) {
+            // A new split inherits the hoisting, so `setHoistedNoteId()` would not open the note.
+            await noteContext.setNote(noteId, { keepScreen: true });
         }
     }
 
