@@ -2869,6 +2869,512 @@
                                     "format": "markdown",
                                     "dataFileName": "Tracing a sync.md",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "iC7tFAHVvawR",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "n9wYW9nUTynV",
+                                        "iC7tFAHVvawR"
+                                    ],
+                                    "title": "Sync v2",
+                                    "notePosition": 70,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "v2",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-sync",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Sync v2.md",
+                                    "attachments": [],
+                                    "dirFileName": "Sync v2",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "VKO6d4MDgxUO",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "VKO6d4MDgxUO"
+                                            ],
+                                            "title": "Problems with v1",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "problems-with-v1",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-error",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Problems with v1.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "JJtopFJ1pBnO",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "JJtopFJ1pBnO"
+                                            ],
+                                            "title": "Replicas and relays",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "replicas-and-relays",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-server",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Replicas and relays.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "qgLi0b6HnMPi",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "qgLi0b6HnMPi"
+                                            ],
+                                            "title": "Changes and registers",
+                                            "notePosition": 30,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "changes-and-registers",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-list-ul",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Changes and registers.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "IpI7cZfyS1MB",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "IpI7cZfyS1MB"
+                                            ],
+                                            "title": "Conflicts and merges",
+                                            "notePosition": 40,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "conflicts-and-merges",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-git-merge",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Conflicts and merges.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "KdoYAzH9akUD",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "KdoYAzH9akUD"
+                                            ],
+                                            "title": "Transport",
+                                            "notePosition": 50,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "transport",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-transfer",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Transport.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "Chd3A0hcTemw",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "Chd3A0hcTemw"
+                                            ],
+                                            "title": "Encryption and devices",
+                                            "notePosition": 60,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "encryption",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-lock-alt",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Encryption and devices.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "3VHExGsag15b",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "3VHExGsag15b"
+                                            ],
+                                            "title": "Scopes and partial sync",
+                                            "notePosition": 70,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "scopes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-sitemap",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Scopes and partial sync.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "JnD9u3wAtoiZ",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "JnD9u3wAtoiZ"
+                                            ],
+                                            "title": "Compaction and erasure",
+                                            "notePosition": 80,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "compaction",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-archive",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Compaction and erasure.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "bscLyLDp66fa",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "bscLyLDp66fa"
+                                            ],
+                                            "title": "Compatibility between versions",
+                                            "notePosition": 90,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "compatibility",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-git-compare",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Compatibility between versions.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "8aNhz2kbWKQl",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "8aNhz2kbWKQl"
+                                            ],
+                                            "title": "Cloudflare relay",
+                                            "notePosition": 100,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "cloudflare-relay",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-cloud",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Cloudflare relay.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "cLr3DpLqfgkD",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "cLr3DpLqfgkD"
+                                            ],
+                                            "title": "Multiple users",
+                                            "notePosition": 110,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "multiple-users",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-group",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Multiple users.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "OGMSXTBNHev8",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "OGMSXTBNHev8"
+                                            ],
+                                            "title": "Development plan",
+                                            "notePosition": 120,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "development-plan",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-map-alt",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Development plan.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "ON6mdNmKGxWZ",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "ON6mdNmKGxWZ"
+                                            ],
+                                            "title": "Open questions",
+                                            "notePosition": 130,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "open-questions",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-help-circle",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Open questions.md",
+                                            "attachments": []
+                                        }
+                                    ]
                                 }
                             ]
                         },
