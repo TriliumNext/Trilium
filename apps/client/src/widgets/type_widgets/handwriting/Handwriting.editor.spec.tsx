@@ -339,7 +339,7 @@ describe("Handwriting", () => {
             host.addEventListener("keydown", reachedApp);
             expect(surfaceEl().dataset.tool).toBe("pen");
             for (const [ name, init, tool ] of [
-                [ "e", {}, "eraser" ], [ "v", {}, "select" ], [ "t", {}, "text" ],
+                [ "e", {}, "eraser" ], [ "v", {}, "select" ], [ "s", {}, "insertSpace" ], [ "t", {}, "text" ],
                 [ "h", {}, "pan" ], [ "P", { shiftKey: true }, "highlighter" ], [ "p", {}, "pen" ]
             ] as const) {
                 expect((await key(name, init)).defaultPrevented).toBe(true);
