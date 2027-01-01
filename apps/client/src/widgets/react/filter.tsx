@@ -162,9 +162,12 @@ export function matchesFilter(tokens: string[], ...content: ComponentChildren[])
     return tokens.every((token) => haystack.includes(token));
 }
 
-/** `text` lowercased and stripped of accents, ready to be searched for the terms. */
+/**
+ * `text` lowercased and stripped of accents, with the Turkish dotless ı as i, ready to be searched
+ * for the terms.
+ */
 export function prepareFilterText(text: string): string {
-    return text.normalize("NFD").replace(DIACRITICS, "").toLowerCase();
+    return text.normalize("NFD").replace(DIACRITICS, "").toLowerCase().replace(/ı/g, "i");
 }
 
 /** An item that {@link filterOutline} kept. */

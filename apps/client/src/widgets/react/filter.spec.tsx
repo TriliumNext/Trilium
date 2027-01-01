@@ -72,6 +72,11 @@ describe("prepareFilterText", () => {
         expect(prepareFilterText("Modèle Français")).toBe("modele francais");
         expect(prepareFilterText("أحمد القرآن")).toBe("احمد القران");
     });
+
+    it("folds the Turkish I and dotless ı to the same letter", () => {
+        expect(prepareFilterText("IŞIK")).toBe("isik");
+        expect(prepareFilterText("ışık")).toBe("isik");
+    });
 });
 
 describe("filterOutline", () => {
