@@ -19,7 +19,7 @@ flowchart LR
 
 | Table | Columns |
 | --- | --- |
-| `changes` | `seq`, `deviceId`, `clientChangeId`, `ciphertext`, `size` |
+| `changes` | `seq`, `deviceId`, `clientChangeId`, `ciphertext`, `size`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again |
 | `writes` | `seq`, `registerKey` |
 | `heads` | `registerKey`, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
 | `entity_scopes` | `entityHandle`, `scopeId` |

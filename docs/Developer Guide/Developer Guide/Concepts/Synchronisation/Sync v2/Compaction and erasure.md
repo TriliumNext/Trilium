@@ -3,7 +3,7 @@ Every register write holds the whole new value, so the current state of a docume
 
 ## Compaction
 
-The relay keeps, for each register key, only the latest accepted write, and drops the segments of older writes once no device needs them. A change whose segments are all dropped disappears. The signature of a change covers the hashes of its segments, so the segments that remain can still be verified.
+The relay keeps, for each register key, only the latest accepted write, and drops the segments of older writes once no device needs them. A change whose segments are all dropped disappears, except for its `deviceId`, `clientChangeId` and sequence number, which stay until the cursor of its device has passed it. The relay needs them to recognize a change that is sent again. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. The signature of a change covers the hashes of its segments, so the segments that remain can still be verified.
 
 Compaction happens for each scope, and after a rotation of keys, a device uploads the compacted state encrypted with the new keys.
 
@@ -57,7 +57,7 @@ A device that applied the erasure no longer has a head for these registers, so i
 
 ### A stale device returns
 
-A stale device downloads a new snapshot, as in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>, and replaces its data with it. The changes in its outbox are then merged against the snapshot, like changes after any rejection. An edit of an entity erased in the meantime becomes a revision marked as a conflict, or a question to restore the entity. Nothing is lost without the user knowing, and nothing erased comes back by itself.
+A stale device downloads a new snapshot, as in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>, and replaces its data with it. It first sends the changes that it had already sent before, as a snapshot doesn't name its own changes: the relay still recognizes those that it accepted, because the cursor of the device never passed them. The other changes in its outbox are then merged against the snapshot, like changes after any rejection. An edit of an entity erased in the meantime becomes a revision marked as a conflict, or a question to restore the entity. Nothing is lost without the user knowing, and nothing erased comes back by itself.
 
 ### On the devices
 

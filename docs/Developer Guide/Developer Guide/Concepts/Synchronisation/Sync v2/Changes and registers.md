@@ -147,6 +147,8 @@ A new change is joined with the last one in the outbox if that one wasn't sent y
 
 Only the last change is joined, as the changes between an older one and the new one can depend on the older one. A change that was sent is never altered, as the relay can have accepted it already.
 
+The device marks a change as sent in the database before it sends it, not after. If the app stops in between, the change only looks sent, and is sent again. The other way round, a new edit could be joined with a change that the relay already has: the relay would recognize the `clientChangeId`, answer that the change is accepted, and the new edit would be lost. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>.
+
 ### When an earlier change is rejected
 
 See _Changes while offline_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.

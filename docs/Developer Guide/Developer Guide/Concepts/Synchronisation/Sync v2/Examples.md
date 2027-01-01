@@ -80,6 +80,19 @@ This takes less than a second after the push.
 
 When `P` connects again, it sends its cursor, for example 330. The relay sends the changes 331 to 342, and `P` applies them in order.
 
+### If the answer is lost
+
+The connection of the desktop breaks after step 3: the relay accepted the change as 342, but `D` doesn't receive the answer. Its cursor is at 341, and `c_7Hq2vLm0` is still in its outbox, marked as sent.
+
+Meanwhile, Alice changes the title again, to _Groceries for Sunday_. As the first change was sent, the new one isn't joined with it. It is a change of its own, `c_9Tz4kRw1`, which names `c_7Hq2vLm0` in its base.
+
+1.  `D` connects and sends its cursor, 341.
+2.  The relay sends the part of the stream from 341 to 342. It holds only the entry `{ "seq": 342, "clientChangeId": "c_7Hq2vLm0" }`, as the change comes from `D` itself.
+3.  `D` removes `c_7Hq2vLm0` from its outbox, and records 342 as the head of the title. The database keeps _Groceries for Sunday_.
+4.  `D` pushes `c_9Tz4kRw1`, now based on 342. It is accepted as 343.
+
+If the relay had never received the first push, the stream would be empty, and `D` would send both changes, with the same `clientChangeId` as before. If the first push then arrived twice, the relay would answer the second one with 342 again.
+
 ## A conflict on the title that merges
 
 This is an edit conflict, resolved with a merge.

@@ -3,7 +3,7 @@ A conflict in Sync v2 is found by the relay and resolved by the device whose cha
 
 ## Accepting and rejecting
 
-The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay checks that:
+The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that:
 
 1.  Every entry of `base` is the head of its register, as a sequence number or as the name of an earlier change of the same device. Otherwise, another device wrote a register that the change depends on.
 2.  For every register that the change writes, the last read by another device isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
@@ -220,7 +220,7 @@ Two devices that keep editing the same register can keep rejecting each other. C
 
 A device that was offline for a long time can have hundreds of changes in its outbox. The interface shows the progress.
 
-1.  The device first receives the changes it missed. This also confirms its own changes whose acceptance was lost, so that it doesn't push them again.
+1.  The device first receives the changes it missed. This also confirms its own changes whose acceptance was lost, so that it doesn't push them again. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>.
 2.  It pushes the changes of its outbox in order, several at a time, without waiting for each answer.
 3.  The relay checks each change by itself. If it rejects one, it also rejects the later ones that name it in their base, and still accepts those that don't depend on it.
 4.  The device resolves the conflicts of the rejected changes, and pushes what is left of them again in the same order.

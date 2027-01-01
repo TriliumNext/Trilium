@@ -17,6 +17,37 @@ An acceptance can arrive before an earlier change. With the [HTTP fallback](#htt
 
 The stream therefore also names the changes of the device itself, with only their sequence number and `clientChangeId`. The device moves its cursor past them without writing anything, so a newer local edit isn't overwritten. If the acceptance was lost, this entry confirms the change instead.
 
+### Deliveries of the stream
+
+The relay sends the stream in parts. Each part names its range, `from` and `to`, and holds all changes in this range that the device can receive. A part can be empty: the changes in its range then belong to scopes that the device doesn't hold.
+
+*   **If `from` is later than the cursor**, a part is missing. The device doesn't apply this one, and asks for the stream from its cursor.
+*   **Otherwise**, the device applies the part and moves its cursor to `to`, in one transaction. If `to` isn't later than the cursor, the part was already applied, and is ignored.
+*   **A write isn't applied if the device has the same or a later head for its register.** A part that overlaps an earlier one, such as the reply to a repeated request, therefore never brings back an old value.
+
+The range also moves the cursor of a device that holds only quiet scopes. Without it, this device would seem to be behind, and would stop the collection described in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
+
+The device tells the relay its cursor when it connects and with each push. It sends no message only for its cursor, as the relay uses it just to clean up.
+
+### Retries
+
+A connection can break after a push was sent and before its answer arrives. The device then doesn't know whether the relay received the push, accepted it or rejected it. It finds out as follows:
+
+1.  It connects, and receives the stream from its cursor up to the last sequence number that the relay has at that moment. The relay marks this point.
+2.  Its own changes that the stream names were accepted. It removes them from the outbox.
+3.  If the stream brought a change that conflicts with one of the remaining changes, it resolves the conflict. The result is a new change with a new `clientChangeId`.
+4.  It sends the remaining changes again, with the same `clientChangeId` and the same values.
+
+A push that was sent over the old connection can still arrive during these steps, and a proxy can repeat a request. This can't apply a change twice:
+
+*   **The relay recognizes a change that it accepted**, by its `deviceId` and `clientChangeId`. It answers with the sequence number of the first time, and does nothing else. It checks this before the base, as the change itself has moved the heads, and would otherwise look like a conflict.
+*   **A copy that the relay no longer recognizes is rejected.** Every change writes at least one register, so the head of that register is no longer the one in its base. The device already has its answer, and ignores a second one.
+*   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old.
+
+A change that was rejected isn't remembered by the relay. If the rejection was lost, the relay checks the change again, with the same result.
+
+The relay remembers the `clientChangeId` of an accepted change until the cursor of its device has passed the change. From then on, the device knows that it was accepted, and never sends it again.
+
 ### Not the WebSocket of the interface
 
 Trilium already has a WebSocket, but it connects the backend to its own interface: `MessagingProvider` sends entity changes from core to the client. It exists only on the server (`WebSocketMessagingProvider`), and is replaced by IPC on the desktop (`IpcMessagingProvider`) and by `postMessage` in the standalone version (`WorkerMessagingProvider`). Its connections are authenticated by the session cookie and the CSRF token of a page.
