@@ -484,6 +484,24 @@ describe("SplitNoteContainer", () => {
         expect(order).toEqual([ "split-a", "|", "reopened", "|", "split-b", "|", "split-c", "other", "other-split" ]);
     });
 
+    it("tells the side panes how many splits are shown", async () => {
+        const hosts = [ "left-pane-host", "right-pane-host" ].map((id) => {
+            const host = document.body.appendChild(document.createElement("div"));
+            host.id = id;
+            return host;
+        });
+        const counts = () => hosts.map((host) => host.style.getPropertyValue("--shown-splits"));
+        try {
+            const container = await openSplits([ "split-a", "split-b" ]);
+            container.refresh();
+            expect(counts()).toEqual([ "2", "2" ]);
+            container.noteContextRemovedEvent({ ntxIds: [ "split-b" ] });
+            expect(counts()).toEqual([ "1", "1" ]);
+        } finally {
+            for (const host of hosts) host.remove();
+        }
+    });
+
     it("separates the shown panes by gutters, which share the width between their two panes", async () => {
         const container = await openSplits([ "split-a", "split-b", "split-c" ]);
         const order = () => container.$widget.children(":not(.caret-stop)").toArray()

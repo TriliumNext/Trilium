@@ -57,6 +57,25 @@ body.layout-vertical #horizontal-main-container {
     }
 }
 
+/* Leaves 300px and a gutter to each note split, and the minimum width to a docked right pane (230px,
+   a gutter and its peek button), before the pane takes its own width. */
+#left-pane-host {
+    --_reserved-launcher-width: 0px;
+    --_reserved-right-pane-width: 0px;
+    --docked-pane-max-width: calc(
+        100% - min(var(--shown-splits) * 305px, 75%)
+        - var(--_reserved-launcher-width) - var(--_reserved-right-pane-width)
+    );
+
+    body.layout-vertical & {
+        --_reserved-launcher-width: var(--launcher-pane-vert-size, 53px);
+    }
+
+    body.right-pane-docked & {
+        --_reserved-right-pane-width: 251px;
+    }
+}
+
 #left-pane-host.peek {
     inset-inline-start: var(--left-pane-peek-button-gutter, 0);
     inset-inline-end: 0;

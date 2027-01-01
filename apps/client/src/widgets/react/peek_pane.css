@@ -1,3 +1,10 @@
+/* The number of note splits shown, which `NoteSplitPanes` sets on both hosts. */
+@property --shown-splits {
+    syntax: "<integer>";
+    inherits: false;
+    initial-value: 1;
+}
+
 :where(:root) {
     --peek-pane-backdrop-color: #0000000d;
     --peek-pane-shadow-depth: 42px;
@@ -17,7 +24,7 @@
     }
 
     &:not(.peek) {
-        flex: 0 1 var(--side-pane-width, 25%);
+        flex: 0 1 min(var(--side-pane-width, 25%), var(--docked-pane-max-width, 100%));
         min-width: var(--_side-pane-min-width);
 
         > .peek-pane {

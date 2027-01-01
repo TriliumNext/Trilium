@@ -278,8 +278,10 @@ describe("RightPanelContainer", () => {
         expect(width()).toBe("700px");
         expect(save).toHaveBeenCalledExactlyOnceWith("rightPaneWidthInPixels", 700);
 
+        expect(document.body.classList.contains("right-pane-docked")).toBe(true);
         raise("toggleRightPane");
         expect(container.querySelector(".gutter")).toBeNull();
+        expect(document.body.classList.contains("right-pane-docked")).toBe(false);
         raise("peekRightPane");
         // The host covers the note, so the drag measures the pane inside it.
         placeAt(host, 0, 1000);

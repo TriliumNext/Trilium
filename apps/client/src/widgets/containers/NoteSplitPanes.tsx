@@ -41,6 +41,14 @@ export default function NoteSplitPanes({ createParts, containerId, containerClas
         document.body.classList.toggle("last-split-bgfx", isLastTranslucent);
     }, [ isFirstTranslucent, isLastTranslucent ]);
 
+    // The docked side panes leave room for the splits. The layout can still be outside the document.
+    useLayoutEffect(() => {
+        const root = ref.current?.getRootNode() as ParentNode | undefined;
+        for (const host of root?.querySelectorAll<HTMLElement>("#left-pane-host, #right-pane-host") ?? []) {
+            host.style.setProperty("--shown-splits", String(Math.max(visibleViews.length, 1)));
+        }
+    }, [ visibleViews.length ]);
+
     return (
         <div id={containerId} className={containerClassName}>
             <div

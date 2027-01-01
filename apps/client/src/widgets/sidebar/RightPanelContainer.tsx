@@ -7,6 +7,7 @@ import type { WidgetsByParent } from "../../services/bundle";
 import { t } from "../../services/i18n";
 import options from "../../services/options";
 import { isDesktop } from "../../services/utils";
+import { useBodyClass } from "../react/hooks/dom";
 import { useTriliumEvent } from "../react/hooks/events";
 import { WithLazyModule } from "../react/LazyComponent";
 import { PaneMode, usePaneMode, usePaneWidth, usePeekDismiss } from "../react/peek_pane";
@@ -29,6 +30,8 @@ export default function RightPanelContainer({ widgetsByParent }: { widgetsByPare
     // The tab on show, which `RightPaneContent` writes once it has the tabs of the note.
     const activeTabIdRef = useRef<RightPaneTabId | undefined>(undefined);
     const { hostRef, gutterProps } = usePaneWidth("rightPaneWidthInPixels", "rightPaneWidth");
+    // The left pane leaves room for the docked pane.
+    useBodyClass("right-pane-docked", mode === "docked");
 
     // Legacy entry points (tab-row toggle, empty-state button) open/close the *docked* pane;
     // the keyboard shortcut peeks it (same as clicking the peek button).
