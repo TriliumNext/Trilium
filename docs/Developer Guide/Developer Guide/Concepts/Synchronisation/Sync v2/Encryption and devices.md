@@ -111,7 +111,7 @@ The new device needs the keys of the document, and the other devices need its pu
 1.  An existing device creates a random secret for the invitation, and registers only a hash of it on the relay.
 2.  It shows a QR code with the URL of the relay, the ID of the document, the secret and its own public signing key.
 3.  The new device creates its key pairs, and sends the public keys to the relay, together with their HMAC with the secret. The relay can't replace them, as it doesn't know the secret.
-4.  The existing device verifies the HMAC. It adds the public keys to the list of devices, in a change that it signs, and encrypts the name key and the keys of the scopes for the new device.
+4.  The existing device verifies the HMAC. It adds the public keys to the list of devices, in a change that it signs, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash and its state hash, signed, so that the relay can't give the new device an old snapshot.
 5.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
 
 As an alternative to the QR code, a short code typed on the new device agrees on the secret over the relay with PAKE.
@@ -166,7 +166,9 @@ The time of each change, the padded size of each segment, the padded size of eac
 
 ## A relay in bad faith
 
-A relay can't read, forge or move values. It can still:
+A relay can't read, forge or move values. It can't send an old change as a new one either: the change is signed together with its base and its counter, which no longer match what the devices have. See _Checking each change_ in <a class="reference-link" href="Checks.md">Checks</a>.
+
+It can still:
 
 *   Withhold or delay changes.
 *   Reject changes to slow a device down.

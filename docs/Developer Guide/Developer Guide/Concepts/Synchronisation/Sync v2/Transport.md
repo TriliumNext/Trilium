@@ -43,8 +43,10 @@ A connection can break after a push was sent and before its answer arrives. The 
 A push that was sent over the old connection can still arrive during these steps, and a proxy can repeat a request. This can't apply a change twice:
 
 *   **The relay recognizes a change that it accepted**, by its `deviceId` and `clientChangeId`. It answers with the sequence number of the first time, and does nothing else. It checks this before the base, as the change itself has moved the heads, and would otherwise look like a conflict.
-*   **A copy that the relay no longer recognizes is rejected.** Every change writes at least one register, so the head of that register is no longer the one in its base. The device already has its answer, and ignores a second one.
+*   **A copy that the relay no longer recognizes is rejected.** Its `counter` isn't higher than that of the last accepted change of the device. The device already has its answer, and ignores a second one.
 *   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old.
+
+With the HTTP fallback, two pushes can also arrive in the wrong order. The relay then refuses the one with the lower `counter`. This isn't a conflict: the device gives the change a new `counter`, signs it again, and sends it with the same `clientChangeId`.
 
 A change that was rejected isn't remembered by the relay. If the rejection was lost, the relay checks the change again, with the same result.
 

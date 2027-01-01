@@ -10,7 +10,36 @@ These are two different questions, and one hash can't answer both:
 | Finds | A relay that forked its log, or lost a part of it | A change that was skipped or applied out of order, and a snapshot that isn't complete |
 | Doesn't find | A change that arrived and was skipped | A fork that hasn't changed any value yet |
 
-A third check, on each device alone, compares the database with the registers. It finds values that were written wrongly, changes that never reached the outbox, and damaged data.
+Before these, a device checks each change that it receives, so that the relay can't give it an old change as a new one. A last check, on each device alone, compares the database with the registers. It finds values that were written wrongly, changes that never reached the outbox, and damaged data.
+
+## Checking each change
+
+The signature of a change proves who made it, but not when the relay accepted it. The relay gives the sequence number, so the device that made the change can't sign it. A relay could therefore send an old title again with a new number. The log hash wouldn't find this, as all devices would receive the same.
+
+Before a device applies a change, it checks that the relay was right to accept it:
+
+1.  **The signature** is valid, and comes from a device in the list of devices.
+2.  **The log** that the change names is the current one, or the one that was current at this position. Its sequence number is later than its `seen`.
+3.  **The `counter`** is higher than that of the last change that it received from the same device in the same scope.
+4.  **The base** of each register that the change writes is the head that the device has for it. A base that names a change by its `clientChangeId` must be the change that wrote this head.
+5.  **The base** of each register that the change only reads is also the head, if the device holds the register. A relation can have a target in a scope that it doesn't hold.
+
+For its own changes, which the stream only names, the device checks that the change is still waiting in its outbox, and uses its own copy for the other checks.
+
+Writes up to the head that the device already has are skipped, not checked. This happens with a part of the stream that arrives twice, and after a restore.
+
+### Why the base and the counter
+
+*   **The base** finds an old change of a register that was written since: a title based on 100 can't follow one at 118. It also finds a relay that accepted two conflicting changes, because of a bug or on purpose.
+*   **The counter** finds the rest. After an entity was erased, the devices have no head for its registers and keep no tombstone. Its creation, with a base of 0, would pass the check of the base and bring the entity back.
+
+The device keeps the counter for each other device and scope, as the scopes have separate cursors. For the heads, it keeps the `deviceId` and the `clientChangeId` of the last write in its table of registers.
+
+### What this doesn't check
+
+*   **A deletion of a note that another device edited.** The relay rejects it because of the last read, which the devices don't keep. A relay in bad faith could accept it. The note can still be restored from _Recent changes_.
+*   **Values from a snapshot, or from a note that moves into a scope.** They are old changes by nature. The state hash covers them, as soon as a change from another device arrives.
+*   **A value that is withheld.** The relay can claim that compaction dropped it. If no later write brought a value when the device has reached the end of the stream, the device reports it.
 
 ## The log hash
 
@@ -25,7 +54,7 @@ logHash(n) = hash( logHash(n - 1), seq, hash of the signed part of the change )
 *   **The sequence number is part of it**, so the relay can't number the changes differently for two devices.
 *   **The signed part holds the hash of each segment**, not the segments. Compaction can therefore drop old segments without changing the chain.
 *   **For its own changes**, which the stream only names, a device uses the hash of what it sent. It keeps this hash until the stream confirms the change.
-*   **A new device** can't compute the chain of changes from before its snapshot. The snapshot holds the log hash at its sequence number, and the device continues from there. Until it compared the hash with another device, it has only the word of the relay.
+*   **A new device** can't compute the chain of changes from before its snapshot. The snapshot holds the log hash at its sequence number, and the device continues from there. The device that invites it also sends it both of its hashes, signed, together with the keys. The new device compares them at the first sequence number that both have reached, so a relay can't give it an old snapshot.
 
 The relay computes the chains too, to give new devices their first value.
 
@@ -66,7 +95,7 @@ The stored hashes also show how far the device and the relay had the same log. T
 
 ## The local check
 
-Each device keeps a table with the head, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox are left out.
+Each device keeps a table with the head, the change that wrote it, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox are left out.
 
 A difference has one of these causes:
 
@@ -82,6 +111,7 @@ For `content`, only the blob ID is compared, as the rows of the entities don't h
 
 | What differs | Meaning | What happens |
 | --- | --- | --- |
+| [A change](#checking-each-change) | The relay accepted a change that it should have rejected, or sent an old one again. | The device first runs the local check, to rule out a damaged table of registers. If the table is right, it doesn't apply the change, stops at this position, and tells the user. Local edits stay in the outbox. |
 | The log hash of another device, in the same log | The relay showed different logs. | The device stops pushing and applying, and tells the user. Neither device can know which log is right. |
 | The log hash of the relay, when a device connects | The relay lost a part of its log. | The relay starts a new log, and the device brings back what was lost. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>. |
 | The state hash, with the same log hash | One of the two devices applied something wrongly, or its snapshot wasn't complete. | Both devices run the local check, and compare the heads of their registers with those of the relay. |

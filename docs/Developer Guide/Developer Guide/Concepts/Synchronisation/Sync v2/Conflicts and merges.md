@@ -3,14 +3,14 @@ A conflict in Sync v2 is found by the relay and resolved by the device whose cha
 
 ## Accepting and rejecting
 
-The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that:
+The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that the `counter` of the change is higher than that of the last accepted change of this device, and that:
 
 1.  Every entry of `base` is the head of its register, as a sequence number or as the name of an earlier change of the same device. Otherwise, another device wrote a register that the change depends on.
 2.  For every register that the change writes, the last read by another device isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
 
 The reads of the device itself don't count in the second check, as a device knows its own changes. To leave them out, the relay keeps two values for each register: the last read with its device, and the last read by any other device. Without this, editing a note and then deleting it offline would always be rejected.
 
-If both hold, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
+If all of this holds, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
 
 After a rejection, the device receives the changes it missed, finds out which [type of conflict](#types-of-conflicts) it has, and [resolves](#resolving-a-conflict) it. If there is something left to push, it pushes it based on the new heads.
 
@@ -84,7 +84,7 @@ Two edits **overlap** if they change the same part of the base. They can't both 
 ## Consequences
 
 *   **One device resolves each conflict.** The resolution doesn't have to give the same result on every device or version of Trilium, so its code can change freely.
-*   **Applying stays trivial.** A device writes accepted changes in their order.
+*   **Applying needs no decision.** A device checks accepted changes, and writes them in their order. See <a class="reference-link" href="Checks.md">Checks</a>.
 *   **The clock doesn't decide.** Dates are only shown.
 *   **No repairs are needed to agree.** Devices still compare hashes with each change, but a difference is a bug, damaged data or a relay in bad faith. See <a class="reference-link" href="Checks.md">Checks</a>.
 

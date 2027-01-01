@@ -35,6 +35,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "type": "push",
     "deviceId": "D",
     "clientChangeId": "c_7Hq2vLm0",
+    "counter": 57,
     "log": "L1",
     "base": { "a41f…": 118, "e02c…": 7 },
     "seen": 341,
@@ -55,7 +56,7 @@ A few seconds after the last local change, the desktop prepares the push:
 
 The Durable Object of the document:
 
-1.  Checks the signature with the public key of `D`, and that `D` can write to the scope `root`.
+1.  Checks the signature with the public key of `D`, that `D` can write to the scope `root`, and that the counter 57 is higher than the last one of `D`.
 2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects. No change after 341, the `seen` of the change, has read `a41f…`.
 3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` and the last read of `e02c…` to 342.
 4.  Adds the change to the log hash of the scope `root`.
@@ -72,16 +73,19 @@ The relay never saw the title, the note ID or the field. It compared two registe
 `P` receives change 342:
 
 1.  Verifies the signature of `D` against the list of paired devices.
-2.  Decrypts the change key with the key of the scope, then the segment. A wrong register key in the associated data would make this fail.
-3.  Writes the title to the note, records the head and sets its cursor to 342.
-4.  Emits `ENTITY_CHANGE_SYNCED`, so that Froca and the note tree show the new title.
-5.  Compares the hashes in the change with its own at 341, the `seen` of the change. Both are the same, so the phone and the desktop received the same log and hold the same data.
+2.  Checks that the relay was right to accept the change: 57 is higher than the last counter of `D`, and the title is at 118 and `existence` at 7 on the phone too.
+3.  Decrypts the change key with the key of the scope, then the segment. A wrong register key in the associated data would make this fail.
+4.  Writes the title to the note, records the head and sets its cursor to 342.
+5.  Emits `ENTITY_CHANGE_SYNCED`, so that Froca and the note tree show the new title.
+6.  Compares the hashes in the change with its own at 341, the `seen` of the change. Both are the same, so the phone and the desktop received the same log and hold the same data.
 
 This takes less than a second after the push.
 
 ### If the phone was offline
 
 When `P` connects again, it sends its cursor, for example `L1` and 330. The relay sends the changes 331 to 342, and `P` applies them in order.
+
+If the title was also written at 335, and then replaced at 342, the relay has dropped the value of 335, but not the signed part of this change. `P` records 335 as the head without a value, and then applies 342, which is based on 335.
 
 ### If the answer is lost
 
@@ -95,6 +99,12 @@ Meanwhile, Alice changes the title again, to _Groceries for Sunday_. As the firs
 4.  `D` pushes `c_9Tz4kRw1`, now based on 342. It is accepted as 343.
 
 If the relay had never received the first push, the stream would be empty, and `D` would send both changes, with the same `clientChangeId` as before. If the first push then arrived twice, the relay would answer the second one with 342 again.
+
+### If the relay sends an old change again
+
+The relay is run by somebody else, and tries to bring back an old title. It takes the change that wrote _Groceries_ as 118, and sends it to all devices as 343.
+
+The signature is valid, as the desktop really made this change. However, its counter is 12, and the phone already received 57 from the desktop. Its base for the title is 64, and the title is at 342. The phone doesn't apply it, stops at 342, and tells Alice that the relay sent an invalid change. The desktop finds the same, as the change isn't in its outbox.
 
 ### If a device was revoked in the meantime
 

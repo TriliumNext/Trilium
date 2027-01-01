@@ -3,7 +3,15 @@ Every register write holds the whole new value, so the current state of a docume
 
 ## Compaction
 
-The relay keeps, for each register key, only the latest accepted write, and drops the segments of older writes once no device needs them. A change whose segments are all dropped disappears, except for its `deviceId`, `clientChangeId` and sequence number, which stay until the cursor of its device has passed it. The relay needs them to recognize a change that is sent again. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. The signature of a change covers the hashes of its segments, so the segments that remain can still be verified.
+The relay keeps, for each register key, only the segment of the latest accepted write. It drops the older ones, as a device that is behind also needs only the latest value.
+
+The signed part of a change, without its segments, stays until the cursors of all active devices that receive the change have passed it. It is small, and has three uses:
+
+*   **A device that is behind follows every step.** It records the new head even if the value was dropped, as the value of a later write comes further on in the stream. Without the step, the base of the later write wouldn't match the head on the device. See _Checking each change_ in <a class="reference-link" href="Checks.md">Checks</a>.
+*   **The device computes the log hash** from it.
+*   **The relay recognizes a change that is sent again**, by its `deviceId` and `clientChangeId`. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>.
+
+The signature of a change covers the hashes of its segments, so the segments that remain can still be verified.
 
 A chunk of a blob is deleted once no segment names it, after the grace period described in <a class="reference-link" href="Transport.md">Transport</a>. The content that an edit replaced is therefore deleted with its segment, unless a revision names the same chunks.
 

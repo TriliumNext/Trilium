@@ -70,7 +70,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 
 ```
 {
-    deviceId, clientChangeId,
+    deviceId, clientChangeId, counter,
     log: the ID of the log that base and seen belong to,
     base: { registerKey → seq, or clientChangeId of an own change, it is based on },
     seen: seq,
@@ -86,6 +86,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 }
 ```
 
+*   `counter` grows with each change that the device sends. It stops the relay from sending an old change again as a new one. See _Checking each change_ in <a class="reference-link" href="Checks.md">Checks</a>.
 *   `log` is the ID of the log in which the numbers of `base` and `seen` were given. The relay refuses a change that names another log than its current one. The device then connects again, adapts the change, and sends it again. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below. If the device itself wrote the register in a change that isn't accepted yet, the entry names that change instead. See [Changes that wait in the outbox](#changes-that-wait-in-the-outbox) below.
 *   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
@@ -131,8 +132,8 @@ With one ciphertext for the whole change, the relay couldn't drop an old value w
 *   **The outbox keeps the base values.** Each pending write stores the value it replaced, not only the sequence number it is based on. The database already holds the local edit, so a merge after a rejection needs the base from the outbox.
 *   **The outbox keeps its base blobs.** `deleteBlobIfNotUsed()` deletes a blob once no note, attachment or revision refers to it, which happens to the old content as soon as a note is saved. It must also count the base blobs of the outbox, or a merge of content after a rejection has no base.
 *   **A pending write isn't overwritten.** If an accepted change writes a register that also has a write in the outbox, the device keeps the local value in the database, and stores the accepted value and its sequence number in the outbox, for the merge.
-*   **Applying.** A replica applies accepted changes in the order of the relay, without writing changes of its own, and emits the same `ENTITY_CHANGE_SYNCED` and `ENTITY_DELETE_SYNCED` events as today. Froca and the interface stay as they are.
-*   **Applying is trivial.** Apart from pending writes, it writes the values in order, and contains no rules. All rules run before a change is accepted.
+*   **Applying.** A replica checks accepted changes and applies them in the order of the relay, without writing changes of its own, and emits the same `ENTITY_CHANGE_SYNCED` and `ENTITY_DELETE_SYNCED` events as today. Froca and the interface stay as they are.
+*   **Applying verifies, but decides nothing.** The device first checks that the relay was right to accept the change, as described in <a class="reference-link" href="Checks.md">Checks</a>. Apart from pending writes, it then writes the values in order. Every rule that merges or chooses a value runs before a change is accepted, so devices with different versions can't disagree.
 
 ## Changes that wait in the outbox
 
@@ -153,7 +154,7 @@ c3: renames it again    base { note/title: c2, note/existence: c1 }
 
 The relay resolves such an entry by looking at the change that is the head of the register. The entry is current if that change comes from the same device and has that `clientChangeId`. This needs no table of its own, as the relay keeps a change for as long as it is the head of a register.
 
-The device can therefore send `c1`, `c2` and `c3` without waiting for the answers in between. It signs a change when it sends it, not when it enters the outbox, and replaces the names of changes that were accepted in the meantime with their sequence numbers.
+The device can therefore send `c1`, `c2` and `c3` without waiting for the answers in between. It gives a change its `counter` and signs it when it sends it, not when it enters the outbox, and replaces the names of changes that were accepted in the meantime with their sequence numbers.
 
 ### Joining changes
 

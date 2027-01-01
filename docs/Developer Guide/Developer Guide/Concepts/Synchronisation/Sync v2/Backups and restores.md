@@ -56,7 +56,7 @@ The lost values are now changes that wait in the outbox, as if the device had be
 
 *   **If nobody wrote the register after the restore**, the change is accepted.
 *   **If another device wrote it after the restore**, this is a conflict, and is resolved as one. The relay can have dropped the value that both started from. Without it, a merge isn't possible, and the lost value becomes a revision marked as a conflict.
-*   **Changes that already waited in the outbox** are still based on the same values. If such a change is based on a lost write, it now names the change that brings this write back.
+*   **Changes that already waited in the outbox** are still based on the same values. If such a change is based on a lost write, it now names the change that brings this write back. A change that was already sent is signed again for the new log, with a new `counter`, as another device can have received it in the lost part.
 
 The changes are sent in this order:
 

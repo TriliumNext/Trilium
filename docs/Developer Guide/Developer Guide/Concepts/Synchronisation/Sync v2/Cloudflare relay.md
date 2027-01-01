@@ -20,14 +20,14 @@ flowchart LR
 | Table | Columns |
 | --- | --- |
 | `logs` | `logId`, `previousLogId`, `start` (the sequence number at which it follows the previous one), `createdAt`. The last one is the current log. |
-| `changes` | `seq`, `deviceId`, `clientChangeId`, `ciphertext`, `size`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again |
+| `changes` | `seq`, `deviceId`, `clientChangeId`, `signedPart`, `signature`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again. Kept until all active devices that receive it have passed it, and as long as one of its segments is stored. |
 | `change_keys` | `seq`, `index`, `scopeId`, `generation`, `encryptedKey`. A move to another scope adds rows. |
-| `writes` | `seq`, `registerKey` |
+| `segments` | `seq`, `registerKey`, `changeKey` (the index in `change_keys`), `nonce`, `ciphertext`. A row is deleted when a later write replaces it. |
 | `heads` | `registerKey`, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
 | `scope_log` | `scopeId`, `seq`, `logHash`, kept until all active devices have passed it |
 | `entity_scopes` | `entityHandle`, `scopeId` |
 | `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey`, and the previous generation encrypted with this one |
-| `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days), `connection` and `connectionSecret` (the number and the random value of the last connection), `confirmed`, `copiedFrom` (the device that it was restored or copied from) |
+| `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days), `connection` and `connectionSecret` (the number and the random value of the last connection), `confirmed`, `counter` (of its last accepted change), `copiedFrom` (the device that it was restored or copied from) |
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
 | `state` | `horizon`, the highest sequence number whose markers were collected |
 | `device_scopes` | `deviceId`, `scopeId`, `canWrite`, `cursor` |
