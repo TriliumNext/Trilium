@@ -145,7 +145,12 @@ describe("EditableCode", () => {
         await mountEditable({ debounceUpdate: true, onContentChanged });
         mocks.codeMirror?.onContentChanged?.();
         expect(resetUpdateTimer).toHaveBeenCalledOnce();
-        expect(onContentChanged).toHaveBeenCalledExactlyOnceWith("typed");
+        // The text of the note has not loaded yet.
+        expect(onContentChanged).not.toHaveBeenCalled();
+
+        act(() => mocks.spacedUpdateOptions?.onContentChange("loaded"));
+        mocks.codeMirror?.onContentChanged?.();
+        expect(onContentChanged).toHaveBeenLastCalledWith("typed");
     });
 
     it("lets the labels of the note win over the options of code notes", async () => {

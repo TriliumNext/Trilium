@@ -7,6 +7,7 @@ import {
 import { Calendar, EventInput, EventSourceFuncInfo } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
 import themePlugin from "fullcalendar/themes/forma";
+import i18next from "i18next";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import server from "../../../services/server.js";
@@ -40,6 +41,18 @@ describe("Building events", () => {
         const events = await buildEvents(noteIds);
 
         expect(events).toHaveLength(0);
+    });
+
+    it("titles an event by the default of its label, whatever the display language", async () => {
+        const note = buildNote({
+            title: "Note", "#startDate": "2025-05-05", "#calendar:title": "myTitle",
+            "#myTitle": "Hello", "#locale:ro:myTitle": "Salut"
+        });
+        const language = i18next.language;
+        i18next.language = "ro";
+        const events = await buildEvents([ note.noteId ]);
+        i18next.language = language;
+        expect(events.map(({ title }) => title)).toEqual([ "Hello" ]);
     });
 
     it("leaves out template notes, but not the events made from them", async () => {

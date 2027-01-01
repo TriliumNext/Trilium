@@ -42,6 +42,11 @@ describe("#getMime", () => {
         ],
 
         [
+            "File extension ('.excalidrawlib') that is defined in EXTENSION_TO_MIME",
+            ["Test.excalidrawlib"], "application/vnd.excalidrawlib+json"
+        ],
+
+        [
             "File extension ('.mermaid') that is defined in EXTENSION_TO_MIME",
             ["test.mermaid"], "text/vnd.mermaid"
         ],

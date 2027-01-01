@@ -101,3 +101,5 @@ When the last sync of a device did not finish and the device no longer has a syn
 ### Hash Check
 
 After each synchronization that exchanged changes, Trilium computes a hash of all synced data on both the client and the sync server. If there is a discrepancy, Trilium will automatically initiate a recovery mechanism to resolve the issue.
+
+If the recovery does not help, or the same discrepancy comes back after it was resolved three times, Trilium shows _Sync stopped_ and reports the sync as failed. A discrepancy that keeps coming back usually means that two devices keep replacing each other's version of the same data. Changes are still sent and received, but the affected data is no longer sent again on each sync. The <a class="reference-link" href="../Troubleshooting/Error%20logs.md">Error logs</a> name the affected data.

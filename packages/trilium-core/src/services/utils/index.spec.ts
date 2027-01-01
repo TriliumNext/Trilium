@@ -477,6 +477,10 @@ describe("#removeDiacritic", () => {
         [ "w/ 'Αλφαβήτα' it should replace the 'ή'", [ "Αλφαβήτα" ], "Αλφαβητα" ],
         [ "w/ '그래픽' it should keep the Hangul syllables composed", [ "그래픽" ], "그래픽" ],
         [ "w/ 'Kasım' it should replace the dotless 'ı'", [ "Kasım" ], "Kasim" ],
+        [ "w/ 'أحمد' it should remove the hamza of the 'أ'", [ "أحمد" ], "احمد" ],
+        [ "w/ 'إسلام' it should remove the hamza of the 'إ'", [ "إسلام" ], "اسلام" ],
+        [ "w/ 'قرآن' it should remove the madda of the 'آ'", [ "قرآن" ], "قران" ],
+        [ "w/ 'مُوسٰى' it should remove the vowel marks and the small alef", [ "مُوسٰى" ], "موسى" ],
         [ "w/ '' (empty string) it should return empty string", [ "" ], "" ]
     ];
 

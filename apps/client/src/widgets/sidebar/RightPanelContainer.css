@@ -5,9 +5,9 @@
 }
 
 /* Reserve a fixed-width gutter on the viewport's right edge for the peek button, which is
-   absolutely positioned within it (see PeekPaneButton.css). Split sizes the panes
-   inside the padded content box, so they never sit under the button, and the button stays put
-   regardless of whether the right pane is open. */
+   absolutely positioned within it (see PeekPaneButton.css). The panes stay inside the padded
+   content box, so they never sit under the button, and the button stays put regardless of whether
+   the right pane is open. */
 #vertical-main-container {
     --right-pane-peek-button-width: 12px;
     --peek-pane-button-width: var(--right-pane-peek-button-width);
@@ -28,6 +28,11 @@ body.layout-vertical .right-pane-peek-button {
 /* The button follows the translucency of the rightmost split. */
 body.desktop.background-effects.last-split-bgfx #center-pane ~ .right-pane-peek-button {
     --peek-button-expand-background-color: var(--center-pane-background-color-bgfx, var(--main-background-color));
+}
+
+#right-pane-host {
+    --side-pane-min-width: 230px;
+    --docked-pane-max-width: calc(100% - min(var(--shown-splits) * 305px, 75%));
 }
 
 #right-pane-host.peek {

@@ -103,9 +103,10 @@ Trilium Notes (иногда ошибочно пишется как "Trillium Not
   [календаря](https://docs.triliumnotes.org/user-guide/collections/calendar),
   [таблицы](https://docs.triliumnotes.org/user-guide/collections/table), [доски
   Канбан](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
-  [географической
+  [списка задач](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  со сроками и напоминаниями, [географической
   карты](https://docs.triliumnotes.org/user-guide/collections/geomap) с метками
-  местоположения и треками GPX или
+  и треками GPX или
   [презентации](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Быстрая и простая [навигация между
   заметками](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),

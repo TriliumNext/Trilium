@@ -1,6 +1,7 @@
 import "./filter.css";
 
 import { getHeadingAncestors } from "@triliumnext/commons/src/lib/toc.js";
+import { DIACRITICS } from "@triliumnext/commons/src/lib/utils.js";
 import { type ComponentChildren, createContext, isValidElement } from "preact";
 import { useContext, useMemo } from "preact/hooks";
 
@@ -166,7 +167,7 @@ export function matchesFilter(tokens: string[], ...content: ComponentChildren[])
  * for the terms.
  */
 export function prepareFilterText(text: string): string {
-    return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/ı/g, "i");
+    return text.normalize("NFD").replace(DIACRITICS, "").toLowerCase().replace(/ı/g, "i");
 }
 
 /** An item that {@link filterOutline} kept. */

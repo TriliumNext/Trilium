@@ -13,6 +13,7 @@ const toast = vi.hoisted(() => ({
     closePersistent: vi.fn()
 }));
 const showUnhandledError = vi.hoisted(() => vi.fn());
+const showSyncStopped = vi.hoisted(() => vi.fn());
 const bundle = vi.hoisted(() => ({ getAndExecuteBundle: vi.fn() }));
 const appCtx = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
 const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}) }));
@@ -22,7 +23,7 @@ const utilsCtrl = vi.hoisted(() => ({
 }));
 const optionsCtrl = vi.hoisted(() => ({ is: vi.fn(() => false) }));
 
-vi.mock("./toast.js", () => ({ default: toast, showUnhandledError }));
+vi.mock("./toast.js", () => ({ default: toast, showUnhandledError, showSyncStopped }));
 vi.mock("./bundle.js", () => ({ default: bundle }));
 vi.mock("../components/app_context.js", () => ({ default: appCtx }));
 vi.mock("./froca_updater.js", async (orig) => ({
@@ -99,7 +100,7 @@ describe("dispatchMessage", () => {
         await ws.dispatchMessage({ type: "sync-hash-check-failed", sectors: ["blobs/9"] } as any);
         // An older backend names no sectors.
         await ws.dispatchMessage({ type: "sync-hash-check-failed" } as any);
-        expect(toast.showErrorTitleAndMessage).toHaveBeenCalledTimes(2);
+        expect(showSyncStopped.mock.calls).toEqual([ [ [ "blobs/9" ] ], [ undefined ] ]);
 
         await ws.dispatchMessage({ type: "consistency-checks-failed" } as any);
         expect(toast.showError).toHaveBeenCalledTimes(1);

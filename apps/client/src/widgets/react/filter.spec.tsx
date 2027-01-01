@@ -70,6 +70,7 @@ describe("matchesFilter", () => {
 describe("prepareFilterText", () => {
     it("lowercases and strips accents, as the terms are", () => {
         expect(prepareFilterText("Modèle Français")).toBe("modele francais");
+        expect(prepareFilterText("أحمد القرآن")).toBe("احمد القران");
     });
 
     it("folds the Turkish I and dotless ı to the same letter", () => {

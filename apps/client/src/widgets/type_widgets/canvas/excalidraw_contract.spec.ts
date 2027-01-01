@@ -173,6 +173,25 @@ describe("Excalidraw contract of the canvas drawing", () => {
         expect(source).toContain(`varCANVAS_SEARCH_TAB="${SEARCH_TAB}";`);
     });
 
+    it("updates the library of an editor from its own items, as `LibraryFiles` does", () => {
+        for (const dir of [ developmentDir, productionDir ]) {
+            const source = readBundle(dir, [ ".js" ]).replace(/\s+/g, "");
+            // `updateLibrary()` gives the items of the editor to a function, keeps the IDs of the
+            // items that it returns, and reports the result.
+            expect(source).toMatch(/\?(\w+)\(this\.currLibraryItems\):\1[;),]/);
+            expect(source).toMatch(/id:(\w+)\.id\|\|\w+\(\),status:\1\.status\|\|/);
+            expect(source).toContain("this.app.props.onLibraryChange?.(");
+            // The library counts the selected items and marks them, until its tab unmounts.
+            const names = [ "library-actions-counter", "library-unit__checkbox", "is-checked" ];
+            for (const name of names) {
+                expect(source).toContain(`"${name}"`);
+            }
+            // Imported items come before those of the library.
+            expect(source).toMatch(
+                /\((\w+),(\w+)\).{0,5}?(\w+)\.push\(\2\);\}*return\[\.{3}\3,\.{3}\1\]/);
+        }
+    });
+
     it("shows the keystrokes that Excalidraw binds to the commands of the menu", () => {
         const source = readBundle(developmentDir, [ ".js" ]).replace(/\s+/g, "");
         // Excalidraw's names of the shortcuts, which its own main menu shows.

@@ -71,7 +71,7 @@ packages/
   trilium-core/         # entities, services, SQL, sync, most API routes — shared by server, desktop, standalone
   commons/              # types + utilities shared with the client
   trilium-e2e/          # shared Playwright tests
-  ckeditor5/, codemirror/, highlightjs/, share-theme/, pdfjs-viewer/, splitjs/, turndown-plugin-gfm/
+  ckeditor5/, codemirror/, highlightjs/, share-theme/, pdfjs-viewer/, turndown-plugin-gfm/
 ```
 
 `pnpm --filter <package> <command>` runs a command in one package.
@@ -208,6 +208,8 @@ Three inheritance mechanisms:
 
 Use `note.getOwnedAttribute()` for direct, `note.getAttribute()` for inherited.
 
+**Read a value that is compared, sorted or saved with `getLabel(name)?.value`, not `getLabelValue(name)`.** `getLabelValue()`, `getOwnedLabelValue()` and the hooks `useNoteLabel()` and `useNoteLabelByName()` return the translation for the display language if there is one (the label `locale:ro:greeting` for `greeting`). Only labels that the user names, and built-in ones marked `isLocalizable`, can have translations; for any other label, `getLabelValue()` is fine.
+
 ### Client-Side API Restrictions
 - **Do not use `crypto.randomUUID()`** or other Web Crypto APIs that require secure contexts - Trilium can run over HTTP, not just HTTPS
 - Use `randomString()` from `apps/client/src/services/utils.ts` for generating IDs instead
@@ -259,7 +261,7 @@ Use `note.getOwnedAttribute()` for direct, `note.getAttribute()` for inherited.
 - `docs/User Guide/` — Markdown pages plus `!!!meta.json`; the in-app help artifacts `apps/server/src/assets/help/help_meta.json` and `help_content.json` are **generated from it and never hand-edited**. Edit the Markdown by hand or in the editor (`pnpm edit-docs:edit-docs`), then run `pnpm edit-docs:sync-docs` so both artifacts follow. A page's shape (a new page, an image, a rename, a move) is meta work — the **`writing-documentation` skill**'s `docs.mjs` does it (`new`, `image`, `rename`, `move`, `delete`) and audits the trees (`check`); load the skill before touching `docs/`
 - Generated User Guide pages — the ETAPI, internal API, Electron API and frontend/backend script API references are rendered by `apps/edit-docs` (`openapi_markdown.ts`, `typedoc_markdown.ts`) from the sources listed under `openApiPages` / `typeDocPages` in `edit-docs-config.yaml`, on every `sync-docs` and `edit-docs` run. Never hand-edit them: change the OpenAPI document or the TypeScript comments, then `sync-docs`
 - `docs/Developer Guide/` and `docs/Release Notes/` — Safe for direct Markdown editing (also normalized by `sync-docs`)
-- **Every change that affects the content of an exported ZIP, including the way content is serialized, updates the _Trilium ZIP export format_ pages of the Developer Guide in the same PR. This is a mandatory acceptance criterion.** It applies to a diff without export code too, such as a new field in the JSON of a note type. The **`managing-exporters` skill** has an index that leads from a change to its pages (`references/zip-export-format-guide.md`)
+- **Every change that affects the content of an exported ZIP, including the way content is serialized, updates the _Trilium ZIP export format_ pages of the Developer Guide in the same PR, and names the version since which it applies. This is a mandatory acceptance criterion.** It applies to a diff without export code too, such as a new field in the JSON of a note type. The baseline is Trilium v0.110.0, and every later change names the version of Trilium. Each change is also listed on the page _Version change log_ of that guide, with links to all the sections that it updated. The **`managing-exporters` skill** has the form of the list and an index that leads from a change to its pages (`references/zip-export-format-guide.md`)
 - **Every change that affects the database format, or the format of the content stored in the database, updates the _Trilium database format_ pages of the Developer Guide in the same PR, and names the version since which it applies. This is a mandatory acceptance criterion.** It applies to a diff without a migration too, such as a new label, a new option or a new field in the JSON of a note type. The baseline is Trilium v0.110.0 with version 249 of the database: a change with a migration names the version of the database, any other change the version of Trilium. Each change is also listed on the page _Version change log_, with links to all the sections that it updated. The **`evolving-the-data-model` skill** has the form of the list and an index that leads from a change to its pages (`references/database-format-guide.md`)
 
 ### In-app help (the `_help` subtree)

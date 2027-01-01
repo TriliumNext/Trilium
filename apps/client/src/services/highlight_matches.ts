@@ -1,3 +1,5 @@
+import { DIACRITICS } from "@triliumnext/commons/src/lib/utils.js";
+
 import { escapeRegExp } from "./utils.js";
 
 /**
@@ -437,7 +439,7 @@ function fold(text: string) {
 
     for (const char of text) {
         const end = index + char.length;
-        const replacement = char.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+        const replacement = char.normalize("NFD").replace(DIACRITICS, "").toLowerCase()
             .replace("ς", "σ").replace("ı", "i");
         if (replacement.length === 0 && ends.length > 0) {
             ends[ends.length - 1] = end;

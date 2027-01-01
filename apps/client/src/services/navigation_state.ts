@@ -326,16 +326,23 @@ function isSameDocumentUrl(url: string, hashIdx: number, location: UrlParts) {
     return documentUrl === `${protocol}//${host}${pathname}${search}`;
 }
 
-/** Iterates the `name=value` pairs of a hash's parameter string, decoding both sides. */
+/**
+ * Iterates the `name=value` pairs of a hash's parameter string, decoding both sides. Drops a pair
+ * with a malformed escape, so that a mangled address still opens what it can.
+ */
 function parseHashParams(paramString: string | undefined) {
     if (!paramString) {
         return [];
     }
 
-    return paramString.split("&").map((pair) => {
+    return paramString.split("&").flatMap((pair) => {
         const [name, value] = pair.split("=");
 
-        return [decodeURIComponent(name), decodeURIComponent(value ?? "")] as const;
+        try {
+            return [[decodeURIComponent(name), decodeURIComponent(value ?? "")] as const];
+        } catch {
+            return [];
+        }
     });
 }
 

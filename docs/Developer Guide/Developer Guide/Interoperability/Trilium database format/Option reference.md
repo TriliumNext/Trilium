@@ -119,6 +119,8 @@ The other options belong to the second factor, with which a user signs in to a s
 | `textNoteSlashCommandsEnabled` | Boolean | `true` | synchronized | A typed `/` offers commands. |
 | `mathFieldEnabled` | Boolean | `true` | synchronized | The user can edit a formula visually, and not only as LaTeX. |
 | `textNoteContentHintsEnabled` | Boolean | `true` | synchronized | The editor shows hints about the element at the cursor. |
+| `textNoteWordCountEnabled` | Boolean | `false` | synchronized | The status bar shows how many words a text, Markdown or plain text note has. |
+| `textNoteWordCountUnit` | `words`, `characters` | `words` | synchronized, state | What the status bar counts while `textNoteWordCountEnabled` is on |
 | `textNoteAutoLinkPreviewsEnabled` | Boolean | `true` | synchronized | A typed or pasted URL becomes a [link preview](Note%20types/Links%20and%20embeds.md?bookmark=link-previews). |
 | `textNoteLinkTitleRetrievalEnabled` | Boolean | `true` | synchronized | The dialog for a link loads the title of the page when the user gives none. |
 | `textNoteLinkDetailsRetrievalEnabled` | Boolean | `true` | synchronized | The same for a link that is shown with an icon or as a card, which also has a description. |
@@ -228,10 +230,12 @@ The text of text notes is 1.1 times as large as the font size of the notes.
 | --- | --- | --- | --- | --- |
 | `openNoteContexts` | [JSON list](#open-tabs) | `[{"notePath":"root","active":true}]` | device, state | The open tabs |
 | `leftPaneVisible` | Boolean | `true` | device, state | The note tree is visible. |
-| `leftPaneWidth` | Integer, percent | `25` | device, state | The width of the note tree, `5` or more |
+| `leftPaneWidth` | Integer, percent | `25` | device, state | The width of the note tree while `leftPaneWidthInPixels` is `0`. Since v0.110.0, Trilium doesn't write it. |
+| `leftPaneWidthInPixels` | Integer, pixels | `0` | device, state | The width of the note tree, since v0.110.0. `0` means that the user hasn't resized it. |
 | `mobileLeftPaneWidth` | Integer, pixels | `0` | device, state | The width of the note tree on a tablet. `0` means the default width. |
 | `rightPaneVisible` | Boolean | `true` | device, state | The right pane is visible. |
-| `rightPaneWidth` | Integer, percent | `25` | device, state | The width of the right pane |
+| `rightPaneWidth` | Integer, percent | `25` | device, state | The width of the right pane while `rightPaneWidthInPixels` is `0`. Since v0.110.0, Trilium doesn't write it. |
+| `rightPaneWidthInPixels` | Integer, pixels | `0` | device, state | The width of the right pane, since v0.110.0. `0` means that the user hasn't resized it. |
 | `rightPaneSelectedTab` | `outline`, `attributes`, `connections`, `chat`, `widgets` | `outline` | device, state | The open tab of the right pane |
 | `rightPaneCollapsedItems` | [JSON list](#panels-of-the-right-pane) | `[]` | device, state | The panels of the right pane that the user closed |
 | `presentationSidebarVisible` | Boolean | `true` | device, state | A presentation shows the list of its slides. |

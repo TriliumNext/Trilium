@@ -20,7 +20,7 @@ import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, Re
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
-import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_RETRY_DELAY, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, forgetVerifiedState, resetBlobSyncSessionForTests, serializeSyncRequestBody } from "./sync.js";
+import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_RETRY_DELAY, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_REPAIRS, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, forgetVerifiedState, resetBlobSyncSessionForTests, serializeSyncRequestBody } from "./sync.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { encodeBase64 } from "./utils/binary.js";
@@ -179,6 +179,16 @@ describe("sync service", () => {
         expect(urls.some((u) => u.includes("/api/sync/changed"))).toBe(true);
         expect(urls.some((u) => u.includes("/api/sync/finished"))).toBe(true);
         expect(urls.some((u) => u.includes("/api/sync/check"))).toBe(true);
+    });
+
+    it("logs nothing on an idle run, including when its content check is skipped", async () => {
+        // Bring the fixture in line with the sync server first; the next run has nothing to do.
+        await expect(runSync()).resolves.toEqual({ success: true });
+        const info = vi.spyOn(getLog(), "info");
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(info).not.toHaveBeenCalled();
     });
 
     it("applies each pulled chunk in its own transaction once the next one is requested", async () => {
@@ -1192,7 +1202,7 @@ describe("sync service", () => {
 
             const result = await runSync();
 
-            expect(result).toMatchObject({ success: false, errorCode: "CONTENT_HASH_MISMATCH" });
+            expect(result).toMatchObject({ success: false, errorCode: "CONTENT_HASH_MISMATCH", sectors: [ "blobs/9" ] });
             expect(syncService.getLastSyncError()).toContain("blobs/9");
             // The sector is re-queued on every attempt but the last, which only reports it.
             expect(entityChangesService.addEntityChangesForSector).toHaveBeenCalledTimes(MAX_SECTOR_RESYNC_ATTEMPTS - 1);
@@ -1259,6 +1269,79 @@ describe("sync service", () => {
 
             expect(syncService.getLastSyncError()).toContain("notes/e, notes/f ");
             expect(contentHashService.checkContentHashes).toHaveBeenCalledTimes(MAX_SECTOR_RESYNC_ATTEMPTS + 1);
+        });
+
+        describe("a divergence that comes back after each repair", () => {
+            /** A run that finds `blobs/<sector>` diverged, and finds it repaired in the next round. */
+            async function runWithDivergence(sector: string, remoteHash: string) {
+                forgetVerifiedState();
+                config.check = [ { maxEntityChangeId: 0, entityHashes: { blobs: { [sector]: remoteHash } } } ];
+                vi.mocked(contentHashService.checkContentHashes)
+                    .mockReturnValueOnce([ { entityName: "blobs", sector } ]);
+                vi.mocked(entityChangesService.addEntityChangesForSector).mockClear();
+                requestLog.length = 0;
+                return await runSync();
+            }
+            const isRequeued = () => requestLog.some((r) => r.url.includes("/api/sync/queue-sector"));
+
+            it("fails as a sync loop, without re-queuing the sector again", async () => {
+                const notifySpy = vi.spyOn(ws, "syncHashCheckFailed").mockImplementation(() => {});
+
+                for (let i = 0; i < MAX_SECTOR_REPAIRS; i++) {
+                    await expect(runWithDivergence("l", "theirs")).resolves.toEqual({ success: true });
+                    expect(isRequeued()).toBe(true);
+                }
+
+                // It stays failed for as long as the sync server holds the other version.
+                for (let i = 0; i < 2; i++) {
+                    await expect(runWithDivergence("l", "theirs")).resolves
+                        .toMatchObject({ success: false, errorCode: "CONTENT_HASH_MISMATCH" });
+                    expect(isRequeued()).toBe(false);
+                    expect(entityChangesService.addEntityChangesForSector).not.toHaveBeenCalled();
+                }
+                expect(syncService.getLastSyncError()).toContain("Sync loop in blobs/l:");
+                expect(notifySpy).toHaveBeenCalledExactlyOnceWith([ "blobs/l" ]);
+
+                // Other content in the same sector is a divergence of its own, which sync can repair.
+                await expect(runWithDivergence("l", "newer")).resolves.toEqual({ success: true });
+                expect(isRequeued()).toBe(true);
+            });
+
+            it("still repairs another sector in the run that reports the loop", async () => {
+                vi.spyOn(ws, "syncHashCheckFailed").mockImplementation(() => {});
+                for (let i = 0; i < MAX_SECTOR_REPAIRS; i++) {
+                    await runWithDivergence("m", "theirs");
+                }
+
+                forgetVerifiedState();
+                vi.mocked(entityChangesService.addEntityChangesForSector).mockClear();
+                const loop = { entityName: "blobs", sector: "m" };
+                vi.mocked(contentHashService.checkContentHashes)
+                    .mockReturnValueOnce([ loop, { entityName: "blobs", sector: "n" } ])
+                    .mockReturnValueOnce([ loop ]);
+
+                await expect(runSync()).resolves.toMatchObject({ success: false });
+                expect(vi.mocked(entityChangesService.addEntityChangesForSector).mock.calls)
+                    .toEqual([ [ "blobs", "n" ] ]);
+                expect(syncService.getLastSyncError()).toContain("Sync loop in blobs/m:");
+            });
+
+            it("does not count a repair that the connection interrupted", async () => {
+                for (let i = 0; i <= MAX_SECTOR_REPAIRS; i++) {
+                    checkIdx = 0;
+                    config.onCheck = (callIndex) => {
+                        if (callIndex === 1) {
+                            throw new Error("ECONNREFUSED");
+                        }
+                    };
+                    await expect(runWithDivergence("p", "theirs")).resolves.toMatchObject({ success: false });
+                    expect(isRequeued()).toBe(true);
+                }
+
+                config.onCheck = undefined;
+                await expect(runWithDivergence("p", "theirs")).resolves.toEqual({ success: true });
+                expect(isRequeued()).toBe(true);
+            });
         });
 
         it("stops a sync run that never converges instead of looping forever", async () => {

@@ -13,6 +13,7 @@ import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
 import { isPluginNoteTypeReadOnlyCapable } from "../plugins/plugins.js";
 import { shouldRedirectPinnedNavigation } from "../services/tab_pinning.js";
+import type { TextCounters } from "../services/text_counter.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
 import type { ReactWrappedWidget } from "../widgets/basic_widget.js";
@@ -133,6 +134,11 @@ export interface NoteContextDataMap {
     /** Published by the code editor of the note, so the status bar can show the cursor position. */
     codeEditor: CodeMirror;
     /**
+     * Published by the type widget of a text, plain text or Markdown note. Read it with
+     * `useTextStatistics()`.
+     */
+    textCounters: TextCounters;
+    /**
      * Published by the text editor of the note, so the status bar can show the mode and the
      * command line of its Vim mode, or of the one in the focused embed.
      */
@@ -237,6 +243,9 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         }
 
         if (this.notePath === resolvedNotePath && isSameViewScope(this.viewScope, viewScope)) {
+            // A phone keeps the note open in its tab while it shows the tree, so opening that note
+            // again (the daily note launcher, a bookmark) has to bring it back into view.
+            this.showOnMobile(opts);
             return this;
         }
 
@@ -295,11 +304,15 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
 
         await this.setHoistedNoteIfNeeded();
 
+        this.showOnMobile(opts);
+
+        return this;
+    }
+
+    private showOnMobile(opts: SetNoteOpts) {
         if (utils.isMobile() && !opts.keepScreen) {
             this.triggerCommand("setActiveScreen", { screen: "detail" });
         }
-
-        return this;
     }
 
     async setHoistedNoteIfNeeded() {

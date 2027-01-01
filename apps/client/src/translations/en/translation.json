@@ -952,7 +952,10 @@
     "due": "Notifies you when a task is due. Left empty, it uses the task's <code>#dueDate</code> and <code>#dueTime</code>, and made inheritable on a task list, it does so for every task. <code>off</code> turns off a notification that the task inherits. Any other value is a due date of its own, such as <code>2026-12-28 09:00 | Pay the invoice</code>.",
     "due_notify_before_start": "When the notification about the due date comes: <code>on</code> for the due date itself, a time before it such as <code>1d</code> or <code>1h30m</code>, or <code>off</code> for none. Each label of this name adds a notification.",
     "due_description": "The text of the notification. Without it, the notification shows the due date.",
-    "task_series": "Records the first date of a repeating task, so that its due date stays the same reminder when it moves to the next date. Kept by Trilium."
+    "task_series": "Records the first date of a repeating task, so that its due date stays the same reminder when it moves to the next date. Kept by Trilium.",
+    "annotated_attachment": "The ID of the PDF attachment that this handwriting note annotates. Set by Trilium.",
+    "translation_language_title": "To translate a label, add another one with the same name and a language.",
+    "translation_language_default": "Default"
   },
   "attribute_editor": {
     "help_text_body1": "To add label, just type e.g. <code>#rock</code> or if you want to add also value then e.g. <code>#year = 2020</code>",
@@ -1007,7 +1010,8 @@
     "clear_clipboard": "Clear clipboard",
     "to_copy_one": "{{count}} attribute to copy",
     "to_copy_other": "{{count}} attributes to copy",
-    "select_all": "Select all"
+    "select_all": "Select all",
+    "add_translation": "Add translation"
   },
   "attribute_names": {
     "system": "System",
@@ -3625,6 +3629,7 @@
     "category_icon_packs": "Icon Packs",
     "category_templates": "Templates",
     "category_snippets": "Snippets",
+    "category_canvas_libraries": "Excalidraw Libraries",
     "category_event_handlers": "Event Handlers",
     "category_endpoints": "Custom Endpoints",
     "category_notification_channels": "Notification Channels",
@@ -3899,7 +3904,9 @@
     "link_details_retrieval_enabled": "Automatically retrieve title and description for icon & text links and cards",
     "link_details_retrieval_description": "In the link editor, fill an empty title or description of an icon & text link or a card with those of the web page.",
     "scroll_rail_highlights_enabled": "Show highlighted text on the scrollbar",
-    "scroll_rail_highlights_description": "Show colored marks on the scrollbar so you can see where text is highlighted in the note."
+    "scroll_rail_highlights_description": "Show colored marks on the scrollbar so you can see where text is highlighted in the note.",
+    "word_count_enabled": "Word count",
+    "word_count_description": "Show the number of words in the status bar, for text, Markdown and plain text notes. Click it to switch between words and characters."
   },
   "table_view": {
     "new-row": "New row",
@@ -4460,6 +4467,18 @@
     "tab_width_style_header": "Indent using",
     "tab_width_style_spaces": "Spaces",
     "tab_width_style_tabs": "Tabs"
+  },
+  "word_count": {
+    "words_one": "{{number}} word",
+    "words_other": "{{number}} words",
+    "characters_one": "{{number}} character",
+    "characters_other": "{{number}} characters",
+    "selected_words_one": "Selected: {{number}} word",
+    "selected_words_other": "Selected: {{number}} words",
+    "selected_characters_one": "Selected: {{number}} character",
+    "selected_characters_other": "Selected: {{number}} characters",
+    "show_words": "Show words",
+    "show_characters": "Show characters"
   },
   "attributes_panel": {
     "title": "Note Attributes",
@@ -5839,6 +5858,7 @@
       "search": "Search libraries",
       "add": "Add",
       "added": "Added",
+      "manage": "Manage libraries in Content Manager",
       "by": "by <authors></authors>",
       "no_results": "No library matches the search.",
       "load_failed": "The libraries could not be loaded. Check the connection to libraries.excalidraw.com, then try again.",

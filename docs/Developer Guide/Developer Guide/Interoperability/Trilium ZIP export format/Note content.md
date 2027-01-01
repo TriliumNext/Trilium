@@ -121,7 +121,7 @@ Some HTML elements aren't the same as in the HTML format:
 *   An `<aside>` without attributes is at the right side and has a color. In the HTML format, it is centered and has none. For more information, see [Asides](../Trilium%20database%20format/Note%20types/Code%20notes.md?bookmark=asides).
 *   `<details>` has no class, and a `<table>` usually isn't in a `<figure class="table">`.
 
-**To read a file**, take the title from the metadata. If the first line is `#`, a space, the title and a carriage return, remove it before you parse the file. Trilium doesn't escape the title, so a parser can interpret characters in the title as Markdown. Then use a Markdown parser with these additions, which also accepts HTML. In ordinary text, the export writes a `\` before the characters that have a meaning in Markdown, but not before `==` and `~~`. It does this inside web addresses too: `https://example.com/a_b` becomes `https://example.com/a\_b`. If your parser turns such an address into a link, remove the `\` from it.
+**To read a file**, take the title from the metadata. If the first line is `#`, a space, the title and a carriage return, remove it before you parse the file. Trilium doesn't escape the title, so a parser can interpret characters in the title as Markdown. Then use a Markdown parser with these additions, which also accepts HTML. In ordinary text, the export writes a `\` before the characters that have a meaning in Markdown, but not before `==`. A `~` gets one only in a run of two or more, as in `a \~\~x\~\~ b`, so a single `~` stays as it is. Inside a web address, the export leaves out the `\` before a `~` and before an `_` between letters or digits, as in `https://example.com/a_b~~c`, but it still writes it before other characters, as in `https://e.com/\_x\_`. In the text of a link, a run of `~` in an address keeps its `\`, as in `[https://e.com/a\~\~b](https://e.com/a~~b)`. If your parser turns such an address into a link, remove the `\` from it.
 
 **To write a file:**
 
@@ -144,6 +144,7 @@ Markdown files lack these parts of a text note, which the HTML format keeps:
 *   The width and the position of all tables. The caption becomes a paragraph below the table.
 *   Tables with only one cell, and the outer one of two nested tables. Their text stays.
 *   Italic text directly beside a letter or a digit, as in `un_believ_able`. Bold or struck text whose first or last character is a punctuation mark directly beside a letter or a digit, as in `**Note:**text`. The characters of Markdown then stay in the text.
+*   The border between two touching elements of the same kind without attributes, such as `<em>a</em><em>b</em>`. Italic, bold, struck text and code are each written as one, as in `_ab_`.
 *   An embedded note or file without a caption, if nothing else is in the same quote, admonition, list item, aside, column or tab.
 
 ### Markdown notes

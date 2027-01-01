@@ -157,6 +157,16 @@ export class NoteSaver<T extends SaveData> {
         return this.bases.get(noteId);
     }
 
+    /** Forgets the versions of the attachments, as the editor has read them again. */
+    forgetAttachments(noteId: string) {
+        this.attachments.delete(noteId);
+    }
+
+    /** The attachments that the saves of the note `noteId` wrote, the latest ones first. */
+    getAttachments(noteId: string): readonly SavedAttachmentBase[] {
+        return this.attachments.get(noteId) ?? [];
+    }
+
     /**
      * Sets the hash of the blocks of the note `noteId` that an editor of some blocks shows, and
      * the whole note that they were read from.
@@ -608,9 +618,14 @@ export class NoteSaver<T extends SaveData> {
     ) {
         const known = this.attachments.get(noteId) ?? [];
         const savedIds = new Set(saved.map((attachment) => attachment.attachmentId));
+        const deletedRows = sent?.filter((row) => row.isDeleted);
+        const deletedIds = new Set(deletedRows?.map((row) => row.attachmentId
+            ?? known.find((attachment) => attachment.title === row.title)?.attachmentId));
+        // The latest ones come first, as another attachment can have had the title before.
         this.attachments.set(noteId, [
-            ...known.filter((attachment) => !savedIds.has(attachment.attachmentId)),
-            ...saved
+            ...saved,
+            ...known.filter(({ attachmentId }) =>
+                !savedIds.has(attachmentId) && !deletedIds.has(attachmentId))
         ]);
         for (const attachment of saved) {
             const readAt = sent
@@ -624,7 +639,7 @@ export class NoteSaver<T extends SaveData> {
     /**
      * `rows` as a save with a base sends them: a row of an attachment that this editor saved
      * replaces it at the blob of that save, and a row without an ID replaces the attachment of
-     * its title that the note has, at the blob that it has.
+     * its title that the note has, at the blob that it has, unless the row names the blob itself.
      */
     private async getAttachmentRows(note: FNote, rows: SavedAttachmentRow[] | undefined) {
         if (!rows?.length) {
@@ -633,12 +648,17 @@ export class NoteSaver<T extends SaveData> {
 
         const saved = this.attachments.get(note.noteId) ?? [];
         const needsNoteAttachments = rows.some((row) => !row.attachmentId
+            && row.blobId === undefined
             && !saved.some((attachment) => attachment.title === row.title));
         const noteAttachments = needsNoteAttachments ? await note.getAttachments() : [];
         return rows.map((row): SavedAttachmentRow => {
             const savedAttachment = saved.find((attachment) => (row.attachmentId
                 ? attachment.attachmentId === row.attachmentId
                 : attachment.title === row.title));
+            if (!row.attachmentId && row.blobId !== undefined) {
+                // Without the ID, the server saves the row also if the attachment is gone.
+                return { ...row, blobId: savedAttachment?.blobId ?? row.blobId };
+            }
             if (savedAttachment) {
                 const { attachmentId, blobId } = savedAttachment;
                 return { ...row, attachmentId, blobId };

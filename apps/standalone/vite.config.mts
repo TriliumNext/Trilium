@@ -357,6 +357,8 @@ export default defineConfig(() => ({
                 find: "@client",
                 replacement: join(__dirname, "../client/src")
             },
+            // The parser from the build that `import "sucrase"` takes, or the bundle has it twice.
+            { find: /^sucrase\/dist\/parser\//, replacement: "sucrase/dist/esm/parser/" },
             // The readable browser bundle rather than the `browser` entry, `exceljs.min.js`:
             // `patches/exceljs@4.4.0.patch` edits this file and leaves the minified one alone.
             {

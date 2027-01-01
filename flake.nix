@@ -191,6 +191,29 @@
           if stdenv.hostPlatform.isx86_64 then "x64"
           else if stdenv.hostPlatform.isAarch64 then "arm64"
           else null;
+        # pnpm 12 skips an optional dependency through an override with the `:optional`
+        # selector and the `-` value, which pnpm 11 rejects (ERR_PNPM_INVALID_SELECTOR).
+        # The workspace file and the lockfile turn those overrides back into the
+        # `ignoredOptionalDependencies` list that pnpm 11 reads.
+        ignoredOptionalToPnpm11 = ''
+          def skipsOptional: (.key | endswith(":optional")) and .value == "-";
+          ([.overrides // {} | to_entries[] | select(skipsOptional) | .key | rtrimstr(":optional")])
+            as $ignored
+          | if ($ignored | length) == 0 then . else
+              .overrides |= with_entries(select(skipsOptional | not))
+              | .ignoredOptionalDependencies = ((.ignoredOptionalDependencies // []) + $ignored)
+            end
+        '';
+        pnpmWorkspaceYaml =
+          pkgs.runCommand "pnpm-workspace.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-workspace.yaml} workspace.json
+              jq '${ignoredOptionalToPnpm11}' workspace.json > converted.json
+              json2yaml converted.json $out
+            '';
         pnpmLockYaml =
           pkgs.runCommand "pnpm-lock.yaml"
             {
@@ -210,6 +233,7 @@
                   .snapshots |= map_values(
                     (if .dependencies then .dependencies |= prune else . end)
                     | (if .optionalDependencies then .optionalDependencies |= prune else . end))
+                | ${ignoredOptionalToPnpm11}
               ' lock.json > $out
             '';
         packageJson = builtins.fromJSON (builtins.readFile ./package.json);
@@ -232,7 +256,7 @@
             inherit pnpmLockYaml;
 
             workspace = workspaceSource;
-            pnpmWorkspaceYaml = ./pnpm-workspace.yaml;
+            inherit pnpmWorkspaceYaml;
 
             inherit nodejs pnpm;
 
@@ -246,8 +270,11 @@
             # avoid ERR_PNPM_RESOLUTION_SHAPE_MISMATCH errors
             env.PNPM_CONFIG_TRUST_LOCKFILE = "true";
 
-            # remove pnpm version override
+            # pnpm2nix copies pnpmWorkspaceYaml in postUnpack, before the build enters the
+            # source root, so the source keeps its own copy unless it is replaced here.
+            # Then remove the pnpm version override.
             preConfigure = ''
+              cp -f ${pnpmWorkspaceYaml} pnpm-workspace.yaml
               node -e "const p = require('./package.json'); delete p.packageManager; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
             '';
 

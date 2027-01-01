@@ -155,6 +155,7 @@ describe("useRowTableEditing", () => {
         interface FakeRow {
             edit: Mock;
             treeExpand: Mock;
+            scrollTo: Mock;
             parent?: FakeRow;
             getIndex(): string;
             getTreeChildren(): FakeRow[];
@@ -167,6 +168,7 @@ describe("useRowTableEditing", () => {
             const row: FakeRow = {
                 edit: vi.fn(),
                 treeExpand: vi.fn(),
+                scrollTo: vi.fn(() => Promise.resolve()),
                 getIndex: () => branchId,
                 getTreeChildren: () => children,
                 getTreeParent: () => row.parent ?? false,
@@ -219,6 +221,32 @@ describe("useRowTableEditing", () => {
             expect(other.edit).toHaveBeenCalledExactlyOnceWith("title");
             expect(other.treeExpand).not.toHaveBeenCalled();
             expect(parent.edit).not.toHaveBeenCalled();
+        });
+
+        it("leaves the button, then scrolls to the row and edits its title once it is there", async () => {
+            const button = document.createElement("button");
+            document.body.appendChild(button);
+            button.focus();
+            const row = tableRow("late");
+            let scrolled = () => {};
+            row.scrollTo.mockReturnValue(new Promise<void>((resolve) => { scrolled = resolve; }));
+            showTable([], false);
+
+            // The row shows up a few rebuilds later, as in a long table.
+            await addRow("late");
+            expect(document.activeElement).not.toBe(button);
+            await vi.advanceTimersByTimeAsync(400);
+            expect(row.edit).not.toHaveBeenCalled();
+
+            // Its title cell exists only once the row is scrolled to.
+            showTable([ row ], false);
+            await vi.advanceTimersByTimeAsync(100);
+            expect(row.scrollTo).toHaveBeenCalledExactlyOnceWith("nearest", false);
+            expect(row.edit).not.toHaveBeenCalled();
+            scrolled();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(row.edit).toHaveBeenCalledExactlyOnceWith("title");
+            button.remove();
         });
 
         it("edits nothing once the table is closed before the row is looked for", async () => {

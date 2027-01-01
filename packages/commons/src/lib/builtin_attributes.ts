@@ -34,6 +34,11 @@ interface BuiltinLabelCommon {
      * `anonymization.ts`, which preserves builtin attributes wholesale except for these.
      */
     hasUserValue?: boolean;
+    /**
+     * Whether the value is a text that the user reads, which can have translations, such as
+     * `#locale:ro:executeTitle`. Never for a dangerous label or for one that is a setting.
+     */
+    isLocalizable?: boolean;
 }
 
 /**
@@ -214,7 +219,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "template:titleTemplate", valueType: "text", isDangerous: true },
     { type: "label", name: "template", valueType: "boolean" },
     { type: "label", name: "snippet", valueType: "boolean" },
-    { type: "label", name: "snippetDescription", valueType: "text", hasUserValue: true },
+    { type: "label", name: "snippetDescription", valueType: "text", hasUserValue: true,
+        isLocalizable: true },
     { type: "label", name: "textSnippet", valueType: "boolean" },
     { type: "label", name: "textSnippetDescription", valueType: "text", hasUserValue: true },
     // Offers the note's content as an instruction in the text editor's AI assistant menu.
@@ -222,8 +228,9 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "color", valueType: "color" },
     { type: "label", name: "keepCurrentHoisting", valueType: "boolean" },
     { type: "label", name: "executeButton", valueType: "boolean" },
-    { type: "label", name: "executeDescription", valueType: "text" },
-    { type: "label", name: "executeTitle", valueType: "text", hasUserValue: true },
+    { type: "label", name: "executeDescription", valueType: "text", isLocalizable: true },
+    { type: "label", name: "executeTitle", valueType: "text", hasUserValue: true,
+        isLocalizable: true },
     { type: "label", name: "newNotesOnTop", valueType: "boolean" },
     { type: "label", name: "clipperInbox", valueType: "boolean" },
     // Stamped by the web clipper and the PWA share target on what they save, recording which
@@ -292,6 +299,9 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "oneNotePageId", valueType: "text", hasUserValue: true },
     { type: "label", name: "oneNoteSectionId", valueType: "text", hasUserValue: true },
     { type: "label", name: "oneNoteImportFailed", valueType: "boolean" },
+
+    // The PDF attachment that a handwriting note annotates, beside its `~annotates`.
+    { type: "label", name: "annotatedAttachment", valueType: "text" },
 
     // Collections
     { type: "label", name: "status", valueType: "text", hasUserValue: true },

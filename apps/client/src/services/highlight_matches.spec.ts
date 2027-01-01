@@ -75,6 +75,13 @@ describe("findTermRanges with joinTextNodes", () => {
             .toEqual([ "Kasım", "IŞIK" ]);
     });
 
+    it("folds the Arabic hamza and vowel marks", () => {
+        const root = createRoot("أح<b>مد</b> و مُحَمَّد");
+
+        expect(findTermRanges(root, [ "احمد", "محمد" ], JOINED).map((range) => range.toString()))
+            .toEqual([ "أحمد", "مُحَمَّد" ]);
+    });
+
     it("stops at the limit", () => {
         const root = createRoot("a<b>b</b> a<b>b</b> a<b>b</b>");
 

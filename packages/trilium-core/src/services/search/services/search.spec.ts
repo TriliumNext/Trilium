@@ -1,4 +1,7 @@
-import type { NoteRow, NoteType } from "@triliumnext/commons";
+import {
+    CANVAS_LIBRARY_MIME, CANVAS_LIBRARY_QUERY, type NoteRow, type NoteType
+} from "@triliumnext/commons";
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import searchService from "./search.js";
 import BAttribute from "../../../becca/entities/battribute.js";
@@ -207,6 +210,27 @@ describe("Search", () => {
         const searchResults = searchService.findResultsWithQuery("austria #country", searchContext);
         expect(searchResults.length).toEqual(1);
         expect(findNoteByTitle(searchResults, "Austria")).toBeTruthy();
+    });
+
+    it("compares and orders by the default of a label, whatever the display language", () => {
+        rootNote
+            .child(note("Austria").label("capital", "Vienna").label("locale:ro:capital", "Alba"))
+            .child(note("Czech Republic").label("capital", "Prague"));
+        const search = (query: string) => searchService
+            .findResultsWithQuery(query, new SearchContext())
+            .map(({ noteId }) => becca.getNoteOrThrow(noteId).title);
+
+        const language = i18next.language;
+        i18next.language = "ro";
+        const results = [
+            "#capital=Vienna", "#capital=Alba", "#locale:ro:capital=Alba",
+            "#capital orderBy #capital"
+        ].map(search);
+        i18next.language = language;
+
+        expect(results).toEqual([
+            [ "Austria" ], [], [ "Austria" ], [ "Czech Republic", "Austria" ]
+        ]);
     });
 
     it("numeric label comparison fallback to string comparison", () => {
@@ -891,6 +915,27 @@ describe("Search", () => {
         expect(searchContext.getError()).toBeFalsy();
     });
 
+    it("test the query of the Content Manager for the Excalidraw libraries", () => {
+        // The same notes as in the spec of `/api/canvas-libraries`, which offers them.
+        const file = (title: string, mime = "application/octet-stream") =>
+            note(title, { type: "file", mime });
+        rootNote.child(note("Files")
+            .child(file("Shapes.ExcalidrawLib"))
+            .child(file("Architecture", CANVAS_LIBRARY_MIME))
+            .child(file("My icons").label("originalFileName", "icons.excalidrawlib"))
+            .child(file("Drawing.excalidraw"))
+            .child(note("About a.excalidrawlib")));
+
+        const searchContext = new SearchContext();
+        const find = (query: string) => searchService.findResultsWithQuery(query, searchContext)
+            .map(({ noteId }) => becca.notes[noteId].title);
+        expect(find(`# ${CANVAS_LIBRARY_QUERY} orderBy note.title`))
+            .toEqual([ "Architecture", "My icons", "Shapes.ExcalidrawLib" ]);
+        expect(find(`# (${CANVAS_LIBRARY_QUERY}) AND (note.title *=* "icons"`
+            + ` OR note.parents.title *=* "icons") orderBy note.title`)).toEqual([ "My icons" ]);
+        expect(searchContext.getError()).toBeFalsy();
+    });
+
     it("test not(...)", () => {
         const italy = note("Italy").label("capital", "Rome");
         const slovakia = note("Slovakia").label("capital", "Bratislava");
@@ -1472,6 +1517,35 @@ describe("Search", () => {
         });
     });
 
+    describe("saved search notes", () => {
+        it("returns a debug search ordered by its orderBy label without failing to serialize", () => {
+            rootNote
+                .child(note("Alpha").label("tagged"))
+                .child(note("Beta").label("tagged"));
+            const search = note("Debug saved search", { type: "search" })
+                .label("searchString", "#tagged")
+                .label("debug")
+                .label("orderBy", "title")
+                .label("orderDirection", "desc");
+            rootNote.child(search);
+
+            const result = searchService.searchFromNote(search.note);
+            expect(result.error).toBeNull();
+            expect(result.searchResultNoteIds.map((noteId) => becca.notes[noteId].title))
+                .toEqual([ "Beta", "Alpha" ]);
+        });
+
+        it("keeps the debug expression serializable when the query has an orderBy clause", () => {
+            rootNote.child(note("Alpha").label("tagged"));
+            const searchContext = new SearchContext({ debug: true });
+
+            searchService.findResultsWithQuery("#tagged orderBy note.title desc", searchContext);
+
+            expect(() => JSON.stringify(searchContext.debugInfo)).not.toThrow();
+            expect(JSON.stringify(searchContext.debugInfo)).toContain("OrderByAndLimitExp");
+        });
+    });
+
     describe("saved searches backed by a script", () => {
         const originalScriptingEnabled = config.Security.backendScriptingEnabled;
 
@@ -1568,6 +1642,20 @@ describe("Search", () => {
             expect(noteIdsOf(`alpha " "`)).toEqual(noteIdsOf("alpha"));
             expect(noteIdsOf(`""`)).toEqual(noteIdsOf(""));
             expect(searchService.validateSearchQuery(`""`)).toBeNull();
+        });
+
+        it("finds an Arabic title without its hamza or madda in the autocomplete", () => {
+            for (const title of [ "أحمد", "أمل", "إسلام", "القرآن" ]) {
+                rootNote.child(note(title));
+            }
+            vi.spyOn(optionService, "getOptionBool").mockReturnValue(false);
+            const titlesOf = (query: string) =>
+                searchService.searchNotesForAutocomplete(query).map((result) => result.noteTitle);
+
+            expect(titlesOf("احمد")).toEqual([ "أحمد" ]);
+            expect(titlesOf("امل")).toEqual([ "أمل" ]);
+            expect(titlesOf("اسلام")).toEqual([ "إسلام" ]);
+            expect(titlesOf("القران")).toEqual([ "القرآن" ]);
         });
 
         it("searches from the root when hoisted inside the hidden subtree", () => {

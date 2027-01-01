@@ -82,6 +82,42 @@ describe("Markdown export", () => {
         }
     });
 
+    it("escapes a run of tildes in text but leaves a lone tilde alone", () => {
+        expect(markdownExportService.toMarkdown("<p>a ~~x~~ b and ~/path</p>"))
+            .toBe("a \\~\\~x\\~\\~ b and ~/path");
+        expect(markdownExportService.toMarkdown("<p><s>a</s>~~</p>")).toBe("~~a~~\\~\\~");
+        expect(markdownExportService.toMarkdown("<p>~~~ not a fence</p>")).toBe("\\~\\~\\~ not a fence");
+        // GFM keeps a backslash in a bare URL, where it would change the address.
+        expect(markdownExportService.toMarkdown("<p>see https://example.com/a~~b and ~~</p>"))
+            .toBe("see https://example.com/a~~b and \\~\\~");
+        // The text of a link is not linked again; the URL after the link is.
+        expect(markdownExportService.toMarkdown(
+            '<p><a href="https://example.com/a~~b">https://example.com/a~~b</a> https://example.com/a~~b</p>'
+        )).toBe("[https://example.com/a\\~\\~b](https://example.com/a~~b) https://example.com/a~~b");
+    });
+
+    it("joins touching inline elements of the same kind", () => {
+        expect(markdownExportService.toMarkdown("<p><em>a</em><em>b</em> and <code>c</code><code>d</code></p>"))
+            .toBe("_ab_ and `cd`");
+        expect(markdownExportService.toMarkdown("<p><strong>a</strong><strong>b</strong> <s>c</s><s>d</s></p>"))
+            .toBe("**ab** ~~cd~~");
+        // an element with attributes keeps its own delimiters
+        expect(markdownExportService.toMarkdown(`<p><code>a</code><code class="x">b</code></p>`))
+            .toBe("`a``b`");
+        // tags with trailing whitespace before > are still merged
+        expect(markdownExportService.toMarkdown("<p><em >a</em><em >b</em></p>"))
+            .toBe("_ab_");
+    });
+
+    it("escapes a run of hashes at the end of a heading", () => {
+        expect(markdownExportService.toMarkdown("<h2>Issue #</h2>")).toBe("## Issue \\#");
+        expect(markdownExportService.toMarkdown("<h3>#</h3>")).toBe("### \\#");
+        expect(markdownExportService.toMarkdown("<h2>A ##</h2>")).toBe("## A \\##");
+        // not a closing sequence: no space before it, or text after it
+        expect(markdownExportService.toMarkdown("<h2>C#</h2>")).toBe("## C#");
+        expect(markdownExportService.toMarkdown("<h2>Tag #1</h2>")).toBe("## Tag #1");
+    });
+
     it("names an unknown language after the last part of its tag", () => {
         expect(markdownExportService.toMarkdown(`<pre><code class="language-text-x-madeup">x</code></pre>`))
             .toBe("```madeup\nx\n```");
@@ -443,6 +479,17 @@ describe("Markdown export", () => {
         expect(markdownExportService.toMarkdown(html)).toBe(String.raw`[Report](file:///C:/My%20Documents/report%20\(final\).pdf)`);
         const backslash = /*html*/`<p><a href="file:///C:\\Shared\\">Shared</a></p>`;
         expect(markdownExportService.toMarkdown(backslash)).toBe(String.raw`[Shared](file:///C:\\Shared\\)`);
+    });
+
+    it("keeps underscores inside bare URLs unescaped", () => {
+        const html = /*html*/`<p>See https://en.wikipedia.org/wiki/Hello_World and www.example.com/snake_case_path for some_word.</p>`;
+        expect(markdownExportService.toMarkdown(html)).toBe(String.raw`See https://en.wikipedia.org/wiki/Hello_World and www.example.com/snake_case_path for some\_word.`);
+        expect(markdownExportService.toMarkdown(/*html*/`<p>HTTPS://example.com/snake_case</p>`)).toBe("HTTPS://example.com/snake_case");
+    });
+
+    it("keeps escaping underscores in bare URLs that could form emphasis", () => {
+        const html = /*html*/`<p><a href="https://e.com/_x_">https://e.com/_x_</a></p>`;
+        expect(markdownExportService.toMarkdown(html)).toBe(String.raw`[https://e.com/\_x\_](https://e.com/_x_)`);
     });
 
     it("exports reference links verbatim", () => {

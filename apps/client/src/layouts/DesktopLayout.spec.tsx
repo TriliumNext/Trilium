@@ -13,7 +13,6 @@ vi.mock("../services/utils.js", async (importOriginal) => ({
 vi.mock("../services/keyboard_actions", () => ({
     default: { getAction: vi.fn().mockResolvedValue({ effectiveShortcuts: [] }), updateDisplayedShortcuts: vi.fn() }
 }));
-vi.mock("../services/resizer", () => ({ default: { setupLeftPaneResizer: vi.fn() } }));
 // A Preact widget for each slot of the layout, and a legacy one for each note split.
 vi.mock("../services/bundle.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("../services/bundle.js")>();

@@ -36,12 +36,15 @@ export interface CodeMirrorProps extends Omit<EditorConfig, "parent"> {
 export default function CodeMirror({
     className, content, mime, editorRef: externalEditorRef, containerRef: externalContainerRef,
     onInitialized, lineWrapping, lineNumbers = true, customRequestHandler, bulkActionNote,
-    allowKeyboardSuggestions, getSnippets, children, isCreatedOnMount, ...extraOpts
+    allowKeyboardSuggestions, getSnippets, children, isCreatedOnMount, onContentChanged,
+    ...extraOpts
 }: CodeMirrorProps) {
     const parentRef = useSyncedRef(externalContainerRef);
     const codeEditorRef = useRef<VanillaCodeMirror | undefined>(undefined);
     const getSnippetsRef = useRef(getSnippets);
     getSnippetsRef.current = getSnippets;
+    const onContentChangedRef = useRef(onContentChanged);
+    onContentChangedRef.current = onContentChanged;
     const useCreationEffect = isCreatedOnMount ? useLayoutEffect : useEffect;
 
     // Create CodeMirror instance.
@@ -54,6 +57,7 @@ export default function CodeMirror({
             lineWrapping,
             lineNumbers,
             phrases: getCodeEditorPhrases(),
+            onContentChanged: () => onContentChangedRef.current?.(),
             ...extraOpts
         });
         codeEditorRef.current = codeEditor;

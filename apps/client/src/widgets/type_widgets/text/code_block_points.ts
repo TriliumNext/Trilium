@@ -1,5 +1,11 @@
 import type VanillaCodeMirror from "@triliumnext/codemirror";
 
+/**
+ * The event that a text fires when its selection includes another part of the code of a code block.
+ * The page fires no `selectionchange` then, as its own selection takes the block whole.
+ */
+export const CODE_SELECTION_EVENT = "codeselectionchange";
+
 /** A position in the text of the page. */
 export interface TextPoint {
     node: Node;

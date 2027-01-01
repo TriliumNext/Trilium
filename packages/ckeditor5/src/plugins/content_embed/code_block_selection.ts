@@ -116,6 +116,11 @@ export default class CodeBlockSelection extends Plugin {
         });
     }
 
+    /** The selected part of the code of `block`, or `undefined` for a block that is not in parts. */
+    getPart(block: ModelElement) {
+        return this.parts.get(block);
+    }
+
     /** Lets the selection take the code blocks at its ends whole again. */
     clear() {
         const { onEnd } = this;

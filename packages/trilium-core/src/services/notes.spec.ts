@@ -1,4 +1,5 @@
 import { CANVAS_ATTACHMENT_MIME, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
+import i18next from "i18next";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -403,6 +404,40 @@ describe("notes service (real DB)", () => {
             const instance = untitled(meeting.note.noteId);
             getContext().init(() => instance.setLabel("template"));
             expect(untitled(instance.noteId).title).toBe("Child of Q4");
+        });
+
+        it("titles a note from the default of a label, whatever the display language", () => {
+            const parent = createNote("root", {
+                attributes: [
+                    { type: "label", name: "greeting", value: "Hello" },
+                    { type: "label", name: "locale:ro:greeting", value: "Salut" },
+                    { type: "label", name: "titleTemplate",
+                        value: "${parentNote.getLabelValue('greeting')} 1" }
+                ]
+            }).note;
+            const language = i18next.language;
+            i18next.language = "ro";
+            const { note } = createNote(parent.noteId, { title: undefined });
+            i18next.language = language;
+
+            expect(note.title).toBe("Hello 1");
+        });
+
+        it("gives the translations of `child:` labels to a new child, and to its duplicate", () => {
+            const parent = createNote("root", {
+                attributes: [
+                    { type: "label", name: "child:greeting", value: "Hello" },
+                    { type: "label", name: "child:locale:ro:greeting", value: "Salut" }
+                ]
+            }).note;
+            const { note: child } = createNote(parent.noteId);
+            const { note: duplicate } = getContext().init(
+                () => noteService.duplicateSubtree(child.noteId, "root"));
+
+            for (const note of [ child, duplicate ]) {
+                expect(note.getOwnedLabel("greeting")?.value).toBe("Hello");
+                expect(note.getOwnedLabel("locale:ro:greeting")?.value).toBe("Salut");
+            }
         });
     });
 

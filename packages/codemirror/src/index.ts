@@ -7,11 +7,14 @@ import {
 } from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
-    type Extension
+    type Extension, type Text
 } from "@codemirror/state";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
+import {
+    addStatistics, countText, type TextStatistics
+} from "@triliumnext/commons/src/lib/text_statistics.js";
 import { loadLanguageExtension } from "./syntax_highlighting.js";
 import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
 import arrowKeyScrolling from "./extensions/arrow_key_scrolling.js";
@@ -378,6 +381,18 @@ export default class CodeMirror extends EditorView {
 
     getText() {
         return this.state.doc.toString();
+    }
+
+    /** Counts the text. After an edit, only the lines around it are counted again. */
+    getTextStatistics(): TextStatistics {
+        return countDocument(this.state.doc);
+    }
+
+    /** Counts the selected text, which shares most parts of a long selection with the whole text. */
+    getSelectionStatistics(): TextStatistics {
+        const { doc, selection } = this.state;
+        return addStatistics(selection.ranges.map(({ from, to }) =>
+            countDocument(doc.slice(from, to))));
     }
 
     /**
@@ -1087,6 +1102,24 @@ const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
         boxShadow: "none"
     }
 }));
+
+/** The counts of documents and of their parts. */
+const countedParts = new WeakMap<Text, TextStatistics>();
+
+/**
+ * Counts `text`, a document or a part of one. A document is a tree of parts that never change: an
+ * edit creates the parts around it and shares all others, which keep their counts.
+ */
+function countDocument(text: Text): TextStatistics {
+    let statistics = countedParts.get(text);
+    if (!statistics) {
+        statistics = text.children
+            ? addStatistics(text.children.map(countDocument))
+            : countText(text.toString());
+        countedParts.set(text, statistics);
+    }
+    return statistics;
+}
 
 /** One for all editors, as every call of `indentationMarkers()` adds rules to the page. */
 const sharedIndentationMarkers = indentationMarkers();

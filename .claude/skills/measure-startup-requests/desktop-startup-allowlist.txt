@@ -66,6 +66,7 @@
 /packages/commons/src/lib/i18n.ts
 /packages/commons/src/lib/keyboard_shortcut_display.ts
 /packages/commons/src/lib/link_embed.ts
+/packages/commons/src/lib/localized_labels.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
 /packages/commons/src/lib/notification_core_channels.ts
@@ -80,7 +81,6 @@
 /packages/commons/src/lib/shared_constants.ts
 /packages/commons/src/lib/step_timer.ts
 /packages/commons/src/lib/utils.ts
-/packages/splitjs/src/split.js
 /src/assets/icon-color.svg?import&url
 /src/components/app_context.ts
 /src/components/app_startup.ts
@@ -135,6 +135,7 @@
 /src/services/custom_fonts.ts
 /src/services/date_notes.ts
 /src/services/debounce.ts
+/src/services/device.ts
 /src/services/experimental_features.ts
 /src/services/file_watcher.ts
 /src/services/focus.ts
@@ -154,6 +155,7 @@
 /src/services/keyboard_shortcut_display.ts
 /src/services/link.ts
 /src/services/load_results.ts
+/src/services/local_network.ts
 /src/services/navigation_state.ts
 /src/services/note_attribute_cache.ts
 /src/services/note_autocomplete.ts
@@ -167,7 +169,6 @@
 /src/services/options.ts
 /src/services/protected_session.ts
 /src/services/protected_session_holder.ts
-/src/services/resizer.ts
 /src/services/script_context.ts
 /src/services/search_jump.ts
 /src/services/server.ts
@@ -240,6 +241,8 @@
 /src/widgets/collections/view_mode_storage.ts
 /src/widgets/containers/LeftPane.css
 /src/widgets/containers/LeftPane.tsx
+/src/widgets/containers/NoteSplitPanes.css
+/src/widgets/containers/NoteSplitPanes.tsx
 /src/widgets/containers/container.ts
 /src/widgets/containers/flex_container.ts
 /src/widgets/containers/scroll_anchor.ts
@@ -353,6 +356,8 @@
 /src/widgets/react/Popup.css
 /src/widgets/react/Popup.tsx
 /src/widgets/react/RawHtml.tsx
+/src/widgets/react/ResizeGutter.css
+/src/widgets/react/ResizeGutter.tsx
 /src/widgets/react/ResponsiveContainer.tsx
 /src/widgets/react/floating_layers.ts
 /src/widgets/react/hooks/custom_widgets.ts
