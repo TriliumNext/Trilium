@@ -26,7 +26,7 @@ Alice renames the note to _Groceries for Saturday_ on her desktop, while her pho
 A few seconds after the last local change, the desktop prepares the push:
 
 1.  The register key is `HMAC(nameKey, "note:Kx8mW2pQr4Tn/title")`, for example `a41f…`.
-2.  A random change key encrypts the value, padded to 64 bytes, with the register key, `D` and `c_7Hq2vLm0` as associated data.
+2.  A random change key encrypts the value with the name of the register, its time and its `minReaderVersion`, padded to 128 bytes, with the register key, `D` and `c_7Hq2vLm0` as associated data.
 3.  The change key is encrypted with the scope key of `root`, which is in its first generation.
 4.  The device key of `D` signs the metadata and the hash of the segment.
 
@@ -46,7 +46,6 @@ A few seconds after the last local change, the desktop prepares the push:
     "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
     "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
     "dataVersion": 251,
-    "minReaderVersion": "0.112.0",
     "signature": "…"
 }
 ```

@@ -7,11 +7,72 @@ A blind relay can't read the values of a change, so it never refuses a change be
 
 ## Replicas keep what they can't apply
 
-A change with a kind or a field that the device doesn't know isn't dropped. The device keeps it, and applies it after an update. In v1, a skipped change causes a permanent mismatch.
+A value that the device doesn't know isn't dropped. The device keeps it, and applies it after an update. In v1, a skipped change causes a permanent mismatch.
 
 ## Minimum reader version
 
-Every change has `minReaderVersion`, the oldest version of Trilium that can apply it. A device older than that knows that it is behind, and asks the user to update it.
+Every value has a `minReaderVersion`, the oldest version of Trilium that can read it and save it again without losing anything. It belongs to the value and not to the change, so that a new format of the content doesn't hide a new title in the same change.
+
+The version is raised only for the values that need it. If a new version of the text editor adds a new kind of block, only the notes that contain such a block have a higher `minReaderVersion`, and older devices can still edit all others.
+
+It must be raised when an older version would lose something, not only when it would fail. The text editor, for example, drops elements that it doesn't know. An older device could open such a note, and would remove the new blocks at the next save.
+
+## Registers that a device can't read
+
+If a device is older than the `minReaderVersion` of a value, or doesn't know the register at all, it can't read this register. The register is then **read-only** on this device. Otherwise, the device could base an edit on a value that it can't read and replace it. The relay would accept this, as the base is correct.
+
+### What the device keeps
+
+| Register | In the database | What the user sees |
+| --- | --- | --- |
+| `content` | The new blob, as its bytes can be stored without reading them | A message instead of the note: _This note was changed with a newer version of Trilium. Update Trilium to open it._ |
+| Another known register, such as the value of a label or an option | The last value that the device could read, as code reads it directly | The old value, which can't be edited |
+| A register or a kind of entity that the device doesn't know | Nothing | Nothing |
+
+In all cases, the table of registers keeps the head and the encrypted value, with its `minReaderVersion` and `dataVersion`. The heads and the hashes therefore stay the same as on the other devices. The rest of the change is applied as usual.
+
+The user is asked once to update Trilium, not for each note.
+
+### What the device can still do
+
+Only what would replace or misuse the value is blocked:
+
+| Action on a note whose content can't be read | Allowed |
+| --- | --- |
+| Changing the title, the labels or the position, moving, cloning | Yes, as these are other registers |
+| Deleting, restoring and erasing it | Yes. None of them needs the value. |
+| Editing the content, or restoring an old revision | No |
+| Changing the type | No, as the content would be read in another way |
+| Protecting or unprotecting it | No, as every value must be encrypted again. This is also blocked if the note has a register that the device doesn't know, which would stay readable. |
+| Duplicating it | No, as the copy would lack what the device doesn't know |
+
+*   **The check is where entities are saved**, like the one for protected notes without the protected session. Scripts and ETAPI get an error.
+*   **SQL is covered too.** When the outbox is written at the end of a transaction, a write to a read-only register makes the whole transaction fail. See _Finding what was written_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
+*   **The relay doesn't check this**, as the version of a value is encrypted. Each device protects the values that it can't read from itself.
+
+### An edit that was already made
+
+A device that was offline can have edited a note before it receives the new value. The relay rejects the edit, as its base is old. The device can't merge, as it can't read the accepted version. This is resolved like any edit conflict without a merge: the accepted version stays, and the edit becomes a revision marked as a conflict, or the user is told which value was dropped. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+
+### After an update
+
+At the first start of the new version, after its migrations, the device goes through the values that it kept. It applies those that it can now read, without writing a change, and runs the data migrations that are newer than their `dataVersion`. The registers can then be edited again. Nothing is downloaded, except blobs that were missing.
+
+### An example
+
+The laptop has a newer version, with a new kind of block for text notes. The desktop is older.
+
+| Device | What happens | Result |
+| --- | --- | --- |
+| Laptop | Adds the new block to _Recipes_, and renames the note to _Family recipes_ | One change with two values. Only the content has a higher `minReaderVersion`. |
+| Desktop | Receives the change | It shows the new title, and the message instead of the content. |
+| Desktop | The user adds the label `#cooking`, and moves the note | Both are pushed as usual. |
+| Desktop | A script sets the content of the note | The script gets an error. Without the rule, the new block would be gone on all devices. |
+| Desktop | Is updated | It opens the note with the new block. |
+
+### From the first version
+
+A version without these rules would overwrite what it can't read, and a later version can't prevent it. The rules must therefore be in the first release of Sync v2, even if no value needs them yet.
 
 ## What a device changes by itself
 
@@ -45,7 +106,7 @@ A migration of the **data** changes notes, attributes or synced options. As toda
 *   **It runs after the migrations of the schema**, once the triggers that fill the outbox exist. An `UPDATE` in SQL that runs before them doesn't reach the outbox. See <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 *   **It writes one change for each note**, so that an edit of one note doesn't reject the migration of all others.
 
-Older devices receive the migrated data too. If they can't read it, the migration raises the `minReaderVersion` of its changes.
+Older devices receive the migrated data too. If they can't read it, the migration raises the `minReaderVersion` of the values it writes, which makes them read-only on those devices.
 
 ### Repairs
 

@@ -114,6 +114,8 @@ The value of `content` holds the local blob ID, a hash of the content. If both d
 | Canvas, mind map, handwriting and other notes with JSON content | By the ID of each element. The elements of Excalidraw already have an ID and a version. |
 | File, image | No merge: both versions are kept. |
 
+A merge also isn't possible if the accepted version needs a newer version of Trilium. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
+
 If a merge isn't possible, nothing is lost. The accepted version stays in the note, the other one becomes a revision marked as a conflict, and the user gets a notification to compare them.
 
 ### Attributes with the same name

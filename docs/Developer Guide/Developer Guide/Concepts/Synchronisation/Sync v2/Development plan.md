@@ -19,7 +19,7 @@ A new package, such as `packages/sync-protocol`: the format of changes, register
 
 ### 2\. The simulation
 
-Several devices and a relay in one process, over a network under the control of the test: messages reordered, dropped or repeated, answers that are lost, partitions, clocks that differ, restarts at any point, such as between sending a change and marking it as sent, devices with different versions that maintain and migrate the same data, a relay or a device that goes back to an older state, two copies of the same device, a relay that sends old changes again or accepts conflicting ones. It checks two properties: all devices end up with the same data, and no edit is lost without a record of the conflict. The test compares the whole data itself, and also checks that the hashes of <a class="reference-link" href="Checks.md">Checks</a> find a fork, a replayed change, a skipped change and an incomplete snapshot when the test causes one. Each pair of conflicting changes runs in both orders, as a rule can hold in one order and fail in the other.
+Several devices and a relay in one process, over a network under the control of the test: messages reordered, dropped or repeated, answers that are lost, partitions, clocks that differ, restarts at any point, such as between sending a change and marking it as sent, devices with different versions that maintain and migrate the same data, or can't read each other's values, a relay or a device that goes back to an older state, two copies of the same device, a relay that sends old changes again or accepts conflicting ones. It checks two properties: all devices end up with the same data, and no edit is lost without a record of the conflict. The test compares the whole data itself, and also checks that the hashes of <a class="reference-link" href="Checks.md">Checks</a> find a fork, a replayed change, a skipped change and an incomplete snapshot when the test causes one. Each pair of conflicting changes runs in both orders, as a rule can hold in one order and fail in the other.
 
 Every later step runs against it, so it comes early.
 
@@ -46,7 +46,7 @@ _Convert this document to v2_: one device creates the keys of the document and u
 
 v2 becomes the default for new setups, with a migration and the pages of the _Trilium database format_. Existing documents can convert, and v1 stays for the others.
 
-Before the release, a restored relay and a restored device must work, as described in <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>. The action _Return the document to this backup_ can come later, as it only writes ordinary changes.
+Before the release, registers that need a newer version must be read-only, as described in <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>. A restored relay and a restored device must work too, as described in <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>. The action _Return the document to this backup_ can come later, as it only writes ordinary changes.
 
 Synchronization for several users comes after the branch for multiple users is merged. Steps 1 to 4 touch nothing that the branch changes, so they can start at once. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
 

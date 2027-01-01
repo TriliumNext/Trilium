@@ -45,6 +45,7 @@ The signature of the change doesn't cover the encrypted change keys, as a later 
 Each write of a change is a segment of its own, encrypted with the change key and a random nonce, with AES-GCM or XChaCha20-Poly1305.
 
 *   **The associated data** of a segment holds its register key, the `deviceId` and the `clientChangeId`. A relay that copies a segment to another register, such as a title to another note, makes its decryption fail.
+*   **The name of the register is encrypted with the value.** The device compares its HMAC with the register key, so the two can't differ.
 *   **Values are padded** to a few fixed sizes before encryption, so that the size of a segment doesn't reveal the length of a title.
 *   **The nonce is random**, so the same title written twice gives different ciphertext, and the relay can't tell that two notes have the same title.
 *   **The signature** covers the metadata of the change and the hash of each segment, so a segment that compaction dropped doesn't stop the rest from being verified.
