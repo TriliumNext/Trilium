@@ -92,6 +92,19 @@ describe("Markdown export", () => {
             .toBe("see https://example.com/a~~b and \\~\\~");
     });
 
+    it("joins touching inline elements of the same kind", () => {
+        expect(markdownExportService.toMarkdown("<p><em>a</em><em>b</em> and <code>c</code><code>d</code></p>"))
+            .toBe("_ab_ and `cd`");
+        expect(markdownExportService.toMarkdown("<p><strong>a</strong><strong>b</strong> <s>c</s><s>d</s></p>"))
+            .toBe("**ab** ~~cd~~");
+        // an element with attributes keeps its own delimiters
+        expect(markdownExportService.toMarkdown(`<p><code>a</code><code class="x">b</code></p>`))
+            .toBe("`a``b`");
+        // tags with trailing whitespace before > are still merged
+        expect(markdownExportService.toMarkdown("<p><em >a</em><em >b</em></p>"))
+            .toBe("_ab_");
+    });
+
     it("escapes a run of hashes at the end of a heading", () => {
         expect(markdownExportService.toMarkdown("<h2>Issue #</h2>")).toBe("## Issue \\#");
         expect(markdownExportService.toMarkdown("<h3>#</h3>")).toBe("### \\#");
