@@ -139,7 +139,9 @@
         "server-totp-token": "Pasfhocal aonuaire nó cód aisghabhála (roghnach)",
         "totp-required": "Éilíonn an freastalaí seo pasfhocal aonuaire nó cód aisghabhála.",
         "wrong-totp": "Pasfhocal aonuaire nó cód aisghabhála mícheart. Bain triail as arís, le do thoil.",
-        "unlock-no-password": "Níl pasfhocal ag an mbunachar eolais seo, mar sin níl aon rud ann a dhíghlasálann an socrú thar an líonra. Atosaigh Trilium chun filleadh ar an aip."
+        "unlock-no-password": "Níl pasfhocal ag an mbunachar eolais seo, mar sin níl aon rud ann a dhíghlasálann an socrú thar an líonra. Atosaigh Trilium chun filleadh ar an aip.",
+        "local-network-blocked": "Tá Android ag cur bac ar Trilium ceangal a dhéanamh le gléasanna ar do líonra áitiúil. I socruithe Android do Trilium, ceadaigh an cead “Gléasanna in aice láimhe”, agus bain triail as arís.",
+        "open-android-settings": "Oscail socruithe Android"
     },
     "login": {
         "password": "Pasfhocal",
