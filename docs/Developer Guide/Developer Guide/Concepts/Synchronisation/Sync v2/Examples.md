@@ -165,10 +165,30 @@ The same two changes, in the other order: the phone edits the content of the not
 1.  The phone's edit writes `content` and reads `existence`. It is accepted as 610, which becomes the head of `content` and the last read of `existence`.
 2.  The desktop connects, applies 610, and pushes its deletion. The change writes `existence`, with 7 in its base and 605 as `seen`.
 3.  The base is current, as nothing wrote `existence` after 7. But the last read, 610, is later than 605, so the relay rejects the deletion.
-4.  The desktop finds that the content changed after 605, and that the change isn't its own. It restores the note with the new content, and shows: _"Groceries for Saturday" wasn't deleted, as it was edited on another device._ with _Delete anyway_.
+4.  The desktop finds that the content changed after 605. It restores the note with the new content, and shows: _"Groceries for Saturday" wasn't deleted, as it was edited on another device._ with _Delete anyway_.
 5.  _Delete anyway_ pushes a new deletion with 610 as `seen`, which is accepted.
 
 The relay rejects the deletion in the same way if the phone added a note under _Groceries for Saturday_, as a new note reads the `existence` of its parent. The desktop couldn't have listed that note in its deletion, because it didn't know about it.
+
+## Several changes made offline
+
+The desktop is offline at 900. Alice creates the note _Recipes_, adds the label `#food` to it, and renames the note _Groceries_ to _Shopping_ and then to _Shopping list_. Meanwhile, the phone renames _Groceries_ to _Weekly groceries_, accepted as 901.
+
+The outbox of the desktop holds three changes, as the second new title was joined with the first:
+
+| Change | Writes | Base |
+| --- | --- | --- |
+| `c1` | The note _Recipes_ and its branch | 0 for the new registers, and the `existence` of the root |
+| `c2` | The label `#food` | 0 for the new registers, and `c1` for the `existence` of _Recipes_ |
+| `c3` | The title _Shopping list_ | 118 for the title of _Groceries_, and 7 for its `existence` |
+
+When the desktop connects:
+
+1.  It receives 901. As the title has a write in the outbox, it keeps _Shopping list_ in the database, and stores _Weekly groceries_ for the merge.
+2.  It sends `c1`, `c2` and `c3` in one push.
+3.  The relay accepts `c1` as 902. For `c2`, it finds that the head of the `existence` of _Recipes_ is 902, which is `c1` of the same device, and accepts it as 903.
+4.  It rejects `c3`, as the title is at 901. `c1` and `c2` don't depend on it and stay accepted.
+5.  The desktop merges once, with _Groceries_ as the base, _Weekly groceries_ as the accepted title and _Shopping list_ as its own. They overlap, so _Weekly groceries_ stays and _Shopping list_ becomes a revision. _Shopping_ was never sent, and nobody is asked about it.
 
 ## Two moves that would form a cycle
 

@@ -5,8 +5,10 @@ A conflict in Sync v2 is found by the relay and settled by the device that cause
 
 The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay checks that:
 
-1.  Every entry of `base` equals the head of its register. Otherwise, another device wrote a register that the change depends on.
-2.  For every register that the change writes, the last read isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
+1.  Every entry of `base` is the head of its register, as a sequence number or as the name of an earlier change of the same device. Otherwise, another device wrote a register that the change depends on.
+2.  For every register that the change writes, the last read by another device isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
+
+The reads of the device itself don't count in the second check, as a device knows its own changes. To leave them out, the relay keeps two values for each register: the last read with its device, and the last read by any other device. Without this, editing a note and then deleting it offline would always be rejected.
 
 If both hold, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
 
@@ -66,7 +68,6 @@ Deleting a note writes only `existence` registers: those of the note, its branch
 
 After such a rejection, the device applies the changes it missed, and looks at what changed after `seen` in the notes that it wanted to delete:
 
-*   **Only its own changes.** A device that edits a note and then deletes it offline pushes both, and the deletion is rejected because of the edit. The device pushes the deletion again with a new `seen`, without asking.
 *   **Nothing the user would miss**, such as a new position, or a note that was moved out of the deleted subtree. The device builds the deletion again from the current tree, and pushes it without asking.
 *   **An edit, a move of the deleted note itself, or a new note, attribute or attachment.** The device drops the whole deletion, which restores the notes on it, and tells the user what changed. _Delete anyway_ makes a new deletion, which has seen the edit.
 
@@ -128,4 +129,29 @@ Two devices that keep editing the same register can keep rejecting each other. C
 
 ## Changes while offline
 
-A device that was offline for a long time can have hundreds of changes in its outbox. It pushes them in order, and merges those that the relay rejects. The interface shows the progress.
+A device that was offline for a long time can have hundreds of changes in its outbox. The interface shows the progress.
+
+1.  The device first receives the changes it missed. This also confirms its own changes whose acceptance was lost, so that it doesn't push them again.
+2.  It pushes the changes of its outbox in order, several at a time, without waiting for each answer.
+3.  The relay checks each change by itself. If it rejects one, it also rejects the later ones that name it in their base, and still accepts those that don't depend on it.
+4.  The device merges the rejected changes, and pushes them again in the same order.
+
+The result doesn't depend on how many changes the device sends at a time, as the base of each change names everything it depends on.
+
+### Merging a chain of changes
+
+When several rejected changes write the same register, the device doesn't merge each of them. It joins them into one change, and merges once:
+
+| Version | Taken from |
+| --- | --- |
+| Base | The first change of the chain |
+| Accepted | The change of the other device |
+| Local | The last change of the chain |
+
+The user wrote only the last version to be kept, and a merge for each step could save every version in between as a conflict. If changes between the first and the last depend on one and are needed by the other, they are joined too, so that the order stays valid.
+
+The `tree` register has no value to merge, so moves aren't joined because of it. If another device moved a note in the meantime, all waiting moves are rejected at once. The device checks each of them for a cycle against the new tree, and pushes them again in order. This costs one more exchange, not one for each move.
+
+### A change that waits for the user
+
+A rejected change can need an answer of the user, such as whether to restore a deleted note, or the protected session. The changes that depend on it wait with it, and all others are pushed. Dropping the change also drops the writes that make no sense without it, such as a label on a note that stays deleted.

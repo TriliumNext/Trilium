@@ -21,7 +21,7 @@ flowchart LR
 | --- | --- |
 | `changes` | `seq`, `deviceId`, `clientChangeId`, `ciphertext`, `size` |
 | `writes` | `seq`, `registerKey` |
-| `heads` | `registerKey`, `seq`, `lastRead` (the last accepted change that read the register) |
+| `heads` | `registerKey`, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
 | `entity_scopes` | `entityHandle`, `scopeId` |
 | `devices` | `deviceId`, `publicKey`, `revoked`, `lastSeen` (for the lease of 90 days) |
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
