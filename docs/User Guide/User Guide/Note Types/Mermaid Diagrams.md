@@ -28,7 +28,7 @@ It's possible to switch between the two layouts at any time by pressing the <sp
 
 *   The source code of the diagram (in Mermaid format) is displayed on the left or bottom side of the note (depending on the layout).
     *   Changing the diagram code will refresh automatically the diagram.
-    *   The front matter (the block between `---` lines at the start of the diagram, which holds its title and configuration) is highlighted as YAML, and so are the node properties of flowcharts and Kanban boards (such as `@{ shape: tool }`). Configuration directives (`%%{init: …}%%`) are highlighted apart from comments, and so are the accessibility title and description (`accTitle:` and `accDescr:`).
+    *   The front matter (the block between `---` lines at the start of the diagram, which holds its title and configuration) is highlighted as YAML. Configuration directives (`%%{init: …}%%`) are highlighted apart from comments, and so are the accessibility title and description (`accTitle:` and `accDescr:`).
     *   <kbd>Ctrl</kbd>+<kbd>/</kbd> (Mac: <kbd>⌘</kbd>+<kbd>/</kbd>) comments out the current or selected lines with `%%`, or with `#` in the front matter. Pressing it again on commented lines removes the comment marker.
 *   The preview of the diagram is displayed at the right or top side of the note (depending on the layout):
     *   There are dedicated buttons at the bottom-right of the preview to control the zoom in, zoom out or fit the diagram.
@@ -51,6 +51,30 @@ It's possible to switch between the two layouts at any time by pressing the <sp
     *   Select _Mermaid Diagram_ to download its source as a `.mermaid` file.
     *   A diagram that is not open is drawn from its saved source, in the colors of the current theme.
 *   The note can be marked as [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md), case in which it switches by default to the preview (although it can be switched back using the source/preview buttons) and the source is no longer editable.
+
+## Icons in labels
+
+Labels can show the solid icons of [Font Awesome 5](https://fontawesome.com/v5/search?o=r&m=free&s=solid), written as `fa:` followed by the name of the icon:
+
+```
+flowchart LR
+  home[fa:fa-home Home] --> work[fa:fa-car Work]
+```
+
+The other Font Awesome icons (such as the brand icons, written as `fab:`) are shown as text.
+
+## Theme of the diagram
+
+A diagram is drawn in the colors of the current theme. To always draw it in a theme of its own, set one in the front matter at the start of the diagram:
+
+```yaml
+---
+config:
+  theme: forest
+---
+```
+
+Trilium uses the `classic` theme for light themes and `classic-dark` for dark ones. Mermaid's own `default` and `dark` themes have different colors and shapes.
 
 ## Errors in the diagram
 

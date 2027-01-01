@@ -1,0 +1,77 @@
+// Follows `c4beta.ebnf` of Mermaid's `c4-beta` diagram. Every word but the reserved ones can be an
+// id, so the other keywords are `@extend`ed and the text after them decides. Newlines are skipped:
+// Mermaid needs them between statements.
+@top C4BetaDiagram { DiagramName DiagramKind? statement* }
+
+statement { Title | AccTitle | AccDescr | Direction | Legend | Style | Element | Relation }
+
+Title { kw<"title"> TitleText? }
+
+AccTitle { kw<"accTitle"> ":" AccText? }
+
+AccDescr { kw<"accDescr"> (":" AccText? | "{" accBlockText? "}") }
+
+Direction { kw<"direction"> Orientation }
+
+Orientation { word<"TB"> | word<"BT"> | word<"LR"> | word<"RL"> }
+
+Legend { kw<"legend"> Boolean }
+
+Boolean { word<"on"> | word<"off"> }
+
+Style { kw<"style"> Name StyleEntry ("," StyleEntry)* }
+
+StyleEntry { Key ":" (Color | Value) }
+
+Element { ElementKind Name String+ Instances? Tag* Body? }
+
+ElementKind[@name=Keyword] {
+  word<"person"> | word<"softwareSystem"> | word<"container"> | word<"component"> | word<"group"> |
+  word<"deploymentNode"> | word<"infrastructureNode">
+}
+
+Instances { InstancesKeyword String }
+
+InstancesKeyword[@name=Keyword] { word<"instances"> }
+
+Body { "{" Element* "}" }
+
+Relation { Step? Name Arrow Name (":" String+)? Tag* }
+
+Name { identifier }
+
+Key { identifier }
+
+Value { identifier }
+
+DiagramName { word<"c4-beta"> }
+
+kw<term> { @specialize[@name=Keyword]<identifier, term> }
+
+word<term> { @extend<identifier, term> }
+
+@skip { space | LineComment }
+
+@external tokens titleText from "./tokens.js" { TitleText }
+
+@external tokens accText from "./tokens.js" { AccText }
+
+@external tokens accBlock from "./tokens.js" { accBlockText[@name=AccText] }
+
+@external tokens diagramKind from "./tokens.js" { DiagramKind[@name=Keyword] }
+
+@tokens {
+  space { $[ \t\r\n]+ }
+  wordPart { $[A-Za-z0-9_]+ }
+  identifier { wordPart ("-" wordPart)* }
+  Step { @digit+ $[ \t]* ":" }
+  Arrow { "-->" | "<--" | "<-->" | "---" }
+  Tag { ":::" identifier }
+  Color { "#" $[0-9A-Fa-f]+ | ("rgb" | "hsl") "a"? "(" ![()\n]* ")" }
+  String { '"' (!["\\\n] | "\\" ![\n])* '"' | "'" (!['\\\n] | "\\" ![\n])* "'" }
+  LineComment { "%%" ![\n]* }
+  ":" "," "{" "}"
+  @precedence { Step, Tag, Color, identifier, ":" }
+}
+
+@external propSource c4BetaHighlighting from "./highlight.js"

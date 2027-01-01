@@ -16,10 +16,11 @@
   ],
   "license": "Apache-2.0",
   "dependencies": {
+    "@iconify-json/fa-solid": "1.2.2",
+    "@mermaid-js/mermaid-max": "13.0.0",
     "@triliumnext/commons": "workspace:*",
     "fuse.js": "7.5.0",
-    "katex": "0.19.1",
-    "mermaid": "12.4.1"
+    "katex": "0.19.1"
   },
   "devDependencies": {
     "@triliumnext/ckeditor5": "workspace:*",

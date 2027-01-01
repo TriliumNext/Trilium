@@ -4,20 +4,28 @@ export type MermaidTheme = "default" | "base" | "dark" | "forest" | "neutral";
 const MERMAID_THEMES: ReadonlySet<string> = new Set<MermaidTheme>([ "default", "base", "dark", "forest", "neutral" ]);
 
 /**
+ * The names Mermaid 13 gives the themes that Mermaid 12 called `default` and `dark`. Its own
+ * `default` and `dark` are new themes with other colors and shapes.
+ */
+const RENAMED_THEMES = { default: "classic", dark: "classic-dark" } as const;
+
+/**
  * The Mermaid configuration every render path shares: the editor, read-only notes, Mermaid notes
  * and the share theme. Typed without Mermaid's own types so that commons need not depend on it;
  * the client returns it as `MermaidConfig`, which checks the shape.
  */
 export function getMermaidConfig(theme: MermaidTheme) {
     return {
-        theme,
-        // Mermaid 12 made ELK the default layout and `neo` the default look. Both are pinned to the
-        // pre-12 values so diagrams already stored in notes keep rendering as they were written;
-        // front matter still overrides either one per diagram.
-        layout: "dagre",
-        look: "classic",
-        securityLevel: "antiscript",
-        flowchart: { useMaxWidth: false },
+        theme: theme === "default" || theme === "dark" ? RENAMED_THEMES[theme] : theme,
+        securityLevel: "strict",
+        // Draws the `<img>` tags of labels, which are shown as text otherwise.
+        imageLabels: true,
+        // Writes plain colors instead of CSS variables and `color-mix()`, which image viewers and
+        // editors cannot read in a saved or exported SVG.
+        output: { cssVariables: false },
+        // Mermaid 13 draws flowchart edges with right angles by default; `basis` keeps the curves
+        // that diagrams already stored in notes were written with. Front matter overrides it.
+        flowchart: { useMaxWidth: false, curve: "basis" },
         sequence: { useMaxWidth: false },
         gantt: { useMaxWidth: false },
         class: { useMaxWidth: false },

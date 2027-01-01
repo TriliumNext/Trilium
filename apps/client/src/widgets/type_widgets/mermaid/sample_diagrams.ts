@@ -671,6 +671,71 @@ agentflow-beta TB
     changes --> analyse --> lint --> ok
   end
 `
+    },
+    {
+        name: t("mermaid.sample_c4_beta"),
+        content: `\
+c4-beta container
+  title Online shop
+
+  person customer "Customer" "Buys products."
+  softwareSystem shop "Online shop" {
+    container web "Web app" "Shows the products." "React"
+    container api "API" "Takes orders." "Node.js" :::backend
+    container db "Database" "Stores orders." "SQLite" :::store
+  }
+
+  customer --> web : "Orders from"
+  web --> api : "Calls" "HTTPS"
+  api --> db : "Reads and writes"
+
+  style store shape:cylinder
+`
+    },
+    {
+        name: t("mermaid.sample_zenuml"),
+        content: `\
+zenuml
+  title Order service
+  @Actor Client
+  @Database Orders
+  // Places an order
+  Client->Shop.order(id) {
+    price = Shop.price(id)
+    if (price > 100) {
+      new Discount(0.1)
+    } else {
+      Shop->Client: No discount, sorry!
+    }
+    Orders.save()
+    return receipt
+  }
+`
+    },
+    {
+        name: t("mermaid.sample_json"),
+        content: `\
+json
+{
+  "name": "Trilium Notes",
+  "platforms": ["desktop", "server", "mobile"],
+  "license": { "id": "AGPL-3.0", "openSource": true }
+}
+`
+    },
+    {
+        name: t("mermaid.sample_yaml"),
+        content: `\
+yaml
+name: Trilium Notes
+platforms:
+  - desktop
+  - server
+  - mobile
+license:
+  id: AGPL-3.0
+  openSource: true
+`
     }
 ];
 

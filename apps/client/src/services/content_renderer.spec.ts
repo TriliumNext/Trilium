@@ -89,10 +89,11 @@ vi.mock("../widgets/type_widgets/file/toc_build.js", async (importOriginal) => (
 }));
 
 const mermaidRender = vi.fn(async (..._args: any[]) => ({ svg: "<g/>" }));
-vi.mock("mermaid", () => ({
+vi.mock("@mermaid-js/mermaid-max", () => ({
     default: {
-        render: (...a: any[]) => mermaidRender(...a),
-        mermaidAPI: { render: (...a: any[]) => mermaidRender(...a) }
+        registerIconPacks: vi.fn(),
+        initialize: vi.fn(),
+        render: (...a: any[]) => mermaidRender(...a)
     }
 }));
 

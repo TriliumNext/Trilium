@@ -247,6 +247,15 @@ export function startupChunkGroup(rootDir: string, {
     };
 }
 
+/**
+ * A group for `output.codeSplitting.groups` that puts the parsers of Mermaid's diagram types into
+ * one chunk. `mermaid()` of `packages/codemirror` loads all of them together.
+ */
+export const MERMAID_HIGHLIGHTING_GROUP = {
+    name: "mermaid-highlighting",
+    test: /@mermaid-js[\\/]language-service-codemirror[\\/]/
+};
+
 /** The modules of the build that import `entry` or that it imports, directly or not. */
 function collectLinkedModules(entry: string, getModule: StartupChunkOptions["getModule"]) {
     const modules = new Map<string, ModuleLinks>();

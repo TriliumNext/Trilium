@@ -2,6 +2,7 @@ import "./code.css";
 
 import { default as VanillaCodeMirror, getThemeById } from "@triliumnext/codemirror";
 import { NoteType } from "@triliumnext/commons";
+import { MERMAID_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { countText } from "@triliumnext/commons/src/lib/text_statistics.js";
 import { Ref } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
@@ -114,7 +115,7 @@ export function ReadOnlyCode({
                 editorRef={combinedEditorRef}
                 className="note-detail-readonly-code-content"
                 content={content}
-                mime={getReadOnlyMime(note, mime)}
+                mime={getHighlightMime(note, mime)}
                 readOnly
                 {...(noteTabWidth != null && { indentSize: noteTabWidth })}
                 {...(noteUseTabs != null && { useTabs: noteUseTabs })}
@@ -126,11 +127,13 @@ export function ReadOnlyCode({
 }
 
 /**
- * The media type that highlights the content of `note` in the read-only view, given its `mime`.
- * The source of a handwriting note is JSON, which its own media type names to no highlighter.
+ * The media type that highlights the content of `note`, given its `mime`. The source of a
+ * handwriting note is JSON, which its own media type names to no highlighter. A Mermaid note can
+ * have any media type, such as `text/plain` after an import.
  */
-export function getReadOnlyMime(note: FNote, mime: string | null | undefined) {
+export function getHighlightMime(note: FNote, mime: string | null | undefined) {
     if (note.isHandwriting()) return "application/json";
+    if (note.type === "mermaid") return MERMAID_ATTACHMENT_MIME;
     return mime ?? "text/plain";
 }
 
@@ -229,7 +232,7 @@ export function EditableCode({
             if (!codeEditor.dom.checkVisibility()) {
                 onContentChanged?.(content ?? "");
             }
-            codeEditor.setMimeType(note.mime);
+            codeEditor.setMimeType(getHighlightMime(note, note.mime));
             codeEditor.clearHistory();
             refreshCounts();
 
@@ -261,7 +264,7 @@ export function EditableCode({
             <CodeEditor
                 ntxId={ntxId}
                 editorRef={combinedEditorRef} containerRef={containerRef}
-                mime={mime ?? "text/plain"}
+                mime={getHighlightMime(note, mime)}
                 completions={{ note, getNotePath: () => noteContext?.notePath }}
                 customRequestHandler={customRequestHandler != null}
                 className="note-detail-code-editor"

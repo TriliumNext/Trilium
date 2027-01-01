@@ -4635,7 +4635,11 @@
     "sample_railroad": "Railroad",
     "sample_event_modeling": "Event Modeling",
     "sample_use_case": "Use Case",
-    "sample_agentflow": "Agentflow"
+    "sample_agentflow": "Agentflow",
+    "sample_c4_beta": "C4 Beta",
+    "sample_zenuml": "ZenUML",
+    "sample_json": "JSON",
+    "sample_yaml": "YAML"
   },
   "handwriting": {
     "pen": "Pen",

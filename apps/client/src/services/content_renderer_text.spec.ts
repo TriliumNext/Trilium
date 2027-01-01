@@ -18,13 +18,14 @@ import froca from "./froca";
 import link from "./link";
 import server from "./server";
 
-// `applyInlineMermaid` dynamically imports "mermaid"; provide a controllable
+// `applyInlineMermaid` dynamically imports Mermaid; provide a controllable
 // stub whose behavior we tune per-test via the shared `mermaidRenderImpl` hook.
 let mermaidRenderImpl: (id: string, source: string) => { svg: string } | Promise<{ svg: string }>
     = (_id, source) => ({ svg: `<svg>${source}</svg>` });
 const mermaidInitialize = vi.fn();
-vi.mock("mermaid", () => ({
+vi.mock("@mermaid-js/mermaid-max", () => ({
     default: {
+        registerIconPacks: vi.fn(),
         initialize: (...args: unknown[]) => mermaidInitialize(...args),
         render: (id: string, source: string) => mermaidRenderImpl(id, source)
     }
@@ -1068,7 +1069,7 @@ describe("applyInlineMermaid", () => {
     it("renders in the theme given to it, else in the --mermaid-theme of the container", async () => {
         await applyInlineMermaid(makeContainer([ "graph GIVEN" ]), "dark");
         expect(mermaidInitialize)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "classic-dark" }));
 
         const container = makeContainer([ "graph INHERITED" ]);
         container.style.setProperty("--mermaid-theme", "forest");
@@ -1096,7 +1097,7 @@ describe("applyInlineMermaid", () => {
 
         expect(mermaidInitialize).toHaveBeenCalledTimes(2);
         for (const [ config ] of mermaidInitialize.mock.calls) {
-            expect(config).toMatchObject({ theme: "dark" });
+            expect(config).toMatchObject({ theme: "classic-dark" });
         }
     });
 

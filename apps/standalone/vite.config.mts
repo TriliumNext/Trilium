@@ -6,7 +6,7 @@ import prefresh from "@prefresh/vite";
 import { defaultClientConditions, defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
-import { startupChunkGroup } from "../client/startup-chunks.mjs";
+import { MERMAID_HIGHLIGHTING_GROUP, startupChunkGroup } from "../client/startup-chunks.mjs";
 import { translationCatalogues } from "../client/translation-catalogues.mjs";
 import {
     bundleStylesheet, narrowThirdPartySelectors, pluginFrame, SHARE_THEME_APP_LOADERS, shareTheme,
@@ -492,11 +492,14 @@ export default defineConfig(() => ({
                 // natively, one by one, so a start depends on how many files it loads.
                 codeSplitting: {
                     includeDependenciesRecursively: false,
-                    groups: [ startupChunkGroup(join(__dirname, "../client"), {
-                        entry: join(__dirname, "src/index.html"),
-                        entryImports: [ join(__dirname, "../client/src/index.ts") ],
-                        appLoaders: SHARE_THEME_APP_LOADERS
-                    }) ]
+                    groups: [
+                        startupChunkGroup(join(__dirname, "../client"), {
+                            entry: join(__dirname, "src/index.html"),
+                            entryImports: [ join(__dirname, "../client/src/index.ts") ],
+                            appLoaders: SHARE_THEME_APP_LOADERS
+                        }),
+                        MERMAID_HIGHLIGHTING_GROUP
+                    ]
                 }
             }
         }
