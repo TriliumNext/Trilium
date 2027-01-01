@@ -215,7 +215,10 @@ describe("ajax error handling", () => {
             opts.error({ status: 500, responseText: "boom" });
         };
         await expect(server.postWithSilentInternalServerError("url", {})).rejects.toBeDefined();
+        await expect(server.postWithTimeout("url", 1000, {}, undefined,
+            { silentInternalServerError: true })).rejects.toBe("boom");
         expect((window as any).logError).not.toHaveBeenCalled();
+        expect(toastMock.showError).not.toHaveBeenCalled();
     });
 
     it("stays silent on 401 when silentUnauthorized is set, still rejecting with the body", async () => {
@@ -250,6 +253,19 @@ describe("ajax error handling", () => {
 
         await expect(server.post("url", {})).rejects.toBe(responseText);
         expect(toastMock.showErrorTitleAndMessage).toHaveBeenCalledOnce();
+    });
+
+    it("stays silent on every failure when silentAllErrors is set", async () => {
+        for (const status of [ 400, 401, 404, 409, 500, 502 ]) {
+            (window as any).$.ajax = (opts: AjaxOptions) => {
+                opts.error({ status, responseText: "failed" });
+            };
+            await expect(server.get("url", undefined, false, { silentAllErrors: true }))
+                .rejects.toBe("failed");
+        }
+        expect(toastMock.showError).not.toHaveBeenCalled();
+        expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
+        expect((window as any).logError).not.toHaveBeenCalled();
     });
 
     it("reports validation errors (400) and still rejects when reportError throws", async () => {
@@ -737,6 +753,18 @@ describe("localFetch transport", () => {
         await expect(server.get("retry-forever/url")).rejects.toBe(refusal);
         // The retry carries `csrfRetried`, so its own refusal reports rather than retrying again.
         expect(localFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("stays silent on every failure when silentAllErrors is set", async () => {
+        for (const status of [ 409, 502 ]) {
+            answerWith("failed", { status });
+            await expect(server.get("url", undefined, false, { silentAllErrors: true }))
+                .rejects.toBe("failed");
+        }
+        expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
+        answerWith("failed", { status: 502 });
+        await expect(server.get("url")).rejects.toBe("failed");
+        expect(toastMock.showErrorTitleAndMessage).toHaveBeenCalledOnce();
     });
 
     it("lets a worker failure through instead of reading a response out of it", async () => {

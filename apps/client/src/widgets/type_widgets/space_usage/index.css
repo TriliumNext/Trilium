@@ -1,20 +1,3 @@
-/* The page replaces the note's scrolling with a viewport-filling layout: the flex chain runs from
-   the scroll container down to the section, so the charts get the pane's full height. */
-.scrolling-container.detail-fills-pane {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.note-detail.fills-pane,
-.note-detail.fills-pane .note-detail-content-widget,
-.note-detail.fills-pane .note-detail-content-widget-content {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-}
-
 /* The page itself does not scroll (whichever view is on show scrolls inside itself), so the bar
    holds its place as a fixed-size flex item. The rule under it separates it from that view. */
 .space-usage-toolbar {

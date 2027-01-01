@@ -229,6 +229,17 @@ function getAndCheckRevision(revisionId: string) {
     throw new EtapiError(404, "REVISION_NOT_FOUND", `Revision '${revisionId}' not found.`);
 }
 
+/** Returns the body of a content upload, which only the text, JSON and binary parsers produce. */
+function getContentBody(req: Request): string | Buffer {
+    if (typeof req.body === "string" || Buffer.isBuffer(req.body)) {
+        return req.body;
+    }
+
+    const contentType = req.headers["content-type"] ?? "none";
+    throw new EtapiError(400, "UNSUPPORTED_CONTENT_TYPE",
+        `Content type '${contentType}' is not supported. Send text as 'text/plain', JSON as 'application/json' and binary data as 'application/octet-stream'.`);
+}
+
 function validateAndPatch(target: any, source: any, allowedProperties: ValidatorMap) {
     for (const key of Object.keys(source)) {
         if (!(key in allowedProperties)) {
@@ -260,6 +271,7 @@ export default {
     NOT_AUTHENTICATED_ROUTE,
     GENERIC_CODE,
     validateAndPatch,
+    getContentBody,
     getAndCheckNote,
     getAndCheckBranch,
     getAndCheckAttribute,

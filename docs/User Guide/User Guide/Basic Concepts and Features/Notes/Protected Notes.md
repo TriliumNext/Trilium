@@ -8,6 +8,8 @@ Trilium is designed to store a wide variety of data, including sensitive informa
 
 ## Using Protected Notes
 
+Protecting notes requires a password. If none is set yet, protecting a note opens a dialog that leads to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Password & Auth_, where the password and the protected session timeout are set. In the Android app and in the version that runs in the browser, this page holds only these two settings: signing in, two-factor authentication and the sign-in records belong to a server.
+
 By default, notes are unprotected. To protect a note, simply click on the shield icon next to the note's title, as shown here:
 
 ![example animation of unlocking protected notes](Protected%20Notes_protecting-note.gif)

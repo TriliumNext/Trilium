@@ -13,6 +13,7 @@ const toast = vi.hoisted(() => ({
     closePersistent: vi.fn()
 }));
 const showUnhandledError = vi.hoisted(() => vi.fn());
+const showSyncStopped = vi.hoisted(() => vi.fn());
 const bundle = vi.hoisted(() => ({ getAndExecuteBundle: vi.fn() }));
 const appCtx = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
 const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}) }));
@@ -22,7 +23,7 @@ const utilsCtrl = vi.hoisted(() => ({
 }));
 const optionsCtrl = vi.hoisted(() => ({ is: vi.fn(() => false) }));
 
-vi.mock("./toast.js", () => ({ default: toast, showUnhandledError }));
+vi.mock("./toast.js", () => ({ default: toast, showUnhandledError, showSyncStopped }));
 vi.mock("./bundle.js", () => ({ default: bundle }));
 vi.mock("../components/app_context.js", () => ({ default: appCtx }));
 vi.mock("./froca_updater.js", async (orig) => ({
@@ -99,7 +100,7 @@ describe("dispatchMessage", () => {
         await ws.dispatchMessage({ type: "sync-hash-check-failed", sectors: ["blobs/9"] } as any);
         // An older backend names no sectors.
         await ws.dispatchMessage({ type: "sync-hash-check-failed" } as any);
-        expect(toast.showErrorTitleAndMessage).toHaveBeenCalledTimes(2);
+        expect(showSyncStopped.mock.calls).toEqual([ [ [ "blobs/9" ] ], [ undefined ] ]);
 
         await ws.dispatchMessage({ type: "consistency-checks-failed" } as any);
         expect(toast.showError).toHaveBeenCalledTimes(1);
@@ -111,6 +112,14 @@ describe("dispatchMessage", () => {
 
         await ws.dispatchMessage({ type: "api-log-messages", noteId: "n1", messages: ["a"] } as any);
         expect(appCtx.triggerEvent).toHaveBeenCalledWith("apiLogMessages", { noteId: "n1", messages: ["a"] });
+
+        await ws.dispatchMessage({ type: "reminder-status-changed", noteIds: [ "n1", "n2" ] });
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderStatusChanged", { noteIds: [ "n1", "n2" ] });
+
+        await ws.dispatchMessage({ type: "reminder-list-changed", revision: "k.5" });
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderListChanged", { revision: "k.5" });
 
         await ws.dispatchMessage({ type: "toast", message: "hi", timeout: 5 } as any);
         expect(toast.showMessage).toHaveBeenCalledWith("hi", 5);
@@ -566,7 +575,22 @@ describe("WebSocket transport", () => {
         expect(lastSocket).not.toBe(first);
     });
 
-    it("tells the reconnect listeners when a connection is admitted after another", async () => {
+    it("closes the socket for a logout and does not reconnect", async () => {
+        const ws = await loadWsFresh();
+        vi.advanceTimersByTime(0);
+        const socket = lastSocket;
+        const close = vi.fn(() => { socket.readyState = FakeSocket.CLOSED; });
+        Object.assign(socket, { close });
+
+        ws.default.closeForLogout();
+        vi.advanceTimersByTime(5000);
+
+        expect(close).toHaveBeenCalledOnce();
+        expect(lastSocket).toBe(socket);
+    });
+
+    it("tells the reconnect listeners and the reminder icons when a connection is admitted after "
+        + "another", async () => {
         const ws = await loadWsFresh();
         const listener = vi.fn();
         ws.subscribeToReconnect(listener);
@@ -583,9 +607,13 @@ describe("WebSocket transport", () => {
         expect(lastSocket).not.toBe(first);
         // The backend sends nothing before it admits a connection.
         expect(listener).not.toHaveBeenCalled();
+        expect(appCtx.triggerEvent).not.toHaveBeenCalled();
         lastSocket.onmessage?.(ping);
         lastSocket.onmessage?.(ping);
         expect(listener).toHaveBeenCalledOnce();
+        expect(appCtx.triggerEvent.mock.calls).toEqual([
+            [ "reminderStatusChanged", { noteIds: null } ], [ "reminderListChanged", {} ]
+        ]);
     });
 
     it("sends the page's CSRF token as the first message of a connection", async () => {
@@ -675,6 +703,12 @@ describe("WebSocket transport", () => {
         ws.subscribeToMessages((m) => seen.push((m as any).type));
         window.dispatchEvent(new CustomEvent("trilium:ws-message", { detail: { type: "ping" } }));
         expect(seen).toContain("ping");
+
+        window.dispatchEvent(new CustomEvent("trilium:ws-message",
+            { detail: { type: "reminder-list-changed", revision: "k.5" } }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderListChanged", { revision: "k.5" });
     });
 
     it("listens over the IPC bridge in electron mode and pings without a socket", async () => {

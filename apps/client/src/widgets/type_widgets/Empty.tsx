@@ -15,7 +15,7 @@ import { TypeWidgetProps } from "./type_widget";
 export default function Empty({ ntxId }: TypeWidgetProps) {
     return (
         <>
-            <WorkspaceSwitcher />
+            <WorkspaceSwitcher ntxId={ntxId ?? null} />
             <NoteSearch ntxId={ntxId ?? null} />
         </>
     );
@@ -77,7 +77,7 @@ function DesktopNoteSearch({ ntxId }: { ntxId: string | null }) {
     );
 }
 
-function WorkspaceSwitcher() {
+function WorkspaceSwitcher({ ntxId }: { ntxId: string | null }) {
     const [ workspaceNotes, setWorkspaceNotes ] = useState<FNote[]>();
     const parentComponent = useContext(ParentComponent);
 
@@ -93,7 +93,7 @@ function WorkspaceSwitcher() {
                 <div
                     className="workspace-note"
                     title={t("empty.enter_workspace", { title: workspaceNote.title })}
-                    onClick={() => parentComponent?.triggerCommand("hoistNote", { noteId: workspaceNote.noteId })}
+                    onClick={() => parentComponent?.triggerCommand("hoistNote", { noteId: workspaceNote.noteId, ntxId })}
                 >
                     <div className={`${workspaceNote.getIcon()} workspace-icon`} />
                     <div>{workspaceNote.title}</div>

@@ -22,7 +22,7 @@ import DOMPurify, { type Config as DOMPurifyConfig } from "dompurify";
  */
 // Note: data: is intentionally omitted here; it is handled via ADD_DATA_URI_TAGS
 // which restricts data: URIs to only <img> elements.
-const ALLOWED_URI_REGEXP = /^(?:(?:https?|ftps?|mailto|evernote|file|gemini|git|gopher|irc|irc6|jabber|magnet|sftp|skype|sms|spotify|steam|svn|tel|smb|zotero|geo|obsidian|logseq|onenote|slack):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
+const ALLOWED_URI_REGEXP = /^(?:(?:https?|ftps?|mailto|evernote|file|gemini|git|gopher|irc|irc6|jabber|magnet|sftp|skype|sms|spotify|steam|svn|tel|smb|zotero|geo|obsidian|logseq|onenote|slack|callto|cid|xmpp|matrix):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 
 /**
  * DOMPurify configuration for sanitizing note content.
@@ -54,6 +54,8 @@ const PURIFY_CONFIG: DOMPurifyConfig = {
     // Script execution vectors
     FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "link", "meta",
                   "base", "noscript", "template",
+                  // Submitting a form sends what the reader typed to any site
+                  "form", "dialog",
                   // SVG elements that can execute scripts or embed arbitrary HTML
                   "foreignObject",
                   // SVG animation elements — can trigger event handlers via
@@ -74,7 +76,9 @@ const PURIFY_CONFIG: DOMPurifyConfig = {
                   "onpointerenter", "onpointerleave", "ontouchstart",
                   "ontouchend", "ontouchmove", "ontouchcancel",
                   // SVG animation event handlers
-                  "onbegin", "onend", "onrepeat"],
+                  "onbegin", "onend", "onrepeat",
+                  // Ties a control to a form of the app, or opens an element over the app
+                  "form", "formaction", "popover", "popovertarget", "popovertargetaction"],
     // Allow data: URIs only for images (needed for inline images)
     ADD_DATA_URI_TAGS: ["img"],
     RETURN_DOM: false,
@@ -82,12 +86,20 @@ const PURIFY_CONFIG: DOMPurifyConfig = {
     WHOLE_DOCUMENT: false
 };
 
-// Configure a DOMPurify hook to handle data-* attributes more broadly
-// since CKEditor uses many custom data attributes.
+/** Whether `sanitizeNoteContentHtml()` is running: other modules share the DOMPurify instance. */
+let isSanitizingNote = false;
+
 DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
-    // Allow all data-* attributes
     if (data.attrName.startsWith("data-")) {
-        data.forceKeepAttr = true;
+        // CKEditor uses many custom data attributes, so all others are allowed.
+        const isAllowed = !isSanitizingNote || isAllowedDataAttribute(data.attrName);
+        data.forceKeepAttr = isAllowed;
+        data.keepAttr = isAllowed;
+    } else if (isSanitizingNote && data.attrName === "style") {
+        data.attrValue = sanitizeStyle(data.attrValue);
+    } else if (isSanitizingNote && data.attrName === "class") {
+        data.attrValue = sanitizeClassNames(data.attrValue);
+        data.keepAttr = !!data.attrValue;
     }
 });
 
@@ -109,8 +121,55 @@ export function sanitizeNoteContentHtml(dirtyHtml: string): string {
     if (!dirtyHtml) {
         return dirtyHtml;
     }
-    return DOMPurify.sanitize(dirtyHtml, PURIFY_CONFIG) as string;
+    isSanitizingNote = true;
+    try {
+        return DOMPurify.sanitize(dirtyHtml, PURIFY_CONFIG) as string;
+    } finally {
+        isSanitizingNote = false;
+    }
 }
+
+/**
+ * Whether note content can carry the data attribute `name`: not one that runs an app command
+ * (`triggerLegacyCommand()`), a Bootstrap component or a frame of Reveal.js.
+ */
+export function isAllowedDataAttribute(name: string): boolean {
+    return !/^data-(trigger-command$|bs-|preview-|background-iframe)/i.test(name);
+}
+
+/**
+ * Removes a `position` that takes an element out of the note and over the app, such as `fixed`.
+ * Any other `style` is returned as it is.
+ */
+export function sanitizeStyle(style: string): string {
+    // A backslash can spell the property in another way.
+    if (!/position|\\/i.test(style)) {
+        return style;
+    }
+
+    styleProbe ??= document.implementation.createHTMLDocument("").createElement("span");
+    styleProbe.style.cssText = style;
+    if (IN_NOTE_POSITIONS.has(styleProbe.style.position)) {
+        return style;
+    }
+    styleProbe.style.removeProperty("position");
+    return styleProbe.style.cssText;
+}
+
+/** An element of an inert document, which parses a style without loading what it names. */
+let styleProbe: HTMLElement | undefined;
+
+const IN_NOTE_POSITIONS = new Set([ "", "static", "relative", "absolute", "sticky" ]);
+
+/** Removes the classes with which Bootstrap covers the page. */
+export function sanitizeClassNames(classNames: string): string {
+    if (!COVERING_CLASS.test(classNames)) {
+        return classNames;
+    }
+    return classNames.split(/\s+/).filter((name) => !COVERING_CLASS.test(name)).join(" ");
+}
+
+const COVERING_CLASS = /(?:^|\s)(?:(?:modal|offcanvas)(?:-backdrop)?|fixed-(?:top|bottom))(?=\s|$)/i;
 
 export default {
     sanitizeNoteContentHtml

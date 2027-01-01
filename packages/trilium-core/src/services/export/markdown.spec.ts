@@ -2,6 +2,7 @@ import { HIGHLIGHT_BACKGROUND, HIGHLIGHT_STYLE, trimIndentation } from "@trilium
 import { describe, expect,it } from "vitest";
 
 import markdownExportService, { DEFAULT_ADMONITION_TYPE } from "./markdown.js";
+import markdownImportService from "../import/markdown.js";
 
 describe("Markdown export", () => {
 
@@ -67,6 +68,54 @@ describe("Markdown export", () => {
             .toBe("\\&copy; \\&#169; \\&#xA9; but A & B");
         expect(markdownExportService.toMarkdown("<p>1) first</p><p>a<br>2) second</p><p>Call me at 3) maybe</p>"))
             .toBe("1\\) first\n\na  \n2\\) second\n\nCall me at 3) maybe");
+    });
+
+    it("escapes dollar signs that would be imported back as a formula", () => {
+        expect(markdownExportService.toMarkdown("<p>Write $x$ for math, $$y$$ for a block</p>"))
+            .toBe("Write \\$x$ for math, \\$$y$$ for a block");
+        // prices and lone dollars are not formulas, so they stay as they are
+        expect(markdownExportService.toMarkdown("<p>$15 and $6, $ 5, 5$</p>"))
+            .toBe("$15 and $6, $ 5, 5$");
+        for (const text of [ "Write $x$ for math", "$$y$$", "a $b$ c $d$", "costs $5 or $x$" ]) {
+            const html = markdownImportService.renderToHtml(markdownExportService.toMarkdown(`<p>${text}</p>`), "title");
+            expect(html).toBe(`<p>${text}</p>`);
+        }
+    });
+
+    it("escapes a run of tildes in text but leaves a lone tilde alone", () => {
+        expect(markdownExportService.toMarkdown("<p>a ~~x~~ b and ~/path</p>"))
+            .toBe("a \\~\\~x\\~\\~ b and ~/path");
+        expect(markdownExportService.toMarkdown("<p><s>a</s>~~</p>")).toBe("~~a~~\\~\\~");
+        expect(markdownExportService.toMarkdown("<p>~~~ not a fence</p>")).toBe("\\~\\~\\~ not a fence");
+        // GFM keeps a backslash in a bare URL, where it would change the address.
+        expect(markdownExportService.toMarkdown("<p>see https://example.com/a~~b and ~~</p>"))
+            .toBe("see https://example.com/a~~b and \\~\\~");
+        // The text of a link is not linked again; the URL after the link is.
+        expect(markdownExportService.toMarkdown(
+            '<p><a href="https://example.com/a~~b">https://example.com/a~~b</a> https://example.com/a~~b</p>'
+        )).toBe("[https://example.com/a\\~\\~b](https://example.com/a~~b) https://example.com/a~~b");
+    });
+
+    it("joins touching inline elements of the same kind", () => {
+        expect(markdownExportService.toMarkdown("<p><em>a</em><em>b</em> and <code>c</code><code>d</code></p>"))
+            .toBe("_ab_ and `cd`");
+        expect(markdownExportService.toMarkdown("<p><strong>a</strong><strong>b</strong> <s>c</s><s>d</s></p>"))
+            .toBe("**ab** ~~cd~~");
+        // an element with attributes keeps its own delimiters
+        expect(markdownExportService.toMarkdown(`<p><code>a</code><code class="x">b</code></p>`))
+            .toBe("`a``b`");
+        // tags with trailing whitespace before > are still merged
+        expect(markdownExportService.toMarkdown("<p><em >a</em><em >b</em></p>"))
+            .toBe("_ab_");
+    });
+
+    it("escapes a run of hashes at the end of a heading", () => {
+        expect(markdownExportService.toMarkdown("<h2>Issue #</h2>")).toBe("## Issue \\#");
+        expect(markdownExportService.toMarkdown("<h3>#</h3>")).toBe("### \\#");
+        expect(markdownExportService.toMarkdown("<h2>A ##</h2>")).toBe("## A \\##");
+        // not a closing sequence: no space before it, or text after it
+        expect(markdownExportService.toMarkdown("<h2>C#</h2>")).toBe("## C#");
+        expect(markdownExportService.toMarkdown("<h2>Tag #1</h2>")).toBe("## Tag #1");
     });
 
     it("names an unknown language after the last part of its tag", () => {
@@ -432,6 +481,17 @@ describe("Markdown export", () => {
         expect(markdownExportService.toMarkdown(backslash)).toBe(String.raw`[Shared](file:///C:\\Shared\\)`);
     });
 
+    it("keeps underscores inside bare URLs unescaped", () => {
+        const html = /*html*/`<p>See https://en.wikipedia.org/wiki/Hello_World and www.example.com/snake_case_path for some_word.</p>`;
+        expect(markdownExportService.toMarkdown(html)).toBe(String.raw`See https://en.wikipedia.org/wiki/Hello_World and www.example.com/snake_case_path for some\_word.`);
+        expect(markdownExportService.toMarkdown(/*html*/`<p>HTTPS://example.com/snake_case</p>`)).toBe("HTTPS://example.com/snake_case");
+    });
+
+    it("keeps escaping underscores in bare URLs that could form emphasis", () => {
+        const html = /*html*/`<p><a href="https://e.com/_x_">https://e.com/_x_</a></p>`;
+        expect(markdownExportService.toMarkdown(html)).toBe(String.raw`[https://e.com/\_x\_](https://e.com/_x_)`);
+    });
+
     it("exports reference links verbatim", () => {
         const html = /*html*/`<p><a class="reference-link" href="../../Canvas.html">Canvas</a></p>`;
         const expected = `<a class="reference-link" href="../../Canvas.html">Canvas</a>`;
@@ -482,6 +542,51 @@ describe("Markdown export", () => {
         `;
         const expected = `<figure class="image" style="width:53.44%;"><img style="aspect-ratio:991/403;" src="Jump to Note_image.png" width="991" height="403"></figure>`;
         expect(markdownExportService.toMarkdown(html)).toBe(expected);
+    });
+
+    it("keeps dollar signs inside HTML blocks from turning into a formula", () => {
+        const details = (body: string) =>
+            `<details class="trilium-collapsible"><summary>S</summary>${body}</details>`;
+        const cell = (text: string) => '<figure class="table"><table><tbody><tr>'
+            + `<td colspan="2">${text}</td></tr><tr><td>a</td><td>b</td></tr></tbody></table></figure>`;
+        const cases = [
+            details("<p>Write $x$ or $$y$$, a $b$ c $d$</p>"),
+            details("<p>Run <code>$x$</code></p>"),
+            details('<pre><code class="language-text-x-sh">a=$x$\nb=$$y\nz$$</code></pre>'),
+            details('<p>$5 and <span class="math-tex">\\(x\\)</span> $y$</p>'),
+            details("<p>$5 or $x$ or 6$</p>"),
+            details("<p>$5 or `x $ y` or 6$</p>"),
+            cell("Write $x$ now"),
+            cell("Costs $15 or $6")
+        ];
+        expect(cases.map((html) => markdownImportService.renderToHtml(
+            markdownExportService.toMarkdown(html), "title"))).toStrictEqual(cases);
+
+        expect(markdownExportService.toMarkdown(details("<p>Write $x$, not $5 or $6</p>")))
+            .toBe(trimIndentation`\
+                <details>
+                    <summary>S</summary>
+                    <p>Write &#36;x&#36;, not $5 or $6</p>
+                </details>`);
+        // The import reads no formula between backticks, such as those of a template literal.
+        const literal = "<pre><code class=\"language-text-x-sh\">f(`${a} (${b})`)</code></pre>";
+        expect(markdownExportService.toMarkdown(details(literal))).toContain(literal);
+    });
+
+    it("keeps dollar signs in inline HTML from pairing with others in the line", () => {
+        const cases = [
+            "<p>Press <kbd>$</kbd> or <kbd>$</kbd></p>",
+            "<p>a<sup>$x$</sup> b<sub>$</sub> c$</p>",
+            '<p><a class="reference-link" href="#root/abc">Cost $x$ y</a></p>',
+            '<p><span class="link-mention" data-url="https://e.com/" data-title="Cost $x$ y">'
+                + '<a href="https://e.com/">Cost $x$ y</a></span> z</p>',
+            '<p>See <img src="a.png" alt="Cost $x$ y" width="10"></p>'
+        ];
+        expect(cases.map((html) => markdownImportService.renderToHtml(
+            markdownExportService.toMarkdown(html), "title"))).toStrictEqual(cases);
+
+        expect(markdownExportService.toMarkdown("<p>Press <kbd>$</kbd> or <kbd>$</kbd></p>"))
+            .toBe("Press <kbd>&#36;</kbd> or <kbd>&#36;</kbd>");
     });
 
     it("preserves collapsible details blocks as pretty-printed raw HTML, dropping the trilium-collapsible class", () => {

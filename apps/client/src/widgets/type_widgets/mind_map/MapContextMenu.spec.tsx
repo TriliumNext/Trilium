@@ -133,8 +133,12 @@ describe("MapContextMenu", () => {
 
         rightClick();
         choose("drawArrow");
+        const pressKey = (key: string) => act(() => {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+        });
+        pressKey("a");
         expect(hint(container)).not.toBeNull();
-        act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+        pressKey("Escape");
 
         expect(mind.createArrow).not.toHaveBeenCalled();
         expect(hint(container)).toBeNull();

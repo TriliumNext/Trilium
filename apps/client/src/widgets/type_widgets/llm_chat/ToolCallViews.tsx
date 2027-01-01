@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { Trans } from "react-i18next";
 
 import { isAutoLinkAttribute } from "../../../entities/fattribute.js";
-import { formatValue } from "../../../services/attribute_renderer.js";
+import { formatLabel } from "../../../services/attribute_renderer.js";
 import { t } from "../../../services/i18n.js";
 import { calculateHash } from "../../../services/link.js";
 import { findNoteTypeMapping } from "../../../services/note_types.js";
@@ -58,6 +58,12 @@ export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
                 type={typeof type === "string" ? type : undefined} mime={typeof mime === "string" ? mime : undefined}
             />
         ) };
+    }
+
+    if (toolCall.toolName === "edit_note_data") {
+        const { operations } = toolCall.input;
+        if (!Array.isArray(operations) || operations.length === 0) return null;
+        return { body: <div className="llm-chat-written"><CodeBlock code={JSON.stringify(operations, null, 2)} mimeType="application/json" wrap /></div> };
     }
 
     if (toolCall.toolName === "set_attribute") {
@@ -455,7 +461,13 @@ function WrittenContent({ type, mime, content, appended }: { type: string; mime?
         <div className="llm-chat-note-card">
             {noteType && <div className="llm-chat-note-card-facts">{noteType.title}</div>}
             <div className={`llm-chat-written ${appended ? "llm-chat-written-appended" : ""}`}>
-                {type === "text" && <ReadOnlyTextContent html={renderMarkdown(content)} className="llm-chat-markdown" />}
+                {type === "text" && (
+                    <ReadOnlyTextContent
+                        html={renderMarkdown(content)}
+                        className="llm-chat-markdown"
+                        hasStaticCode
+                    />
+                )}
                 {type === "code" && <CodeBlock code={content} mimeType={mime} wrap />}
                 {type === "mermaid" && <CodeBlock code={content} mimeType="text/mermaid" wrap />}
                 {type === "search" && <CodeBlock code={content} wrap />}
@@ -567,7 +579,7 @@ function AttributePill({ type, name, value, deleted }: NoteMetaAttribute & { del
             </span>
         );
     }
-    return <span className={className}>#{name}{value && `=${formatValue(value)}`}</span>;
+    return <span className={className}>{formatLabel(name, value)}</span>;
 }
 
 /**

@@ -198,7 +198,9 @@ describe("rewriteZip", () => {
     it("writes a changed entry without a data descriptor, keeping the others' ones", async () => {
         const zip = zipStreaming({ "a.xhtml": "<p>Changed</p>", "b.xhtml": "<p>Kept</p>" });
         const directory = await readCentralDirectory(byteSourceOf(zip));
-        expect(directory.records.every(({ flags }) => flags & 0x8)).toBe(true);
+        // Streaming readers need the flag in the local headers; fflate clears the central ones.
+        expect(directory.records.map((record) => localFlags(zip, record) & 0x8))
+            .toEqual([ 0x8, 0x8 ]);
 
         const rewritten = rewriteZip(zip, directory,
             new Map([ [ findRecord(directory, "a.xhtml"), strToU8("<p>Changed again</p>") ] ]),
@@ -207,9 +209,8 @@ describe("rewriteZip", () => {
         const after = await readCentralDirectory(byteSourceOf(rewritten));
         const changed = findRecord(after, "a.xhtml");
         expect(changed.flags & 0x8).toBe(0);
-        expect(new DataView(rewritten.buffer).getUint16(changed.localHeaderOffset + 6, true) & 0x8)
-            .toBe(0);
-        expect(findRecord(after, "b.xhtml").flags & 0x8).toBe(0x8);
+        expect(localFlags(rewritten, changed) & 0x8).toBe(0);
+        expect(localFlags(rewritten, findRecord(after, "b.xhtml")) & 0x8).toBe(0x8);
         expect(readSpan(rewritten, after, "b.xhtml"))
             .toStrictEqual(readSpan(zip, directory, "b.xhtml"));
 
@@ -451,6 +452,11 @@ function zipStreaming(files: Record<string, string>) {
         offset += chunk.byteLength;
     }
     return archive;
+}
+
+/** The general purpose flags in the local header of `record`. */
+function localFlags(zip: Uint8Array, record: ZipRecord) {
+    return new DataView(zip.buffer, zip.byteOffset).getUint16(record.localHeaderOffset + 6, true);
 }
 
 /** The texts of `zip` as `fflate`'s streaming `Unzip` reads them, trusting the local headers. */

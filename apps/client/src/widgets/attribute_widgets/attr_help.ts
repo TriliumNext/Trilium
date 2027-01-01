@@ -11,6 +11,9 @@ type AttrHelpMap = Record<string, Record<string, string | AttrHelpEntry>>;
 /** The help page that the labels of reminders open. */
 const REMINDERS_HELP_PAGE = "xhLVfLVOrFRw";
 
+/** The help page that the labels of task lists open. */
+const TASK_LIST_HELP_PAGE = "l5l4ga4e857F";
+
 export const ATTR_HELP: AttrHelpMap = {
     label: {
         disableVersioning: t("attribute_detail.disable_versioning"),
@@ -138,6 +141,7 @@ export const ATTR_HELP: AttrHelpMap = {
         docUrl: t("attribute_detail.doc_url"),
         language: t("attribute_detail.language"),
         originalFileName: t("attribute_detail.original_file_name"),
+        annotatedAttachment: t("attribute_detail.annotated_attachment"),
         pageUrl: t("attribute_detail.page_url"),
         pageDescription: t("attribute_detail.page_description"),
         pageAuthor: t("attribute_detail.page_author"),
@@ -169,6 +173,17 @@ export const ATTR_HELP: AttrHelpMap = {
         "board:groupBy": t("attribute_detail.board_group_by"),
         stateId: t("attribute_detail.state_id"),
         markdownSymbol: t("attribute_detail.markdown_symbol"),
+        taskState: { description: t("attribute_detail.task_state"), helpPage: TASK_LIST_HELP_PAGE },
+        taskCompletedDate: { description: t("attribute_detail.task_completed_date"), helpPage: TASK_LIST_HELP_PAGE },
+        dueDate: { description: t("attribute_detail.due_date"), helpPage: TASK_LIST_HELP_PAGE },
+        dueTime: { description: t("attribute_detail.due_time"), helpPage: TASK_LIST_HELP_PAGE },
+        taskRecurrence: { description: t("attribute_detail.task_recurrence"), helpPage: TASK_LIST_HELP_PAGE },
+        taskSeries: {
+            description: t("attribute_detail.task_series"), helpPage: TASK_LIST_HELP_PAGE
+        },
+        taskPriority: { description: t("attribute_detail.task_priority"), helpPage: TASK_LIST_HELP_PAGE },
+        "tasks:groupBy": { description: t("attribute_detail.tasks_group_by"), helpPage: TASK_LIST_HELP_PAGE },
+        "tasks:sortBy": { description: t("attribute_detail.tasks_sort_by"), helpPage: TASK_LIST_HELP_PAGE },
         isCompleted: t("attribute_detail.is_completed"),
         isHidden: t("attribute_detail.is_hidden"),
         maxNestingDepth: t("attribute_detail.max_nesting_depth"),
@@ -200,6 +215,7 @@ export const ATTR_HELP: AttrHelpMap = {
         startTime: t("attribute_detail.start_time"),
         endTime: t("attribute_detail.end_time"),
         recurrence: t("attribute_detail.recurrence"),
+        recurrenceException: t("attribute_detail.recurrence_exception"),
         geolocation: t("attribute_detail.geolocation"),
         geoShape: t("attribute_detail.geo_shape"),
         mapPosition: t("attribute_detail.map_position"),
@@ -214,9 +230,21 @@ export const ATTR_HELP: AttrHelpMap = {
         "presentation:theme": t("attribute_detail.presentation_theme"),
         "slide:background": t("attribute_detail.slide_background"),
         reminder: { description: t("attribute_detail.reminder"), helpPage: REMINDERS_HELP_PAGE },
-        "reminder:notifyInAdvance": {
-            description: t("attribute_detail.reminder_notify_in_advance"),
+        "reminder:notifyBeforeStart": {
+            description: t("attribute_detail.reminder_notify_before_start"),
             helpPage: REMINDERS_HELP_PAGE
+        },
+        // The old name of `reminder:notifyBeforeStart`, read until the release.
+        "reminder:notifyInAdvance": {
+            description: t("attribute_detail.reminder_notify_before_start"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:notifyBeforeEnd": {
+            description: t("attribute_detail.reminder_notify_before_end"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:priority": {
+            description: t("attribute_detail.reminder_priority"), helpPage: REMINDERS_HELP_PAGE
         },
         "reminder:snooze": {
             description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE
@@ -243,6 +271,24 @@ export const ATTR_HELP: AttrHelpMap = {
         },
         "reminder:mark": {
             description: t("attribute_detail.reminder_mark"), helpPage: REMINDERS_HELP_PAGE
+        },
+        due: { description: t("attribute_detail.due"), helpPage: REMINDERS_HELP_PAGE },
+        "due:notifyBeforeStart": {
+            description: t("attribute_detail.due_notify_before_start"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:priority": {
+            description: t("attribute_detail.reminder_priority"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:snooze": {
+            description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:askForReschedule": {
+            description: t("attribute_detail.reminder_ask_for_reschedule"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:description": {
+            description: t("attribute_detail.due_description"), helpPage: REMINDERS_HELP_PAGE
         },
         tabWidth: t("attribute_detail.tab_width"),
         indentWithTabs: t("attribute_detail.indent_with_tabs"),

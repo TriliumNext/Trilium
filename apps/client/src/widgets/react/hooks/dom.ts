@@ -313,6 +313,70 @@ export function useFocusWithin(ref: RefObject<HTMLElement | null>) {
 }
 
 /**
+ * Whether an element that matches `selector`, inside the element in `ref`, has the focus and got
+ * it from the keyboard or a script rather than from a press. `:focus-visible` does not tell them
+ * apart for editable content. Switching to another window keeps the value.
+ */
+export function useKeyboardFocus(ref: RefObject<HTMLElement | null>, selector: string) {
+    const [ hasKeyboardFocus, setHasKeyboardFocus ] = useState(false);
+
+    useEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+
+        let isPressed = false;
+        let focusedElement: EventTarget | null = null;
+        const onMouseDown = () => {
+            isPressed = true;
+            setHasKeyboardFocus(false);
+            // The press moves the focus before a timer runs.
+            window.setTimeout(() => {
+                isPressed = false;
+            });
+        };
+        const onFocusIn = ({ target }: FocusEvent) => {
+            // The window that gets the focus back gives it to the same element.
+            if (target === focusedElement) return;
+            focusedElement = target;
+            setHasKeyboardFocus(
+                !isPressed && target instanceof Element && target.matches(selector)
+            );
+        };
+        const onFocusOut = ({ target }: FocusEvent) => {
+            // The element stays active while another window has the focus.
+            if (target === document.activeElement) return;
+            focusedElement = null;
+            setHasKeyboardFocus(false);
+        };
+
+        element.addEventListener("mousedown", onMouseDown, true);
+        element.addEventListener("focusin", onFocusIn);
+        element.addEventListener("focusout", onFocusOut);
+        return () => {
+            element.removeEventListener("mousedown", onMouseDown, true);
+            element.removeEventListener("focusin", onFocusIn);
+            element.removeEventListener("focusout", onFocusOut);
+        };
+    }, [ ref, selector ]);
+
+    return hasKeyboardFocus;
+}
+
+/**
+ * Calls `onLost` after a render that removed or moved the focused element, which leaves the focus
+ * on the page. `focused` tells what has the focus in this component, or is `undefined` while the
+ * focus is elsewhere. Read it from the DOM during the render, before the change reaches the page.
+ */
+export function useLostFocus<T>(focused: T | undefined, onLost: (focused: T) => void) {
+    useLayoutEffect(() => {
+        const active = document.activeElement;
+        if (focused !== undefined && (!active || active === document.body)) {
+            onLost(focused);
+        }
+    });
+}
+
+/**
  * `value`, held at true for `ms` after it turns false, for something that leaves the page with an
  * animation: what draws it keeps drawing it that long, and tells it that it is leaving.
  */

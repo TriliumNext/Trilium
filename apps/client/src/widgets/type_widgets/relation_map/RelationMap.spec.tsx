@@ -153,6 +153,13 @@ describe("relation map canvas clicks", () => {
         expect(onClickEmpty).not.toHaveBeenCalled();
         expect(onSelectNote).not.toHaveBeenCalled();
 
+        // A hand that trembles within the tolerance still clicks.
+        const at = (clientX: number) => ({ bubbles: true, clientX, clientY: 10 });
+        title.dispatchEvent(new PointerEvent("pointerdown", at(10)));
+        title.dispatchEvent(new PointerEvent("pointermove", at(11)));
+        act(() => { title.dispatchEvent(new MouseEvent("click", at(10))); });
+        expect(onSelectNote).toHaveBeenCalledExactlyOnceWith("boxnote");
+
         roundTrip(mount(true).canvas);
         expect(onPlace).not.toHaveBeenCalled();
 
@@ -181,6 +188,11 @@ describe("relation map canvas clicks", () => {
         expect(onPlace).toHaveBeenCalledTimes(2);
         expect(event.defaultPrevented).toBe(true);
         expect(onSelectNote).not.toHaveBeenCalled();
+
+        // A middle click neither places a note nor opens the box while the map is armed.
+        expect(click(title, { type: "auxclick", button: 1 }).defaultPrevented).toBe(false);
+        expect(onOpenNote).not.toHaveBeenCalled();
+        expect(onPlace).toHaveBeenCalledTimes(2);
     });
 });
 

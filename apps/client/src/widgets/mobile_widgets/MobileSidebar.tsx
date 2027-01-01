@@ -1,17 +1,16 @@
 import "./MobileSidebar.css";
 
 import clsx from "clsx";
-import type { RefObject } from "preact";
-import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
-import options from "../../services/options";
 import { STACKED_TREE_LAYOUT } from "../../services/utils";
 import LazyQuickSearch from "../LazyQuickSearch";
 import { useMediaQuery } from "../react/hooks/dom";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useLazyModule } from "../react/LazyComponent";
-import { usePaneMode, usePeekDismiss } from "../react/peek_pane";
+import { usePaneMode, usePaneWidth, usePeekDismiss } from "../react/peek_pane";
 import { ParentComponent } from "../react/react_utils";
+import ResizeGutter from "../react/ResizeGutter";
 import SidebarNavigation from "./sidebar_container";
 
 /**
@@ -24,22 +23,11 @@ import SidebarNavigation from "./sidebar_container";
  * suits either orientation).
  */
 export default function MobileSidebar() {
-    const sidebarRef = useRef<HTMLDivElement>(null);
+    const { hostRef: sidebarRef, gutterProps } = usePaneWidth("mobileLeftPaneWidth");
     const navigationRef = useRef<SidebarNavigation | null>(null);
     const parentComponent = useContext(ParentComponent);
     const { mode, dock, close, toggleDocked, togglePeek, dismiss } = usePaneMode("leftPaneVisible", "left");
     const isTreeStacked = useMediaQuery(STACKED_TREE_LAYOUT);
-    const [ width, setWidth ] = useState(() => options.getInt("mobileLeftPaneWidth") ?? 0);
-
-    useLayoutEffect(() => {
-        const sidebar = sidebarRef.current;
-        if (!sidebar) return;
-        if (width > 0) {
-            sidebar.style.setProperty("--mobile-sidebar-width", `${width}px`);
-        } else {
-            sidebar.style.removeProperty("--mobile-sidebar-width");
-        }
-    }, [ width ]);
 
     useLayoutEffect(() => {
         const sidebar = sidebarRef.current;
@@ -83,56 +71,10 @@ export default function MobileSidebar() {
             </div>
             {!isTreeStacked && mode !== "docked" && <LazyPeekButton />}
             {!isTreeStacked && mode === "docked" && (
-                <SidebarGutter
-                    sidebarRef={sidebarRef}
-                    onResized={(newWidth) => {
-                        setWidth(newWidth);
-                        void options.save("mobileLeftPaneWidth", newWidth);
-                    }}
-                />
+                <ResizeGutter className="mobile-sidebar-gutter" {...gutterProps} />
             )}
         </>
     );
-}
-
-/**
- * The gutter after the docked tree, which a drag resizes. While dragging, the tree follows the
- * pointer through `--mobile-sidebar-width`; on release, `onResized` gets the width the stylesheet
- * let the tree take.
- */
-function SidebarGutter({ sidebarRef, onResized }: {
-    sidebarRef: RefObject<HTMLDivElement | null>;
-    onResized: (width: number) => void;
-}) {
-    function startDrag(e: PointerEvent) {
-        const sidebar = sidebarRef.current;
-        const gutter = e.currentTarget;
-        if (!sidebar || !(gutter instanceof HTMLElement)) return;
-
-        e.preventDefault();
-        gutter.setPointerCapture(e.pointerId);
-        gutter.classList.add("dragging");
-        const { left, right } = sidebar.getBoundingClientRect();
-        let hasMoved = false;
-
-        const move = (ev: PointerEvent) => {
-            hasMoved = true;
-            const width = glob.isRtl ? right - ev.clientX : ev.clientX - left;
-            sidebar.style.setProperty("--mobile-sidebar-width", `${Math.round(width)}px`);
-        };
-        const end = () => {
-            gutter.removeEventListener("pointermove", move);
-            gutter.removeEventListener("pointerup", end);
-            gutter.removeEventListener("pointercancel", end);
-            gutter.classList.remove("dragging");
-            if (hasMoved) onResized(Math.round(sidebar.getBoundingClientRect().width));
-        };
-        gutter.addEventListener("pointermove", move);
-        gutter.addEventListener("pointerup", end);
-        gutter.addEventListener("pointercancel", end);
-    }
-
-    return <div className="mobile-sidebar-gutter gutter gutter-horizontal" onPointerDown={startDrag} />;
 }
 
 const loadNoteNavigator = () => import("./MobileNoteNavigator");

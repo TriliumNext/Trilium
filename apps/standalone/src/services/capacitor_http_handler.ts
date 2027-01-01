@@ -113,6 +113,7 @@ async function nativeProxyFetch(request: NativeHttpRequest): ReturnType<NativeHt
         cache: "no-store"
     });
 
+    throwIfBlocked(response);
     const proxyError = response.headers.get("x-trilium-proxy-error");
     if (proxyError) {
         throw new Error(`Native HTTP proxy failed: ${proxyError}`);
@@ -134,6 +135,29 @@ async function nativeProxyFetch(request: NativeHttpRequest): ReturnType<NativeHt
     return { status: response.status, headers, body: await response.text() };
 }
 
+class LocalNetworkBlockedError extends Error {
+    constructor() {
+        // The text of `LOCAL_NETWORK_BLOCKED_ERROR`. Importing it loads a chunk of the client that
+        // needs `window.glob`, which `main.ts` sets only after it loads this module.
+        super("Android blocks the connection to the local network, as Trilium does not have the \"Nearby devices\" permission.");
+    }
+}
+
+function throwIfBlocked(response: Response) {
+    if (response.headers.get("x-trilium-network-blocked")) throw new LocalNetworkBlockedError();
+}
+
+/** Throws if Android blocks `url`, where a request of the plugin would wait until it times out. */
+async function checkNotBlocked(url: string) {
+    let response: Response;
+    try {
+        response = await fetch(`${NATIVE_PROXY_PREFIX}check?url=${encodeURIComponent(url)}`, { cache: "no-store" });
+    } catch {
+        return;
+    }
+    throwIfBlocked(response);
+}
+
 /**
  * Native HTTP handler that uses the app's native networking layer.
  *
@@ -148,10 +172,12 @@ async function nativeProxyFetch(request: NativeHttpRequest): ReturnType<NativeHt
  * large blob sync batches.
  */
 export const capacitorHttpHandler: NativeHttpHandler = async (request) => {
-    if (canUseNativeProxy(request) && await isNativeProxyAvailable()) {
+    if (await isNativeProxyAvailable()) {
         try {
-            return await nativeProxyFetch(request);
+            if (canUseNativeProxy(request)) return await nativeProxyFetch(request);
+            await checkNotBlocked(request.url);
         } catch (e) {
+            if (e instanceof LocalNetworkBlockedError) throw e;
             // Idempotent GET — retrying once over the plugin transport is safe and keeps
             // sync alive if the proxy misbehaves in ways the availability probe missed.
             console.warn("Native HTTP proxy failed, falling back to the plugin transport", e);

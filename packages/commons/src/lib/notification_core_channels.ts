@@ -76,7 +76,10 @@ export interface CoreNotificationPort {
         filter: NotificationFilter,
         reach?: NotificationReach
     ): MaybePromise<NotificationClearResult>;
-    /** The actions that a press through this host can run: the notification's own objects. */
+    /**
+     * The notification's own actions, when a handler of this host runs them. The handler can still
+     * refuse one, as the backend handler of reminders refuses `mark`, which only a window plans.
+     */
     getActions(notification: ShownNotification): NotificationAction[];
     /** Runs the button that `action` names, or the default action for `null`. */
     invoke(
@@ -144,9 +147,12 @@ export type NotificationEntryChange<T> =
     | { kind: "removed"; previous: T };
 
 /** The alert of a notification or of the summary of reminders, in the text scope of a channel. */
-export type NotificationAlert = NotificationAlertCommon & (
+export type NotificationAlert = NotificationAlertCommon & AlertBody;
+
+/** What an alert shows: a notification, or the summary of reminders. A host reads it per turn. */
+export type AlertBody =
     | { kind: "notification"; notification: TriliumNotification }
-    | { kind: "summary"; category: NotificationCategory; count: number });
+    | { kind: "summary"; category: NotificationCategory; count: number };
 
 export interface NotificationAlertCommon {
     /** Names the alert in every window of a device, so that the device shows it once. */
@@ -307,7 +313,8 @@ export function toPublicNotification<T extends ShownNotification>(notification: 
  * gives its public text with `isPrivateTextHidden`, and only the title of a plain note is used.
  */
 export function readNotificationText(
-    notification: ShownNotification,
+    notification: Pick<ShownNotification, "title" | "description" | "protectedTitle"
+        | "protectedDescription" | "sensitive">,
     context: NotificationTextContext
 ): NotificationText {
     const { title, description, protectedTitle, protectedDescription } = notification;
@@ -337,7 +344,7 @@ export function readNotificationText(
 
 /**
  * Whether the handler that a notification names can run for it. A built-in handler runs only for a
- * notification of Trilium itself: a `trilium:` ID from a built-in producer.
+ * notification of Trilium itself.
  */
 export function canRunHandler(
     notification: Pick<ShownNotification, "id" | "handler" | "producer">
@@ -346,11 +353,12 @@ export function canRunHandler(
     if (!handler) {
         return false;
     }
-    if (!handler.startsWith(BUILT_IN_NOTIFICATION_PREFIX)) {
-        return true;
-    }
-    return notification.id.startsWith(BUILT_IN_NOTIFICATION_PREFIX)
-        && isBuiltInNotificationProducer(notification.producer);
+    return !handler.startsWith(BUILT_IN_NOTIFICATION_PREFIX) || isFromTrilium(notification);
+}
+
+/** Whether a notification is of Trilium itself: a `trilium:` ID from a built-in producer. */
+export function isFromTrilium({ id, producer }: Pick<ShownNotification, "id" | "producer">) {
+    return id.startsWith(BUILT_IN_NOTIFICATION_PREFIX) && isBuiltInNotificationProducer(producer);
 }
 
 /**

@@ -2,11 +2,11 @@
     "setup": {
         "heading": "Trilium をはじめましょう",
         "new-document": "新しいナレッジベース",
-        "new-document-description": "クリーンな知識ベースを用意し、すぐにはじめましょう。",
-        "sync-from-desktop": "デスクトップアプリを接続する",
-        "sync-from-desktop-description": "Trilium のデスクトップアプリは別のデバイスでのみ実行されています。このデバイスは、そのデスクトップアプリからデータを同期します。",
+        "new-document-description": "クリーンな知識ベースを用意してすぐに使いはじめる。",
+        "sync-from-desktop": "デスクトップアプリに接続",
+        "sync-from-desktop-description": "別のデバイスで Trilium デスクトップアプリのみが稼働している場合、このデバイスでそのデスクトップアプリからデータを同期します。",
         "sync-from-server": "既存のサーバーに接続",
-        "sync-from-server-description": "Trilium サーバーは別の場所（セルフホストまたはクラウド）で実行しています。このデバイスは、そのサーバーからデータを同期します。",
+        "sync-from-server-description": "Trilium サーバーが別の場所（セルフホストまたはクラウド）で稼働している場合、このデバイスでそのサーバーからデータを同期します。",
         "next": "次へ",
         "init-in-progress": "ドキュメントの初期化処理中",
         "redirecting": "まもなくアプリケーションページにリダイレクトされます。",
@@ -58,7 +58,7 @@
         "sync-failed-hint": "原因として、サーバーアドレスの誤り、プロキシによる接続の妨害、またはサーバーへの一時的な接続不可などが考えられます。",
         "button-retry": "再試行",
         "restore-from-backup": "バックアップから復元",
-        "restore-from-backup-description": "バックアップファイルから復元したナレッジベースの使用を開始します。",
+        "restore-from-backup-description": "バックアップファイルから復元したナレッジベースを使用してはじめる。",
         "restore-from-backup-page-description": "復元するバックアップを選択してください。",
         "restore-existing-backups": "既存のバックアップ",
         "restore-looking-for-backups": "バックアップを検索中...",
@@ -138,7 +138,10 @@
         "sync-from-server-failed": "同期に失敗しました",
         "server-totp-token": "ワンタイムパスワードまたはリカバリーコード（任意）",
         "totp-required": "このサーバーには、ワンタイムパスワードまたはリカバリーコードが必要です。",
-        "wrong-totp": "ワンタイムパスワードまたはリカバリーコードが正しくありません。もう一度お試しください。"
+        "wrong-totp": "ワンタイムパスワードまたはリカバリーコードが正しくありません。もう一度お試しください。",
+        "unlock-no-password": "このナレッジベースにはパスワードが設定されていないため、ネットワーク経由でセットアップをロック解除できません。アプリに戻るには Trilium を再起動してください。",
+        "local-network-blocked": "Android によって、Trilium からローカルネットワーク上のデバイスへの接続がブロックされています。Android の Trilium の設定画面で “付近のデバイス” への権限を許可してから、もう一度お試しください。",
+        "open-android-settings": "Android の設定を開く"
     },
     "login": {
         "heading": "Trilium Notes にログイン",
@@ -154,7 +157,11 @@
         "sign_in_with_sso": "{{ssoIssuerName}} でサインイン",
         "sso-wrong-account": "そのアカウントは、この Trilium インスタンスに連携されていません。連携済みのアカウントでサインインしてください。",
         "sso-not-enrolled": "シングルサインオンはまだ設定されていません。まずはパスワードでサインインし、その後、設定からアカウントを連携させてください。",
-        "sso-connection-failed": "認証プロバイダーに接続できませんでした。再試行するか、サーバーログで詳細を確認してください。"
+        "sso-connection-failed": "認証プロバイダーに接続できませんでした。再試行するか、サーバーログで詳細を確認してください。",
+        "totp-wait": "コードの入力間違いが多すぎます。{{time}} 以降にもう一度お試しください。",
+        "totp-step-ahead": "サーバーの時刻が進んでいる状態でコードが使用されました。コードは {{time}} 以降に再び有効になります。",
+        "factor-unreadable": "このサーバーでは二要素認証を確認できません。解除するには、TRILIUM_RESET_SECOND_FACTOR 変数を設定してサーバーを再起動してください。",
+        "factor-removed": "二要素認証が削除されました。新しい二要素認証を設定するまでは、TRILIUM_RESET_SECOND_FACTOR 変数を設定してサーバーを再起動し、その文字列をコードとして入力してください。"
     },
     "set_password": {
         "heading": "パスワードの設定",
@@ -164,6 +171,9 @@
         "button": "パスワードを設定",
         "password-too-short": "パスワードは {{length}} 文字以上である必要があります。",
         "passwords-dont-match": "入力されたパスワードが一致しません。",
-        "desktop-description": "この Trilium デスクトップアプリにはまだパスワードが設定されていないため、ブラウザから開くことはできません。デスクトップアプリで オプション → パスワードと認証（Password & Auth） の順に進んでパスワードを設定し、その後このページを再読み込みしてログインしてください。"
+        "desktop-description": "この Trilium デスクトップアプリにはまだパスワードが設定されていないため、ブラウザから開くことはできません。デスクトップアプリで オプション → パスワードと認証（Password & Auth） の順に進んでパスワードを設定し、その後このページを再読み込みしてログインしてください。",
+        "restore-description": "このナレッジベースのパスワードは削除されていますが、保護されたノートは引き続きそのパスワードでロックされています。以前設定していたパスワードを入力すると、再びそのパスワードが設定されます。",
+        "restore-refused": "このナレッジベースに以前設定されていたパスワードと一致しません。",
+        "refused": "パスワードが承認されませんでした。"
     }
 }

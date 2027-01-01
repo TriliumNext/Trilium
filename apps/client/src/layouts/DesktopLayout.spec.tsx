@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** How many times each legacy custom widget class was constructed. */
 const constructedWidgets = vi.hoisted(() => new Map<string, number>());
@@ -13,7 +13,6 @@ vi.mock("../services/utils.js", async (importOriginal) => ({
 vi.mock("../services/keyboard_actions", () => ({
     default: { getAction: vi.fn().mockResolvedValue({ effectiveShortcuts: [] }), updateDisplayedShortcuts: vi.fn() }
 }));
-vi.mock("../services/resizer", () => ({ default: { setupLeftPaneResizer: vi.fn() } }));
 // A Preact widget for each slot of the layout, and a legacy one for each note split.
 vi.mock("../services/bundle.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("../services/bundle.js")>();
@@ -92,10 +91,15 @@ import { buildNote } from "../test/easy-froca.js";
 import { showNoteSplit } from "../test/note_splits.js";
 import { renderInto } from "../test/render.js";
 import type NoteContextAwareWidget from "../widgets/note_context_aware_widget.js";
+import { setCustomWidgets } from "../widgets/react/hooks/custom_widgets.js";
 import { ParentComponent } from "../widgets/react/react_utils.js";
 import DesktopLayout from "./DesktopLayout.js";
 
 describe("DesktopLayout", () => {
+    // The parts of the layout load on demand, such as `SearchDefinition` for a search note, and a
+    // module graph that still loads when the environment is torn down fails the run.
+    afterAll(() => vi.dynamicImportSettled(), 60_000);
+
     beforeEach(() => {
         buildNote({ id: "_lbVisibleLaunchers", title: "Visible Launchers" });
         // The tab bar's history buttons follow these launchers.
@@ -283,10 +287,12 @@ describe("DesktopLayout", () => {
         expect(detail).toBeInstanceOf(HTMLElement);
         expect(detail?.previousElementSibling?.classList.contains("title-actions")).toBe(true);
         expect(detail?.nextElementSibling?.classList.contains("note-list-widget")).toBe(true);
-        // The search results follow the note list, and the scroll padding ends the scroller.
+        // The search results follow the note list, then the scroll padding and the empty host of the page buttons.
         const searchResults = detail?.nextElementSibling?.nextElementSibling;
         expect(searchResults?.classList.contains("search-result-host")).toBe(true);
-        expect(searchResults?.nextElementSibling).toBe(scroller?.lastElementChild);
+        expect(searchResults?.nextElementSibling?.nextElementSibling).toBe(scroller?.lastElementChild);
+        expect(scroller?.lastElementChild?.classList.contains("page-buttons-host")).toBe(true);
+        expect(scroller?.lastElementChild?.childElementCount).toBe(0);
         // Under the scroller, the note type switcher's bar, then the find bar. The hosts of the custom
         // widgets sit around each of them.
         const partClasses = [ "title-row", "scrolling-container", "note-type-switcher-bar", "find-replace-widget" ];
@@ -341,6 +347,24 @@ describe("DesktopLayout", () => {
             PositionedLegacyDetailWidget: 1
         });
         restoreTabManager();
+    });
+
+    it("marks the left pane while custom widgets end it", async () => {
+        options.set("layoutOrientation", "horizontal");
+        setCustomWidgets(undefined);
+        let container: HTMLElement | undefined;
+        act(() => { container = renderInto(<Layout />); });
+        const leftPane = container?.querySelector("#left-pane");
+        expect(leftPane).toBeInstanceOf(HTMLElement);
+        expect(leftPane?.classList.contains("has-trailing-custom-widgets")).toBe(false);
+
+        await vi.waitFor(() => expect(leftPane?.querySelector(".custom-left-pane")).not.toBeNull());
+        expect(leftPane?.lastElementChild?.classList.contains("custom-widgets")).toBe(true);
+        expect(leftPane?.classList.contains("has-trailing-custom-widgets")).toBe(true);
+
+        act(() => setCustomWidgets(undefined));
+        expect(leftPane?.querySelector(".custom-widgets")).toBeNull();
+        expect(leftPane?.classList.contains("has-trailing-custom-widgets")).toBe(false);
     });
 
     it("runs the command of a legacy widget's `data-trigger-command` element on a click", () => {

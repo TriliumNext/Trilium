@@ -8,7 +8,7 @@ import type FNote from "../entities/fnote.js";
 import attributes from "../services/attributes.js";
 import { executeBulkActions } from "../services/bulk_action.js";
 import clipboard from "../services/clipboard.js";
-import { copyTextWithToast } from "../services/clipboard_ext.js";
+import { copyNoteLinkWithToast, copyTextWithToast } from "../services/clipboard_ext.js";
 import dialogService from "../services/dialog.js";
 import froca from "../services/froca.js";
 import { t } from "../services/i18n.js";
@@ -321,6 +321,28 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
         { kind: "separator" },
 
         {
+            title: t("tree-context-menu.reminders"),
+            uiIcon: "bx bx-alarm",
+            enabled: noSelectedNotes && notOptionsOrHelp,
+            items: [
+                {
+                    title: t("reminder_dialog.set_reminder"),
+                    uiIcon: "bx bx-alarm",
+                    enabled: noSelectedNotes && notOptionsOrHelp,
+                    handler: () => appContext.triggerCommand("showReminderDialog",
+                        { noteId: note.noteId })
+                },
+                {
+                    title: t("tree-context-menu.reminders-in-subtree"),
+                    uiIcon: "bx bx-alarm-exclamation",
+                    enabled: noSelectedNotes && notOptionsOrHelp && notSearch,
+                    handler: () => appContext.triggerCommand("showReminderList",
+                        { ancestorNoteId: note.noteId })
+                }
+            ]
+        },
+
+        {
             title: t("tree-context-menu.search-in-subtree"),
             command: "searchInSubtree",
             keyboardShortcut: "searchInSubtree",
@@ -341,6 +363,17 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
                     uiIcon: "bx bx-collapse-alt",
                     enabled: noSelectedNotes && notOptionsOrHelp,
                     handler: () => void showImageCompressionDialog({ type: "note", noteId: note.noteId })
+                },
+                // The list of sizes is empty where the system has no desktop shortcuts.
+                !!window.electronApi?.noteShortcuts.getIconSizes().length && {
+                    title: t("note_actions.create_desktop_shortcut"),
+                    uiIcon: "bx bx-desktop",
+                    enabled: noSelectedNotes,
+                    handler: async () => {
+                        const { createShortcutOnDesktop } =
+                            await import("../services/note_shortcuts.js");
+                        await createShortcutOnDesktop(note, resolved.notePath);
+                    }
                 },
 
                 { kind: "separator" },
@@ -381,7 +414,11 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
                 { kind: "separator" },
 
+                { title: t("tree-context-menu.copy-link-to-note"), command: "copyNoteLink", keyboardShortcut: "copyNoteLink", uiIcon: "bx bx-link", enabled: true },
                 { title: t("tree-context-menu.copy-note-path-to-clipboard"), command: "copyNotePathToClipboard", uiIcon: "bx bx-directions", enabled: true },
+
+                { kind: "separator" },
+
                 { title: t("tree-context-menu.recent-changes-in-subtree"), command: "recentChangesInSubtree", uiIcon: "bx bx-history", enabled: noSelectedNotes && notOptionsOrHelp }
             ].filter(Boolean) as MenuItem<TreeCommandNames>[]
         }
@@ -469,6 +506,8 @@ export async function handleTreeContextMenuSelect(
         // Not `navigator.clipboard`: it is undefined outside secure contexts, and Trilium is
         // routinely served over plain HTTP on a LAN. Matches the breadcrumb's copy of this command.
         copyTextWithToast(`#${notePath}`);
+    } else if (command === "copyNoteLink") {
+        void copyNoteLinkWithToast(notePath);
     } else if (command) {
         component.triggerCommand<TreeCommandNames>(command, {
             node: resolved.node,

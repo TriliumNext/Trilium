@@ -119,6 +119,8 @@
     --glass-background: #26262699;
     --glass-edge-color: #ffffff1f;
     --glass-highlight-color: #ffffff2e;
+    --glass-grouped-background: #161616b3;
+    --glass-card-background: #ffffff1a;
 
     --grouped-background-color: #161616;
     --grouped-card-background-color: #2c2c2e;
@@ -186,9 +188,6 @@
     --launcher-pane-horiz-button-focus-outline-color: var(--input-focus-outline-color);
     --launcher-pane-horiz-background-color-bgfx: #ffffff17; /* When background effects enabled */
     --launcher-pane-horiz-border-color-bgfx: #00000080; /* When background effects enabled */
-
-    --global-menu-update-available-badge-background-color: #7dbe61;
-    --global-menu-update-available-badge-color: black;
 
     --protected-session-active-icon-color: #8edd8e;
     --sync-status-error-pulse-color: #f47871;
@@ -320,7 +319,6 @@
     --timeline-bullet-hover-color: white;
     --timeline-connector-color: #464646;
     --timeline-connector-active-color: #545454;
-    --timeline-connector-hover-blend-mode: exclusion;
 
     --tooltip-background-color: rgba(67, 67, 67, 0.86);
     --tooltip-foreground-color: #ffffffeb;
@@ -416,6 +414,9 @@
 
     --bell-icon-progress-color: color-mix(in srgb, currentColor 50%, transparent);
     --bell-icon-segment-color: #fff;
+
+    --notification-card-due-now-color: #f2a541;
+    --notification-card-overdue-color: #ff9189;
 }
 
 /*
@@ -485,6 +486,7 @@ body .todo-list input[type="checkbox"]:not(:checked):before {
 .tn-embedded-note-sheet.with-hue,
 .nested-note-list-item.with-hue,
 .note-book-card.with-hue .note-book-header,
+.reminder-list-entry.with-hue,
 .ck-template-icon.with-hue,
 .board-column h3 {
     --note-icon-custom-background-color: hsl(var(--custom-color-hue), 15.8%, 30.9%);

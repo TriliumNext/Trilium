@@ -185,11 +185,7 @@ export default class InternalLinkPlugin extends Plugin {
 class InsertInternalLinkCommand extends Command {
 
     refresh() {
-        const selection = this.editor.model.document.selection;
-        const position = selection.getFirstPosition();
-        const isInCodeBlock = position?.findAncestor("codeBlock");
-
-        this.isEnabled = !this.editor.isReadOnly && !isInCodeBlock;
+        this.isEnabled = !this.editor.isReadOnly;
     }
 
     execute(options?: InternalLinkDialogOptions) {

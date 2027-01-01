@@ -19,12 +19,13 @@ A menu that gathers set-once preferences grows tall and slow to scan. Move them 
 
 ## Adding an option
 
-Four steps, all required. Background: `docs/Developer Guide/Developer Guide/Concepts/Options/Creating a new option.md`.
+Five steps, all required. Background: `docs/Developer Guide/Developer Guide/Concepts/Options/Creating a new option.md`.
 
 1. **Type** — `OptionDefinitions` in `packages/commons/src/lib/options_interface.ts`, with a doc comment that says what the value holds and what an empty value means.
 2. **Default** — `defaultOptions` in `packages/trilium-core/src/services/options_init.ts`. The value is always a **string** (`"true"`, `"60"`, `"{}"`, `""`).
 3. **Allow writes** — `ALLOWED_OPTIONS` in `packages/trilium-core/src/routes/api/options.ts`. Without it, saving fails with *"Option 'X' is not allowed to be changed"*.
 4. **Read and write** in the client with the hooks in `apps/client/src/widgets/react/hooks/options.ts`: `useTriliumOption` (string), `useTriliumOptionBool`, `useTriliumOptionInt`, `useTriliumOptionJson`, `useTriliumOptions` (several). Outside a component: `options.get(name)` from `services/options`.
+5. **Document it for other programs**: a row in _Option reference_ of the database format guide in the Developer Guide, with the default value, the kind (synchronized or device), the meaning and the version since which the option exists, and the form of a JSON value under _Lists and objects_. A new default value or another meaning changes the row. Updating the guide in the same PR is a mandatory acceptance criterion: see the [index of the guide](../evolving-the-data-model/references/database-format-guide.md).
 
 ### Synced or per device
 
@@ -109,6 +110,7 @@ Settings pages load lazily (`note_types.tsx` imports `ContentWidget` on demand),
 ## Checklist
 
 - [ ] Option: type, default with `isSynced`, `ALLOWED_OPTIONS`; parser and spec for a non-trivial value.
+- [ ] _Option reference_ of the database format guide has the option, with its version (mandatory).
 - [ ] Control placed where it is used; a menu item opens the page if the setting moved there.
 - [ ] Page: hidden-subtree entry and title, `OptionPages` and `CONTENT_WIDGETS`, header with `helpUrl`, `Card`/`OptionCardSection`, light imports.
 - [ ] English strings, `en-GB` where the spelling differs, merged from the committed group.

@@ -157,30 +157,16 @@
   },
   "export": {
     "close": "Zamknij",
-    "export_note_title": "Eksportuj notatkę",
     "export_type_subtree": "Ta notatka i wszystkie jej elementy podrzędne",
     "export_type_single": "Tylko ta notatka (bez elementów podrzędnych)",
     "export": "Eksportuj",
     "choose_export_type": "Proszę najpierw wybrać typ eksportu",
     "export_finished_successfully": "Eksport zakończony pomyślnie.",
     "format_pdf": "PDF - do druku lub udostępniania.",
-    "format": "Format",
     "format_html_name": "HTML",
-    "format_html_description": "Zachowuje całe formatowanie",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Zachowuje większość formatowania",
-    "recommended": "Zalecane",
-    "what_to_export": "Co wyeksportować",
     "format_opml_name": "OPML",
-    "format_opml_description": "Format konspektu z treścią HTML",
     "format_share_name": "HTML dla sieci",
-    "format_share_description": "Witryna statyczna gotowa do publikacji, korzystająca z motywu udostępnionych notatek",
-    "result_subtree_html": "Archiwum ZIP z notatkami tekstowymi zapisanymi jako HTML. Kod, obrazy i inne pliki zachowują oryginalny format.",
-    "result_subtree_markdown": "Archiwum ZIP z notatkami tekstowymi zapisanymi jako Markdown. Kod, obrazy i inne pliki zachowują oryginalny format.",
-    "result_share": "Archiwum ZIP zawierające statyczną witrynę gotową do publikacji, korzystającą z motywu udostępnionych notatek.",
-    "result_opml": "Pojedynczy plik konspektu OPML. Zawiera tytuły i tekst notatek, ale nie obrazy, pliki kodu ani załączniki.",
-    "result_single_html": "Pojedynczy plik HTML z osadzonymi obrazami i załącznikami.",
-    "result_single_markdown": "Pojedynczy plik Markdown (.md).",
     "preparing_export": "Przygotowywanie eksportu…",
     "export_in_progress_with_total": "Wyeksportowano {{progressCount}} z {{totalCount}} notatek"
   },
@@ -435,8 +421,6 @@
   },
   "command_palette": {
     "tree-action-name": "Drzewo: {{name}}",
-    "export_note_title": "Eksportuj notatkę",
-    "export_note_description": "Eksportuj bieżącą notatkę",
     "show_attachments_title": "Pokaż załączniki",
     "show_attachments_description": "Wyświetl załączniki notatki",
     "search_notes_title": "Szukaj notatek",
@@ -1549,8 +1533,6 @@
     "logout": "Wyloguj się",
     "show-cheatsheet": "Skróty klawiszowe",
     "toggle-zen-mode": "Tryb Zen",
-    "new-version-available": "Dostępna nowa aktualizacja",
-    "download-update": "Pobierz wersję {{latestVersion}}",
     "search_notes": "Przeszukaj notatki",
     "fullscreen": "Pełny ekran",
     "show_deleted_notes": "Usunięte notatki",
@@ -1587,7 +1569,6 @@
     "open_note_externally_title": "Plik zostanie otwarty w zewnętrznej aplikacji i będzie monitorowany pod kątem zmian. Następnie będzie można przesłać zmodyfikowaną wersję z powrotem do Trilium.",
     "open_note_custom": "Otwórz za pomocą...",
     "import_files": "Importuj pliki",
-    "export_note": "Eksportuj notatkę",
     "delete_note": "Usuń notatkę",
     "save_revision": "Zapisz wersję",
     "convert_into_attachment_failed": "Konwersja notatki '{{title}}' nie powiodła się.",
@@ -1598,9 +1579,6 @@
     "view_revisions": "Wersje notatki...",
     "note_map": "Mapa notatek",
     "advanced": "Zaawansowane",
-    "export_as_image": "Eksportuj jako obraz",
-    "export_as_image_png": "PNG (grafika rastrowa)",
-    "export_as_image_svg": "SVG (wektorowy)",
     "word_wrap": "Zawijanie wierszy",
     "word_wrap_auto": "Automatycznie",
     "word_wrap_auto_description": "Zgodnie z ustawieniem globalnym",
@@ -1621,15 +1599,9 @@
     "note_attachments_short": "Załączniki",
     "note_settings": "Ustawienia notatki"
   },
-  "onclick_button": {
-    "no_click_handler": "Widżet przycisku '{{componentId}}' nie ma zdefiniowanej obsługi kliknięcia"
-  },
   "protected_session_status": {
     "active": "Sesja chroniona jest aktywna. Kliknij, aby opuścić sesję chronioną.",
     "inactive": "Kliknij, aby wejść w sesję chronioną"
-  },
-  "update_available": {
-    "update_available": "Dostępna aktualizacja"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Ten przycisk uruchamiający nie ma skonfigurowanej notatki docelowej, więc nie ma czego otworzyć. Ustaw jego relację „target”, aby wskazywała notatkę."
@@ -1764,7 +1736,6 @@
   },
   "editable_text": {
     "placeholder": "Wpisz treść swojej notatki tutaj...",
-    "auto-detect-language": "Wykryto automatycznie",
     "editor_crashed_details_button": "Zobacz więcej szczegółów...",
     "editor_crashed_details_intro": "Jeśli napotkasz ten błąd wielokrotnie, rozważ zgłoszenie go na GitHub, wklejając poniższe informacje.",
     "editor_crashed_details_title": "Informacje techniczne",
@@ -1787,7 +1758,6 @@
     "enter_password_instruction": "Wyświetlenie chronionej notatki wymaga podania hasła:",
     "start_session_button": "Rozpocznij sesję chronioną",
     "started": "Sesja chroniona została rozpoczęta.",
-    "wrong_password": "Błędne hasło.",
     "protecting-finished-successfully": "Ochrona zakończona pomyślnie.",
     "unprotecting-finished-successfully": "Zdejmowanie ochrony zakończone pomyślnie.",
     "protecting-in-progress": "Ochrona w toku: {{count}}",
@@ -1960,7 +1930,6 @@
     "modern_themes": "Nowoczesne",
     "legacy_themes": "Starsze",
     "custom_themes": "Niestandardowe",
-    "recommended": "Zalecane",
     "color_scheme": "Schemat kolorów",
     "color_scheme_system": "Systemowy",
     "color_scheme_light": "Jasny",
@@ -2002,16 +1971,10 @@
   "code_mime_types": {
     "title": "Dostępne typy MIME na liście rozwijanej",
     "tooltip_syntax_highlighting": "Podświetlanie składni",
-    "tooltip_code_block_syntax": "Bloki kodu w notatkach tekstowych",
-    "tooltip_code_note_syntax": "Notatki z kodem",
     "trilium_log": "Dziennik Trilium",
     "description": "Języki dostępne do wyboru dla notatki z kodem lub bloku kodu.",
     "sort_alphabetically": "Sortuj alfabetycznie",
-    "badge_code_blocks": "Bloki kodu",
-    "badge_code_notes": "Notatki z kodem",
     "remove": "Usuń z listy",
-    "badge_code_blocks_tooltip": "Wyróżnianie składni dostępne dla bloków kodu w notatkach tekstowych",
-    "badge_code_notes_tooltip": "Wyróżnianie składni dostępne dla notatek z kodem",
     "add_title": "Dodaj język",
     "add_another_one": "Dodaj kolejny język (do wyboru: {{count}})",
     "add_another_few": "Dodaj kolejny język (do wyboru: {{count}})",
@@ -2061,11 +2024,6 @@
     "description": "Załączniki, do których nie odwołuje się już żadna notatka, są uznawane za nieużywane i mogą zostać automatycznie trwale usunięte po upływie określonego czasu.",
     "erase_attachments_after_description": "Czas, po którym nieużywane załączniki zostaną trwale usunięte.",
     "erase_now_button": "Usuń trwale teraz"
-  },
-  "network_connections": {
-    "network_connections_title": "Połączenia sieciowe",
-    "check_for_updates": "Sprawdzaj aktualizacje automatycznie",
-    "check_for_updates_description": "Sprawdza w GitHub, czy są dostępne nowe wersje, i wyświetla powiadomienie w menu globalnym."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Usunięte notatki",
@@ -2427,7 +2385,6 @@
     "close": "Zamknij"
   },
   "attachment_detail_2": {
-    "link_copied": "Link do załącznika skopiowany do schowka.",
     "unrecognized_role": "Nierozpoznana rola załącznika '{{role}}'.",
     "deletion_badge": "Usunięto {{time}}",
     "deletion_badge_soon": "Wkrótce zostanie usunięty",
@@ -2444,12 +2401,6 @@
     "note_is_editable": "Notatka jest edytowalna, jeśli nie jest zbyt długa.",
     "note_is_read_only": "Notatka jest tylko do odczytu, ale można ją edytować po kliknięciu przycisku.",
     "note_is_always_editable": "Notatka jest zawsze edytowalna, niezależnie od jej długości."
-  },
-  "note-map": {
-    "button-link-map_one": "Mapa linków",
-    "button-link-map_few": "",
-    "button-link-map_many": "",
-    "button-tree-map": "Mapa drzewa"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "Otwórz w nowej karcie",
@@ -2478,7 +2429,6 @@
     "paste-into": "Wklej do",
     "paste-after": "Wklej po",
     "duplicate": "Duplikuj",
-    "export": "Eksportuj",
     "import-into-note": "Importuj do notatki",
     "apply-bulk-actions": "Zastosuj akcje masowe",
     "converted-to-attachments_one": "{{count}} notatkę przekonwertowano na załącznik.",
@@ -2757,15 +2707,10 @@
     "duplicate-launcher": "Duplikuj przycisk uruchamiający <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Bloki kodu",
-    "description": "Kontroluje podświetlanie składni dla bloków kodu wewnątrz notatek tekstowych, notatki kodu nie zostaną zmienione.",
-    "color-scheme": "Schemat kolorów"
+    "title": "Bloki kodu"
   },
   "code_block": {
     "word_wrapping": "Zawijanie słów",
-    "theme_none": "Brak podświetlania składni",
-    "theme_group_light": "Jasne motywy",
-    "theme_group_dark": "Ciemne motywy",
     "copy_title": "Kopiuj do schowka",
     "click_to_copy": "Kliknij, aby skopiować",
     "tab_width": "Szerokość tabulatora",
@@ -4593,8 +4538,6 @@
   },
   "spreadsheet": {
     "read-only": "Ta notatka jest tylko do odczytu.",
-    "export-xlsx": "Eksportuj do Excela (.xlsx)",
-    "export-csv": "Eksportuj do CSV (.csv)",
     "export-failed": "Nie udało się wyeksportować arkusza do Excela.",
     "export-csv-failed": "Nie udało się wyeksportować arkusza do CSV."
   },
@@ -4690,8 +4633,6 @@
       "insert-date-time": "Wstaw datę i godzinę",
       "insert-date-time-0": "Wstaw datę i godzinę: %0",
       "insert-footnote-0": "Wstaw przypis %0",
-      "insert-paragraph-after-code-block": "Wstaw akapit po bloku kodu",
-      "insert-paragraph-before-code-block": "Wstaw akapit przed blokiem kodu",
       "insert-text-snippet": "Wstaw fragment tekstu",
       "insert-time-0": "Wstaw godzinę: %0",
       "internal-link": "Link wewnętrzny",
@@ -4888,7 +4829,6 @@
       "undefined-name": "niezdefiniowany identyfikator",
       "invalid-name": "nieprawidłowy identyfikator",
       "duplicate-name": "zduplikowany identyfikator",
-      "missing-title": "brak tytułu",
       "missing-icon": "brak ikony",
       "invalid-symbol": "symbol Markdown powinien mieć jeden znak, z wyjątkiem „[”, spacji, „X” i „]”",
       "duplicate-symbol": "zduplikowany symbol Markdown"

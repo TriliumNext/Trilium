@@ -1,0 +1,24 @@
+{
+    "$schema": "./node_modules/@triliumnext/plugin-sdk/manifest.schema.json",
+    "id": "drawio",
+    "name": "Draw.io",
+    "version": "0.0.1",
+    "apiVersion": 1,
+    "noteTypes": [
+        {
+            "mime": "application/vnd.jgraph.mxfile",
+            "title": "Draw.io Diagram",
+            "icon": "bx-customize",
+            "extensions": [ "drawio", "dio" ],
+            "readOnly": true,
+            "fullWidth": true
+        }
+    ],
+    "permissions": [ "downloads" ],
+    "resources": [
+        {
+            "id": "editor",
+            "file": "vendor/dist/drawio.zip"
+        }
+    ]
+}

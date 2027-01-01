@@ -990,9 +990,7 @@ function buildImageUploadCommand(editor: Editor): SlashCommandDefinition {
         aliases: [ "picture", "photo" ],
         icon: IconImage,
         willInsert: true,
-        // The entry opens a file picker instead of naming `uploadImage`, so `commandName` cannot
-        // gate it; without this it would be offered in an editor that has no `ImageUpload`.
-        isEnabled: (target) => target.commands.get("uploadImage")?.isEnabled ?? false,
+        commandName: "uploadImage",
         execute(target) {
             const imageTypes = target.config.get("image.upload.types") ?? [];
             const imageTypesRegExp = createImageTypeRegExp(imageTypes);

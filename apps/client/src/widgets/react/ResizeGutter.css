@@ -1,0 +1,13 @@
+.gutter {
+    flex: none;
+    touch-action: none;
+    user-select: none;
+}
+
+.gutter-horizontal {
+    width: 5px;
+}
+
+.gutter-vertical {
+    height: 5px;
+}

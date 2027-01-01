@@ -34,6 +34,8 @@ export interface FrameState {
     options: Partial<Record<ui.PluginOptionScope, Record<string, string>>>;
     /** The custom properties of the theme, as CSS declarations. */
     themeVariables: string;
+    themeColors: ui.ThemeColors;
+    themeFont: ui.ThemeFont;
 }
 
 /** The first message, which the page posts to the window of the frame with the port to talk over. */
@@ -52,6 +54,8 @@ export type HostMessage =
     | { type: "content", content: string }
     | { type: "getContent", id: number }
     | { type: "downloaded", id: number, installed: boolean }
+    /** Answers {@link FrameMessage} `downloadFile`, with why the file was not saved. */
+    | { type: "fileDownloaded", id: number, error?: string }
     /** Answers {@link FrameMessage} `setOption`, with why the option could not be written. */
     | { type: "optionSet", id: number, error?: string }
     /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
@@ -69,9 +73,15 @@ export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
     | { type: "failed", message: string, noteId?: string }
     | { type: "scheduleSave" }
+    /** Whether a component of the plugin asks for the note to show as loading. */
+    | { type: "loading", isLoading: boolean }
+    /** The note type rendered for the first time. Sent after the effects of its components, so a `loading` that they ask for comes first. */
+    | { type: "rendered" }
     /** Answers `getContent`: what to save, nothing when there is nothing to save, or why the note type could not say. */
     | { type: "content", id: number, toSave?: ui.NoteContentToSave, error?: string }
     | { type: "download", id: number, resourceId: string }
+    /** Asks the page to save a file to the device, which the frame cannot do itself. */
+    | { type: "downloadFile", id: number, file: ui.DownloadedFile }
     /** Asks the page to read the options of the plugin in a scope, and to keep them up to date. */
     | { type: "watchOptions", scope: ui.PluginOptionScope }
     | { type: "setOption", id: number, scope: ui.PluginOptionScope, key: string, value: string }
@@ -100,11 +110,18 @@ let splitEditor: { props: { current: ui.SvgSplitEditorProps } } | undefined;
 let waitingDraw: (HostMessage & { type: "draw" }) | undefined;
 let isDrawing = false;
 
+/** How many mounted components ask for the loading spinner. */
+let loadingCount = 0;
+
 let nextRequestId = 0;
 const downloads = new Map<number, (installed: boolean) => void>();
+const fileDownloads = new Map<number, { resolve(): void, reject(error: Error): void }>();
 const optionWrites = new Map<number, { resolve(): void, reject(error: Error): void }>();
 
 const themeStyle = document.createElement("style");
+/** The faces of {@link FrameState.themeFont} registered in the document of the frame. */
+let fontFaces: FontFace[] = [];
+let fontGeneration = 0;
 
 whenInitialized<FrameInit>((init, hostPort) => void start(init, hostPort));
 
@@ -146,6 +163,13 @@ async function receive(message: HostMessage) {
                 console.error("The note type failed to give its content", e);
                 send({ type: "content", id: message.id, error: toMessage(e) });
             }
+            break;
+        }
+        case "fileDownloaded": {
+            const fileDownload = fileDownloads.get(message.id);
+            fileDownloads.delete(message.id);
+            if (message.error === undefined) fileDownload?.resolve();
+            else fileDownload?.reject(new Error(message.error));
             break;
         }
         case "downloaded":
@@ -201,11 +225,35 @@ function setState(changes: Partial<FrameState>) {
         const { status, picture } = changes.preview;
         preview = { status, ...(picture && { url: URL.createObjectURL(picture) }) };
     }
+    if (changes.themeFont) void registerFontFaces(changes.themeFont.faces);
     if (changes.colorScheme || changes.themeVariables !== undefined) {
         document.documentElement.style.colorScheme = state.colorScheme;
         themeStyle.textContent = `:root { ${state.themeVariables} }`;
     }
     for (const listener of listeners) listener();
+}
+
+/**
+ * Registers the files of the font of the app in the document of the frame, which cannot load them,
+ * and removes the ones registered before once the new ones are in, so no text falls back meanwhile.
+ */
+async function registerFontFaces(faces: ui.ThemeFontFace[]) {
+    const generation = ++fontGeneration;
+    const loaded = await Promise.all(faces.map(async ({ family, data, style, weight, stretch, unicodeRange }) => {
+        try {
+            const descriptors = Object.fromEntries(Object.entries({ style, weight, stretch, unicodeRange })
+                .filter(([ , value ]) => value !== undefined));
+            return await new FontFace(family, await data.arrayBuffer(), descriptors).load();
+        } catch (e) {
+            console.warn(`The font '${family}' could not be loaded in the plugin frame`, e);
+            return null;
+        }
+    }));
+    const added = loaded.filter((face) => face !== null);
+    if (generation !== fontGeneration) return;
+    for (const face of added) document.fonts.add(face);
+    for (const face of fontFaces) document.fonts.delete(face);
+    fontFaces = added;
 }
 
 /** Reads a part of what the page sent, and renders the component again when that part changes. */
@@ -237,6 +285,7 @@ function NoteTypeBoundary({ NoteType }: { NoteType: ui.PluginNoteType }) {
     useEffect(() => {
         if (error && !isFailedNote) resetError();
     }, [ error, isFailedNote, resetError ]);
+    useEffect(() => send({ type: "rendered" }), []);
 
     return error ? null : <NoteType />;
 }
@@ -251,6 +300,14 @@ function useColorScheme() {
 
 function useLanguage() {
     return useFrameValue(() => state.language);
+}
+
+function useThemeColors() {
+    return useFrameValue(() => state.themeColors);
+}
+
+function useThemeFont() {
+    return useFrameValue(() => state.themeFont);
 }
 
 function useNotePreview() {
@@ -293,6 +350,24 @@ function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
 
     const readOnly = useFrameValue(() => state.readOnly);
     return useMemo(() => ({ scheduleSave: () => send({ type: "scheduleSave" }), readOnly }), [ readOnly ]);
+}
+
+function useLoadingSpinner(isLoading: boolean) {
+    useEffect(() => {
+        if (!isLoading) return;
+        if (loadingCount++ === 0) send({ type: "loading", isLoading: true });
+        return () => {
+            if (--loadingCount === 0) send({ type: "loading", isLoading: false });
+        };
+    }, [ isLoading ]);
+}
+
+function downloadFile({ name, mime, data }: ui.DownloadedFile) {
+    const id = nextRequestId++;
+    return new Promise<void>((resolve, reject) => {
+        fileDownloads.set(id, { resolve, reject });
+        send({ type: "downloadFile", id, file: { name, mime, data } });
+    });
 }
 
 function Button({ text, onClick, primary, disabled }: ui.ButtonProps) {
@@ -367,8 +442,8 @@ function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
 
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 const frameUi: typeof ui = {
-    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
-    usePluginOptions, SvgSplitEditor, Button
+    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useThemeColors, useThemeFont, useResource,
+    usePluginOptions, useLoadingSpinner, downloadFile, SvgSplitEditor, Button
 };
 
 const BASE_STYLES = `

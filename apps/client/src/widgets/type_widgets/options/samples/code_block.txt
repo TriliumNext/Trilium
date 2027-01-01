@@ -1,0 +1,13 @@
+const n = 10;
+greet(n); // Print "Hello World" for n times
+
+/**
+ * Displays a "Hello World!" message for a given amount of times, on the standard console. The "Hello World!" text will be displayed once per line.
+ *
+ * @param {number} times    The number of times to print the `Hello World!` message.
+ */
+function greet(times) {
+	for (let i = 0; i < times; i++) {
+		console.log("Hello World!");
+	}
+}

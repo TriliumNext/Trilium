@@ -1,0 +1,20 @@
+.split-note-container-widget {
+    display: flex;
+    flex-direction: row;
+    flex-grow: 1;
+    min-height: 0;
+    min-width: 0;
+
+    > .note-split {
+        display: flex;
+        flex-direction: column;
+        flex-grow: 1;
+        min-height: 0;
+        min-width: 0;
+    }
+}
+
+/* Flex items whose `flex-grow` adds up to less than 1 leave room unfilled, hence the factor. */
+body.desktop .split-note-container-widget > .note-split {
+    flex: calc(var(--split-weight, 1) * 100) 1 0;
+}

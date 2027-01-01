@@ -460,6 +460,12 @@ that registers a provider unregisters it in `afterAll` (`unregisterReferenceProv
 - A kind that users can link to is user-facing: describe it where the User Guide explains links
   to headings and anchors (`docs.mjs impact "Link to a heading"` finds the pages), and add a
   changelog entry.
+- A new name in `LINK_TARGET_PARAMS` also appears in databases and in exported ZIPs. Add it to two guides
+  of the Developer Guide in the same PR, which is a mandatory acceptance criterion: to _Parameters_ on the
+  page _Links and embeds_ of the database format guide, with the version since which it exists
+  ([index](../evolving-the-data-model/references/database-format-guide.md)), and to _Places in a note_
+  on the page _Links in an archive_ of the ZIP export format guide
+  ([index](../managing-exporters/references/zip-export-format-guide.md)).
 
 ## Traps
 

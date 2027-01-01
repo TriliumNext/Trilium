@@ -348,8 +348,6 @@
     "about": "حول تريليوم للملاحظات",
     "open_dev_tools": "فتح ادوات المطور",
     "show_backend_log": "اظهار سجل الخلفية",
-    "new-version-available": "متوفر تحديث جديد",
-    "download-update": "احصل على الاصدار{{latestVersion}}",
     "switch_to_mobile_version": "التبديل الى اصدار الهاتف المحمول",
     "switch_to_desktop_version": "التبديل الى اصدار سطح المكتب",
     "show_shared_notes_subtree": "عرض شجرة الملاحظات المشتركة",
@@ -587,7 +585,6 @@
   "export": {
     "close": "غلق",
     "export": "تصدير",
-    "export_note_title": "تصدير الملاحظة",
     "export_finished_successfully": "اكتمل التصدير بنجاح.",
     "choose_export_type": "اختر نوع التصدير اولا من فضلك",
     "export_type_single": "هذه الملاحظة فقط دون الملاحظات الفرعية التابعة لها",
@@ -763,7 +760,6 @@
     "modern_themes": "حديث",
     "legacy_themes": "قديم",
     "custom_themes": "مخصص",
-    "recommended": "موصى به",
     "color_scheme_system": "نظام",
     "color_scheme_light": "فاتح",
     "color_scheme_dark": "داكن",
@@ -1060,7 +1056,6 @@
     "advanced": "متقدمة",
     "cut": "قص",
     "duplicate": "استنساخ",
-    "export": "تصدير",
     "expand-subtree": "توسيع الشجرة الفرعية",
     "collapse-subtree": "طي الشجرة الفرعية",
     "sort-by": "ترتيب بواسطة...",
@@ -1198,7 +1193,6 @@
     "reset_launcher_confirm": "هل تريد حقًا إعادة تعيين \"{{title}}\"؟ سيتم فقدان جميع البيانات/الإعدادات داخل هذه الملاحظة (وملاحظاتها الفرعية)، وسيتم إعادة المُشغّل إلى موقعه الأصلي."
   },
   "editable_text": {
-    "auto-detect-language": "تم اكتشافه تلقائيا",
     "placeholder": "اكتب محتوى ملاحظة الكود الخاصة بك هنا...",
     "editor_crashed_details_button": "عرض المزيد من التفاصيل...",
     "editor_crashed_details_intro": "إذا واجهت هذا الخطأ عدة مرات، يُرجى التفكير في الإبلاغ عنه على GitHub عبر لصق المعلومات أدناه.",
@@ -1323,7 +1317,6 @@
     "note_source": "مصدر الملاحظة",
     "note_attachments": "مرفقات الملاحظة",
     "import_files": "استيراد الملفات",
-    "export_note": "تصدير الملاحظة",
     "delete_note": "حذف الملاحظة",
     "save_revision": "حفظ المراجعة",
     "convert_into_attachment": "تحويل الى مرفق",
@@ -1338,21 +1331,15 @@
     "word_wrap_off": "ايقاف",
     "view_revisions": "إصدارات الملاحظة...",
     "note_map": "خريطة الملاحظة",
-    "export_as_image_png": "PNG (صورة نقطية)",
-    "export_as_image_svg": "SVG (صورة متجهية)",
     "view_ocr_text": "عرض نص OCR",
     "save_named_revision": "حفظ نسخة باسم...",
     "print_or_export_to_pdf": "طباعة / تصدير إلى PDF...",
     "open_note_on_server": "فتح الملاحظة على الخادم",
     "word_wrap_auto_description": "اتباع الإعداد العام",
     "word_wrap": "التفاف النص",
-    "export_as_image": "تصدير كصورة",
     "convert_into_attachment_prompt": "هل أنت متأكد أنك تريد تحويل الملاحظة '{{title}}' إلى مرفق داخل الملاحظة الأب؟",
     "open_note_externally_title": "سيتم فتح الملف في تطبيق خارجي ومراقبة التغييرات عليه. بعد ذلك ستتمكن من رفع النسخة المعدلة مرة أخرى إلى Trilium Notes.",
     "convert_into_attachment_successful": "تم تحويل الملاحظة \"{{title}}\" إلى مرفق."
-  },
-  "update_available": {
-    "update_available": "تحديث متوفر"
   },
   "code_buttons": {
     "execute_button_title": "تنفيذ السكريبت",
@@ -1412,7 +1399,6 @@
     "no_attachments": "هذه الملاحظة لا تحتوي على مرفقات."
   },
   "protected_session": {
-    "wrong_password": "كلمة المرور خاطئة",
     "protecting-finished-successfully": "تم الحماية بنجاح.",
     "unprotecting-finished-successfully": "تم ازالة الحماية بنجاح.",
     "start_session_button": "البدء بالجلسة المحمية",
@@ -1475,11 +1461,6 @@
     "use_vim_keybindings_in_code_notes": "اختصارات لوحة المفاتيح باسلوب Vim",
     "enable_vim_keybindings": "تفعيل اختصارات Vim في ملاحظات الكود (بدون وضع ex)"
   },
-  "network_connections": {
-    "network_connections_title": "الشبكة",
-    "check_for_updates": "‪التحقق من وجود تحديثات تلقائية",
-    "check_for_updates_description": "يفحص الإصدارات الجديدة على GitHub ويعرض إشعارًا في القائمة العامة عند توفر إصدار جديد."
-  },
   "tray": {
     "title": "شريط النظام",
     "enable_tray": "أيقونة شريط النظام",
@@ -1518,15 +1499,6 @@
     "custom_dictionary_description": "الكلمات التي تتم إضافتها إلى القاموس تتم مزامنتها عبر جميع أجهزتك.",
     "related_description": "تكوين لغات التدقيق الإملائي والقاموس المخصص."
   },
-  "note-map": {
-    "button-link-map_zero": "خريطة الروابط",
-    "button-link-map_one": "",
-    "button-link-map_two": "",
-    "button-link-map_few": "",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "خريطة الشجرة"
-  },
   "entrypoints": {
     "note-executed": "تم تنفيذ الملاحظة.",
     "save-named-revision-title": "حفظ نسخة باسم",
@@ -1542,16 +1514,11 @@
     "undeleting-notes-in-progress": "جارٍ استعادة الملاحظات: {{count}}"
   },
   "highlighting": {
-    "title": "كتل الكود",
-    "color-scheme": "نظام الالوان",
-    "description": "يتحكم في تلوين الصياغة (Syntax Highlighting) لمقاطع الكود داخل الملاحظات النصية، أما ملاحظات الكود فلن تتأثر بهذا الإعداد."
+    "title": "كتل الكود"
   },
   "code_block": {
     "word_wrapping": "التفاف النص",
-    "theme_group_light": "الثيمات الفاتحة",
-    "theme_group_dark": "الثيمات الغامقة",
     "copy_title": "نسخ الى الحافظة",
-    "theme_none": "بدون تمييز الصياغة",
     "tab_width_unit": "المسافات",
     "click_to_copy": "انقر للنسخ",
     "tab_width": "عرض التبويب"
@@ -1630,11 +1597,9 @@
     "column-already-exists": "هذا العمود موجود بالفعل على اللوحة."
   },
   "command_palette": {
-    "export_note_title": "تصدير ملاحظة",
     "show_attachments_title": "عرض المرفقات",
     "search_notes_title": "البحث في الملاحظات",
     "tree-action-name": "شجرة: {{name}}",
-    "export_note_description": "تصدر الملاحظة الحالية",
     "show_attachments_description": "عرض مرفقات الملاحظة",
     "search_notes_description": "فتح البحث المتقدم",
     "search_subtree_title": "بحث في الشجرة الفرعية",
@@ -1809,8 +1774,7 @@
     "print_report_collection_content_other": "تعذّر طباعة {{count}} ملاحظة في المجموعة لأنها غير مدعومة أو محمية."
   },
   "attachment_detail_2": {
-    "unrecognized_role": "دور المرفق '{{role}}'الغير معروف.",
-    "link_copied": "تم نسخ رابط المرفق إلى الحافظة."
+    "unrecognized_role": "دور المرفق '{{role}}'الغير معروف."
   },
   "title_bar_buttons": {
     "window-on-top": "ابقاء النافذة في الاعلى"
@@ -2296,8 +2260,6 @@
   },
   "code_mime_types": {
     "tooltip_syntax_highlighting": "تلوين بناء الجمل",
-    "tooltip_code_note_syntax": "ملاحظات الكود",
-    "tooltip_code_block_syntax": "كتل الكود في الملاحظات النصية",
     "title": "أنواع MIME المتاحة في القائمة المنسدلة"
   },
   "experimental_features": {
@@ -2363,7 +2325,6 @@
       "undefined-name": "معرّف غير مُعرّف",
       "invalid-name": "معرّف غير صالح",
       "duplicate-name": "معرّف مكرر",
-      "missing-title": "العنوان مفقود",
       "missing-icon": "الأيقونة مفقودة",
       "invalid-symbol": "يجب أن يكون رمز Markdown عبارة عن حرف واحد، باستثناء \"[\", \" \", \"X\", و \"]\""
     },
@@ -2460,9 +2421,6 @@
   "frontend_script_api": {
     "async_warning": "أنت تقوم بتمرير دالة غير متزامنة (async) إلى ‎api.runOnBackend()‎، وهذا على الأرجح لن يعمل كما هو متوقع\nإما أن تجعل الدالة متزامنة (عن طريق إزالة كلمة ‎async‎)، أو تستخدم ‎api.runAsyncOnBackendWithManualTransactionHandling()‎.",
     "sync_warning": "أنت تقوم بتمرير دالة متزامنة إلى api.runAsyncOnBackendWithManualTransactionHandling()، بينما يُحتمل أنه يجب عليك استخدام api.runOnBackend() بدلًا من ذلك."
-  },
-  "onclick_button": {
-    "no_click_handler": "أداة الزر \"{{componentId}}\" لا تحتوي على معالج نقر (click handler) محدد."
   },
   "switch_layout_button": {
     "title_vertical": "نقل لوحة التحرير إلى الأسفل",

@@ -614,5 +614,13 @@
   },
   "llm_providers": {
     "flatpak_sandbox": "Trilium działa jako Flatpak, więc nie może uruchamiać programów zainstalowanych poza jego piaskownicą, takich jak {{- cli}}. Aby używać {{- cli}}:\n\n1. Zainstaluj go na tym komputerze i zaloguj się do niego z terminala.\n2. Zezwól Trilium na uruchamianie programów spoza piaskownicy, wykonując w terminalu polecenie:\n\n{{- grantCommand}}\n\n3. Uruchom ponownie Trilium.\n\nDaje to Trilium taki sam dostęp do komputera jak instalacja spoza Flatpaka. Aby cofnąć tę zmianę, wykonaj polecenie:\n\n{{- revokeCommand}}"
+  },
+  "notifications": {
+    "email-body": "Masz nowe powiadomienie w Trillium:\n\nTytuł: {{title}}\nOpis: {{description}}\nData:{{date}}",
+    "email-body-without-description": "Masz nowe powiadomienie w Trillium:\n\nTytuł: {{title}}\nData: {{date}}",
+    "email-sign-in-page-title": "Trillium logowanie",
+    "payload-title-general": "Powiadomienie",
+    "payload-title-reminder": "Przypomnienie",
+    "software-update-skip": "Pomiń wersję"
   }
 }

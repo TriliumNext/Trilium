@@ -1,14 +1,18 @@
 import {
+    DEFAULT_REMINDER_CLASS, type ReminderClass
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
     EVENT_LABELS,
-    type EventLabelReaders
+    type EventLabelReaders,
+    readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     createLabelReader,
     createWalkPass,
     walkAttributes,
-    type WalkNote,
     type WalkPass
 } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { CalendarApi, DateSelectInfo, EventApi } from "fullcalendar";
 
 import type FAttribute from "../../../entities/fattribute";
@@ -16,6 +20,15 @@ import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
+import { getEndLeadLimit, toWalkNote } from "../reminder_model";
+
+/** The dates of an event, as its date labels hold them. */
+export interface EventDates {
+    startDate: string;
+    endDate?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+}
 
 export function parseStartEndDateFromEvent(e: DateSelectInfo | EventApi) {
     const startDate = formatDateToLocalISO(e.start);
@@ -160,6 +173,24 @@ export function drawnEventLabels(note: FNote): string[] {
 }
 
 /**
+ * The dates whose occurrence the note's recurrence skips, from its own and inherited
+ * `#recurrenceException` labels: sorted, without repeats, and without values that are not an
+ * existing `YYYY-MM-DD` date, which `withExceptions()` of commons ignores too. None for a class of
+ * reminders whose rule skips no date.
+ */
+export function readRecurrenceExceptions(
+    note: FNote, { exceptionLabel }: ReminderClass = DEFAULT_REMINDER_CLASS
+): string[] {
+    if (exceptionLabel === null) {
+        return [];
+    }
+    const dates = note.getLabels(exceptionLabel)
+        .map(({ value }) => value.trim())
+        .filter((value) => parseExistingDate(value) !== null);
+    return [ ...new Set(dates) ].sort();
+}
+
+/**
  * The readers of the date labels of a note, in the order that the reminder service reads them
  * (`walkAttributes()` of commons). For a note that the walk does not read, they read Froca.
  *
@@ -171,7 +202,7 @@ export function getEventLabelReaders(
     const attributes = walkAttributes(toWalkNote(note), pass);
     if (!attributes) {
         return {
-            read: (name) => note.getLabelValue(name),
+            read: (name) => note.getLabel(name)?.value ?? null,
             readInherited: (name) => note.getAttributes("label", name)
                 .find((label) => label.noteId !== note.noteId)?.value ?? null
         };
@@ -181,21 +212,16 @@ export function getEventLabelReaders(
     return { read: createLabelReader(attributes), readInherited: createLabelReader(inherited) };
 }
 
-/** A note of Froca as the walk reads it. A search note is no parent. */
-export function toWalkNote(note: FNote): WalkNote<FAttribute> {
-    return {
-        noteId: note.noteId,
-        getOwnedAttributes: () => note.getOwnedAttributes(),
-        getParents: () => note.getParentNotes()
-            .filter((parent) => parent.type !== "search")
-            .map((parent) => ({
-                branchId: note.parentToBranch[parent.noteId], note: toWalkNote(parent)
-            })),
-        getTarget: (noteId) => {
-            const target = froca.notes[noteId];
-            return target ? toWalkNote(target) : null;
-        }
-    };
+/**
+ * The longest lead time of a notification about the end of `note`, in minutes. `null` for an
+ * event without an end.
+ *
+ * @param reminderClass the class of reminders whose dates count.
+ */
+export function readEndLeadLimit(
+    note: FNote, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): number | null {
+    return getEndLeadLimit(readEventLabels(getEventLabelReaders(note).read, reminderClass));
 }
 
 // Bounds for a FullCalendar slot duration / label interval, in seconds.
@@ -230,17 +256,19 @@ export function isValidDuration(str: string | null | undefined): str is string {
  * one missing its end time. An end before the start runs into the next day, as `buildEvent()`
  * draws it.
  */
-export function getTimedDurationMinutes({ startDate, endDate, startTime, endTime }: {
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
-}): number | null {
+export function getTimedDurationMinutes(
+    { startDate, endDate, startTime, endTime }: EventDates
+): number | null {
     if (!startTime || !endTime) return null;
 
-    const days = endDate && endDate > startDate ? (dayNumber(endDate) - dayNumber(startDate)) : 0;
+    const days = endDate && endDate > startDate ? daysBetween(startDate, endDate) : 0;
     const minutes = days * 24 * 60 + minuteOfDay(endTime) - minuteOfDay(startTime);
     return minutes < 0 ? minutes + 24 * 60 : minutes;
+}
+
+/** The calendar days from one ISO date to another. */
+export function daysBetween(from: string, to: string) {
+    return dayNumber(to) - dayNumber(from);
 }
 
 function dayNumber(isoDate: string) {
@@ -248,7 +276,8 @@ function dayNumber(isoDate: string) {
     return Date.UTC(year, month - 1, day) / (24 * 60 * 60 * 1000);
 }
 
-function minuteOfDay(time: string) {
+/** A time (`HH:mm`) in minutes from midnight. */
+export function minuteOfDay(time: string) {
     const [ hours, minutes ] = time.split(":").map(Number);
     return hours * 60 + minutes;
 }

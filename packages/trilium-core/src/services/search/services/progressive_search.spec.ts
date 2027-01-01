@@ -302,6 +302,15 @@ describe("Progressive Search Strategy", () => {
             expect(searchAutocomplete("document", false)).toHaveLength(0);
         });
 
+        it("finds Turkish titles by I, ı and i without the fuzzy fallback", () => {
+            rootNote.child(note("Işık Kasım"));
+
+            for (const query of [ "ışık", "IŞIK", "isik", "kasım", "KASIM", "kasim" ]) {
+                expect(searchAutocomplete(query, false).map((result) => result.noteTitle), query)
+                    .toEqual([ "Işık Kasım" ]);
+            }
+        });
+
         it("runs the fuzzy fallback when the option is on", () => {
             const results = searchAutocomplete("document", true);
 

@@ -1,5 +1,4 @@
 import { MIME_TYPES_DICT } from "@triliumnext/commons/src/lib/mime_type.js";
-import { Tooltip } from "bootstrap";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,14 +19,10 @@ const JAVA = "text/x-java";
 const FRONTEND = "application/javascript;env=frontend";
 const PYTHON = "text/x-python";
 
-// The languages each highlighter supports, which decide the badges and the picker's tooltip.
-vi.mock("@triliumnext/highlightjs/src/syntax_highlighting", () => ({
-    byMimeType: { "text/plain": {}, "application/javascript;env=frontend": {} }
-}));
-
+// The languages that are highlighted, which decide the badges and the picker's tooltip.
 vi.mock("@triliumnext/codemirror/src/syntax_highlighting", () => ({
     default: {
-        "application/javascript;env=frontend": {}, "text/x-java": {}, "text/x-python": {}
+        "text/plain": {}, "application/javascript;env=frontend": {}, "text/x-python": {}
     }
 }));
 
@@ -46,36 +41,23 @@ describe("CodeMimeTypesCard", () => {
         options.set("codeNotesMimeTypes", originalOrder);
         options.set("codeNotesMimeTypesSortAlphabetically", originalSorting);
         vi.restoreAllMocks();
-        for (const popup of document.querySelectorAll(".tooltip")) {
-            popup.remove();
-        }
     });
 
-    it("lists the languages by name after plain text, with where each is highlighted", () => {
+    it("lists the languages by name after plain text, with a badge on the highlighted ones", () => {
         const container = draw();
 
         expect(captions(container))
             .toEqual([ "Plain text", "C", "Java", "JavaScript (Trilium frontend)" ]);
         expect(badges(container, "JavaScript (Trilium frontend)"))
-            .toEqual([ "code_mime_types.badge_code_blocks", "code_mime_types.badge_code_notes" ]);
-        expect(badges(container, "Java")).toEqual([ "code_mime_types.badge_code_notes" ]);
-        expect(badges(container, "C")).toEqual([]);
-        // Plain text is highlighted nowhere, cannot be removed, and is muted.
+            .toEqual([ "code_mime_types.tooltip_syntax_highlighting" ]);
+        expect(badges(container, "Java")).toEqual([]);
+        // Plain text has no badge, cannot be removed, and is muted.
         expect(badges(container, "Plain text")).toEqual([]);
         expect(mutedCaptions(container)).toEqual([ "Plain text" ]);
         expect(removeButton(container, "Plain text")).toBeNull();
         expect(removeButton(container, "C")).not.toBeNull();
         // A sorted list cannot be reordered by hand.
         expect(container.querySelector(".tn-sortable-grip")).toBeNull();
-    });
-
-    it("explains each badge in a tooltip", () => {
-        const container = draw();
-        const [ blocks, notes ] = segment(container, "JavaScript (Trilium frontend)")
-            ?.querySelectorAll(".code-mime-types-badge") ?? [];
-
-        expect(tooltipOf(blocks)).toBe("code_mime_types.badge_code_blocks_tooltip");
-        expect(tooltipOf(notes)).toBe("code_mime_types.badge_code_notes_tooltip");
     });
 
     it("follows the stored order once sorting is off, and stores a new one", () => {
@@ -123,11 +105,10 @@ describe("CodeMimeTypesCard", () => {
                 expect(keys).not.toContain(PLAIN);
                 const titles = items.map((item) => item.caption);
                 expect(titles).toEqual([ ...titles ].sort((a, b) => a.localeCompare(b)));
-                expect(items.find((item) => item.key === PYTHON)?.tooltip).toBe([
-                    "<strong>code_mime_types.tooltip_syntax_highlighting</strong>",
-                    "❌ code_mime_types.tooltip_code_block_syntax",
-                    "✅ code_mime_types.tooltip_code_note_syntax"
-                ].join("\n"));
+                const tooltipOf = (mime: string) =>
+                    items.find((item) => item.key === mime)?.tooltip;
+                expect(tooltipOf(PYTHON)).toBe("✅ code_mime_types.tooltip_syntax_highlighting");
+                expect(tooltipOf("text/apl")).toBe("❌ code_mime_types.tooltip_syntax_highlighting");
                 // Backed out of, so nothing is stored.
                 expect(stored()).toEqual([ JAVA, FRONTEND, C ]);
             });
@@ -208,15 +189,6 @@ function removeButton(container: HTMLElement, caption: string) {
 function badges(container: HTMLElement, caption: string) {
     return [ ...segment(container, caption)?.querySelectorAll(".code-mime-types-badge") ?? [] ]
         .map((badge) => badge.textContent);
-}
-
-/** Shows the tooltip of `element` and returns its text. */
-function tooltipOf(element: Element | undefined) {
-    const instance = element && Tooltip.getInstance(element);
-    act(() => instance?.show());
-    const text = document.querySelector(".tooltip-inner")?.textContent;
-    act(() => instance?.hide());
-    return text;
 }
 
 function press(target: Element | null, key: string, init: KeyboardEventInit = {}) {

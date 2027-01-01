@@ -291,13 +291,16 @@ describe("buildMarkdownCommands", () => {
     }
 
     it("titles and draws each command as the text editor does, found by what is typed after the slash too", () => {
-        const entries = commands([ todo("done", "x") ]);
+        const entries = commands([ todo("done", "x"), todo("half", "/") ]);
         const byId = (id: string) => entries.find((entry) => entry.id === id);
 
         expect(byId("table")).toMatchObject({ title: "markdown_slash_commands.titles.table", aliases: [ "table", "grid" ] });
         expect(byId("table")?.iconSvg).toContain("<svg");
         expect(byId("tip")?.iconSvg).toContain("<svg");
         expect(byId("todo:done")).toMatchObject({ aliases: expect.arrayContaining([ "todo:done", "done" ]), icon: "bx bx-done" });
+        // The marker of a custom state is no standard Markdown, as its description tells.
+        expect(byId("todo:done")?.description).toBe("markdown_slash_commands.todo");
+        expect(byId("todo:half")?.description).toBe("markdown_slash_commands.todo_nonstandard");
         // One run of commands, with no dividers, as the text editor lists them.
         expect(entries.some((entry) => entry.startsGroup)).toBe(false);
     });
@@ -315,6 +318,51 @@ describe("buildMarkdownCommands", () => {
         run("table", "/table");
         const { from, to } = editor.state.selection.main;
         expect(editor.state.sliceDoc(from, to)).toBe("markdown_slash_commands.placeholders.table_column");
+    });
+
+    it("inserts a block as Markdown reads it, with the part to type over selected", () => {
+        const placeholders = "markdown_slash_commands.placeholders";
+        const selected = () => {
+            const { from, to } = editor.state.selection.main;
+            return editor.state.sliceDoc(from, to);
+        };
+
+        const formula = `\\text{${placeholders}.math}`;
+        expect(run("math", "See\n/math")).toBe(`See\n$$\n${formula}\n$$`);
+        expect(selected()).toBe(formula);
+
+        const diagram = "graph TD\n    A --> B";
+        expect(run("mermaid", "/mermaid")).toBe(`\`\`\`mermaid\n${diagram}\n\`\`\``);
+        expect(selected()).toBe(diagram);
+
+        expect(run("collapsible", "/fold")).toBe([
+            "<details class=\"trilium-collapsible\">",
+            `<summary>${placeholders}.collapsible_summary</summary>`,
+            "",
+            `${placeholders}.collapsible_details`,
+            "",
+            "</details>"
+        ].join("\n"));
+        expect(selected()).toBe(`${placeholders}.collapsible_summary`);
+
+        // The blank line keeps the text after it out of the HTML block.
+        expect(run("page-break", "/page", [], "Next"))
+            .toBe("<div class=\"page-break\"></div>\n\nNext");
+        expect(editor.state.sliceDoc(editor.state.selection.main.head)).toBe("Next");
+    });
+
+    it("fills a diagram block with the sample chosen by its type", () => {
+        const samples = commands().filter((entry) => entry.id.startsWith("mermaid:"));
+        expect(samples.length).toBeGreaterThan(1);
+
+        const sources = samples.map((entry) => {
+            const block = /^```mermaid\n([^]+\S)\n```$/.exec(run(entry.id, `/${entry.id}`));
+            const { head } = editor.state.selection.main;
+            expect(editor.state.sliceDoc(0, head), entry.id).toBe("```mermaid\n");
+            return block?.[1];
+        });
+        expect(sources).not.toContain(undefined);
+        expect(new Set(sources).size).toBe(samples.length);
     });
 
     it("inserts two tabs on a line of their own and selects the first title", () => {

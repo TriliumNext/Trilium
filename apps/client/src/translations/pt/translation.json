@@ -101,7 +101,6 @@
     "cancel": "Cancelar"
   },
   "export": {
-    "export_note_title": "Exportar nota",
     "close": "Fechar",
     "export_type_subtree": "Esta nota e todos os seus descendentes",
     "export_type_single": "Apenas esta nota, sem os seus descendentes",
@@ -551,9 +550,7 @@
     "about": "Sobre o Trilium Notes",
     "logout": "Sair",
     "show-cheatsheet": "Exibir Cheatsheet",
-    "toggle-zen-mode": "Modo Zen",
-    "new-version-available": "Nova actualização disponível",
-    "download-update": "Obter versão {{latestVersion}}"
+    "toggle-zen-mode": "Modo Zen"
   },
   "zen_mode": {
     "button_exit": "Sair do Modo Zen"
@@ -583,7 +580,6 @@
     "open_note_externally_title": "O ficheiro será aberto numa aplicação externa e monitorado por alterações. Depois poderá enviar a versão modificada de volta para o Trilium.",
     "open_note_custom": "Abrir nota de forma customizada",
     "import_files": "Importar ficheiros",
-    "export_note": "Exportar nota",
     "delete_note": "Apagar nota",
     "save_revision": "Gravar revisão",
     "convert_into_attachment_failed": "A conversão da nota '{{title}}' falhou.",
@@ -591,22 +587,13 @@
     "convert_into_attachment_prompt": "Tem certeza que quer converter a nota '{{title}}' num anexo da nota pai?",
     "print_pdf": "Exportar como PDF…",
     "open_note_on_server": "Abrir nota no servidor",
-    "export_as_image": "Exportar como imagem",
     "note_map": "Mapa de notas",
     "advanced": "Avançadas",
-    "view_revisions": "Revisões da nota...",
-    "export_as_image_svg": "SVG (vectorial)",
-    "export_as_image_png": "PNG (matricial)"
-  },
-  "onclick_button": {
-    "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
+    "view_revisions": "Revisões da nota..."
   },
   "protected_session_status": {
     "active": "Sessão protegida está ativada. Clique para deixar a sessão protegida.",
     "inactive": "Clique para entrar na sessão protegida"
-  },
-  "update_available": {
-    "update_available": "Atualização disponível"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Este lançador não define uma nota destino."
@@ -839,7 +826,6 @@
   },
   "editable_text": {
     "placeholder": "Digite o conteúdo da sua nota aqui…",
-    "auto-detect-language": "Detetado automaticamente",
     "editor_crashed_details_button": "Ver mais detalhes...",
     "editor_crashed_details_title": "Informação técnica",
     "editor_crashed_details_intro": "Se teve este erro várias vezes, considerer reportar no GitHub disponibilizando a informação abaixo."
@@ -857,7 +843,6 @@
     "enter_password_instruction": "É necessário digitar a sua palavra-passe para mostrar notas protegidas:",
     "start_session_button": "Iniciar sessão protegida",
     "started": "A sessão protegida foi iniciada.",
-    "wrong_password": "Palavra-passe incorreta.",
     "protecting-finished-successfully": "A proteção foi finalizada com sucesso.",
     "unprotecting-finished-successfully": "A remoção da proteção foi finalizada com sucesso.",
     "protecting-in-progress": "Proteções em andamento: {{count}}",
@@ -997,9 +982,7 @@
   },
   "code_mime_types": {
     "title": "Tipos MIME disponíveis no dropdown",
-    "tooltip_syntax_highlighting": "Destaque de sintaxe",
-    "tooltip_code_block_syntax": "Blocos de código nas notas de texto",
-    "tooltip_code_note_syntax": "Notas de código"
+    "tooltip_syntax_highlighting": "Destaque de sintaxe"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Atribuições de teclas do Vim",
@@ -1023,10 +1006,6 @@
     "manual_erasing_description": "Também pode ativar a apagar manualmente (sem considerar o timeout definido acima):",
     "erase_unused_attachments_now": "Apagar anexos não utilizados agora",
     "unused_attachments_erased": "Os anexos não utilizados foram apagados."
-  },
-  "network_connections": {
-    "network_connections_title": "Conexões de Rede",
-    "check_for_updates": "Verificar atualizações automaticamente"
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Tempo Limite para Apagar uma Nota",
@@ -1212,7 +1191,6 @@
     "close": "Fechar"
   },
   "attachment_detail_2": {
-    "link_copied": "Ligação do anexo copiada para a área de transferência.",
     "unrecognized_role": "Regra desconhecida de anexo '{{role}}'."
   },
   "bookmark_switch": {
@@ -1225,12 +1203,6 @@
     "note_is_editable": "A nota é editável se não for muito longa.",
     "note_is_read_only": "A nota é somente leitura, mas pode ser editada com um clique no botão.",
     "note_is_always_editable": "A nota é sempre editável, independentemente do seu tamanho."
-  },
-  "note-map": {
-    "button-link-map_one": "Mapa de Ligações",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa em Árvore"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "Abrir numa nova guia",
@@ -1257,7 +1229,6 @@
     "paste-into": "Colar em",
     "paste-after": "Colar depois",
     "duplicate": "Duplicar",
-    "export": "Exportar",
     "import-into-note": "Importar na nota",
     "apply-bulk-actions": "Aplicar ações em massa",
     "converted-to-attachments_one": "{{count}} notas foram convertidas em anexos.",
@@ -1459,15 +1430,10 @@
     "duplicate-launcher": "Duplicar o lançador <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Blocos de Código",
-    "description": "Controla o destaque de sintaxe para blocos de código dentro de notas de texto, notas de código não serão afetadas.",
-    "color-scheme": "Esquema de Cor"
+    "title": "Blocos de Código"
   },
   "code_block": {
     "word_wrapping": "Quebra automática de linhas",
-    "theme_none": "Sem destaque de sintaxe",
-    "theme_group_light": "Temas claros",
-    "theme_group_dark": "Temas escuros",
     "copy_title": "Copiar para a área de transferência"
   },
   "editor": {
@@ -1660,8 +1626,6 @@
   },
   "command_palette": {
     "tree-action-name": "Árvore: {{name}}",
-    "export_note_title": "Exportar Nota",
-    "export_note_description": "Exportar a nota atual",
     "show_attachments_title": "Exibir Anexos",
     "show_attachments_description": "Exibir anexos da nota",
     "search_notes_title": "Pesquisar Notas",

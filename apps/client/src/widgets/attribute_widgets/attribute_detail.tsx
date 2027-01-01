@@ -2,6 +2,9 @@ import "./attribute_detail.css";
 import "./attribute_kind.css";
 
 import type { DefinitionObject, LabelType } from "@triliumnext/commons";
+import {
+    getTranslationName, isLocalizableLabel, parseTranslationName
+} from "@triliumnext/commons/src/lib/localized_labels.js";
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 import clsx from "clsx";
 import { ComponentChildren, ComponentProps } from "preact";
@@ -14,7 +17,7 @@ import type { Attribute } from "../../services/attribute_parser.js";
 import { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute } from "../../services/attributes.js";
 import { focusSavedElement, saveFocusedElement } from "../../services/focus.js";
 import froca from "../../services/froca.js";
-import { t } from "../../services/i18n.js";
+import { getDisplayLocales, t } from "../../services/i18n.js";
 import server from "../../services/server.js";
 import { isIMEComposing } from "../../services/shortcuts.js";
 import utils from "../../services/utils.js";
@@ -30,6 +33,7 @@ import Icon from "../react/Icon.jsx";
 import { suspendModalFocusTraps } from "../react/modal_focustrap.js";
 import NoteAutocomplete, { HighlightedText } from "../react/NoteAutocomplete.jsx";
 import NoteLink, { NewNoteLink } from "../react/NoteLink.jsx";
+import { isInsideOrOwned } from "../react/open_popups.js";
 import { disposeReactWidget, renderReactWidgetAtElement } from "../react/react_utils.jsx";
 import OptionsRow, { OptionsRowWithToggle } from "../type_widgets/options/components/OptionsRow.jsx";
 import { ATTR_HELP, AttrHelpEntry } from "./attr_help.js";
@@ -242,17 +246,17 @@ export function AttributeDetail({ opts, currentNoteId, onDismiss, onCancel, ...f
 
         const onMouseDown = (e: MouseEvent) => {
             if (!(e.target instanceof Element)
-                || popupRef.current?.contains(e.target)
+                // The menus of the dropdowns in the popup are inside it too, though in the body.
+                || (popupRef.current && isInsideOrOwned(popupRef.current, e.target))
                 // The spawning widget decides for itself on click whether to show another
                 // attribute or close; dismissing here first would hide and immediately
                 // re-show the popup, which reads as a flicker.
                 || spawner?.contains(e.target)
                 // Modals count as belonging to the popup: creating a note straight from the target
                 // note field opens the note type chooser, and dismissing on its clicks would tear
-                // the popup down before the created note could be filled in. The type menu belongs
-                // to it too: it is portaled to the body, as every dropdown is, so a
-                // press on one of its items lands outside the popup element.
-                || e.target.closest(`${AUTOCOMPLETE_DROPDOWN_SELECTOR}, .note-autocomplete-menu, #context-menu-container, .modal, .modal-backdrop, .attr-input-label-type`)) {
+                // the popup down before the created note could be filled in.
+                || e.target.closest(`${AUTOCOMPLETE_DROPDOWN_SELECTOR}, .note-autocomplete-menu, `
+                    + "#context-menu-container, .modal, .modal-backdrop")) {
                 return;
             }
             onDismiss();
@@ -386,7 +390,11 @@ export function AttributeForm({ opts, attrType: initialAttrType, currentNoteId, 
     const suggestRelationNames = useCallback((query: string) => fetchAttributeNames("relation", query), []);
     const renderRelationSuggestion = useCallback(
         (suggestion: string, query: string) => <AttributeNameSuggestion type="relation" name={suggestion} query={query} />, []);
-    const [ name, setName ] = useState(() => stripDefinitionPrefix(attribute.name, attrType));
+    const [ name, setName ] = useState(() => parseStoredName(attribute.name, attrType).name);
+    // Empty for a label that is no translation.
+    const [ localeId, setLocaleId ] = useState(() =>
+        parseStoredName(attribute.name, attrType).localeId);
+    const storedName = buildStoredName(name, attrType, localeId);
     const [ value, setValue ] = useState(attribute.value ?? "");
     const [ isInheritable, setIsInheritable ] = useState(!!attribute.isInheritable);
     const [ definition, setDefinition ] = useState(() => parseDefinition(attribute, attrType));
@@ -406,7 +414,12 @@ export function AttributeForm({ opts, attrType: initialAttrType, currentNoteId, 
         // same place the type came from rather than passed in.
         return labelType && { labelType, selectOptions: getBuiltinLabelSelectOptions(name) };
     }, [ attrType, name ]);
-    const suggestLabelValues = useLabelValueSuggestions(name);
+    const suggestLabelValues = useLabelValueSuggestions(storedName);
+    const languages = useMemo(() => [
+        { id: "", name: t("attribute_detail.translation_language_default"), startsGroup: false },
+        ...getDisplayLocales()
+            .map(({ id, name }, index) => ({ id, name, startsGroup: index === 0 }))
+    ], []);
     // Committing mid-composition makes the spawning editor re-render and swallow the
     // characters being composed: https://github.com/zadam/trilium/pull/3812
     const isComposing = useRef(false);
@@ -427,7 +440,14 @@ export function AttributeForm({ opts, attrType: initialAttrType, currentNoteId, 
         const filteredName = utils.filterAttributeName(newName);
 
         setName(filteredName);
-        attribute.name = addDefinitionPrefix(filteredName, attrType);
+        attribute.name = buildStoredName(filteredName, attrType, localeId);
+        onAttributesChanged?.(allAttributes ?? []);
+    }
+
+    /** Turns the label into a translation for a language, or into the default for an empty ID. */
+    function commitLanguage(newLocaleId: string) {
+        setLocaleId(newLocaleId);
+        attribute.name = buildStoredName(name, attrType, newLocaleId);
         onAttributesChanged?.(allAttributes ?? []);
     }
 
@@ -583,6 +603,27 @@ export function AttributeForm({ opts, attrType: initialAttrType, currentNoteId, 
                                 }}
                             />
                         )}
+                    </OptionsRow>
+                )}
+
+                {/* An inherited label cannot be translated here, but a translation shows it. */}
+                {attrType === "label" && isLocalizableLabel(name) && (isOwned || localeId) && (
+                    <OptionsRow
+                        name="attr-language"
+                        label={t("i18n.language")}
+                        description={isOwned && t("attribute_detail.translation_language_title")}
+                    >
+                        <FormDropdownList
+                            className="attr-input-language"
+                            values={languages}
+                            keyProperty="id"
+                            titleProperty="name"
+                            dividerBeforeProperty="startsGroup"
+                            currentValue={localeId}
+                            disabled={!isOwned}
+                            mobileBottomSheet
+                            onChange={commitLanguage}
+                        />
                     </OptionsRow>
                 )}
 
@@ -1192,4 +1233,17 @@ export function addDefinitionPrefix(name: string, attrType: AttrType) {
         return `relation:${name}`;
     }
     return name;
+}
+
+/** The name that the form edits, and the language of a translation, which it picks from a list. */
+function parseStoredName(storedName: string, attrType: AttrType) {
+    const translation = attrType === "label" ? parseTranslationName(storedName) : null;
+    return translation ?? { name: stripDefinitionPrefix(storedName, attrType), localeId: "" };
+}
+
+/** The reverse of {@link parseStoredName}, without a language that the label cannot have. */
+function buildStoredName(name: string, attrType: AttrType, localeId: string) {
+    return attrType === "label" && localeId && isLocalizableLabel(name)
+        ? getTranslationName(name, localeId)
+        : addDefinitionPrefix(name, attrType);
 }

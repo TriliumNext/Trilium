@@ -5,10 +5,9 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_DATABASE_NAME, readCurrentDatabaseName } from "./current_database.js";
 import {
-    DEFAULT_DATABASE_NAME,
     eraseDatabase,
-    readCurrentDatabaseName,
     readInSlices,
     restoreDatabase,
     type RestoreProgress,

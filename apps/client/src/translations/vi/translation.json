@@ -120,26 +120,12 @@
     "close": "Đóng",
     "export": "Xuất",
     "choose_export_type": "Xin hãy chọn cách xuất trước",
-    "export_note_title": "Xuất ghi chú",
-    "what_to_export": "Nội dung cần xuất",
     "export_type_subtree": "Ghi chú này & tất cả ghi chú con",
     "export_type_single": "Chỉ ghi chú này",
-    "format": "Định dạng",
     "format_html_name": "HTML",
-    "format_html_description": "Giữ lại toàn bộ định dạng",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Giữ lại hầu hết định dạng",
     "format_opml_name": "OPML",
-    "format_opml_description": "Định dạng phác thảo với nội dung HTML",
     "format_share_name": "HTML cho web",
-    "format_share_description": "Trang web tĩnh có thể xuất bản sử dụng giao diện shared-notes",
-    "recommended": "Khuyên dùng",
-    "result_subtree_html": "Một tệp nén ZIP chứa các ghi chú văn bản được lưu dưới dạng HTML. Mã nguồn, hình ảnh và các tệp khác giữ nguyên định dạng gốc.",
-    "result_subtree_markdown": "Một tệp nén ZIP chứa các ghi chú văn bản được lưu dưới dạng Markdown. Mã nguồn, hình ảnh và các tệp khác giữ nguyên định dạng gốc.",
-    "result_share": "Một tệp nén ZIP chứa trang web tĩnh có thể xuất bản sử dụng giao diện shared-notes.",
-    "result_opml": "Một tệp phác thảo OPML duy nhất. Bao gồm tiêu đề và nội dung ghi chú; không bao gồm hình ảnh, tệp mã nguồn và tệp đính kèm.",
-    "result_single_html": "Một tệp HTML duy nhất. Hình ảnh và tệp đính kèm được nhúng bên trong.",
-    "result_single_markdown": "Một tệp Markdown (.md) duy nhất.",
     "preparing_export": "Đang chuẩn bị xuất…",
     "export_in_progress_with_total": "Đã xuất {{progressCount}} trên tổng số {{totalCount}} ghi chú",
     "export_finished_successfully": "Xuất dữ liệu thành công.",
@@ -1187,8 +1173,6 @@
     "logout": "Đăng xuất",
     "show-cheatsheet": "Phím tắt",
     "toggle-zen-mode": "Chế độ Zen",
-    "new-version-available": "Bản cập nhật mới",
-    "download-update": "Tải phiên bản {{latestVersion}}",
     "search_notes": "Tìm kiếm các ghi chú",
     "theme": "Giao diện",
     "fullscreen": "Toàn màn hình"
@@ -1231,7 +1215,6 @@
     "open_note_custom": "Mở ghi chú tùy chỉnh...",
     "open_note_on_server": "Mở ghi chú trên máy chủ",
     "import_files": "Nhập tệp...",
-    "export_note": "Xuất ghi chú...",
     "delete_note": "Xóa ghi chú...",
     "print_or_export_to_pdf": "In/xuất sang PDF...",
     "view_revisions": "Các phiên bản lịch sử ghi chú...",
@@ -1248,24 +1231,15 @@
     "convert_to_markdown_successful": "Ghi chú đã được chuyển đổi sang Markdown.",
     "convert_to_text_successful": "Ghi chú đã được chuyển đổi thành một ghi chú văn bản.",
     "print_pdf": "Xuất dưới dạng PDF...",
-    "export_as_image": "Xuất dưới dạng hình ảnh",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vector)",
     "note_map": "Sơ đồ ghi chú",
     "note_attributes_title": "Các thuộc tính của ghi chú",
     "note_attachments_short": "Tệp đính kèm",
     "search_in_note_short": "Tìm kiếm",
     "note_settings": "Cài đặt ghi chú"
   },
-  "onclick_button": {
-    "no_click_handler": "Widget nút '{{componentId}}' chưa được định nghĩa trình xử lý nhấp chuột"
-  },
   "protected_session_status": {
     "active": "Phiên làm việc được bảo vệ đang hoạt động. Nhấp để rời khỏi phiên làm việc được bảo vệ.",
     "inactive": "Nhấp để vào phiên làm việc được bảo vệ"
-  },
-  "update_available": {
-    "update_available": "Có bản cập nhật"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Mục khởi chạy này chưa được cấu hình ghi chú đích, vì vậy không có gì để mở. Hãy thiết lập quan hệ \"target\" của nó để trỏ tới một ghi chú."
@@ -1604,7 +1578,6 @@
     "editor_crashed_details_button": "Xem thêm chi tiết...",
     "editor_crashed_details_intro": "Nếu bạn gặp lỗi này nhiều lần, hãy cân nhắc báo cáo trên GitHub bằng cách dán thông tin bên dưới.",
     "editor_crashed_details_title": "Thông tin kỹ thuật",
-    "auto-detect-language": "Tự động phát hiện",
     "nothing_selected_to_cut": "Hãy chọn một số văn bản trước để cắt nó thành một ghi chú con.",
     "uploading_attachment": "Đang tải lên tệp đính kèm",
     "editor_error_title": "Trình soạn thảo văn bản đã gặp lỗi",
@@ -1704,7 +1677,6 @@
     "enter_password_instruction": "Hiển thị ghi chú được bảo vệ yêu cầu nhập mật khẩu của bạn:",
     "start_session_button": "Bắt đầu phiên làm việc được bảo vệ",
     "started": "Phiên làm việc được bảo vệ đã được bắt đầu.",
-    "wrong_password": "Mật khẩu sai.",
     "protecting-finished-successfully": "Hoàn tất bảo vệ thành công.",
     "unprotecting-finished-successfully": "Hoàn tất bỏ bảo vệ thành công.",
     "protecting-in-progress": "Đang bảo vệ: {{count}}",
@@ -1927,7 +1899,6 @@
     "modern_themes": "Hiện đại",
     "legacy_themes": "Cũ",
     "custom_themes": "Tùy chỉnh",
-    "recommended": "Khuyên dùng",
     "color_scheme": "Bảng màu",
     "color_scheme_system": "Hệ thống",
     "color_scheme_light": "Sáng",
@@ -1974,16 +1945,10 @@
   "code_mime_types": {
     "title": "Các loại MIME khả dụng trong menu thả xuống",
     "tooltip_syntax_highlighting": "Tô sáng cú pháp",
-    "tooltip_code_block_syntax": "Khối mã trong ghi chú văn bản",
-    "tooltip_code_note_syntax": "Ghi chú mã",
     "trilium_log": "Nhật ký Trilium",
     "description": "Các ngôn ngữ được gợi ý khi bạn chọn ngôn ngữ cho một ghi chú mã hoặc một khối mã.",
     "sort_alphabetically": "Sắp xếp theo thứ tự bảng chữ cái",
-    "badge_code_blocks": "Các khối mã",
-    "badge_code_notes": "Ghi chú mã",
     "remove": "Xóa khỏi danh sách",
-    "badge_code_blocks_tooltip": "Tô sáng cú pháp khả dụng cho các khối mã trong ghi chú văn bản",
-    "badge_code_notes_tooltip": "Tô sáng cú pháp khả dụng cho các ghi chú mã",
     "add_title": "Thêm một ngôn ngữ",
     "add_another_other": "Thêm một ngôn ngữ khác (hiện có {{count}})",
     "trilium_search_query": "Truy vấn tìm kiếm Trilium"
@@ -2031,11 +1996,6 @@
     "erase_unused_attachments_now": "Xóa tệp đính kèm không có sẵn",
     "erase_now_button": "Xóa Ngay",
     "unused_attachments_erased": "Đã xóa tệp đính kèm không có sẵn."
-  },
-  "network_connections": {
-    "network_connections_title": "Mạng",
-    "check_for_updates": "Kiểm tra bản cập nhật tự động",
-    "check_for_updates_description": "Kiểm tra các phiên bản mới trên GitHub và hiển thi thông Báo trong menu toàn cục khi có sẵn."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Ghi Chú Đã Xóa",
@@ -2469,7 +2429,6 @@
     "deletion_badge": "Đã xóa trong {{time}}",
     "deletion_badge_soon": "Sắp bị xóa",
     "deletion_badge_tooltip": "Tệp đính kèm này sẽ bị xóa tự động vì nó không được liên kết trong nội dung ghi chú. Để giữ lại, hãy thêm lại liên kết tệp đính kèm vào nội dung hoặc chuyển đổi tệp đính kèm thành một ghi chú.",
-    "link_copied": "Đã sao chép tham chiếu tệp đính kèm vào bộ nhớ tạm.",
     "unrecognized_role": "Vai trò tệp đính kèm không được công nhận '{{role}}'."
   },
   "editability_select": {
@@ -2485,7 +2444,6 @@
     "delete": "Xoá",
     "edit-branch-prefix": "Sửa tiền tố nhánh",
     "advanced": "Nâng cao",
-    "export": "Xuất",
     "import-into-note": "Nhập vào ghi chú",
     "open-in-a-new-tab": "Mở trong tab mới",
     "open-in-a-new-split": "Mở trong vùng chia mới",
@@ -2706,10 +2664,6 @@
   },
   "bookmark_switch": {
     "bookmark": "Dấu trang"
-  },
-  "note-map": {
-    "button-link-map": "Sơ đồ liên kết",
-    "button-tree-map": "Sơ đồ cây"
   },
   "read-only-info": {
     "edit-note": "Chỉnh sửa ghi chú"
@@ -2968,9 +2922,6 @@
     "tab_width": "Chiều rộng tab",
     "tab_width_unit": "Khoảng trắng",
     "word_wrapping": "Bẻ dòng từ",
-    "theme_none": "Không tô sáng cú pháp",
-    "theme_group_light": "Giao diện sáng",
-    "theme_group_dark": "Giao diện tối",
     "click_to_copy": "Nhấp để sao chép"
   },
   "editor": {
@@ -4106,8 +4057,6 @@
       "insert-below": "Chèn bên dưới",
       "insert-date-time-0": "Chèn ngày/giờ: %0",
       "insert-footnote-0": "Chèn chú thích cuối trang %0",
-      "insert-paragraph-after-code-block": "Chèn đoạn văn sau khối mã",
-      "insert-paragraph-before-code-block": "Chèn đoạn văn trước khối mã",
       "insert-text-snippet": "Chèn đoạn văn bản",
       "insert-time-0": "Chèn thời gian: %0",
       "justify-text-alignment": "Căn đều văn bản",
@@ -4261,7 +4210,6 @@
       "undefined-name": "Định danh không xác định",
       "invalid-name": "Định danh không hợp lệ",
       "duplicate-name": "Định danh trùng lặp",
-      "missing-title": "Thiếu tiêu đề",
       "missing-icon": "Thiếu biểu tượng",
       "invalid-symbol": "Ký hiệu markdown phải là một ký tự, ngoại trừ \"[\", \" \", \"X\" và \"]\"",
       "duplicate-symbol": "Ký hiệu markdown trùng lặp"
@@ -4337,9 +4285,7 @@
     "open_mode_quick_edit": "Chỉnh sửa nhanh"
   },
   "highlighting": {
-    "title": "Khối mã",
-    "description": "Kiểm soát tô sáng cú pháp cho các khối mã bên trong ghi chú văn bản, ghi chú mã sẽ không bị ảnh hưởng.",
-    "color-scheme": "Bảng màu"
+    "title": "Khối mã"
   },
   "editing": {
     "editor_type": {
@@ -4528,8 +4474,6 @@
   },
   "command_palette": {
     "tree-action-name": "Cây: {{name}}",
-    "export_note_title": "Xuất ghi chú",
-    "export_note_description": "Xuất ghi chú hiện tại",
     "show_attachments_title": "Hiển thị tệp đính kèm",
     "show_attachments_description": "Xem tệp đính kèm của ghi chú",
     "search_notes_title": "Tìm kiếm ghi chú",
@@ -4599,8 +4543,6 @@
   },
   "spreadsheet": {
     "read-only": "Ghi chú này chỉ đọc.",
-    "export-xlsx": "Xuất sang Excel (.xlsx)",
-    "export-csv": "Xuất sang CSV (.csv)",
     "export-failed": "Không thể xuất bảng tính sang Excel.",
     "export-csv-failed": "Không thể xuất bảng tính sang CSV."
   },

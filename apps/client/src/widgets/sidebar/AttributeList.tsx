@@ -1,6 +1,9 @@
 import "../attribute_widgets/attribute_kind.css";
 import "./AttributeList.css";
 
+import {
+    getTranslationName, isLocalizableLabel
+} from "@triliumnext/commons/src/lib/localized_labels.js";
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 import clsx from "clsx";
 import { ComponentChildren, createPortal, HTMLAttributes } from "preact";
@@ -17,11 +20,11 @@ import type { Attribute } from "../../services/attribute_parser";
 import attributes, { isBuiltinAttribute } from "../../services/attributes";
 import dialog from "../../services/dialog";
 import froca from "../../services/froca";
-import { t } from "../../services/i18n";
+import { getDisplayLocales, getLocaleById, t } from "../../services/i18n";
 import type { SidebarSectionId } from "../../services/in_app_help";
 import server from "../../services/server";
 import toast from "../../services/toast";
-import { getErrorMessage, isMobile } from "../../services/utils";
+import { escapeHtml, getErrorMessage, isMobile } from "../../services/utils";
 import {
     AttributeDetail, AttributeDetailOpts, AttributeForm, AttrType, DEFINITION_TYPES, getAttrType
 } from "../attribute_widgets/attribute_detail";
@@ -43,7 +46,9 @@ import NoteLink from "../react/NoteLink";
 import { ParentComponent } from "../react/react_utils";
 import OptionsSection from "../type_widgets/options/components/OptionsSection";
 import AttributeCreationEditor from "./AttributeCreationEditor";
-import AttributeValueEditor, { resolveValueField } from "./AttributeValueEditor";
+import AttributeValueEditor, {
+    getTranslation, resolveValueField, TranslationBadge
+} from "./AttributeValueEditor";
 import RightPanelWidget, { CollapsibleWidgets, TabHeaderSlot } from "./RightPanelWidget";
 import SidebarHelp from "./SidebarHelp";
 
@@ -101,11 +106,13 @@ export default function AttributeList() {
         // change of note, and closing keeps what was typed into it — as a press outside does — rather
         // than dropping it. Which the list cannot do itself once it holds another note's attributes,
         // hence the hand-over. A creation left without a name is the one thing not kept: nameless, it
-        // is nothing yet, and the endpoint would refuse it for the whole list's sake.
+        // is nothing yet, and the endpoint would refuse it for the whole list's sake. The same goes
+        // for a new translation without a value.
         if ((detail?.isOwned || valueEdit || creating) && shownNoteId.current) {
             draftToFlush.current = {
                 noteId: shownNoteId.current,
-                attributes: owned.current.filter((attribute) => attribute.name)
+                attributes: owned.current
+                    .filter((attribute) => attribute.name && !isEmptyNewTranslation(attribute))
             };
         }
 
@@ -230,6 +237,23 @@ export default function AttributeList() {
         });
     }
 
+    /** Adds a translation of a label, in a row of its own that its value is typed into. */
+    function addTranslation(label: Attribute, localeId: string) {
+        commit();
+        commitValueEdit();
+        commitCreation();
+
+        const translation: Attribute = {
+            noteId: label.noteId,
+            type: "label",
+            name: getTranslationName(label.name, localeId),
+            value: "",
+            isInheritable: label.isInheritable
+        };
+        owned.current = [ ...owned.current, translation ];
+        setValueEdit({ attribute: translation, original: "" });
+    }
+
     /** Closes the form keeping its edits: a list of rows has no save step of its own. */
     function commit() {
         const isOwned = detail?.isOwned;
@@ -263,7 +287,7 @@ export default function AttributeList() {
     function commitValueEdit() {
         const changed = valueEdit && valueEdit.attribute.value !== valueEdit.original;
 
-        setValueEdit(null);
+        closeValueEdit();
         if (changed) {
             void save();
         }
@@ -274,7 +298,13 @@ export default function AttributeList() {
         if (valueEdit) {
             valueEdit.attribute.value = valueEdit.original;
         }
+        closeValueEdit();
+    }
+
+    /** Closes the in-place editor, and drops a new translation that got no value. */
+    function closeValueEdit() {
         setValueEdit(null);
+        owned.current = owned.current.filter((attribute) => !isEmptyNewTranslation(attribute));
     }
 
     /**
@@ -570,6 +600,9 @@ export default function AttributeList() {
         ];
 
         if (canEdit && picked.every((candidate) => owned.current.includes(candidate))) {
+            if (picked.length === 1) {
+                items.push(...translationMenuItems(picked[0]));
+            }
             items.push({ kind: "separator" });
             items.push({
                 title: t("attribute_list_panel.delete_selection", { count: picked.length }),
@@ -613,6 +646,29 @@ export default function AttributeList() {
             uiIcon: "bx bx-paste",
             handler: () => void applyPaste(heldAttributes)
         } ];
+    }
+
+    /** The languages that a label can be translated into and has no translation for yet. */
+    function translationMenuItems(label: Attribute): MenuItem<never>[] {
+        if (label.type !== "label" || !label.value || !isLocalizableLabel(label.name)) {
+            return [];
+        }
+
+        const names = new Set(owned.current.map((attribute) => attribute.name));
+        const locales = getDisplayLocales()
+            .filter(({ id }) => !names.has(getTranslationName(label.name, id)));
+        return locales.length === 0 ? [] : [
+            { kind: "separator" },
+            {
+                title: t("attribute_list_panel.add_translation"),
+                uiIcon: "bx bx-world",
+                filterable: true,
+                items: locales.map(({ id, name }) => ({
+                    title: escapeHtml(name),
+                    handler: () => addTranslation(label, id)
+                }))
+            }
+        ];
     }
 
     /** Deletes the rows picked out, confirmed once for the lot as a single row's press is for the one. */
@@ -1201,7 +1257,10 @@ function AttributeRow({ attribute, note, active, valueEditor, isSystem, selected
 
     const contents = (
         <>
-            <span class="attribute-name">{getDisplayName(attribute, attrType)}</span>
+            <span class="attribute-name">
+                {getTranslation(attribute)?.name ?? getDisplayName(attribute, attrType)}
+            </span>
+            <TranslationBadge attribute={attribute} />
 
             {/* Beside the name it qualifies — being inheritable is the attribute's standing, not part
                 of its value — which also leaves the values' trailing edge to the values alone. */}
@@ -1526,8 +1585,16 @@ function isDefinition(attrType: AttributeKind) {
     return attrType === "label-definition" || attrType === "relation-definition";
 }
 
-/** Definitions are stored prefixed (`label:foo`), but the prefix is what the icon already says. */
+/**
+ * Definitions are stored prefixed (`label:foo`), but the prefix is what the icon already says. A
+ * translation has the name of its label, followed by the language.
+ */
 export function getDisplayName(attribute: Attribute, attrType: AttributeKind) {
+    const translation = getTranslation(attribute);
+    if (translation) {
+        return `${translation.name} (${getLocaleById(translation.localeId)?.name})`;
+    }
+
     return isDefinition(attrType)
         ? attribute.name.substring(attribute.name.indexOf(":") + 1)
         : attribute.name;
@@ -1799,14 +1866,32 @@ export function splitIntoSections(owned: Attribute[], inherited: Attribute[]): A
     const inheritedEntries = inherited.map((attribute) => toEntry(attribute, false));
 
     return {
-        owned: sortSystemLast(ownedEntries.filter((entry) => !isDefinitionEntry(entry))),
-        inherited: sortSystemLast(inheritedEntries.filter((entry) => !isDefinitionEntry(entry))),
+        owned: sortEntries(ownedEntries.filter((entry) => !isDefinitionEntry(entry))),
+        inherited: sortEntries(inheritedEntries.filter((entry) => !isDefinitionEntry(entry))),
         definitions: sortSystemLast([ ...ownedEntries, ...inheritedEntries ].filter(isDefinitionEntry))
     };
 }
 
 function toEntry(attribute: Attribute, isOwned: boolean): AttributeEntry {
-    return { attribute, isOwned, isSystem: isBuiltinAttribute(attribute.type, attribute.name) };
+    // A translation belongs to the group of its label.
+    const name = getTranslation(attribute)?.name ?? attribute.name;
+    return { attribute, isOwned, isSystem: isBuiltinAttribute(attribute.type, name) };
+}
+
+function sortEntries(entries: AttributeEntry[]) {
+    return sortSystemLast(sortTranslationsBelowLabels(entries));
+}
+
+/** Moves each translation below the label that it translates, if the list has that of its note. */
+function sortTranslationsBelowLabels(entries: AttributeEntry[]) {
+    const ranked = entries.map((entry, index) => {
+        const { noteId } = entry.attribute;
+        const name = getTranslation(entry.attribute)?.name;
+        const labelIndex = name === undefined ? -1 : entries.findIndex(({ attribute }) =>
+            attribute.type === "label" && attribute.name === name && attribute.noteId === noteId);
+        return { entry, rank: labelIndex < 0 ? index : labelIndex + 0.5 };
+    });
+    return ranked.toSorted((a, b) => a.rank - b.rank).map(({ entry }) => entry);
 }
 
 /**
@@ -1816,6 +1901,11 @@ function toEntry(attribute: Attribute, isOwned: boolean): AttributeEntry {
  */
 function sortSystemLast(entries: AttributeEntry[]) {
     return entries.toSorted((a, b) => Number(a.isSystem) - Number(b.isSystem));
+}
+
+/** Whether the attribute is a translation that was added in the panel and has no value yet. */
+function isEmptyNewTranslation(attribute: Attribute) {
+    return !attribute.attributeId && !attribute.value && !!getTranslation(attribute);
 }
 
 function collectOwned(note: FNote | null | undefined): Attribute[] {

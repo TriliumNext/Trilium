@@ -29,6 +29,9 @@ export const NOTE_TYPE_ICONS = {
     handwriting: "bx bx-pencil"
 };
 
+/** The disc of an icon whose note has no color. */
+export const NEUTRAL_ICON_COLOR = "#6c757d";
+
 /**
  * Note types that can be embedded as an image but are not images themselves, mapped to the title of
  * the attachment holding their rendered picture. The type widgets write these attachments, the
@@ -66,8 +69,31 @@ export function getImageAttachmentTitle(
     return (NOTE_TYPE_IMAGE_ATTACHMENTS as Partial<Record<NoteType, string>>)[type];
 }
 
+/** The media type of a GPX track, a file note that a geo map draws. */
+export const GPX_MIME = "application/gpx+xml";
+
 /** The media type of a canvas drawing saved in an attachment, such as one in a text note. */
 export const CANVAS_ATTACHMENT_MIME = "application/vnd.excalidraw+json";
+
+/** The media type of an Excalidraw library, a file whose items every canvas offers. */
+export const CANVAS_LIBRARY_MIME = "application/vnd.excalidrawlib+json";
+
+/** The label that keeps an Excalidraw library out of the canvases, set by the Content Manager. */
+export const CANVAS_LIBRARY_OFF_LABEL = "disabled:canvasLibrary";
+
+/**
+ * Whether a file is an Excalidraw library, by its media type or by one of its `names`: browsers
+ * upload such a file without a type.
+ */
+export function isCanvasLibrary(mime: string, ...names: (string | null | undefined)[]) {
+    return mime === CANVAS_LIBRARY_MIME
+        || names.some((name) => name?.toLowerCase().endsWith(".excalidrawlib"));
+}
+
+/** The search for the file notes that {@link isCanvasLibrary} accepts. */
+export const CANVAS_LIBRARY_QUERY = "note.type = file AND ("
+    + `note.mime = "${CANVAS_LIBRARY_MIME}" OR note.title *= ".excalidrawlib"`
+    + ` OR #originalFileName *= ".excalidrawlib")`;
 
 /** The title of the attachment a new canvas drawing is saved in. */
 export const CANVAS_ATTACHMENT_TITLE = "Canvas.excalidraw";
@@ -123,9 +149,11 @@ export const NEW_MERMAID_CONTENT = "flowchart LR\n    A --> B\n";
 
 /**
  * The media type of a file attached under `fileName`: {@link CANVAS_ATTACHMENT_MIME} for an
- * Excalidraw file, so that it shows as a canvas drawing, else `mime`.
+ * Excalidraw file, so that it shows as a canvas drawing, {@link CANVAS_LIBRARY_MIME} for an
+ * Excalidraw library, else `mime`.
  */
 export function getAttachedFileMime(fileName: string, mime: string) {
+    if (isCanvasLibrary(mime, fileName)) return CANVAS_LIBRARY_MIME;
     return fileName.toLowerCase().endsWith(".excalidraw") ? CANVAS_ATTACHMENT_MIME : mime;
 }
 
@@ -164,6 +192,7 @@ const FILE_MIME_MAPPINGS: Record<string, string> = {
     "application/vnd.ms-excel": "bx bx-spreadsheet",
     "text/csv": "bx bx-spreadsheet",
     [CANVAS_ATTACHMENT_MIME]: NOTE_TYPE_ICONS.canvas,
+    [CANVAS_LIBRARY_MIME]: "bx bx-library",
     [MERMAID_ATTACHMENT_MIME]: NOTE_TYPE_ICONS.mermaid
 };
 
@@ -227,7 +256,8 @@ export const MEETING_RECORDING_ICON = "bx bx-conversation";
  * a recorded meeting by {@link MEETING_RECORDING_ICON}, and a calendar event by
  * {@link CALENDAR_EVENT_ICON}.
  * `iconClass` stays an argument rather than being read here because the share tree
- * narrows it to the prefixes an icon pack supplies. An `iconClass` or `workspaceIconClass` that is
+ * narrows it to the prefixes an icon pack supplies. `workspaceIconClass` is the legacy label for the
+ * icon of a workspace, which the icon picker no longer writes. An `iconClass` or `workspaceIconClass` that is
  * not a list of {@link CSS_CLASS_NAME_PATTERN} class names is ignored, because callers put the
  * result into HTML without escaping it.
  */

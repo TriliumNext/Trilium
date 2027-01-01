@@ -306,8 +306,7 @@ export function useTextNoteVimMode(ref: RefObject<HTMLElement | null>) {
             const vim = editor.plugins.get("TriliumVim");
             // `isActive` is still false while a new session sets its first status.
             const update = () => setIsOn(!!vim.status.mode);
-            vim.on("change:status", update);
-            stopListening = () => vim.off("change:status", update);
+            stopListening = vim.watchStatus(update);
             update();
         });
         return () => {

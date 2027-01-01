@@ -24,7 +24,7 @@ if ((mode !== "record" && mode !== "check") || !diagram || !treesPath) {
 }
 
 const { parser } = diagram === "mermaid"
-    ? { parser: (await import(join(ROOT, "index.ts"))).mermaidLanguage.parser }
+    ? (await (await import(join(ROOT, "index.ts"))).mermaid()).language
     : await import(join(ROOT, "parsers", diagram, "parser.ts"));
 
 const docs = buildCorpus(readFileSync(join(ROOT, "test", `${diagram}.txt`), "utf8"));

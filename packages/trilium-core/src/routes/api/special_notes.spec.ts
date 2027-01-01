@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import becca from "../../becca/becca";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -176,6 +177,22 @@ describe("Special notes API (core)", () => {
                 body: { searchNoteId: "missingSearchNote123" }
             });
             expect(res.status).toBe(500);
+        });
+
+        it("opens the one search note of links", async () => {
+            const open = (searchString: string) => api.post<NotePojo>("/api/special-notes/link-search-note", {
+                body: { searchString }
+            });
+
+            const first = await open("#firstLabel");
+            const second = await open("#secondLabel");
+            expect(first.status).toBe(200);
+            expect(first.body.type).toBe("search");
+            expect(second.body.noteId).toBe(first.body.noteId);
+
+            const empty = await api.post<NotePojo>("/api/special-notes/link-search-note", { body: {} });
+            expect(empty.status).toBe(200);
+            expect(becca.getNoteOrThrow(empty.body.noteId).getLabelValue("searchString")).toBe("");
         });
 
         it("creates a search note defaulting the ancestor to the hoisted note", async () => {

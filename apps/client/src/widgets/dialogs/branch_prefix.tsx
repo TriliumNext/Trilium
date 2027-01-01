@@ -64,7 +64,7 @@ export default function BranchPrefixDialog() {
 
         const newBranches = branchIds
             .map(id => froca.getBranch(id))
-            .filter((branch): branch is FBranch => branch !== null);
+            .filter((branch): branch is FBranch => !!branch);
 
         if (newBranches.length === 0) {
             return;

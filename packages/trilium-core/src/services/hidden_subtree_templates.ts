@@ -381,6 +381,36 @@ export default function buildHiddenSubtreeTemplates() {
                         type: "label"
                     }
                 ]
+            },
+            {
+                id: "_template_tasks",
+                type: "book",
+                title: t("hidden_subtree_templates.tasks"),
+                icon: "bx bx-task",
+                attributes: [
+                    {
+                        name: "template",
+                        type: "label"
+                    },
+                    {
+                        name: "collection",
+                        type: "label"
+                    },
+                    {
+                        name: "viewType",
+                        type: "label",
+                        value: "tasks"
+                    },
+                    {
+                        name: "beta",
+                        type: "label"
+                    },
+                    {
+                        // The list shows the tasks, so the tree would repeat them.
+                        name: "subtreeHidden",
+                        type: "label"
+                    }
+                ]
             }
         ]
     };

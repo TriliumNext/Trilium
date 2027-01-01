@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { getReminderClass } from "./classes.js";
 import { EVENT_DATE_FIXTURES } from "./event_date_fixtures.js";
 import {
     checkEventDates,
     type EventDates,
+    getAnchorDistance,
     type LabelReader,
     listEventDateWriteNames,
     moveEventDates,
@@ -43,6 +45,37 @@ describe("readEventLabels", () => {
                 isAllDay: !fixture.start.includes("T")
             });
         }
+    });
+});
+
+describe("the labels of a due date", () => {
+    const due = getReminderClass("due");
+    const labels = {
+        dueDate: "2026-12-25", dueTime: "17:00", taskRecurrence: "RRULE:FREQ=MONTHLY",
+        startDate: "2026-12-16", endDate: "2026-12-17", recurrence: "RRULE:FREQ=DAILY",
+        "calendar:startDate": "deadline", deadline: "2027-01-01", "calendar:dueDate": "deadline"
+    };
+
+    it("are read under their own names, without an end and without a name of the calendar", () => {
+        expect(readEventLabels(reader(labels), due)).toEqual({
+            startDate: "2026-12-25", endDate: null, startTime: "17:00", endTime: null,
+            recurrence: "RRULE:FREQ=MONTHLY"
+        });
+    });
+
+    it("are written and cleared under their own names, and no end is written", () => {
+        expect(planEventDateWrites(readers(labels), {
+            startDate: "2026-12-31", startTime: null, endDate: "2027-01-01", endTime: "10:00"
+        }, { reminderClass: due })).toEqual([
+            { name: "dueDate", value: "2026-12-31" }, { name: "dueTime", value: null }
+        ]);
+        expect(planEventDateWrites(readers({}, labels), { startTime: null },
+            { reminderClass: due })).toEqual([ { name: "dueTime", value: "" } ]);
+        expect(planEventDateWrites(readers(labels), {
+            startDate: "2026-12-25", startTime: "18:00", endTime: null
+        }, { reminderClass: due, skipsUnchanged: true }))
+            .toEqual([ { name: "dueTime", value: "18:00" } ]);
+        expect(listEventDateWriteNames(reader(labels), due)).toEqual([ "dueDate", "dueTime" ]);
     });
 });
 
@@ -99,6 +132,35 @@ describe("checkEventDates", () => {
         })).toBe("end-before-start");
         expect(fault({ startDate: "2026-12-16", startTime: "09:00", endDate: "2026-12-15" }))
             .toBe("end-before-start");
+    });
+});
+
+describe("getAnchorDistance", () => {
+    const distance = (value: Partial<EventDates>) => {
+        const result = checkEventDates(dates(value));
+        return "fault" in result ? undefined : getAnchorDistance(result.times);
+    };
+
+    it("gives the length of a timed event, and the days from the first to the last day", () => {
+        expect(distance({ startDate: "2026-12-16", startTime: "09:00", endTime: "10:30" }))
+            .toBe(90);
+        expect(distance({ startDate: "2026-12-16", startTime: "23:00", endTime: "01:00" }))
+            .toBe(120);
+        expect(distance({ startDate: "2026-12-16", startTime: "13:30", endDate: "2026-12-16" }))
+            .toBe(630);
+        expect(distance({ startDate: "2026-12-16", endDate: "2026-12-18" })).toBe(2 * 1440);
+        // A start without a time uses no end time.
+        expect(distance({ startDate: "2026-12-16", endDate: "2026-12-18", endTime: "17:00" }))
+            .toBe(2 * 1440);
+    });
+
+    it("gives null for an event without an end", () => {
+        expect(distance({ startDate: "2026-12-16", startTime: "09:00" })).toBeNull();
+        expect(distance({ startDate: "2026-12-16", startTime: "09:00", endTime: "09:00" }))
+            .toBeNull();
+        expect(distance({ startDate: "2026-12-16" })).toBeNull();
+        expect(distance({ startDate: "2026-12-16", endDate: "2026-12-16" })).toBeNull();
+        expect(distance({ startDate: "2026-12-16", endTime: "17:00" })).toBeNull();
     });
 });
 

@@ -7,7 +7,9 @@ import {
 } from 'ckeditor5';
 
 import { copyColors } from "../colored_widgets.js";
-import { getCaption, getCaptionedEmbed, isContentEmbed } from '../content_embed/content_embed.js';
+import {
+    getCaption, getCaptionedEmbed, getEmbedToReplace, isContentEmbed
+} from '../content_embed/content_embed.js';
 import {
     createChangedMediaEmbed, createMediaEmbed, isMediaEmbed
 } from '../content_embed/media_embed.js';
@@ -168,7 +170,9 @@ export class InsertLinkEmbedCommand extends Command {
         const selection = model.document.selection;
         const firstPosition = selection.getFirstPosition();
         const allowedIn = firstPosition && model.schema.findAllowedParent(firstPosition, 'linkEmbed');
-        this.isEnabled = allowedIn !== null;
+        // It changes the link of a selected media embed, and would replace any other embed.
+        const isReplacing = getEmbedToReplace(this.editor) && !getSelectedLinkWidget(this.editor);
+        this.isEnabled = allowedIn !== null && !isReplacing;
     }
 }
 

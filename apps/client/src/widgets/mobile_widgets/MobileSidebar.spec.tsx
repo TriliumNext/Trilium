@@ -14,6 +14,7 @@ import type NoteContext from "../../components/note_context";
 import options from "../../services/options";
 import { handleSystemBack } from "../../services/system_back";
 import { NARROW_LAYOUT, STACKED_TREE_LAYOUT } from "../../services/utils";
+import { dragGutter, placeAt } from "../../test/drag_gutter";
 import { ParentComponent } from "../react/react_utils";
 import MobileSidebar from "./MobileSidebar";
 import { getTabNavigation } from "./tab_navigation";
@@ -99,26 +100,24 @@ describe("MobileSidebar", () => {
     it("resizes the docked tree by its gutter, keeping the width the tree takes, and has none while hidden", () => {
         options.set("mobileLeftPaneWidth", "320");
         const sidebar = render(true);
-        expect(sidebar.style.getPropertyValue("--mobile-sidebar-width")).toBe("320px");
+        expect(sidebar.style.getPropertyValue("--side-pane-width")).toBe("320px");
         const gutter = sidebar.nextElementSibling;
         if (!(gutter instanceof HTMLElement)) throw new Error("No gutter");
         expect(gutter.classList.contains("mobile-sidebar-gutter")).toBe(true);
-        gutter.setPointerCapture = vi.fn();
 
         // The stylesheet caps the width the drag asks for; the tree's own width is the one kept.
-        vi.spyOn(sidebar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 320, 600));
-        act(() => { gutter.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true })); });
-        gutter.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 412.4 }));
-        expect(sidebar.style.getPropertyValue("--mobile-sidebar-width")).toBe("412px");
-        vi.spyOn(sidebar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
-        act(() => { gutter.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 })); });
+        placeAt(sidebar, 0, 320);
+        placeAt(gutter, 320, 5);
+        dragGutter(gutter, 92.4, () => {
+            expect(sidebar.style.getPropertyValue("--side-pane-width")).toBe("412px");
+            placeAt(sidebar, 0, 400);
+        });
         expect(save).toHaveBeenLastCalledWith("mobileLeftPaneWidth", 400);
-        expect(sidebar.style.getPropertyValue("--mobile-sidebar-width")).toBe("400px");
+        expect(sidebar.style.getPropertyValue("--side-pane-width")).toBe("400px");
 
         // A tap without a drag keeps the width.
         save.mockClear();
-        act(() => { gutter.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true })); });
-        act(() => { gutter.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 })); });
+        dragGutter(gutter, 0);
         expect(save).not.toHaveBeenCalled();
 
         trigger("setLeftPaneVisibility", { leftPaneVisible: false });
@@ -129,17 +128,9 @@ describe("MobileSidebar", () => {
         const sidebar = render(true);
         const gutter = sidebar.nextElementSibling;
         if (!(gutter instanceof HTMLElement)) throw new Error("No gutter");
-        gutter.setPointerCapture = vi.fn();
-        vi.spyOn(sidebar, "getBoundingClientRect").mockReturnValue(new DOMRect(600, 0, 320, 600));
-
-        glob.isRtl = true;
-        try {
-            act(() => { gutter.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true })); });
-            gutter.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 520 }));
-            expect(sidebar.style.getPropertyValue("--mobile-sidebar-width")).toBe("400px");
-        } finally {
-            delete (glob as Partial<typeof glob>).isRtl;
-        }
+        placeAt(sidebar, 600, 320);
+        placeAt(gutter, 595, 5);
+        dragGutter(gutter, -80, () => expect(sidebar.style.getPropertyValue("--side-pane-width")).toBe("400px"));
     });
 
     it("keeps the docked tree and the note in place as tabs switch", () => {

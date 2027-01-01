@@ -5,7 +5,7 @@ import path from "path";
 import type { Browser } from "playwright";
 
 import { type BuildOptions, outDir, repoRoot } from "./build.ts";
-import { PACKING_MARKDOWN, SEED } from "./seed.ts";
+import { PACKING_MARKDOWN, SEED, SEED_TASK_DATES, TASK_DATES } from "./seed.ts";
 
 /** A server holding the demo document. */
 export interface Server {
@@ -20,8 +20,8 @@ export interface DemoServer extends Server {
 }
 
 /**
- * Uses the running server at `url`, which must hold the demo document and what `SEED` adds and
- * need no login, or else starts one with `startSeededServer()`.
+ * Uses the running server at `url`, which must hold the demo document with `SEED` and
+ * `SEED_TASK_DATES` applied and need no login, or else starts one with `startSeededServer()`.
  */
 export async function openDemo(browser: Browser,
     { url, port }: Pick<BuildOptions, "url" | "port">): Promise<Server> {
@@ -29,13 +29,14 @@ export async function openDemo(browser: Browser,
 }
 
 /**
- * Starts a demo server, adds what `SEED` in `seed.ts` seeds and pins the notes' dates with
- * `pinNoteDates()`.
+ * Starts a demo server, runs `SEED` and `SEED_TASK_DATES` of `seed.ts` on it and pins the notes'
+ * dates with `pinNoteDates()`.
  */
 export async function startSeededServer(browser: Browser, port: number) {
     const server = await startDemoServer({ port, logPath: path.join(outDir, "server.log") });
     try {
         await seedDocument(browser, server.baseUrl, SEED, [ PACKING_MARKDOWN ]);
+        await seedDocument(browser, server.baseUrl, SEED_TASK_DATES, [ TASK_DATES ]);
         await pinNoteDates(browser, server.baseUrl);
     } catch (e) {
         server.stop();

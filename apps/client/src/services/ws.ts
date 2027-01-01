@@ -7,7 +7,7 @@ import frocaUpdater, { getLoggableEntityChange } from "./froca_updater.js";
 import { t } from "./i18n.js";
 import options from "./options.js";
 import server from "./server.js";
-import toastService, { showUnhandledError } from "./toast.js";
+import toastService, { showSyncStopped, showUnhandledError } from "./toast.js";
 import utils, { getErrorMessage, isPreAuthScreen } from "./utils.js";
 
 type MessageHandler = (message: WebSocketMessage) => void;
@@ -35,6 +35,8 @@ let isCsrfTokenRenewed = false;
 let isRenewingCsrfToken = false;
 /** Whether the renewed token was refused too, after which the socket stays closed. */
 let areLiveUpdatesRefused = false;
+/** Whether this page is logging out, after which the socket stays closed too. */
+let isLoggingOut = false;
 /** Whether the backend has admitted the current connection, which its first message tells. */
 let isConnectionAdmitted = false;
 /** Whether the backend has admitted a connection since the page loaded. */
@@ -130,16 +132,7 @@ export async function dispatchMessage(message: WebSocketMessage) {
     } else if (messageType === "frontend-update") {
         await executeFrontendUpdate(msg.data.entityChanges);
     } else if (messageType === "sync-hash-check-failed") {
-        // Not auto-dismissed after the usual few seconds: syncing stays broken until the user acts,
-        // and the backend only reports it once (it would otherwise recur with every sync attempt).
-        // The sector list is interpolated unescaped ({{- }}) since the toast renders its message as
-        // text: i18next's HTML escaping would only turn the `entityName/sector` slash into a
-        // literal `&#x2F;`.
-        toastService.showErrorTitleAndMessage(
-            t("ws.sync-hash-check-failed-title"),
-            t("ws.sync-hash-check-failed", { sectors: (msg.sectors ?? []).join(", ") }),
-            50 * 60000
-        );
+        showSyncStopped(msg.sectors);
     } else if (messageType === "blob-download") {
         if (msg.outcome === "downloaded") {
             await frocaUpdater.processDownloadedBlob(msg.blobId);
@@ -148,6 +141,10 @@ export async function dispatchMessage(message: WebSocketMessage) {
         toastService.showError(t("ws.consistency-checks-failed"), 50 * 60000);
     } else if (messageType === "api-log-messages") {
         appContext.triggerEvent("apiLogMessages", { noteId: msg.noteId, messages: msg.messages });
+    } else if (messageType === "reminder-status-changed") {
+        appContext.triggerEvent("reminderStatusChanged", { noteIds: msg.noteIds });
+    } else if (messageType === "reminder-list-changed") {
+        appContext.triggerEvent("reminderListChanged", { revision: msg.revision });
     } else if (messageType === "toast") {
         toastService.showMessage(msg.message, msg.timeout);
     } else if (messageType === "unhandled-error") {
@@ -255,6 +252,9 @@ async function handleWebSocketMessage(event: MessageEvent<string>) {
             for (const listener of reconnectListeners) {
                 listener();
             }
+            // The `reminder-status-changed` messages sent meanwhile are lost.
+            appContext.triggerEvent("reminderStatusChanged", { noteIds: null });
+            appContext.triggerEvent("reminderListChanged", {});
         }
         wasConnectionAdmitted = true;
     }
@@ -383,6 +383,15 @@ async function renewRefusedToken() {
     ws = connectWebSocket();
 }
 
+/**
+ * Closes the socket of the page that logs out. The backend asks the pages of the session to reload,
+ * which would cancel the navigation to the logout route.
+ */
+function closeForLogout() {
+    isLoggingOut = true;
+    ws?.close();
+}
+
 function showLostConnectionToast() {
     toastService.showPersistent({
         id: "lost-websocket-connection",
@@ -431,7 +440,7 @@ async function sendPing() {
         if (unansweredPingSince === null) {
             unansweredPingSince = now;
         }
-        const isReconnectHeld = isRenewingCsrfToken || areLiveUpdatesRefused;
+        const isReconnectHeld = isRenewingCsrfToken || areLiveUpdatesRefused || isLoggingOut;
         if ((ws.readyState === ws.CLOSED || ws.readyState === ws.CLOSING) && !isReconnectHeld) {
             console.log(utils.now(), "WS closed or closing, trying to reconnect");
 
@@ -486,6 +495,7 @@ export function throwError(message: string) {
 
 export default {
     logError,
+    closeForLogout,
     subscribeToMessages,
     waitForMaxKnownEntityChangeId,
     reloadFroca,

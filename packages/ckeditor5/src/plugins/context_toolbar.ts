@@ -1,5 +1,5 @@
 import {
-    ButtonView, ContextualBalloon, DropdownView, IconBulletedList, IconCodeBlock, IconImage, IconLink,
+    ButtonView, ContextualBalloon, DropdownView, IconBulletedList, IconImage, IconLink,
     IconNumberedList, IconPreviousArrow, IconTable, IconTodoList,
     IconThreeVerticalDots, IconView, LinkUI, Plugin, ToolbarSeparatorView, ToolbarView, View, WidgetToolbarRepository
 } from "ckeditor5";
@@ -17,7 +17,6 @@ const TOOLBAR_ICONS: Record<string, string> = {
     table: IconTable,
     tableContent: IconTable,
     image: IconImage,
-    codeblock: IconCodeBlock,
     admonition: admonitionIcon,
     link: IconLink,
     linkEmbed: IconLink,
@@ -51,7 +50,7 @@ interface ContextToolbarSource {
 }
 
 /**
- * Moves the toolbars of `WidgetToolbarRepository` (table, image, code block, …) and the link
+ * Moves the toolbars of `WidgetToolbarRepository` (table, image, embed, …) and the link
  * toolbar of `LinkUI` out of their balloons into a toolbar the host application places, as
  * {@link TextFormattingToolbar} does for text formatting. Applies only to an editor whose toolbar
  * holds the `contextToolbar` button.
@@ -313,7 +312,6 @@ function getToolbarName(editor: Editor, source: ContextToolbarSource | null) {
         case "table":
         case "tableContent": return t("Table");
         case "image": return t("Image");
-        case "codeblock": return t("Code block");
         case "inlineCode": return t("Code");
         case "admonition": return t("Admonition");
         case "tabs": return t("Tabs");

@@ -309,6 +309,7 @@ function backfillVirtualTargetRelations() {
 
 function reload(reason: string) {
     load();
+    eventService.emit(eventService.BECCA_RELOADED);
 
     ws.reloadFroca(reason || "becca reloaded");
 }

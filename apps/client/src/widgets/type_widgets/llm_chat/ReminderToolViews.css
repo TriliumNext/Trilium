@@ -3,6 +3,12 @@
 }
 
 .llm-chat-reminder-card {
+    .ext-badge {
+        display: inline-flex;
+        margin-inline-start: 0.5rem;
+        vertical-align: middle;
+    }
+
     .llm-chat-reminder-outlook {
         color: var(--llm-chat-reminder-note-color);
 

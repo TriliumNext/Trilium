@@ -61,6 +61,19 @@ describe("open service", () => {
         });
     });
 
+    describe("openUrlExternally", () => {
+        it("opens no address that would run script in the app", () => {
+            open.openUrlExternally("https://example.com/");
+            open.openUrlExternally("javascript:alert(1)");
+            expect(window.open).toHaveBeenCalledExactlyOnceWith(
+                "https://example.com/", "_blank", "noopener,noreferrer");
+
+            const shell = installElectronApi();
+            open.openUrlExternally("javascript:alert(1)");
+            expect(shell.openExternal).not.toHaveBeenCalled();
+        });
+    });
+
     describe("download", () => {
         it("uses electronApi.shell.downloadURL when running under Electron", () => {
             const shell = installElectronApi();

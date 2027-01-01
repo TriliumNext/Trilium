@@ -74,8 +74,11 @@ describe("plain-text paste on Electron", () => {
         vi.restoreAllMocks();
     });
 
-    /** An editable root with a text editor on it, holding the selection. */
-    function textEditor() {
+    /**
+     * An editable root with a text editor on it, holding the selection. Without `noteId`, the
+     * editor holds no note, as in a handwriting text box or the attribute editor.
+     */
+    function textEditor(noteId: string | null = "note1") {
         const root = document.createElement("div");
         root.setAttribute("contenteditable", "true");
         root.tabIndex = 0;
@@ -89,7 +92,7 @@ describe("plain-text paste on Electron", () => {
             isReadOnly: false
         };
         Object.assign(root, { ckeditorInstance: editor });
-        setEditorNoteId(editor, "note1");
+        if (noteId) setEditorNoteId(editor, noteId);
         vi.spyOn(window, "getSelection").mockReturnValue({
             anchorNode: root,
             rangeCount: 1,
@@ -172,6 +175,21 @@ describe("plain-text paste on Electron", () => {
         expect(pressPasteAsPlainText(input).defaultPrevented).toBe(false);
         expect(pressPasteAsPlainText(readOnly).defaultPrevented).toBe(false);
         expect(readText).toHaveBeenCalledTimes(1);
+    });
+
+    it("pastes into a text editor that holds no note through its clipboard pipeline", async () => {
+        const { root, editor } = textEditor(null);
+
+        expect(pressPasteAsPlainText(root).defaultPrevented).toBe(true);
+        await vi.waitFor(() =>
+            expect(editor.pasteTarget.paste).toHaveBeenCalledWith("", FILE_PATH));
+
+        editor.pasteTarget.paste.mockClear();
+        (await plainTextRow(root))();
+        await vi.waitFor(() =>
+            expect(editor.pasteTarget.paste).toHaveBeenCalledWith("", FILE_PATH));
+        expect(webContentsAction).not.toHaveBeenCalled();
+        expect(execCommand).not.toHaveBeenCalled();
     });
 
     it("pastes from the context menu the same way, or through Chromium in a field", async () => {

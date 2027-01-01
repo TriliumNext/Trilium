@@ -73,6 +73,18 @@ describe("Toast rendering", () => {
         expect(el.querySelector(".toast.no-title .toast-body")?.className).not.toContain("monospace");
     });
 
+    it("takes its icon as a boxicons name or as a list of classes", () => {
+        const el = renderToasts([
+            { id: "name", icon: "trash", message: "Deleted" },
+            { id: "classes", icon: "tn-icon tn-brand tn-brand-github", message: "Pushed" }
+        ]);
+
+        const [ name, classes ] = el.querySelectorAll(".toast-icon .tn-icon");
+        expect(new Set(name?.classList)).toEqual(new Set([ "bx", "bx-trash", "tn-icon" ]));
+        expect(new Set(classes?.classList))
+            .toEqual(new Set([ "tn-icon", "tn-brand", "tn-brand-github" ]));
+    });
+
     it("applies the monospace class in the no-title layout too", () => {
         const el = renderToasts([ { id: "mono", icon: "bx bx-x", message: "raw error", messageMonospace: true } ]);
 
@@ -90,6 +102,7 @@ describe("Toast rendering", () => {
         } ]);
         const toast = el.querySelector<HTMLElement>(".toast");
         expect(toast?.classList).toContain("clickable");
+        expect(toast?.classList).toContain("has-buttons");
         expect(toast?.tabIndex).toBe(0);
 
         el.querySelector<HTMLButtonElement>(".toast-buttons button")?.click();
@@ -111,6 +124,7 @@ describe("Toast rendering", () => {
         const toast = el.querySelector<HTMLElement>(".toast");
         expect(toast?.classList).toContain("not-dismissible");
         expect(toast?.classList).toContain("wide");
+        expect(toast?.classList).not.toContain("has-buttons");
         expect(toast?.querySelector(".btn-close")).toBeNull();
 
         toast?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));

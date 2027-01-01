@@ -124,11 +124,11 @@ This is a transient notification: it shows an operation while it runs, and it is
 | --- | --- |
 | `title` | The title. It can be left out when `noteId` is set: the title of the note shows instead. |
 | `description` | A longer text under the title. |
-| `icon` | An icon class, such as `bx bx-calendar`. By default, the icon of the category. |
+| `icon` | An icon class, such as `bx bx-calendar`. By default, the icon of the note when `noteId` or `link` is set, and the icon of the category otherwise. |
 | `noteId` | The note the notification is about. A click opens it. |
 | `link` | A place inside a note, as an internal link such as `#root/abc123?block=xyz`. Use it instead of `noteId`. |
 | `attentionLevel` | `low`, `medium` (the default) or `high`. |
-| `category` | `general` (the default), `reminder`, `security` or `softwareUpdate`. The user can turn off each category. |
+| `category` | `general` (the default), `reminder` or `security`. The user can turn off each category. |
 | `type` | `standard` (the default) or `persistent`, which stays until its handler removes it. |
 | `actions` | Up to five buttons, each with an `id`, a `caption` and an optional `icon`. |
 | `handler` | The name of the handler that runs the buttons. |
@@ -142,6 +142,8 @@ The attention level decides how loud a notification is:
 *   `low`: it only counts on the bell.
 *   `medium`: a toast for 10 seconds, and a sound.
 *   `high`: a toast with no timer, which closes when the user closes it or reads the notification, a sound, and the enabled <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a> forward it.
+
+The channels also forward a persistent notification of the `reminder` category, whatever its attention level.
 
 The user's settings come first: _Silent_ pauses toasts and sounds, and _Sound alerts_ turns the sound off. Generally, keep `high` for what really needs attention, since it can reach the user's phone.
 
@@ -199,6 +201,7 @@ In the list, the notification links to the script note that raised it. Backend s
 *   A handler runs for every notification that names it, including the notifications raised by other scripts or by other programs. Before a handler changes a note, it is recommended to check `notification.producer`. It is `script:` followed by the ID of the note of a backend script, `client` for a frontend script, or `etapi:` followed by the ID of an ETAPI token.
 *   If the handler throws an error, the notification stays as it was, a toast says that the action failed, and the error is in the browser console.
 *   If the notification changed while the handler ran, for example on another device, a returned update is dropped. A returned dismissal removes only the notification the handler received, not one raised again in the meantime.
+*   In the desktop application, [system notifications](../Basic%20Concepts%20and%20Features/Notifications.md) show the buttons too, once a Trilium window has registered the handler. Pressing one opens Trilium and runs the handler in that window, as pressing the button in the list does. A button without a caption, as on a notification about a protected note, appears only in the list.
 
 ## Manipulating notes
 
@@ -409,7 +412,7 @@ api.notifications.create({ title: "The report is ready" })
 
 ## Writing a channel script
 
-A channel script forwards high-priority notifications to a place of your choice. It is a JavaScript note with the `#notificationChannel` label, which the user enables in the settings (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a>).
+A channel script forwards high-priority notifications and reminders to a place of your choice. It is a JavaScript note with the `#notificationChannel` label, which the user enables in the settings (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a>).
 
 Trilium runs the script once for each notification it forwards, with three extra fields in `api`:
 

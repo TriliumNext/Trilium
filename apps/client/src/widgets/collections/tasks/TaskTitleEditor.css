@@ -1,0 +1,25 @@
+.tasks-view .task-item {
+    .task-title-editor.form-control {
+        flex: 1;
+        width: calc(100% + 2px);
+        min-width: 0;
+        height: auto;
+        min-height: 0;
+        margin-inline-start: -2px;
+        padding: 0 2px;
+        border: none;
+        outline-width: 2px;
+        font: inherit;
+    }
+
+    &.renaming .task-item-title {
+        display: none;
+    }
+
+    @media (max-width: 991px) {
+        .task-title-editor.form-control {
+            grid-row: 1;
+            grid-column: 3;
+        }
+    }
+}

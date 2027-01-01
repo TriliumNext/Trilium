@@ -104,6 +104,39 @@ export function useKeyboardShortcuts(
     }, [ scope, containerRef, parentComponent, ntxId ]);
 }
 
+/**
+ * Runs `handler` on a shortcut of `actionName` pressed inside `containerRef`. An embed in a text
+ * note keeps its keys from the note and from the window, where the shortcuts listen.
+ */
+export function useElementShortcut(
+    containerRef: RefObject<HTMLElement | null>,
+    actionName: KeyboardActionNames,
+    handler: () => void
+) {
+    const handlerRef = useRef(handler);
+    handlerRef.current = handler;
+
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container) return;
+
+        let bindings: ShortcutBinding[] = [];
+        let isDisposed = false;
+        void keyboard_actions.getAction(actionName, true).then((action) => {
+            if (isDisposed) return;
+            bindings = (action?.effectiveShortcuts ?? []).flatMap((shortcut) =>
+                shortcuts.bindElShortcut($(container), shortcut, () => handlerRef.current()) ?? []);
+        });
+
+        return () => {
+            isDisposed = true;
+            for (const binding of bindings) {
+                removeIndividualBinding(binding);
+            }
+        };
+    }, [ containerRef, actionName ]);
+}
+
 /** Marks a container whose `useFindShortcut()` has an explicit note context. */
 const FIND_NTX_ID_ATTR = "data-find-ntx-id";
 
@@ -116,32 +149,20 @@ const FIND_NTX_ID_ATTR = "data-find-ntx-id";
 export function useFindShortcut(containerRef: RefObject<HTMLElement | null>, ntxId?: string) {
     useEffect(() => {
         const container = containerRef.current;
-        if (!container) return;
+        if (!container || !ntxId) return;
 
-        if (ntxId) container.setAttribute(FIND_NTX_ID_ATTR, ntxId);
-        let bindings: ShortcutBinding[] = [];
-        let isDisposed = false;
-        void keyboard_actions.getAction("findInText", true).then((action) => {
-            if (isDisposed) return;
-            bindings = (action?.effectiveShortcuts ?? []).flatMap((shortcut) =>
-                shortcuts.bindElShortcut($(container), shortcut, () => {
-                    const scope = container.closest(`[${FIND_NTX_ID_ATTR}], [data-ntx-id]`);
-                    const contextId = ntxId
-                        ?? scope?.getAttribute(FIND_NTX_ID_ATTR)
-                        ?? scope?.getAttribute("data-ntx-id")
-                        ?? undefined;
-                    void appContext.triggerCommand("findInText", { ntxId: contextId });
-                }) ?? []);
-        });
-
-        return () => {
-            isDisposed = true;
-            if (ntxId) container.removeAttribute(FIND_NTX_ID_ATTR);
-            for (const binding of bindings) {
-                removeIndividualBinding(binding);
-            }
-        };
+        container.setAttribute(FIND_NTX_ID_ATTR, ntxId);
+        return () => container.removeAttribute(FIND_NTX_ID_ATTR);
     }, [ containerRef, ntxId ]);
+
+    useElementShortcut(containerRef, "findInText", () => {
+        const scope = containerRef.current?.closest(`[${FIND_NTX_ID_ATTR}], [data-ntx-id]`);
+        const contextId = ntxId
+            ?? scope?.getAttribute(FIND_NTX_ID_ATTR)
+            ?? scope?.getAttribute("data-ntx-id")
+            ?? undefined;
+        void appContext.triggerCommand("findInText", { ntxId: contextId });
+    });
 }
 
 /**

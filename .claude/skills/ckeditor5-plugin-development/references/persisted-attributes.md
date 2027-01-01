@@ -98,6 +98,11 @@ Even when dropped on markdown export, the attribute must still survive the **HTM
 
 **Whichever you choose, add both an export test (`export/markdown.spec.ts`) and an import test (`import/markdown.spec.ts` or `import/single.spec.ts`).** If your attribute also renders outside the editor, extend `markdown_renderer.ts`/`.spec.ts` in `@triliumnext/commons` too. Coverage of these core specs goes through the server suite — see the **analyzing-coverage** and **writing-unit-tests** skills.
 
+**Then document the attribute and the decision, in the same PR.** This is a mandatory acceptance criterion, because other programs read the saved HTML from the database and from exported ZIPs. Two guides of the Developer Guide describe it:
+
+- **The database format guide** explains every element and attribute of the HTML, on the pages _Text notes_ and _Links and embeds_. Describe the values of the attribute and what they mean, and name the version since which it exists: see the [index of the database guide](../../evolving-the-data-model/references/database-format-guide.md).
+- **The ZIP export format guide** says what Markdown keeps and loses (_Note content_) and what Safe import keeps (_Importing an archive_): see the [index of the ZIP guide](../../managing-exporters/references/zip-export-format-guide.md).
+
 ## Step 4 — editing-only visuals scoped to the editing view
 
 Any hide/show or decorative behaviour must be **CSS scoped to the editing view**, imported at the top of the plugin (`collapsible_list_items.ts:1`):

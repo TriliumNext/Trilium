@@ -73,7 +73,6 @@
     "you_can_also_open": ", se poate deschide și "
   },
   "attachment_detail_2": {
-    "link_copied": "O legătură către atașament a fost copiată în clipboard.",
     "unrecognized_role": "Rol atașament necunoscut: „{{role}}”.",
     "deletion_badge": "Se șterge în {{time}}",
     "deletion_badge_soon": "Se șterge în curând",
@@ -626,8 +625,6 @@
   "code_mime_types": {
     "title": "Tipuri MIME disponibile în meniul derulant",
     "tooltip_syntax_highlighting": "Evidențiere de sintaxă",
-    "tooltip_code_block_syntax": "Blocuri de cod în notițe text",
-    "tooltip_code_note_syntax": "Notițe de tip cod",
     "trilium_log": "Log Trilium"
   },
   "confirm": {
@@ -737,7 +734,6 @@
   },
   "editable_text": {
     "placeholder": "Scrieți conținutul notiței aici...",
-    "auto-detect-language": "Automat",
     "editor_crashed_details_button": "Mai multe detalii...",
     "editor_crashed_details_intro": "Dacă întâmpinați frecvent această eroare, considerați să o raportați pe GitHub copiând informația de mai jos.",
     "editor_crashed_details_title": "Informații tehnice",
@@ -780,27 +776,13 @@
     "close": "Închide",
     "export": "Exportă",
     "export_finished_successfully": "Export finalizat cu succes.",
-    "export_note_title": "Exportă notița",
     "export_type_single": "Doar această notiță fără descendenții ei",
     "export_type_subtree": "Această notiță și toți descendenții ei",
     "format_pdf": "PDF - cu scopul de printare sau partajare.",
-    "what_to_export": "Ce se exportă",
-    "format": "Format",
     "format_html_name": "HTML",
-    "format_html_description": "Păstrează toată formatarea",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Păstrează majoritatea formatării",
     "format_opml_name": "OPML",
-    "format_opml_description": "Format de schiță cu conținut HTML",
     "format_share_name": "HTML pentru web",
-    "format_share_description": "Site static publicabil, folosind tema pentru notițe partajate",
-    "recommended": "Recomandat",
-    "result_subtree_html": "O arhivă ZIP în care notițele text sunt salvate ca HTML. Codul, imaginile și celelalte fișiere își păstrează formatul original.",
-    "result_subtree_markdown": "O arhivă ZIP în care notițele text sunt salvate ca Markdown. Codul, imaginile și celelalte fișiere își păstrează formatul original.",
-    "result_share": "O arhivă ZIP care conține un site web static publicabil, ce folosește tema pentru notițe partajate.",
-    "result_opml": "Un singur fișier de schiță OPML. Titlurile și textul notițelor sunt incluse; imaginile, fișierele de cod și atașamentele nu sunt.",
-    "result_single_html": "Un singur fișier HTML. Imaginile și atașamentele sunt încorporate în el.",
-    "result_single_markdown": "Un singur fișier Markdown (.md).",
     "preparing_export": "Se pregătește exportul…",
     "export_in_progress_with_total": "S-au exportat {{progressCount}} notițe din {{totalCount}}"
   },
@@ -872,8 +854,6 @@
     "zoom_out": "Micșorează",
     "show-cheatsheet": "Afișează ghidul rapid",
     "toggle-zen-mode": "Mod zen",
-    "new-version-available": "Actualizare nouă disponibilă",
-    "download-update": "Obțineți versiunea {{latestVersion}}",
     "search_notes": "Caută notițe",
     "show_deleted_notes": "Afișează notițele șterse"
   },
@@ -1111,15 +1091,9 @@
     "enabled": "activată",
     "title": "Bară de titlu nativă (necesită repornirea aplicației)"
   },
-  "network_connections": {
-    "check_for_updates": "Verifică automat pentru actualizări",
-    "network_connections_title": "Conexiuni la rețea",
-    "check_for_updates_description": "Verifică versiunile noi pe GitHub și afișează o notificare în meniul global când sunt disponibile."
-  },
   "note_actions": {
     "convert_into_attachment": "Convertește în atașament",
     "delete_note": "Șterge notița",
-    "export_note": "Exportă notița",
     "import_files": "Importă fișiere",
     "note_attachments": "Atașamente notițe",
     "note_source": "Sursa notiței",
@@ -1136,9 +1110,6 @@
     "print_pdf": "Exportare ca PDF...",
     "open_note_on_server": "Deschide notița pe server",
     "view_revisions": "Revizii ale notițelor...",
-    "export_as_image": "Exportează ca imagine",
-    "export_as_image_png": "PNG (bitmap)",
-    "export_as_image_svg": "SVG (vectorial)",
     "note_map": "Harta notițelor",
     "word_wrap": "Încadrare text",
     "word_wrap_auto": "Automat",
@@ -1205,9 +1176,6 @@
   "note_type_chooser": {
     "modal_title": "Selectați tipul notiței",
     "templates": "Șabloane"
-  },
-  "onclick_button": {
-    "no_click_handler": "Butonul „{{componentId}}” nu are nicio acțiune la clic definită"
   },
   "options_widget": {
     "options_change_saved": "Schimbarea opțiunilor a fost înregistrată.",
@@ -1292,7 +1260,6 @@
     "enter_password_instruction": "Afișarea notițelor protejate necesită introducerea parolei:",
     "start_session_button": "Deschide sesiunea protejată",
     "started": "Sesiunea protejată este activă.",
-    "wrong_password": "Parolă greșită.",
     "protecting-finished-successfully": "Protejarea a avut succes.",
     "protecting-in-progress": "Protejare în curs: {{count}}",
     "unprotecting-finished-successfully": "Deprotejarea a avut succes.",
@@ -1541,7 +1508,6 @@
     "modern_themes": "Modernă",
     "legacy_themes": "Veche",
     "custom_themes": "Personalizate",
-    "recommended": "Recomandat",
     "color_scheme": "Schemă de culori",
     "color_scheme_system": "Sistem",
     "color_scheme_light": "Luminoasă",
@@ -1590,9 +1556,6 @@
     "close_to_tray": "Închide în tray",
     "close_to_tray_description": "Când închideți fereastra, Trilium rămâne pornit în tray-ul de sistem, în loc să se oprească. Necesită activarea pictogramei din tray."
   },
-  "update_available": {
-    "update_available": "Actualizare disponibilă"
-  },
   "update_label_value": {
     "label_name_placeholder": "denumirea etichetei",
     "label_name_title": "Sunt permise doar caractere alfanumerice, underline și două puncte.",
@@ -1638,12 +1601,6 @@
   "zpetne_odkazy": {
     "no_backlinks": "Nicio notiță nu are legături către aceasta."
   },
-  "note-map": {
-    "button-link-map_one": "Harta legăturilor",
-    "button-link-map_few": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Harta ierarhiei"
-  },
   "tree-context-menu": {
     "advanced": "Opțiuni avansate",
     "apply-bulk-actions": "Aplică acțiuni în masă",
@@ -1656,7 +1613,6 @@
     "duplicate": "Dublifică",
     "edit-branch-prefix": "Editează prefixul ramurii",
     "expand-subtree": "Expandează subnotițele",
-    "export": "Exportă",
     "import-into-note": "Importă în notiță",
     "insert-child-note": "Inserează subnotiță",
     "insert-note-after": "Inserează după notiță",
@@ -1937,15 +1893,10 @@
     "reset": "Resetează"
   },
   "highlighting": {
-    "color-scheme": "Temă de culori",
-    "description": "Controlează evidențierea de sintaxă pentru blocurile de cod în interiorul notițelor text, notițele de tip cod nu vor fi afectate de aceste setări.",
     "title": "Blocuri de cod"
   },
   "code_block": {
     "word_wrapping": "Încadrare text",
-    "theme_none": "Fără evidențiere de sintaxă",
-    "theme_group_dark": "Teme întunecate",
-    "theme_group_light": "Teme luminoase",
     "copy_title": "Copiază în clipboard",
     "click_to_copy": "Clic pentru a copia",
     "tab_width": "Lățimea tab-ului",
@@ -2277,8 +2228,6 @@
   },
   "command_palette": {
     "tree-action-name": "Listă de notițe: {{name}}",
-    "export_note_title": "Exportă notița",
-    "export_note_description": "Exportă notița curentă",
     "show_attachments_title": "Afișează atașamentele",
     "show_attachments_description": "Vedeți lista de atașamente corespunzătoare notiței",
     "search_notes_title": "Căutare notițe",
@@ -3074,8 +3023,6 @@
   },
   "spreadsheet": {
     "read-only": "Această notiță este doar pentru citire.",
-    "export-xlsx": "Exportă în Excel (.xlsx)",
-    "export-csv": "Exportă în CSV (.csv)",
     "export-failed": "Exportarea foii de calcul în Excel nu a reușit.",
     "export-csv-failed": "Exportarea foii de calcul în CSV nu a reușit."
   },
@@ -3142,8 +3089,6 @@
       "insert-an-empty-mermaid-diagram": "Inserează o diagramă Mermaid goală",
       "insert-date-time": "Inserează data/ora",
       "insert-footnote-0": "Inserează nota de subsol %0",
-      "insert-paragraph-after-code-block": "Inserează un paragraf după blocul de cod",
-      "insert-paragraph-before-code-block": "Inserează un paragraf înainte de blocul de cod",
       "insert-text-snippet": "Inserează fragment de text",
       "internal-link": "Legătură internă",
       "justify-text-alignment": "Aliniază textul stânga-dreapta",
@@ -3198,7 +3143,6 @@
       "undefined-name": "identificator nedefinit",
       "invalid-name": "identificator invalid",
       "duplicate-name": "identificator duplicat",
-      "missing-title": "titlu lipsă",
       "missing-icon": "pictogramă lipsă",
       "invalid-symbol": "simbolul markdown trebuie să fie un singur caracter, cu excepția „[”, „ ”, „X” și „]”",
       "duplicate-symbol": "simbol markdown duplicat"

@@ -18,6 +18,8 @@ interface SavingOpts {
     utcDateModified?: string;
     /** {@link REMINDER_WRITE} for a save of the reminder code. */
     writer?: typeof REMINDER_WRITE;
+    /** The row that the database holds, which `save()` gives `beforeSaving()`. */
+    storedRow?: StoredAttributeRow | null;
 }
 
 /**
@@ -47,6 +49,9 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     normalizedName!: string;
     /** Pre-normalized (lowercase, diacritics removed) value for search. */
     normalizedValue!: string;
+
+    /** Whether {@link detachUnsaved} removed this attribute from `becca` after a failed save. */
+    private isDetached = false;
 
     constructor(row?: AttributeRow) {
         super();
@@ -197,34 +202,77 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     /**
-     * Saves the row, and in the same transaction records a removal that switches reminders on.
-     * The reminder service gets the stored row and the new one.
+     * Saves the row, and in the same transaction records a removal that switches reminders on, and
+     * before the row the closings of tasks that it ends. The reminder service gets the stored row
+     * and the new one.
      *
      * @throws for a label of the reminder service, unless `opts.writer` is {@link REMINDER_WRITE}.
      */
     override save(opts: SavingOpts = {}): this {
         const before = this.attributeId ? readStoredRow(this.attributeId) : null;
-        const isServiceLabel = isReminderServiceLabel(this.name ?? "")
-            || (!!before && isReminderServiceLabel(before.name));
-        if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
-            throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
-                + "only the reminder code writes it.");
+        if (this.isDetached) {
+            this.isDetached = false;
+            this.init();
         }
 
-        getSql().transactional(() => {
-            super.save(opts);
-            const after = this.getPojo();
-            reminderHooks.recordRemoval({
-                before, after, removedAt: this.getUtcDateChanged(), deleteId: null
+        try {
+            const isServiceLabel = isReminderServiceLabel(this.name ?? "")
+                || (!!before && isReminderServiceLabel(before.name));
+            if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
+                throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
+                    + "only the reminder code writes it.");
+            }
+
+            getSql().transactional(() => {
+                super.save({ ...opts, storedRow: before });
+                const after = this.getPojo();
+                reminderHooks.recordRemoval({
+                    before, after, removedAt: this.getUtcDateChanged(), deleteId: null
+                });
+                reminderHooks.takeAttributeWrite(before, after);
             });
-            reminderHooks.takeAttributeWrite(before, after);
-        });
+        } catch (e) {
+            // A virtual attribute has no row either, but it belongs in `becca`.
+            if (!before && !this.isVirtual) {
+                this.detachUnsaved();
+            }
+            throw e;
+        }
         return this;
     }
 
     /**
-     * Deletes the row, and in its transaction records a removal that switches reminders on. The
-     * reminder service gets the stored row.
+     * Removes an attribute without a stored row from `becca`, where `init()` registered it, after
+     * its save fails, so that `BNote.deleteNote()` does not try to delete it. The next `save()`
+     * calls `init()` again.
+     */
+    private detachUnsaved() {
+        const note = this.becca.notes[this.noteId];
+        if (!note?.ownedAttributes.includes(this)) {
+            return;
+        }
+
+        note.invalidateThisCache();
+        note.ownedAttributes = note.ownedAttributes.filter((attr) => attr !== this);
+
+        const targetNote = this.targetNote;
+        if (targetNote) {
+            targetNote.targetRelations = targetNote.targetRelations.filter((attr) => attr !== this);
+        }
+
+        // `beforeSaving()` can sanitize the name after `init()` indexed the attribute under it.
+        for (const attributes of Object.values(this.becca.attributeIndex)) {
+            attributes.delete(this);
+        }
+        if (this.becca.attributes[this.attributeId] === this) {
+            delete this.becca.attributes[this.attributeId];
+        }
+        this.isDetached = true;
+    }
+
+    /**
+     * Deletes the row, and in its transaction records a removal that switches reminders on, and the
+     * closings of tasks that it ends. The reminder service gets the stored row.
      */
     override markAsDeleted(deleteId: string | null = null) {
         // A record on a note that is being deleted would outlive the note.
@@ -235,6 +283,9 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
         const before = readStoredRow(this.attributeId);
         getSql().transactional(() => {
+            reminderHooks.recordStateChange({
+                attributes: [ { before, after: null } ], changedAt: undefined
+            });
             super.markAsDeleted(deleteId);
             reminderHooks.recordRemoval({
                 before, after: null, removedAt: this.getUtcDateChanged(), deleteId
@@ -284,6 +335,10 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         this.normalizedValue = normalize(this.value);
 
         this.becca.attributes[this.attributeId] = this;
+        reminderHooks.recordStateChange({
+            attributes: [ { before: opts.storedRow ?? null, after: this.getPojo() } ],
+            changedAt: this.utcDateModified
+        });
     }
 
     getPojo() {

@@ -79,6 +79,9 @@ The rest of the menu lists its options one per row:
     *   Opens the [import](../../Import%20%26%20Export.md) dialog and places the imported notes as child notes of the selected one.
 *   **Export**
     *   Lists the [export](../../Import%20%26%20Export.md) formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. Selecting one starts the export. On a code note without children, **Download** takes the place of **Export** and saves the note as a file.
+*   **Reminders**
+    *   _Set reminder…_ opens the reminders of the note in a dialog, where they can be added, changed and removed. See <a class="reference-link" href="../../Notifications/Reminders.md">Reminders</a>.
+    *   _Reminders in subtree_ opens the <a class="reference-link" href="../../Notifications/Reminder%20list.md">Reminder list</a> in a new tab, with only the reminders of this note and its descendants. It is not available for a saved search.
 *   **Search in subtree**
     *   Opens a full <a class="reference-link" href="../../Navigation/Search.md">Search</a> with it preconfigured to only look into this note and its descendants (the _Ancestor_ field).
 
@@ -92,6 +95,8 @@ To access these options, first look for the _Advanced_ option at the bottom of t
 
 *   **Apply bulk actions…**
     *   Opens the <a class="reference-link" href="../../../Advanced%20Usage/Bulk%20Actions.md">Bulk Actions</a> dialog, to apply actions such as adding labels or moving notes to multiple notes at once (see <a class="reference-link" href="Multiple%20selection.md">Multiple selection</a>).
+*   **Create shortcut on desktop…** (desktop application only)
+    *   Puts a shortcut to the note on the desktop of the computer. See _Desktop shortcuts_ in <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.
 *   **Edit branch prefix…**
     *   Opens a dialog to assign a name to be able to distinguish [clones](../../Notes/Cloning%20Notes.md), see <a class="reference-link" href="../../Notes/Cloning%20Notes/Branch%20prefix.md">Branch prefix</a> for more information.
 *   **Convert to attachment…**
@@ -105,7 +110,9 @@ To access these options, first look for the _Advanced_ option at the bottom of t
     *   Opens a dialog to sort all the child notes of the selected note.
     *   The sorting is done only once, there is an automatic sorting mechanism as well that can be set using <a class="reference-link" href="../../../Advanced%20Usage/Attributes.md">Attributes</a>.
     *   See <a class="reference-link" href="../../Notes/Sorting%20Notes.md">Sorting Notes</a> for more information.
-*   **Copy note path to clipboard**
+*   **Copy link to note**
+    *   Copies a link to the note that another application can open: an app link in the desktop application, and the address of the note in a browser. See <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.
+*   **Copy note path**
     *   Copies a URL fragment representing the full path to this branch for a note, such as `#root/Hb2E70L7HPuf/4sRFgMZhYFts/2IVuShedRJ3U/LJVMvKXOFv7n`.
     *   The URL to manually create <a class="reference-link" href="../../../Note%20Types/Text/Links.md">Links</a> within notes, or for note <a class="reference-link" href="../../Navigation">Navigation</a>.
 *   **Recent changes in subtree**

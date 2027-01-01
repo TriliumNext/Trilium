@@ -194,7 +194,22 @@ async function createLink(notePath: string | undefined, options: CreateLinkOptio
  */
 const NO_LINK_NAVIGATION_SELECTOR = ".no-link-navigation";
 
+/** The clicks passed to {@link claimLinkClick}. */
+const claimedClicks = new WeakSet<Event>();
+
+/**
+ * Keeps {@link goToLink} from following the link under a click that its host answers itself. The
+ * click still bubbles, as the split around the host activates on it.
+ */
+export function claimLinkClick(evt: MouseEvent) {
+    evt.preventDefault();
+    claimedClicks.add(evt);
+}
+
 function goToLink(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDownEvent) {
+    const nativeEvent = "originalEvent" in evt ? evt.originalEvent : evt;
+    if (nativeEvent && claimedClicks.has(nativeEvent as Event)) return true;
+
     const $target = $(evt.target as any);
     if ($target.closest(NO_LINK_NAVIGATION_SELECTOR).length) {
         return false;
@@ -292,7 +307,7 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
         if (openInNewTab || openInNewWindow || isFollowClick
             || (isLeftClick && (isLinkToolbarPreview || !isInEditedContent))) {
             if (hrefLink.toLowerCase().startsWith("http") || hrefLink.startsWith("api/")) {
-                window.open(hrefLink, "_blank");
+                window.open(hrefLink, "_blank", "noopener,noreferrer");
             } else if (ALLOWED_PROTOCOLS.some((protocol) => hrefLink.toLowerCase().startsWith(`${protocol}:`))) {
                 // Enable protocols supported by CKEditor 5 to be clickable.
                 if (window.electronApi) {
@@ -313,7 +328,7 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
                         window.electronApi.shell.openExternal(hrefLink);
                     }
                 } else {
-                    window.open(hrefLink, "_blank");
+                    window.open(hrefLink, "_blank", "noopener,noreferrer");
                 }
             }
         }

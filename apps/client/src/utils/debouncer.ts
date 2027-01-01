@@ -20,6 +20,15 @@ export default class Debouncer<T> {
         this.timeoutId = setTimeout(this.reportUpdate.bind(this), this.debounceInterval);
     }
 
+    /** Drops the value waiting to be reported, which neither the timer nor `destroy()` reports. */
+    cancel() {
+        if (this.timeoutId !== null) {
+            clearTimeout(this.timeoutId);
+            this.timeoutId = null;
+        }
+        this.lastValue = undefined;
+    }
+
     destroy() {
         if (this.timeoutId !== null) {
             this.reportUpdate();

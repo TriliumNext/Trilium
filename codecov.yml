@@ -77,9 +77,13 @@ flags:
     carryforward: true
 
 ignore:
+  - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/LocalNetworkPlugin.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/MainActivity.java
+  - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/StylusButtonPlugin.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/TriliumRequestBridge.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/TriliumWebViewClient.java
+  - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/boox/BooxInkPlugin.java
+  - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/boox/OnyxFirmware.java
 
 comment:
   layout: "condensed_header, condensed_files, condensed_footer"
