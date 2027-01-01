@@ -57,6 +57,13 @@ export const WEBVIEW_SESSION_PARTITION = "persist:webview";
 // sync. Other platforms default to 0 (no limit). See `syncMaxBlobContentSize`.
 export const MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE = 20 * 1024 * 1024;
 
+/**
+ * The error of a sync request that Android 17 blocks, as the app does not have the permission for
+ * the local network. The setup page recognizes it to explain what to do.
+ */
+export const LOCAL_NETWORK_BLOCKED_ERROR =
+    "Android blocks the connection to the local network, as Trilium does not have the \"Nearby devices\" permission.";
+
 // Attribute carrying the original internal image reference (`api/images/<noteId>/…`) alongside the
 // embedded `data:` URI Trilium writes to the clipboard when note content is copied out. External
 // applications read `src` — the self-contained data URI — and ignore this; Trilium's own paste

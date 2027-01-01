@@ -1024,7 +1024,8 @@ function setClientHeight(element: HTMLElement | null, clientHeight: number) {
 /** The context of a tab that shows `note` at `root/docs/readme` with `viewScope`. */
 function contextOf(note: FNote, viewScope: ViewScope): Partial<NoteContext> {
     return {
-        noteId: note.noteId, notePath: "root/docs/readme", viewScope, setContextData: vi.fn()
+        noteId: note.noteId, notePath: "root/docs/readme", viewScope, setContextData: vi.fn(),
+        getContextData() {}, clearContextData() {}
     };
 }
 

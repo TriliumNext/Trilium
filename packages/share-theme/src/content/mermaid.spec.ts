@@ -8,7 +8,7 @@ const mermaidModule = vi.hoisted(() => ({
     current: null as ReturnType<typeof createFakeMermaid> | null,
     loads: 0
 }));
-vi.mock("mermaid", () => ({
+vi.mock("@mermaid-js/mermaid-max", () => ({
     get default() {
         mermaidModule.loads++;
         if (!mermaidModule.current) {
@@ -37,7 +37,7 @@ describe("setupMermaid", () => {
         expect(document.querySelector("#content pre")).toBeNull();
         expect(firstId).toMatch(/^share-mermaid-\d+$/);
         expect(fakeMermaid.initialize).toHaveBeenLastCalledWith(
-            expect.objectContaining({ theme: "dark", layout: "dagre", startOnLoad: false }));
+            expect.objectContaining({ theme: "classic-dark", startOnLoad: false }));
         expect(fakeMermaid.render).toHaveBeenLastCalledWith(firstId, "graph TD; A-->B");
 
         // A class change that leaves the theme alone does not draw the diagrams again.
@@ -48,10 +48,24 @@ describe("setupMermaid", () => {
         document.documentElement.style.setProperty("--mermaid-theme", "default");
         document.documentElement.classList.add("theme-light");
         await vi.waitFor(() => expect(fakeMermaid.render).toHaveBeenCalledTimes(2));
-        expect(fakeMermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "default" }));
+        expect(fakeMermaid.initialize)
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "classic" }));
         expect(document.querySelector("#content > .mermaid")).toBe(diagram);
         expect(diagram?.querySelectorAll("svg")).toHaveLength(1);
         expect(diagram?.querySelector("svg")?.id).not.toBe(firstId);
+    });
+
+    it("registers the Font Awesome icons that labels name", async () => {
+        const fakeMermaid = stubMermaid();
+        document.body.innerHTML = MERMAID_NOTE;
+
+        await setupMermaid();
+
+        const packs = fakeMermaid.registerIconPacks.mock.lastCall?.[0] ?? [];
+        expect(packs.map(({ name }) => name)).toEqual([ "fa", "fas" ]);
+        for (const { loader } of packs) {
+            expect((await loader()).icons).toHaveProperty("car");
+        }
     });
 
     it("keeps the block ID of a code block on its drawing, for links to the block", async () => {
@@ -98,7 +112,8 @@ describe("setupMermaid", () => {
         document.documentElement.style.setProperty("--mermaid-theme", "dark");
         document.documentElement.classList.add("theme-dark");
         await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(2));
-        expect(fakeMermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
+        expect(fakeMermaid.initialize)
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "classic-dark" }));
         expect(fakeMermaid.render.mock.calls.map(([ , source ]) => source))
             .toStrictEqual([ "graph TD; A-->B", "broken", "graph TD; A-->B", "broken" ]);
         expect(document.querySelector("#content > .mermaid-note > img.mermaid-note-image")).not.toBeNull();
@@ -147,6 +162,11 @@ const MERMAID_NOTE = `<div id="content"><div class="mermaid-note">`
     + `<pre class="mermaid-note-source">graph TD; A--&gt;B</pre></details>`
     + `</div></div>`;
 
+interface IconPack {
+    name: string;
+    loader: () => Promise<{ icons: Record<string, unknown> }>;
+}
+
 /** Gives the next page a Mermaid of its own. */
 function stubMermaid() {
     mermaidModule.current = createFakeMermaid();
@@ -157,6 +177,7 @@ function stubMermaid() {
 function createFakeMermaid() {
     return {
         initialize: vi.fn(),
+        registerIconPacks: vi.fn((_packs: IconPack[]) => {}),
         render: vi.fn(async (id: string, source: string) => {
             if (source.includes("broken")) {
                 throw new Error("Parse error");

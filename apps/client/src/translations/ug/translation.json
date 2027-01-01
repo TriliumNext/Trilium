@@ -876,8 +876,7 @@
     "placeholder": "خاتىرىڭىزنىڭ مەزمۇنىنى بۇ يەرگە يېزىڭ...",
     "editor_crashed_details_button": "تېخىمۇ كۆپ تەپسىلاتلارنى كۆرۈش...",
     "editor_crashed_details_intro": "ئەگەر بۇ كاشىلا كۆپ قېتىم كۆرۈلسە، تۆۋەندىكى ئۇچۇرلارنى كۆچۈرۈپ GitHub دا مەلۇم قىلىشنى ئويلىشىپ كۆرۈڭ.",
-    "editor_crashed_details_title": "تېخنىكىلىق ئۇچۇرلار",
-    "auto-detect-language": "ئاپتوماتىك تەكشۈرۈلگەن"
+    "editor_crashed_details_title": "تېخنىكىلىق ئۇچۇرلار"
   },
   "empty": {
     "open_note_instruction": "تۆۋەندىكى كىرگۈزۈش رامكىسىغا خاتىرە ماۋزۇسىنى يېزىش ئارقىلىق ياكى دەرەخسىمان تىزىملىكتىن بىر خاتىرىنى تاللاپ ئېچىڭ.",
@@ -899,7 +898,6 @@
   },
   "protected_session": {
     "enter_password_instruction": "قوغدالغان خاتىرىنى كۆرسىتىش ئۈچۈن مەخپىي نومۇرنى كىرگۈزۈشىڭىز كېرەك:",
-    "wrong_password": "مەخپىي نومۇر خاتا.",
     "protecting-finished-successfully": "قوغداش مۇۋەپپەقىيەتلىك تاماملاندى.",
     "unprotecting-finished-successfully": "قوغداشنى بىكار قىلىش تاماملاندى.",
     "protecting-in-progress": "قوغداش ئېلىپ بېرىلىۋاتىدۇ: {{count}}",

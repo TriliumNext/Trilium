@@ -1,10 +1,13 @@
 inputs:
   os:
-    description: "One of the supported platforms: windows"
+    description: "One of the supported platforms: linux, freebsd"
     required: true
   arch:
     description: "The architecture to build for: x64, arm64"
     required: true
+  native-addon:
+    description: "Path to a better-sqlite3 addon compiled for the target, for a platform without an upstream prebuild"
+    required: false
 runs:
   using: composite
   steps:
@@ -25,9 +28,17 @@ runs:
     if: ${{ inputs.os == 'linux' }}
     shell: bash
     run: bash scripts/build-portable-better-sqlite3.sh ${{ inputs.arch }}
-  - name: Run Linux server build
+  - name: Add the better-sqlite3 addon of the target
+    if: ${{ inputs.native-addon != '' }}
+    env:
+      ADDON: ${{ inputs.native-addon }}
+      TARGET: ${{ inputs.os }}-${{ inputs.arch }}
+    shell: bash
+    run: cp "$ADDON" "node_modules/better-sqlite3/prebuilds/$TARGET.node"
+  - name: Run the server build
     env:
       MATRIX_ARCH: ${{ inputs.arch }}
+      TARGET_PLATFORM: ${{ inputs.os }}
     shell: bash
     run: |
       pnpm run chore:update-build-info

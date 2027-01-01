@@ -24,6 +24,15 @@ describe("etapi/validators", () => {
         expect(v.isString(5)).toBeTruthy();
     });
 
+    it("isNotBlank rejects empty and whitespace-only strings only", () => {
+        expect(v.isNotBlank(undefined)).toBeUndefined();
+        expect(v.isNotBlank(5)).toBeUndefined();
+        expect(v.isNotBlank("x")).toBeUndefined();
+        expect(v.isNotBlank(" x ")).toBeUndefined();
+        expect(v.isNotBlank("")).toBeTruthy();
+        expect(v.isNotBlank(" \t\n")).toBeTruthy();
+    });
+
     it("isLocalDateTime / isUtcDateTime skip non-strings", () => {
         expect(v.isLocalDateTime(5)).toBeUndefined();
         expect(v.isUtcDateTime(5)).toBeUndefined();

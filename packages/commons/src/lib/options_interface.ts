@@ -178,10 +178,16 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imageJpegQuality: number;
     /** JPEG quality a lossless image is converted at, kept apart from {@link imageJpegQuality}. */
     imageConversionQuality: number;
+    /** The width of the left pane until the user first resizes it, as a percentage. Never written. */
     leftPaneWidth: number;
+    /** The width of the left pane, in pixels; `0` until the user resizes it. Per device. */
+    leftPaneWidthInPixels: number;
     /** The width of the tree docked beside the note on a tablet, in pixels; `0` for the default. */
     mobileLeftPaneWidth: number;
+    /** The width of the right pane until the user first resizes it, as a percentage. Never written. */
     rightPaneWidth: number;
+    /** The width of the right pane, in pixels; `0` until the user resizes it. Per device. */
+    rightPaneWidthInPixels: number;
     rightPaneCollapsedItems: string;
     rightPaneSelectedTab: string;
     eraseEntitiesAfterTimeInSeconds: number;
@@ -277,6 +283,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     rightPaneVisible: boolean;
     /** Whether a presentation shows its slide sidebar. Not synced, as the room for it differs by device. */
     presentationSidebarVisible: boolean;
+    /**
+     * Whether a canvas note shows the properties of the selection or the tool. Not synced, as the
+     * room for them differs by device.
+     */
+    canvasPropertiesVisible: boolean;
     nativeTitleBarVisible: boolean;
     hideArchivedNotes_main: boolean;
     debugModeEnabled: boolean;
@@ -382,6 +393,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * scrolls past.
      */
     textNoteStickyTableHeadersEnabled: boolean;
+    /**
+     * Whether the status bar shows how many words or characters a text, Markdown or plain text note
+     * has. Synced.
+     */
+    textNoteWordCountEnabled: boolean;
+    /** What the status bar counts while {@link textNoteWordCountEnabled} is on. Synced. */
+    textNoteWordCountUnit: "words" | "characters";
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.

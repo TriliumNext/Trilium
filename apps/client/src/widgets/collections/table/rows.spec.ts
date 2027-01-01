@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { describe, expect, it, vi } from "vitest";
 
 import FAttribute from "../../../entities/fattribute";
@@ -126,6 +127,19 @@ describe("buildRowDefinitions", () => {
         expect(definitions.map((def) => def.labels)).toEqual([
             { tag: [ "one" ], owner: "Ann" }, { tag: [], owner: null }
         ]);
+    });
+
+    it("shows the default of a label, whatever the display language", async () => {
+        const parent = buildNote({
+            title: "Collection", "#label:mood(inheritable)": "promoted,single,text",
+            children: [ { title: "Task", "#mood": "Good", "#locale:ro:mood": "Bună" } ]
+        });
+        const language = i18next.language;
+        i18next.language = "ro";
+        const { definitions } = await buildRowDefinitions(
+            parent, getAttributeDefinitionInformation(parent), false);
+        i18next.language = language;
+        expect(definitions.map(({ labels }) => labels)).toEqual([ { mood: "Good" } ]);
     });
 
     it("nests the rows no deeper than the limit, nor loads the notes below it", async () => {

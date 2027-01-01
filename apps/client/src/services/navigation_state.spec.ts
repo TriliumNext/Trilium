@@ -158,6 +158,11 @@ describe("parseNavigationStateFromUrl", () => {
         warn.mockRestore();
     });
 
+    it("drops a parameter with a malformed escape, and keeps the others", () => {
+        expect(parse("#root/abcd?bookmark=50%&page=4&%=x&block=%E0%A4").viewScope)
+            .toEqual({ viewMode: "default", page: "4" });
+    });
+
     it("rejects a hash that is not a note path", () => {
         expect(parse("#not a path")).toEqual({});
         expect(parse("#")).toEqual({});

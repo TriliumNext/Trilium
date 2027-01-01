@@ -138,7 +138,7 @@ template* page of the User Guide. So:
 - Code shared with the app comes from commons or ckeditor5 by subpath
   (`@triliumnext/commons/src/lib/…`, e.g. `enhanceLinkPreviews`, `getMermaidConfig`,
   `applyTabs`); shared content CSS comes from `packages/ckeditor5/src/theme/`.
-- Mermaid is a plain `import("mermaid")`, the app's own copy, so diagrams match the app; it
+- Mermaid is a plain `import("@mermaid-js/mermaid-max")`, the app's own copy, so diagrams match the app; it
   redraws on theme change.
 
 ## Testing

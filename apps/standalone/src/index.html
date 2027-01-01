@@ -115,6 +115,15 @@
                 #splash { display: none; }
             }
         </style>
+        <!-- Paints the root background of the last start until the theme's stylesheets apply; `rememberRootBackground()` in the client's services/theme.ts stores it. -->
+        <script>
+            try {
+                const rootBackground = localStorage.getItem("trilium-root-background");
+                if (rootBackground && !new URLSearchParams(location.search).has("print")) {
+                    document.documentElement.style.backgroundColor = rootBackground;
+                }
+            } catch {}
+        </script>
     </head>
 
     <body id="trilium-app">
@@ -143,6 +152,10 @@
                 <div id="splash-status"></div>
             </div>
         </div>
+        <!-- The mobile app has its files on the device and shows the system's launch screen, so it starts without the splash. -->
+        <script id="splash-gate">
+            if ("Capacitor" in window) document.getElementById("splash").remove();
+        </script>
 
         <div id="context-menu-cover"></div>
 

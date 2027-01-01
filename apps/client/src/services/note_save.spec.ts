@@ -425,6 +425,57 @@ describe("NoteSaver", () => {
         expect(put.mock.calls[2][1].attachments).toStrictEqual([ { ...readBefore, blobId: "ab2" } ]);
     });
 
+    it("sends a row that names its blob by its title, at the blob of the last save", async () => {
+        const note = buildNote({ title: "Attachments" });
+        const { saver, editor } = createSaver(note);
+        // `froca` has heard of a version that the editor has not read.
+        note.getAttachments = vi.fn(async () =>
+            [ { attachmentId: "att1", title: "Item", blobId: "theirs" } as FAttachment ]);
+        const row = { role: "file", mime: "text/plain", title: "Item", content: "one" };
+        const save = async (changes: Partial<SavedAttachmentRow>, saved: [ string, string ][]) => {
+            put.mockResolvedValueOnce({
+                blobId: "b1", attachments: saved.map(([ attachmentId, blobId ]) =>
+                    ({ attachmentId, title: "Item", blobId }))
+            });
+            const data = { content: "<p>x</p>", attachments: [ { ...row, ...changes } ] };
+            editor.getLatestData.mockReturnValue(data);
+            await saver.saveNote(note, data);
+            return put.mock.lastCall?.[1].attachments;
+        };
+
+        expect(await save({ blobId: "read" }, [ [ "att1", "ab1" ] ]))
+            .toStrictEqual([ { ...row, blobId: "read" } ]);
+        expect(await save({ blobId: "read" }, [ [ "att1", "ab2" ] ]))
+            .toStrictEqual([ { ...row, blobId: "ab1" } ]);
+        const deletion = { content: "", isDeleted: true };
+        expect(await save({ ...deletion, blobId: "read" }, []))
+            .toStrictEqual([ { ...row, ...deletion, blobId: "ab2" } ]);
+        // The item is saved again, in another attachment.
+        await save({ blobId: "" }, [ [ "att2", "ab3" ] ]);
+        expect(await save({ blobId: "" }, [ [ "att2", "ab4" ] ]))
+            .toStrictEqual([ { ...row, blobId: "ab3" } ]);
+        expect(saver.getAttachments(note.noteId)[0]).toMatchObject({ blobId: "ab4" });
+        // The editor has read a version that another page saved.
+        saver.forgetAttachments(note.noteId);
+        expect(saver.getAttachments(note.noteId)).toEqual([]);
+        expect(await save({ blobId: "read" }, [ [ "att2", "ab5" ] ]))
+            .toStrictEqual([ { ...row, blobId: "read" } ]);
+        expect(note.getAttachments).not.toHaveBeenCalled();
+
+        // The user keeps this version over the one that a conflict named.
+        rejectWithConflict({
+            reason: "version", blobId: "b1",
+            attachments: [ { attachmentId: "att3", title: "Item", blobId: "ab9" } ]
+        });
+        const kept = save({ ...deletion, blobId: "read" }, []);
+        await answer(0);
+        expect(await kept).toStrictEqual([ { ...row, ...deletion, blobId: "ab9" } ]);
+        expect(put.mock.lastCall?.[1].keepOther).toBe(true);
+        // That one is gone now, and another attachment has the title.
+        expect(await save({ blobId: "read" }, []))
+            .toStrictEqual([ { ...row, blobId: "ab5" } ]);
+    });
+
     it("saves blocks on the hash they were read at, and keeps a draft as a fragment", async () => {
         const note = buildNote({ title: "Excerpt" });
         const editor = createEditor();

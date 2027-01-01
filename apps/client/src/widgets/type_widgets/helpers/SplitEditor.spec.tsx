@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import attributes from "../../../services/attributes";
 import options from "../../../services/options";
+import { dragGutter, placeAt } from "../../../test/drag_gutter";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 
@@ -192,6 +193,56 @@ describe("SplitEditor preview", () => {
         expect(short.querySelector(".note-detail-error-message")?.textContent).toBe("Parse error");
         expect(short.querySelector(".note-detail-error-card pre")).toBeNull();
         expect(short.querySelector(".note-detail-error-stale-badge")).toBeNull();
+    });
+});
+
+describe("SplitEditor gutter", () => {
+    function renderEditor(attributeDefs: Record<string, string>, forceOrientation: "horizontal" | "vertical" = "horizontal") {
+        const container = renderInto(
+            <SplitEditor
+                note={buildNote({ title: "Diagram", type: "mermaid", ...attributeDefs })} ntxId="pane"
+                noteContext={undefined} viewScope={undefined} parentComponent={undefined}
+                previewContent={null} forceOrientation={forceOrientation}
+            />
+        );
+        return {
+            split: container.querySelector<HTMLElement>(".note-detail-split"),
+            preview: container.querySelector(".note-detail-split-preview-col"),
+            gutter: container.querySelector(".gutter")
+        };
+    }
+
+    it("sets the share of the preview, leaving 100 px to either pane", () => {
+        for (const orientation of [ "horizontal", "vertical" ] as const) {
+            const { split, preview, gutter } = renderEditor({}, orientation);
+            if (!split || !preview || !gutter) throw new Error("No split");
+            expect(gutter.previousElementSibling === preview).toBe(orientation === "vertical");
+            vi.spyOn(split, orientation === "horizontal" ? "clientWidth" : "clientHeight", "get").mockReturnValue(1005);
+            vi.spyOn(gutter as HTMLElement, orientation === "horizontal" ? "offsetWidth" : "offsetHeight", "get").mockReturnValue(5);
+            placeAt(gutter, 500, 5);
+            placeAt(preview, 505, 500);
+            dragGutter(gutter, -100);
+            expect(split.style.getPropertyValue("--preview-size")).toBe("60.00%");
+            dragGutter(gutter, 450);
+            expect(split.style.getPropertyValue("--preview-size")).toBe("10.00%");
+            // A preview above its editor, as `order` places it.
+            placeAt(preview, 0, 500);
+            dragGutter(gutter, 450);
+            expect(split.style.getPropertyValue("--preview-size")).toBe("90.00%");
+        }
+    });
+
+    it("is there only between two visible panes, on desktop", () => {
+        expect(renderEditor({}).gutter).not.toBeNull();
+        expect(renderEditor({ "#displayMode": "preview" }).gutter).toBeNull();
+        expect(renderEditor({ "#displayMode": "source" }).gutter).toBeNull();
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        try {
+            expect(renderEditor({}).gutter).toBeNull();
+        } finally {
+            window.glob.device = device;
+        }
     });
 });
 

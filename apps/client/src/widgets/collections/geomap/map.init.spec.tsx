@@ -113,8 +113,7 @@ function buildWorkingMap() {
         },
         resize: vi.fn(),
         setStyle: vi.fn(),
-        setCenter: vi.fn(),
-        setZoom: vi.fn(),
+        jumpTo: vi.fn(),
         // What the map reads on `style.load` to learn what the style it was built with is made of.
         getStyle: () => structuredClone(LOADED_STYLE),
         getCenter: () => ({ lat: 0, lng: 0 }),
@@ -212,6 +211,37 @@ describe("Map initialization", () => {
         lastMap?.fire("click", { lngLat: { lat: 3, lng: 4 }, point: { x: 0, y: 0 } });
         expect(onClick).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ latlng: { lat: 3, lng: 4 } }));
+    });
+
+    it("moves the camera to a view from elsewhere, but not to one it reported itself", () => {
+        MapConstructor.mockImplementation(workingMap);
+        const viewportChanged = vi.fn();
+        const show = (coordinates: { lat: number; lng: number }, zoom: number) => act(() => render(
+            <Map
+                coordinates={coordinates} zoom={zoom} layerData={LAYER}
+                viewportChanged={viewportChanged} scale={false}
+            >{null}</Map>, container));
+        const settleAt = (lat: number, lng: number, zoom: number) => {
+            Object.assign(lastMap ?? {}, { getCenter: () => ({ lat, lng }), getZoom: () => zoom });
+            lastMap?.fire("moveend");
+            return viewportChanged.mock.lastCall?.[0];
+        };
+        const cameraMoves = () => lastMap?.jumpTo.mock.calls;
+
+        show({ lat: 0, lng: 0 }, 2);
+        const first = settleAt(1, 2, 7);
+        const second = settleAt(3, 4, 8);
+        vi.clearAllMocks();
+
+        // The first view is passed back only after the map has moved on to the second.
+        show(first, 7);
+        show(second, 8);
+        expect(cameraMoves()).toEqual([]);
+
+        // The center and the zoom are set together, since the zoom limits where the center can be.
+        // The same position as an earlier report still applies when it is read from the saved view.
+        show({ lat: 1, lng: 2 }, 7);
+        expect(cameraMoves()).toEqual([ [ { center: [ 2, 1 ], zoom: 7 } ] ]);
     });
 
     it("keeps the container, so a remount has somewhere to build", () => {

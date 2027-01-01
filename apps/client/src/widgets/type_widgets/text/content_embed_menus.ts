@@ -47,6 +47,8 @@ export interface ContentEmbedMenusOptions {
     hasPositions?: boolean;
     /** The name that the mobile formatting toolbar gives the buttons of the embed. */
     toolbarTitle?: string;
+    /** Whether the content takes the text that the toolbar of the text editor inserts. */
+    acceptsText?: boolean;
 }
 
 /**
@@ -60,15 +62,19 @@ export function useContentEmbedMenus(
     menuItems: MenuItem<CommandNames>[] = [],
     {
         commands = [], hasEditableFlag = true, boxSizeIcon, hiddenToolbarItems,
-        hasPositions = false, toolbarTitle
+        hasPositions = false, toolbarTitle, acceptsText = false
     }: ContentEmbedMenusOptions & { commands?: ContentEmbedCommand[] } = {}
 ) {
     // The toolbar reads the options when the provider of the selected embed changes.
     const provider = useMemo(
         () => new ContentEmbedMenus(rootRef, {
-            hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions, toolbarTitle
+            hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions, toolbarTitle,
+            acceptsText
         }),
-        [ rootRef, hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions, toolbarTitle ]
+        [
+            rootRef, hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions, toolbarTitle,
+            acceptsText
+        ]
     );
 
     useEffect(() => provider.setMenus(menus, menuItems, commands));
@@ -88,6 +94,7 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
     readonly hiddenToolbarItems: readonly ContentEmbedToolbarItem[] | undefined;
     readonly hasPositions: boolean;
     readonly toolbarTitle: string | undefined;
+    readonly acceptsText: boolean;
     private menus: ContentEmbedMenu[] = [];
     private menuItems: MenuItem<CommandNames>[] = [];
     private commands: ContentEmbedCommand[] = [];
@@ -103,7 +110,7 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
         private readonly rootRef: RefObject<HTMLElement | null>,
         {
             hasEditableFlag = true, boxSizeIcon, hiddenToolbarItems, hasPositions = false,
-            toolbarTitle
+            toolbarTitle, acceptsText = false
         }: ContentEmbedMenusOptions = {}
     ) {
         this.hasEditableFlag = hasEditableFlag;
@@ -111,6 +118,7 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
         this.hiddenToolbarItems = hiddenToolbarItems;
         this.hasPositions = hasPositions;
         this.toolbarTitle = toolbarTitle;
+        this.acceptsText = acceptsText;
     }
 
     /** Sets the menus and the commands of the buttons, and the items of the menu of the embed. */

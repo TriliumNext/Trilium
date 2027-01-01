@@ -1,10 +1,20 @@
+import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const showSyncStopped = vi.hoisted(() => vi.fn());
+
 vi.mock("./toast.js", () => ({
+    showSyncStopped,
     default: {
         showMessage: vi.fn(),
-        showError: vi.fn()
+        showError: vi.fn(),
+        showPersistent: vi.fn()
     }
+}));
+
+const localNetwork = vi.hoisted(() => ({
+    requestPermissions: vi.fn(async () => ({ localNetwork: "denied" })),
+    openSettings: vi.fn(async () => {})
 }));
 
 // Make t() return the key + the interpolation options so we can assert on the
@@ -26,6 +36,7 @@ interface SyncResult {
     success: boolean;
     message: string;
     errorCode?: string;
+    sectors?: string[];
 }
 
 function stubPost(result: SyncResult) {
@@ -61,6 +72,17 @@ describe("syncNow", () => {
         expect(translate).toHaveBeenCalledWith("sync.failed", { message: "boom" });
     });
 
+    it("shows a divergence in the toast that the backend's own message uses", async () => {
+        stubPost({
+            success: false, message: "Sync loop", errorCode: "CONTENT_HASH_MISMATCH", sectors: [ "blobs/o" ]
+        });
+
+        await syncService.syncNow();
+
+        expect(showSyncStopped).toHaveBeenCalledExactlyOnceWith([ "blobs/o" ]);
+        expect(showError).not.toHaveBeenCalled();
+    });
+
     it("truncates failure messages longer than 200 characters", async () => {
         const longMessage = "x".repeat(250);
         stubPost({ success: false, message: longMessage });
@@ -90,6 +112,38 @@ describe("syncNow", () => {
         await syncService.syncNow(false);
 
         expect(showError).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks for the local network when it is blocked, but not for a sync that follows an action", async () => {
+        window.Capacitor = {
+            isNativePlatform: () => true,
+            isPluginAvailable: () => true,
+            Plugins: { LocalNetwork: {
+                requestPermissions: localNetwork.requestPermissions,
+                openSettings: localNetwork.openSettings
+            } }
+        };
+        try {
+            stubPost({ success: false, message: LOCAL_NETWORK_BLOCKED_ERROR });
+
+            await syncService.syncNow(true);
+            expect(localNetwork.requestPermissions).not.toHaveBeenCalled();
+            expect(toastService.showPersistent).toHaveBeenCalledTimes(1);
+
+            await syncService.syncNow();
+            expect(localNetwork.requestPermissions).toHaveBeenCalledTimes(1);
+            expect(server.post).toHaveBeenCalledTimes(2);
+            expect(showError).not.toHaveBeenCalled();
+
+            const toast = vi.mocked(toastService.showPersistent).mock.lastCall?.[0];
+            expect(toast?.message).toMatchObject({ key: "setup.local-network-blocked" });
+            const dismissToast = vi.fn();
+            toast?.buttons?.[0].onClick({ dismissToast });
+            expect(dismissToast).toHaveBeenCalledTimes(1);
+            expect(localNetwork.openSettings).toHaveBeenCalledTimes(1);
+        } finally {
+            delete window.Capacitor;
+        }
     });
 
     it("shows the error when ignoreNotConfigured is true but error is not NOT_CONFIGURED", async () => {

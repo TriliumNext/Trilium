@@ -141,4 +141,23 @@ describe("etapi/patch-attribute", () => {
         }
     });
 
+    it("keeps a help label when an edit to it is refused", async () => {
+        const helpLabel = Object.values(becca.attributes)
+            .find((attr) => attr.isVirtual && attr.type === "label");
+        expect(helpLabel).toBeDefined();
+        const attributeId = helpLabel?.attributeId ?? "";
+
+        const response = await supertest(app)
+            .patch(`/etapi/attributes/${attributeId}`)
+            .auth(USER, token, { type: "basic" })
+            .send({ position: 10 });
+        expect(response.status).toBeGreaterThanOrEqual(400);
+
+        await supertest(app)
+            .get(`/etapi/attributes/${attributeId}`)
+            .auth(USER, token, { type: "basic" })
+            .expect(200);
+        expect(becca.getNoteOrThrow(helpLabel?.noteId ?? "").getOwnedAttributes())
+            .toContain(helpLabel);
+    });
 });

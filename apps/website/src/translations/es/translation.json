@@ -95,7 +95,9 @@
         "presentation_description": "Organice la información en diapositivas y preséntela en pantalla completa con transiciones fluidas. Las diapositivas también se pueden exportar a PDF para compartirlas fácilmente.",
         "dashboard_title": "Panel de control",
         "subtitle": "Las colecciones dan a un grupo de notas una vista específica. Muestre las mismas notas como calendario, tabla, tablero Kanban, mapa interactivo y más, y cambie de diseño cuando cambien sus necesidades.",
-        "dashboard_description": "Organice sus notas como mosaicos arrastrables y redimensionables en una cuadrícula. Las notas se convierten en widgets dinámicos que muestran su contenido de un vistazo; ideal para construir una página de inicio personal o una vista general de proyecto que reúna todo en un solo lugar."
+        "dashboard_description": "Organice sus notas como mosaicos arrastrables y redimensionables en una cuadrícula. Las notas se convierten en widgets dinámicos que muestran su contenido de un vistazo; ideal para construir una página de inicio personal o una vista general de proyecto que reúna todo en un solo lugar.",
+        "tasks_title": "Lista de tareas",
+        "tasks_description": "Reúna sus tareas pendientes en una sola lista, agrupadas por fecha de vencimiento o por prioridad. Las tareas pueden repetirse, avisarle cuando vencen y marcarse como hechas desde el teclado. Cada tarea es una nota, por lo que sus detalles, enlaces y archivos adjuntos permanecen con ella."
     },
     "faq": {
         "title": "Preguntas frecuentes",

@@ -17,7 +17,7 @@ The image note has two [older forms](#older-forms): the MIME type `image/jpg` an
 | --- | --- |
 | The file | The content of the note |
 | The name | The `title`. When Trilium imports a PDF, a font, an audio or a video file, it removes the extension. The same is true for a few other extensions, such as `.gpx` and `.csv`. |
-| The original name | The label `originalFileName`, usually with the extension. It is optional. Trilium shows it to the user, and uses it for nothing else. For a [PDF that was changed in Trilium](#pdf-documents), it is the title of the note. |
+| The original name | The label `originalFileName`, usually with the extension. It is optional. Trilium shows it to the user, and uses it only to recognize an [Excalidraw library](Canvas.md?bookmark=library-files). For a [PDF that was changed in Trilium](#pdf-documents), it is the title of the note. |
 | The format | The `mime` |
 | The size | Not stored. It is the length of the content. |
 
@@ -43,7 +43,7 @@ Whether Trilium treats the file as [text or as binary data](../Content%20storage
 
 ### Kinds of files
 
-Trilium stores all files, and it can show the ones in this table:
+Trilium stores all files, and it can show or use the ones in this table:
 
 | Files | MIME types | What else is stored |
 | --- | --- | --- |
@@ -53,6 +53,7 @@ Trilium stores all files, and it can show the ones in this table:
 | E-books | `application/epub+zip`, `application/x-epub+zip` | The [headings](#the-headings-cache), but not the position of the user |
 | Audio, video | All types that start with `audio/` or `video/` | Nothing in the note. What the player does at the end of the file depends on the label [`mediaNotesPlayMode`](../Attribute%20reference.md?bookmark=state-and-look-of-a-note) of the parent. |
 | GPS tracks | `application/gpx+xml` | Nothing. A [geo map](Collections.md?bookmark=geo-maps) shows the tracks of its notes. |
+| Excalidraw libraries | `application/vnd.excalidrawlib+json`, or `application/octet-stream` with a name that ends with `.excalidrawlib` | Nothing. Every [canvas](Canvas.md?bookmark=library-files) offers the shapes in these files. |
 | Fonts | `font/woff2`, `font/woff`, `font/ttf`, `font/otf`, `font/sfnt` | With the label `customFont`, the [user can choose the font](Other%20note%20types.md?bookmark=fonts-and-themes). |
 | Text | The [MIME types of text](../Content%20storage.md?bookmark=text-and-binary-content) | Nothing |
 

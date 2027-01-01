@@ -10,7 +10,7 @@ import { initMessaging, MessagingProvider } from "./services/messaging/index";
 import { initRequest, RequestProvider } from "./services/request";
 import { initTranslations, TranslationProvider } from "./services/i18n";
 import { enterSetupMode, initSetupPlatform, type SetupPlatform } from "./services/setup_mode";
-import { initSchema, initDemoArchive } from "./services/sql_init";
+import { initDatabaseOpenHook, initDemoArchive, initSchema } from "./services/sql_init";
 import appInfo from "./services/app_info";
 import { type PlatformProvider, initPlatform } from "./services/platform";
 import { type ZipProvider, initZipProvider } from "./services/zip_provider";
@@ -224,7 +224,7 @@ export * as scheduler from "./services/scheduler";
 export async function initializeCore({
     dbConfig, executionContext, crypto, zip, zipExportProviderFactory, translations, messaging,
     request, schema, extraAppInfo, platform, getDemoArchive, inAppHelp, log, backup, image, config,
-    setupMarker, setupPlatform, keyring
+    setupMarker, setupPlatform, onDatabaseOpen, keyring
 }: {
     dbConfig: SqlServiceParams,
     executionContext: ExecutionContext,
@@ -253,6 +253,8 @@ export async function initializeCore({
     setupMarker?: SetupMarker | null;
     /** How this platform writes that file, for the route that asks for the next start to be setup. */
     setupPlatform?: SetupPlatform;
+    /** Runs once the database is open and migrated, before Becca loads the notes. */
+    onDatabaseOpen?: () => Promise<void>;
     /** The store of secrets. Without one, the keyring is unavailable. */
     keyring?: KeyringProvider;
 }) {
@@ -284,6 +286,9 @@ export async function initializeCore({
         // Must precede initSql: it registers the _help virtual note provider, and initSql can
         // resolve dbReady, which triggers the becca load that injects virtual subtrees.
         initInAppHelp(inAppHelp);
+    }
+    if (onDatabaseOpen) {
+        initDatabaseOpenHook(onDatabaseOpen);
     }
     await initSql(new SqlService(dbConfig, getLog()));
     initSchema(schema);

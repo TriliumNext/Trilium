@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import i18next from "i18next";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { getContext } from "../../services/context.js";
 import noteService from "../../services/notes.js";
@@ -29,6 +30,14 @@ function createNote(parentNoteId: string): { note: BNote; branch: BBranch } {
 }
 
 describe("BNote attribute methods (real DB)", () => {
+    it("takes the icon from #iconClass, then from the legacy label of a workspace", () => {
+        expect(buildNote({ title: "Old", "#workspaceIconClass": "bx bx-star" }).getIcon())
+            .toBe("tn-icon bx bx-star");
+        expect(buildNote({
+            title: "Both", "#iconClass": "bx bx-cube", "#workspaceIconClass": "bx bx-star"
+        }).getIcon()).toBe("tn-icon bx bx-cube");
+    });
+
     describe("getAttributes filtering and validation", () => {
         it("filters by type+name, type only, and name only", () => {
             const { note } = createNote("root");
@@ -162,6 +171,80 @@ describe("BNote attribute methods (real DB)", () => {
             // Must terminate; the cycle guard returns an empty inheritable set
             // for the already-visited ancestor.
             expect(Array.isArray(x.getAttributes())).toBe(true);
+        });
+    });
+
+    describe("translations of labels", () => {
+        const language = i18next.language;
+
+        afterEach(() => {
+            i18next.language = language;
+        });
+
+        it("gives the translation through the value getters, else the default", () => {
+            const { note } = createNote("root");
+            getContext().init(() => {
+                note.addLabel("greeting", "Hello");
+                note.addLabel("locale:ro:greeting", "Salut");
+            });
+            const readValues = () => [
+                note.getLabelValue("greeting"), note.getOwnedLabelValue("greeting"),
+                note.getAttributeValue("label", "greeting"),
+                note.getOwnedAttributeValue("label", "greeting")
+            ];
+            expect(readValues()).toEqual([ "Hello", "Hello", "Hello", "Hello" ]);
+
+            i18next.language = "ro";
+            expect(readValues()).toEqual([ "Salut", "Salut", "Salut", "Salut" ]);
+            expect(note.getLabel("greeting")?.value).toBe("Hello");
+            expect(note.getOwnedLabel("greeting")?.value).toBe("Hello");
+            expect(note.getLabelValues("greeting")).toEqual([ "Hello" ]);
+            expect(note.getLabels("greeting")).toHaveLength(1);
+            expect(note.hasLabel("greeting", "Hello")).toBe(true);
+            expect(note.hasLabel("greeting", "Salut")).toBe(false);
+
+            // A write changes the default alone, and a translation without a default has no effect.
+            getContext().init(() => note.setLabel("greeting", "Hi"));
+            expect(note.getLabel("greeting")?.value).toBe("Hi");
+            expect(note.getLabelValue("greeting")).toBe("Salut");
+            getContext().init(() => note.removeLabel("greeting"));
+            expect(note.getLabelValue("greeting")).toBeNull();
+            expect(note.hasLabel("locale:ro:greeting")).toBe(true);
+        });
+
+        it("takes the translation from the note that owns the label", () => {
+            const parent = createNote("root").note;
+            const child = createNote(parent.noteId).note;
+            const childWithOwn = createNote(parent.noteId).note;
+            const template = createNote("root").note;
+            const instance = createNote("root").note;
+            getContext().init(() => {
+                parent.addLabel("greeting", "Hello", true);
+                parent.addLabel("locale:ro:greeting", "Salut", true);
+                childWithOwn.addLabel("greeting", "Hey");
+                // The translation applies wherever its label does, inheritable or not.
+                template.addLabel("greeting", "Welcome", true);
+                template.addLabel("locale:ro:greeting", "Bun venit");
+                instance.addRelation("template", template.noteId);
+            });
+
+            i18next.language = "ro";
+            expect(child.getLabelValue("greeting")).toBe("Salut");
+            expect(childWithOwn.getLabelValue("greeting")).toBe("Hey");
+            expect(instance.getLabelValue("greeting")).toBe("Bun venit");
+        });
+
+        it("gives the default of a label whose note is not in Becca", () => {
+            const parent = createNote("root").note;
+            const child = createNote(parent.noteId).note;
+            getContext().init(() => parent.addLabel("greeting", "Hello", true));
+            expect(child.getLabelValue("greeting")).toBe("Hello");
+
+            // A sync that deletes the parent drops the note before the caches of its children.
+            delete becca.notes[parent.noteId];
+            const value = child.getLabelValue("greeting");
+            becca.notes[parent.noteId] = parent;
+            expect(value).toBe("Hello");
         });
     });
 

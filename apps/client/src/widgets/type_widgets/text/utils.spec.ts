@@ -882,6 +882,24 @@ describe("watchContentEmbeds", () => {
         stop();
     });
 
+    it("lets the selection extend into the code blocks until it stops", () => {
+        container.innerHTML = `<p>text</p><figure class="include-note">
+            <div class="type-extendedCodeBlock"></div></figure>`;
+        const text = container.querySelector("p")?.firstChild ?? null;
+        const extend = () => {
+            document.getSelection()?.collapse(text, 4);
+            container.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "ArrowRight", shiftKey: true, bubbles: true
+            }));
+            return document.getSelection()?.focusNode;
+        };
+        const stop = watchContentEmbeds(container);
+
+        expect(extend()).toBe(container);
+        stop();
+        expect(extend()).toBe(text);
+    });
+
     it("unmounts what is left on stop, and stops watching", async () => {
         const stop = watchContentEmbeds(container);
         const embed = container.querySelector("figure");

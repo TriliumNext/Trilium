@@ -76,6 +76,8 @@
     "sync-from-desktop-allow-access": "Allow network access & restart",
     "advanced-options": "Advanced options",
     "sync-from-server-failed": "Failed to sync",
+    "local-network-blocked": "Android is blocking Trilium from connecting to devices on your local network. In the Android settings for Trilium, allow the “Nearby devices” permission, then try again.",
+    "open-android-settings": "Open Android settings",
     "sync-failed-title": "Sync failed",
     "sync-failed-description": "The initial synchronization could not be completed. You can retry, or go back to check the server address and credentials.",
     "sync-failed-admonition-title": "The last sync attempt failed",

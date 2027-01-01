@@ -200,7 +200,7 @@ A drawing canvas is an Excalidraw canvas, like the one of a <a class="reference-
 
 ### Limitations
 
-*   The Excalidraw shape library is not saved for a drawing canvas.
+*   Shapes added to the library from a drawing canvas are not saved. The items of library files are available as in a canvas note. For more information, see <a class="reference-link" href="../Canvas.md">Canvas</a>.
 *   Outside the editor, for example in a tooltip, when printing or in the list of attachments, the drawing is shown as a picture.
 *   A drawing has no picture for shared pages until its first change, except one converted from an image. Until then, for example for an attached `.excalidraw` file, a shared page shows a link to download the drawing instead.
 *   In Safari, the picture of a drawing on a shared page follows the light or dark appearance of the system rather than the theme chosen on the page.

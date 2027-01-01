@@ -352,7 +352,7 @@ export default class BoardApi {
         const isAlreadyOnBoard = note.hasAncestor(this.parentNote.noteId);
         const currentValue = this.isRelationMode
             ? note.getRelationValue(this.statusAttribute)
-            : note.getLabelValue(this.statusAttribute);
+            : note.getLabel(this.statusAttribute)?.value;
 
         if (!isAlreadyOnBoard && currentValue) {
             const confirmed = await dialog.confirm(t("board_view.existing-item-conflict", {
@@ -553,7 +553,7 @@ export default class BoardApi {
             ? { name: "deleteNote" }
             : this.isRelationMode
                 ? { name: "deleteRelation", relationName: this.statusAttribute }
-                : { name: "deleteLabel", labelName: this.statusAttribute };
+                : { name: "deleteLabel", labelName: this.statusAttribute, keepTranslations: true };
         await this.retiredWhile(column, undefined, async () => {
             const { executeBulkActions } = await loadBulkActions();
             return executeBulkActions(noteIds, [ action ], { silent: true });

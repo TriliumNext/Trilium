@@ -1,5 +1,5 @@
 # Customize the Next theme
-By default, any custom theme will be based on the legacy light theme. To use the TriliumNext theme instead, add the `#appThemeBase=next` attribute onto the existing theme. The `appTheme` attribute must also be present.
+By default, any custom theme will be based on the legacy light theme, which is deprecated and no longer maintained. To use the _Modern_ theme (also called the TriliumNext theme) as the base instead, add the `#appThemeBase=next` attribute onto the existing theme. The `appTheme` attribute must also be present.
 
 The `appThemeBase` label can be set to one of the following values:
 

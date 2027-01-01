@@ -233,15 +233,14 @@ export default class BuildHelper {
      * from scratch (~10 MB), but an artifact only ever loads one binary and never
      * compiles: 27 MB -> ~2.2 MB.
      *
-     * @param opts.platform the platform being built *for*. Defaults to the host's,
-     *   but pass it explicitly for cross-packaging.
+     * @param opts.platform the platform being built *for*. Defaults to `targetPlatform()`.
      * @param opts.arch the architecture being built *for* -- not always the host's,
      *   as the macOS runners are arm64 and also package darwin-x64.
      * @param opts.includeMusl whether to keep the musl build alongside the glibc one
      *   on Linux (defaults to `true`). Only the server needs it; see below.
      */
     trimBetterSqlite3(opts: { platform?: string; arch?: string; includeMusl?: boolean } = {}) {
-        const { platform = process.platform, arch = targetArch(), includeMusl = true } = opts;
+        const { platform = targetPlatform(), arch = targetArch(), includeMusl = true } = opts;
         const moduleDir = join(this.outDir, "node_modules", "better-sqlite3");
         const prebuildDir = join(moduleDir, "prebuilds");
 
@@ -310,6 +309,11 @@ export default class BuildHelper {
 /** The architecture being built for, which CI can set apart from the host's. */
 export function targetArch() {
     return process.env.TARGET_ARCH || process.env.MATRIX_ARCH || process.arch;
+}
+
+/** The platform being built for, which differs from the host's for the FreeBSD server. */
+export function targetPlatform() {
+    return process.env.TARGET_PLATFORM || process.platform;
 }
 
 function tryPath(paths: string[]) {

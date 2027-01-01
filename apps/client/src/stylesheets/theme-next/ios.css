@@ -199,14 +199,18 @@ body.mobile.ios {
         );
         --mobile-bottom-bar-height: calc(var(--launcher-pane-horiz-size) + var(--mobile-bottom-offset));
         --mobile-backdrop-color: transparent;
+        /* `--status-bar-dimmed-color` must have the same amount of black. */
         --mobile-modal-backdrop-color: rgb(0 0 0 / 25%);
         /* Must equal the height of `.title-row` in style.css. */
         --mobile-title-row-height: 50px;
+        --status-bar-color: var(--main-background-color);
+        --status-bar-dimmed-color: color-mix(in srgb, var(--status-bar-color), black 25%);
 
         /* Safari tints its bars from the page's background and from `theme-color`, which
            `initThemeColor()` in appearance.ts copies from `#background-color-tracker`. */
         @media (max-width: 743px), (max-device-width: 599px), (max-device-height: 599px) {
             &.mobile-sidebar-open {
+                --status-bar-color: var(--grouped-background-color);
                 background-color: var(--grouped-background-color);
 
                 #root-widget {
@@ -219,11 +223,31 @@ body.mobile.ios {
             }
 
             &:has(.modal.options-dialog.show) {
+                --status-bar-color: var(--options-header-background-color);
                 background-color: var(--options-header-background-color);
 
                 #background-color-tracker {
                     color: var(--options-header-background-color) !important;
                 }
+            }
+
+            &:has(.modal.show > .modal-status-bar-tint) #background-color-tracker {
+                color: var(--status-bar-dimmed-color) !important;
+            }
+
+            /* WebKit keeps the color of the status bar under a backdrop that fills the screen, and
+               takes it from the background of this strip, which must be over 10px tall. The strip
+               paints nothing, as its content box is empty. */
+            .modal.show > .modal-status-bar-tint {
+                position: fixed;
+                top: 0;
+                inset-inline: 0;
+                z-index: 1;
+                height: 0;
+                padding-top: 12px;
+                background-color: var(--status-bar-dimmed-color);
+                background-clip: content-box;
+                pointer-events: none;
             }
 
             /* iOS colors the status bar after the sticky element at the top of the page, and looks

@@ -1,13 +1,16 @@
 import "./AttributeValueEditor.css";
 
 import type { LabelType } from "@triliumnext/commons";
+import { parseTranslationName } from "@triliumnext/commons/src/lib/localized_labels.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import type { Attribute } from "../../services/attribute_parser";
 import { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute } from "../../services/attributes";
-import { t } from "../../services/i18n";
+import { getLocaleById, t } from "../../services/i18n";
 import LabelValueInput, { getTypedInputForLabel } from "../attribute_widgets/label_value_input";
+import { getLocaleName } from "../layout/language_switcher";
+import { Badge } from "../react/Badge";
 import DateInput from "../react/DateInput";
 import NoteAutocomplete from "../react/NoteAutocomplete";
 import TimeInput from "../react/TimeInput";
@@ -100,6 +103,8 @@ export default function AttributeValueEditor({ note, attribute, onEdit, onCommit
                 }
             }}
         >
+            {/* Repeated, as the overlay covers the badge of the row. */}
+            <TranslationBadge attribute={attribute} />
             {typed ? (
                 <LabelField typed={typed} attribute={attribute} onEdit={onEdit} onCommit={onCommit} />
             ) : (
@@ -111,6 +116,24 @@ export default function AttributeValueEditor({ note, attribute, onEdit, onCommit
             )}
         </AttributeEditorOverlay>
     );
+}
+
+/** The language of a label that is a translation, and nothing for any other attribute. */
+export function TranslationBadge({ attribute }: { attribute: Attribute }) {
+    const locale = getLocaleById(getTranslation(attribute)?.localeId);
+    return locale && (
+        <Badge
+            className="attribute-translation-badge"
+            outline
+            text={getLocaleName(locale)}
+            tooltip={locale.name}
+        />
+    );
+}
+
+/** The label that an attribute translates and the language, or `null` for any other attribute. */
+export function getTranslation({ type, name }: Attribute) {
+    return type === "label" ? parseTranslationName(name) : null;
 }
 
 /**
@@ -217,15 +240,17 @@ export const TARGET_NOTE_OPTS = { allowCreatingNotes: true, hideAllButtons: true
  * What kind of field the label's value is edited through: for a system label the same closed sets and
  * kinds the detail form offers, exclusions included (a flag means what its presence means, so no
  * checkbox over it); for the rest whatever definition reaches the note for the name, promoted or not,
- * down to the plain text box a label defined by nothing is typed into.
+ * down to the plain text box a label defined by nothing is typed into. A translation has the field
+ * of its label.
  *
  * Exported for the row's preview, which reads the same answer to know a colour when it shows one.
  */
-export function resolveValueField(note: FNote, name: string): {
+export function resolveValueField(note: FNote, attributeName: string): {
     labelType: LabelType;
     selectOptions?: readonly string[];
     numberPrecision?: number;
 } {
+    const name = parseTranslationName(attributeName)?.name ?? attributeName;
     if (isBuiltinAttribute("label", name)) {
         const labelType = getTypedInputForLabel(getBuiltinLabelValueType(name));
         return {

@@ -1,3 +1,4 @@
+import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,8 @@ const mocks = vi.hoisted(() => ({
     saved: [] as [ string, string ][],
     post: vi.fn(async () => ({ success: true, message: "ok" })),
     showMessage: vi.fn(),
-    showError: vi.fn()
+    showError: vi.fn(),
+    showPersistent: vi.fn()
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -23,7 +25,7 @@ vi.mock("../../../services/server", () => ({
 }));
 
 vi.mock("../../../services/toast", () => ({
-    default: { showMessage: mocks.showMessage, showError: mocks.showError }
+    default: { showMessage: mocks.showMessage, showError: mocks.showError, showPersistent: mocks.showPersistent }
 }));
 
 vi.mock("../../react/hooks/options", async (importOriginal) => ({
@@ -124,6 +126,16 @@ describe("the sync settings", () => {
         await pressTest();
         expect(mocks.showError).toHaveBeenCalled();
         expect(mocks.showMessage).not.toHaveBeenCalled();
+    });
+
+    it("names the missing permission when Android blocks the local network", async () => {
+        mocks.post.mockResolvedValueOnce({ success: false, message: LOCAL_NETWORK_BLOCKED_ERROR });
+        open();
+
+        await pressTest();
+        await vi.waitFor(() => expect(mocks.showPersistent).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "setup.local-network-blocked" })));
+        expect(mocks.showError).not.toHaveBeenCalled();
     });
 
     it("says nothing about the server in use while the stored address is the one in force", () => {

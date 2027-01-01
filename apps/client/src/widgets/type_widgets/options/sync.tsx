@@ -2,7 +2,9 @@ import { SyncTestResponse } from "@triliumnext/commons";
 import { useEffect, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import { isLocalNetworkBlocked, withLocalNetworkAccess } from "../../../services/local_network";
 import server from "../../../services/server";
+import { showLocalNetworkBlocked } from "../../../services/sync";
 import toast from "../../../services/toast";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
@@ -41,10 +43,15 @@ export function SyncConfiguration() {
             setSyncServerHost(localHost),
             setSyncProxy(localProxy)
         ]);
-        const result = await server.post<SyncTestResponse>("sync/test");
+        const result = await withLocalNetworkAccess(
+            () => server.post<SyncTestResponse>("sync/test"),
+            ({ message }) => message
+        );
 
         if (result.success && result.message) {
             toast.showMessage(result.message);
+        } else if (isLocalNetworkBlocked(result.message)) {
+            showLocalNetworkBlocked();
         } else {
             toast.showError(t("sync_2.handshake_failed", { message: result.message }));
         }

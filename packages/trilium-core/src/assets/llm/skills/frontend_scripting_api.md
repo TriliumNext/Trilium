@@ -69,6 +69,12 @@ interface FrontendApi {
     removeRelation(noteId: string, name: string, targetNoteId?: string): Promise<void>;
     /** Instance name identifies particular Trilium instance. */
     getInstanceName(): string | null;
+    /** Loads the translations of the script. */
+    useCustomTranslations(files: Record<string, string | TranslationTexts>, fallbackLanguage?: string): Translate;
+    /** Returns one of Trilium's own texts in the language that Trilium is displayed in, such as `common.save`. */
+    getAppTranslation(key: string, options?: TranslationOptions): string;
+    /** Returns the language that Trilium is displayed in, as a code that `Intl` and `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`. */
+    getCurrentLanguage(): string;
     /** Adds given text to the editor cursor */
     addTextToActiveContextEditor(text: string): void;
     getActiveContextNote(): FNote;
@@ -338,8 +344,6 @@ interface FNote {
     getColorClass(): string;
     /** Returns the values of all the note's `cssClass` labels, inherited ones included, separated by spaces. */
     getCssClass(): string;
-    /** Returns the value of the note's `workspaceIconClass` label, or an empty string if it has none. */
-    getWorkspaceIconClass(): string;
     /** Returns the value of the note's `workspaceTabBackgroundColor` label, or an empty string if it has none. */
     getWorkspaceTabBackgroundColor(): string;
     /** Returns where the note runs as a script: `frontend` for HTML, JSX, render notes and JavaScript with `env=frontend` in its MIME type, `backend` for JavaScript with `env=backend`, and `null` for any other note. */
@@ -610,6 +614,22 @@ interface CreateNoteOpts {
     targetBranchId?: string;
     /** Attributes to set atomically on creation. */
     attributes?: CreateAttribute[];
+}
+
+/** The texts of a language by their keys. */
+interface TranslationTexts {}
+
+/** Returns the text of a key. */
+type Translate = (key: string, options?: TranslationOptions) => string;
+
+/** The values of the placeholders of a text by their names: `name` fills `{{name}}`. */
+interface TranslationOptions {
+    /** A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. */
+    count?: number;
+    /** Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. */
+    context?: string;
+    /** The text to return if no language has the key. */
+    defaultValue?: string;
 }
 
 /** The editor of a text note, a CKEditor 5 editor. */

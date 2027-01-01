@@ -128,7 +128,8 @@ State these plainly in a report when the author or a bot leans on them:
    or the format of the content stored in the database updates _Trilium database format_ in the
    Developer Guide in the same PR, names the version since which the change applies, and lists the
    change in the guide's _Version change log_, with links to all the sections that it updated. A PR that
-   changes the content of an exported ZIP updates _Trilium ZIP export format_ and names the version too.
+   changes the content of an exported ZIP updates _Trilium ZIP export format_ in the same way, with the
+   version and an item in the _Version change log_ of that guide.
    Most notes are exported as they are stored, so one change often needs both. It counts without a
    migration and without export code too: a new field in the JSON of a note type, a new attribute in the
    HTML of the text editor, a new attachment role, label or option.

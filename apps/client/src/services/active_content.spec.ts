@@ -1,3 +1,4 @@
+import { CANVAS_LIBRARY_QUERY } from "@triliumnext/commons/src/lib/notes.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import FBranch from "../entities/fbranch";
@@ -19,6 +20,7 @@ import {
 import attributeService from "./attributes";
 import froca from "./froca";
 import searchService from "./search";
+import server from "./server";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -30,11 +32,14 @@ function categoryById(id: string) {
 
 describe("buildCategoryQuery", () => {
     it("orders alphabetically by title, then by note ID", () => {
-        expect(buildCategoryQuery("#appCss", "title")).toBe("#appCss orderBy note.title, note.noteId");
+        // The search keeps the order only of a query that starts with "#".
+        expect(buildCategoryQuery("~renderNote", "title"))
+            .toBe("# ~renderNote orderBy note.title, note.noteId");
     });
 
     it("orders newest first by creation date, then by note ID", () => {
-        expect(buildCategoryQuery("#appCss", "dateCreated")).toBe("#appCss orderBy note.dateCreated desc, note.noteId");
+        expect(buildCategoryQuery("#appCss", "dateCreated"))
+            .toBe("# #appCss orderBy note.dateCreated desc, note.noteId");
     });
 
     it("always breaks ties on note ID so the order never shifts between refreshes", () => {
@@ -62,7 +67,7 @@ describe("buildCategoryQuery", () => {
     });
 
     it("leaves the query untouched when the filter is empty or only whitespace", () => {
-        const plain = "#appCss orderBy note.title, note.noteId";
+        const plain = "# #appCss orderBy note.title, note.noteId";
 
         expect(buildCategoryQuery("#appCss", "title")).toBe(plain);
         expect(buildCategoryQuery("#appCss", "title", "   ")).toBe(plain);
@@ -81,14 +86,16 @@ describe("buildCategoryQuery", () => {
         // filters must not be wrapped in parentheses.
         const query = buildCategoryQuery("#widget OR #disabled:widget", "title");
 
-        expect(query).toBe("#widget OR #disabled:widget orderBy note.title, note.noteId");
+        expect(query).toBe("# #widget OR #disabled:widget orderBy note.title, note.noteId");
         expect(query).not.toContain("(");
     });
 });
 
 describe("CONTENT_CATEGORIES", () => {
     it("asks for the disabled counterpart of every attribute it filters on", () => {
-        for (const { id, filter } of CONTENT_CATEGORIES) {
+        for (const { id, filter, offLabel } of CONTENT_CATEGORIES) {
+            // Turned off by a label of its own, not by a rename.
+            if (offLabel) continue;
             const attributes = filter.match(/[#~](?!disabled:)[\w:]+/g) ?? [];
 
             expect(attributes.length, `${id} filters on at least one attribute`).toBeGreaterThan(0);
@@ -114,6 +121,7 @@ describe("CONTENT_CATEGORIES", () => {
         expect(CONTENT_CATEGORIES.map((category) => category.id)).toEqual([
             "templates",
             "snippets",
+            "canvasLibraries",
             "iconPacks",
             "themes",
             "customCss",
@@ -412,7 +420,8 @@ describe("findCategoryNotes", () => {
 
         const notes = await findCategoryNotes(category, "title");
 
-        expect(search).toHaveBeenCalledWith(buildCategoryQuery(category.filter, "title"));
+        // The search leaves out the hidden subtree, where launchers are, unless asked for it.
+        expect(search).toHaveBeenCalledWith(buildCategoryQuery(category.filter, "title"), true);
         expect(notes).toEqual([ mine ]);
     });
 
@@ -428,6 +437,43 @@ describe("findCategoryNotes", () => {
         vi.spyOn(searchService, "searchForNotes").mockResolvedValue([ parent, child ]);
 
         expect(await findCategoryNotes(categoryById("backendScripts"), "title")).toEqual([ parent ]);
+    });
+});
+
+describe("the Excalidraw libraries", () => {
+    const libraries = categoryById("canvasLibraries");
+
+    it("lists the files without a label of their own, unlike built-in notes", async () => {
+        const file = buildNote({ title: "Icons.excalidrawlib", type: "file" });
+        const builtIn = buildNote({ id: "_icons", title: "Icons.excalidrawlib", type: "file" });
+        const search = vi.spyOn(searchService, "searchForNotes")
+            .mockResolvedValue([ file, builtIn ]);
+
+        expect(await findCategoryNotes(libraries, "title")).toEqual([ file ]);
+        expect(search.mock.lastCall?.[0]).toContain(CANVAS_LIBRARY_QUERY);
+    });
+
+    it("turns a file off with a label, and on by removing it", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
+        const file = buildNote({ id: "icons1", title: "Icons.excalidrawlib", type: "file" });
+        expect(isCategoryEnabled(file, libraries)).toBe(true);
+        await setCategoryEnabled(file, libraries, false);
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/icons1/set-attribute", {
+            type: "label", name: "disabled:canvasLibrary", value: "", isInheritable: false
+        }, undefined);
+        expect(remove).not.toHaveBeenCalled();
+
+        const offFile = buildNote({
+            id: "icons2", title: "Icons.excalidrawlib", type: "file",
+            "#disabled:canvasLibrary": "", "#originalFileName": "icons.excalidrawlib"
+        });
+        expect(isCategoryEnabled(offFile, libraries)).toBe(false);
+        await setCategoryEnabled(offFile, libraries, true);
+        const label = offFile.getOwnedLabel("disabled:canvasLibrary");
+        expect(remove).toHaveBeenCalledExactlyOnceWith(
+            `notes/icons2/attributes/${label?.attributeId}`);
+        expect(put).toHaveBeenCalledOnce();
     });
 });
 
@@ -524,6 +570,29 @@ describe("buildLocationTree", () => {
         expect(outline(buildLocationTree(itemsOf("leftItem", "rightItem")))).toEqual([
             "Left item",
             "Right item"
+        ]);
+    });
+
+    it("never groups under the root of the hidden subtree, which lists leave out", () => {
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [ { id: "_hidden", title: "Hidden Notes", children: [
+                { id: "_resources", title: "Resources", children: [
+                    { id: "libraryA", title: "Library A" },
+                    { id: "libraryB", title: "Library B" }
+                ] },
+                { id: "_lbRoot", title: "Launch Bar", children: [
+                    { id: "launcher", title: "Launcher" }
+                ] }
+            ] } ]
+        });
+
+        expect(outline(buildLocationTree(itemsOf("libraryA", "libraryB", "launcher")))).toEqual([
+            "Resources (group)",
+            "  Library A",
+            "  Library B",
+            "Launcher"
         ]);
     });
 

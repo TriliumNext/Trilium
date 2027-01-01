@@ -705,7 +705,7 @@
     "custom_resource_provider": "Serves this note's content over HTTP at <code>/custom/</code> followed by this value, which is matched against the path as a regular expression. No script runs — the note is sent as it is, which is how a file such as a font or an image is given a stable URL.",
     "widget": "Marks this note as a custom widget which will be added to the Trilium component tree.",
     "workspace": "Marks this note as a workspace which allows easy hoisting.",
-    "workspace_icon_class": "Defines box icon CSS class which will be used in tab when hoisted to this note.",
+    "workspace_icon_class": "Older name of the label iconClass for a workspace. It gives the note its icon only if there is no iconClass. Use iconClass instead.",
     "workspace_tab_background_color": "CSS color used in the note tab when hoisted to this note.",
     "workspace_calendar_root": "Defines per-workspace calendar root.",
     "workspace_template": "This note will appear in the selection of available template when creating new note, but only when hoisted into a workspace containing this template.",
@@ -952,7 +952,10 @@
     "due": "Notifies you when a task is due. Left empty, it uses the task's <code>#dueDate</code> and <code>#dueTime</code>, and made inheritable on a task list, it does so for every task. <code>off</code> turns off a notification that the task inherits. Any other value is a due date of its own, such as <code>2026-12-28 09:00 | Pay the invoice</code>.",
     "due_notify_before_start": "When the notification about the due date comes: <code>on</code> for the due date itself, a time before it such as <code>1d</code> or <code>1h30m</code>, or <code>off</code> for none. Each label of this name adds a notification.",
     "due_description": "The text of the notification. Without it, the notification shows the due date.",
-    "task_series": "Records the first date of a repeating task, so that its due date stays the same reminder when it moves to the next date. Kept by Trilium."
+    "task_series": "Records the first date of a repeating task, so that its due date stays the same reminder when it moves to the next date. Kept by Trilium.",
+    "annotated_attachment": "The ID of the PDF attachment that this handwriting note annotates. Set by Trilium.",
+    "translation_language_title": "To translate a label, add another one with the same name and a language.",
+    "translation_language_default": "Default"
   },
   "attribute_editor": {
     "help_text_body1": "To add label, just type e.g. <code>#rock</code> or if you want to add also value then e.g. <code>#year = 2020</code>",
@@ -1007,7 +1010,8 @@
     "clear_clipboard": "Clear clipboard",
     "to_copy_one": "{{count}} attribute to copy",
     "to_copy_other": "{{count}} attributes to copy",
-    "select_all": "Select all"
+    "select_all": "Select all",
+    "add_translation": "Add translation"
   },
   "attribute_names": {
     "system": "System",
@@ -2154,7 +2158,6 @@
     "modern_themes": "Modern",
     "legacy_themes": "Legacy",
     "custom_themes": "Custom",
-    "recommended": "Recommended",
     "color_scheme": "Color scheme",
     "color_scheme_system": "System",
     "color_scheme_light": "Light",
@@ -2174,7 +2177,8 @@
     "note_title_style": "Note title",
     "note_title_style_description": "The compact title shows only in the bar above the note, leaving more room for the content. The creation and modification dates are not shown.",
     "note_title_style_large": "Large",
-    "note_title_style_compact": "Compact"
+    "note_title_style_compact": "Compact",
+    "deprecated": "Deprecated"
   },
   "eink_mode": {
     "title": "E-ink display",
@@ -3625,6 +3629,7 @@
     "category_icon_packs": "Icon Packs",
     "category_templates": "Templates",
     "category_snippets": "Snippets",
+    "category_canvas_libraries": "Excalidraw Libraries",
     "category_event_handlers": "Event Handlers",
     "category_endpoints": "Custom Endpoints",
     "category_notification_channels": "Notification Channels",
@@ -3899,7 +3904,9 @@
     "link_details_retrieval_enabled": "Automatically retrieve title and description for icon & text links and cards",
     "link_details_retrieval_description": "In the link editor, fill an empty title or description of an icon & text link or a card with those of the web page.",
     "scroll_rail_highlights_enabled": "Show highlighted text on the scrollbar",
-    "scroll_rail_highlights_description": "Show colored marks on the scrollbar so you can see where text is highlighted in the note."
+    "scroll_rail_highlights_description": "Show colored marks on the scrollbar so you can see where text is highlighted in the note.",
+    "word_count_enabled": "Word count",
+    "word_count_description": "Show the number of words in the status bar, for text, Markdown and plain text notes. Click it to switch between words and characters."
   },
   "table_view": {
     "new-row": "New row",
@@ -4170,6 +4177,7 @@
     "undo": "Undo",
     "recurrence-custom-hint": "Tasks can't repeat by this rule, so the task is simply completed when marked as done. Clear the rule to pick another one.",
     "task-color": "Task color",
+    "rename": "Rename",
     "status": "Status",
     "edit-task-states": "Edit task states",
     "duplicate": "Duplicate",
@@ -4191,6 +4199,7 @@
       "first_last": "First / last task",
       "open": "Show the task details",
       "toggle": "Mark the task as done or open again",
+      "rename": "Rename the task",
       "move": "Move the task up / down",
       "delete": "Delete the task"
     }
@@ -4459,6 +4468,18 @@
     "tab_width_style_spaces": "Spaces",
     "tab_width_style_tabs": "Tabs"
   },
+  "word_count": {
+    "words_one": "{{number}} word",
+    "words_other": "{{number}} words",
+    "characters_one": "{{number}} character",
+    "characters_other": "{{number}} characters",
+    "selected_words_one": "Selected: {{number}} word",
+    "selected_words_other": "Selected: {{number}} words",
+    "selected_characters_one": "Selected: {{number}} character",
+    "selected_characters_other": "Selected: {{number}} characters",
+    "show_words": "Show words",
+    "show_characters": "Show characters"
+  },
   "attributes_panel": {
     "title": "Note Attributes",
     "edit_in_sidebar": "Edit in the sidebar"
@@ -4614,7 +4635,11 @@
     "sample_railroad": "Railroad",
     "sample_event_modeling": "Event Modeling",
     "sample_use_case": "Use Case",
-    "sample_agentflow": "Agentflow"
+    "sample_agentflow": "Agentflow",
+    "sample_c4_beta": "C4 Beta",
+    "sample_zenuml": "ZenUML",
+    "sample_json": "JSON",
+    "sample_yaml": "YAML"
   },
   "handwriting": {
     "pen": "Pen",
@@ -5825,6 +5850,7 @@
     "zoom": "Zoom",
     "zoom_to_fit": "Zoom to fit",
     "background_transparent": "Transparent",
+    "properties": "Properties",
     "hints": {
       "tools": "Tools",
       "history": "Undo and redo",
@@ -5836,6 +5862,7 @@
       "search": "Search libraries",
       "add": "Add",
       "added": "Added",
+      "manage": "Manage libraries in Content Manager",
       "by": "by <authors></authors>",
       "no_results": "No library matches the search.",
       "load_failed": "The libraries could not be loaded. Check the connection to libraries.excalidraw.com, then try again.",

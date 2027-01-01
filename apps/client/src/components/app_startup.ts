@@ -45,6 +45,13 @@ export async function startAppAroundLayout(root: HTMLElement) {
     setupClipboardImageEmbed();
     setupLinkHandlers();
 
+    if (window.glob.areNotesLoading) {
+        // Nothing else happens until the note tree arrives.
+        preloadCommonNoteTypes();
+        void import("../services/note_bootstrap_items.js")
+            .then(({ NoteBootstrapItemsLoader }) => appContext.child(new NoteBootstrapItemsLoader()));
+    }
+
     try {
         await Promise.all([ froca.initializedPromise, whenPluginsListed() ]);
         await appContext.tabManager.loadTabs();

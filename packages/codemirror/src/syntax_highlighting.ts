@@ -16,7 +16,7 @@ async function buildJavaScript() {
 
 async function buildMermaid() {
     const { mermaid, foldByIndent } = (await import("./languages/mermaid/index.js"));
-    return [ mermaid(), foldByIndent() ];
+    return [ await mermaid(), foldByIndent() ];
 }
 
 /** XQuery, whose mode never returns from a quoted name such as `$"a` that its line does not end. */

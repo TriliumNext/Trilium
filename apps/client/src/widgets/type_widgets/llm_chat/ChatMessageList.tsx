@@ -6,6 +6,7 @@ import { t } from "../../../services/i18n.js";
 import ActionButton from "../../react/ActionButton.js";
 import LoadingSpinner from "../../react/LoadingSpinner.js";
 import NoItems from "../../react/NoItems.js";
+import { EInkPageButtons } from "../../scroll_padding.js";
 import ChatMessage from "./ChatMessage.js";
 import type { ContentBlock, StoredMessage } from "./llm_chat_types.js";
 import { ToolApprovalContext } from "./ToolCallCard.js";
@@ -21,6 +22,8 @@ interface ChatMessageListProps {
     emptyStateText: string;
     /** Extra class on the scroll container for widget-specific styling. */
     className?: string;
+    /** Whether Page Up and Page Down move the list in E-ink mode, for the chat of a note. */
+    hasPageKeys?: boolean;
 }
 
 /**
@@ -28,7 +31,9 @@ interface ChatMessageListProps {
  * wiring on a trailing error), in-progress streaming placeholders and the
  * scroll anchor. Shared by the chat note type widget and the sidebar chat.
  */
-export default function ChatMessageList({ chat, emptyStateText, className }: ChatMessageListProps) {
+export default function ChatMessageList({
+    chat, emptyStateText, className, hasPageKeys
+}: ChatMessageListProps) {
     const { messages, isStreaming, retryLast } = chat;
     const isStreamIdle = useStreamIdle(chat.streamingBlocks, isStreaming);
 
@@ -85,6 +90,7 @@ export default function ChatMessageList({ chat, emptyStateText, className }: Cha
                 )}
                 <div ref={chat.messagesEndRef} className="chat-messages-end" aria-hidden="true" />
                 <div ref={chat.bottomSpacerRef} className="chat-bottom-spacer" aria-hidden="true" />
+                <EInkPageButtons hasPageKeys={hasPageKeys} />
             </div>
             {chat.showScrollToBottom && (
                 <ActionButton

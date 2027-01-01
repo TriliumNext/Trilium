@@ -64,18 +64,21 @@ export interface ProcessedIconPack {
     internal?: boolean;
 }
 
+/** The built-in pack that draws the interface icons under every theme. */
+export const BOXICONS_ICON_PACK: ProcessedIconPack = {
+    prefix: "bx",
+    manifest: boxiconsManifest,
+    manifestNoteId: "boxicons",
+    fontMime: "font/woff2",
+    fontAttachmentId: "boxicons",
+    title: "Boxicons",
+    icon: "bx bx-package",
+    builtin: true
+};
+
 export function getIconPacks() {
     const builtinIconPacks: ProcessedIconPack[] = [
-        {
-            prefix: "bx",
-            manifest: boxiconsManifest,
-            manifestNoteId: "boxicons",
-            fontMime: "font/woff2",
-            fontAttachmentId: "boxicons",
-            title: "Boxicons",
-            icon: "bx bx-package",
-            builtin: true
-        },
+        BOXICONS_ICON_PACK,
         {
             // The icons of the text editor's toolbar, built by `apps/icon-pack-builder`.
             prefix: "cke",

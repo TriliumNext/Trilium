@@ -1,3 +1,5 @@
+import { DIACRITICS } from "@triliumnext/commons/src/lib/utils.js";
+
 import { escapeRegExp } from "./utils.js";
 
 /**
@@ -425,8 +427,9 @@ function findOffsets(regExp: RegExp, text: string) {
 
 /**
  * Strips the diacritics of `text` and lowercases it, one code point at a time, with the final
- * sigma ς as σ. `starts[i]` and `ends[i]` are the bounds in `text` of the code point that produced
- * `text[i]` of the result; a combining mark that folds away joins the code point before it.
+ * sigma ς as σ and the Turkish dotless ı as i. `starts[i]` and `ends[i]` are the bounds in `text`
+ * of the code point that produced `text[i]` of the result; a combining mark that folds away joins
+ * the code point before it.
  */
 function fold(text: string) {
     let folded = "";
@@ -436,8 +439,8 @@ function fold(text: string) {
 
     for (const char of text) {
         const end = index + char.length;
-        const replacement = char.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
-            .replace("ς", "σ");
+        const replacement = char.normalize("NFD").replace(DIACRITICS, "").toLowerCase()
+            .replace("ς", "σ").replace("ı", "i");
         if (replacement.length === 0 && ends.length > 0) {
             ends[ends.length - 1] = end;
         }

@@ -1,5 +1,6 @@
 import {
-    CaptureUpdateAction, exportToSvg, getCommonBounds, getSceneVersion, restoreElements
+    CaptureUpdateAction, exportToSvg, getCommonBounds, getSceneVersion, restoreElements,
+    restoreLibraryItems
 } from "@excalidraw/excalidraw";
 import {
     ExcalidrawElement, ExcalidrawFreeDrawElement, NonDeletedExcalidrawElement
@@ -12,18 +13,22 @@ import type { DeferredPromise, DrawingFrame } from "@triliumnext/commons";
 import { getDrawingPictureTitle, readDrawingFrame } from "@triliumnext/commons/src/lib/notes.js";
 import { deferred } from "@triliumnext/commons/src/lib/utils.js";
 import { RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import NoteContext from "../../../components/note_context";
 import type FAttachment from "../../../entities/fattachment";
+import type FBlob from "../../../entities/fblob";
 import FNote from "../../../entities/fnote";
 import type { ContentEditor } from "../../../services/content_renderer";
 import froca from "../../../services/froca";
+import type { NoteSaver } from "../../../services/note_save";
 import options from "../../../services/options";
 import server from "../../../services/server";
+import ws from "../../../services/ws";
 import { useTriliumEvent, useTriliumEvents } from "../../react/hooks/events";
 import { useWhenShown } from "../../react/hooks/dom";
 import { SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
+import { ParentComponent } from "../../react/react_utils";
 import { isInFullscreen } from "../text/content_embed_tools";
 import {
     type DrawingScene, getDrawingHistory, isInteracting, type SavedAppState, showDrawingScene
@@ -35,11 +40,19 @@ import {
 import {
     buildNewImageAttachments, CANVAS_EXPORT_TITLE, IMAGE_ROLE, loadImageAttachments, loadImageFiles
 } from "./image_attachments";
+import {
+    getItemContent, getItemTitle, getLibraryChange, getSavedLibrary, isLibrarySaved,
+    type LibraryChange, type SavedItem, type SavedLibrary
+} from "./library_items";
+import { getOwnItems, refreshNoteLibrary, showNoteLibrary } from "./LibraryFiles";
 import { schedulePicture, watchPictures } from "./picture_schedule";
 
-interface AttachmentMetadata {
-    title: string;
-    attachmentId: string;
+/** The library of a canvas as its attachments have it. */
+interface LoadedLibrary {
+    items: LibraryItem[];
+    saved: SavedLibrary;
+    /** Whether the content of each attachment was read. */
+    isComplete: boolean;
 }
 
 export interface CanvasContent {
@@ -73,8 +86,6 @@ const DRAWING_PICTURE_DELAY = 30000;
 const PICTURE_PADDING = 5;
 
 export default function useCanvasPersistence(note: FNote, noteContext: NoteContext | null | undefined, apiRef: RefObject<ExcalidrawImperativeAPI | null>, theme: AppState["theme"], isReadOnly: boolean): Partial<ExcalidrawProps> {
-    const libraryChanged = useRef(false);
-
     /**
      * needed to ensure, that multipleOnChangeHandler calls do not trigger a save.
      * we compare the scene version as suggested in:
@@ -84,10 +95,21 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
      */
     const currentSceneVersion = useRef(0);
 
-    // these 2 variables are needed to compare the library state (all library items) after loading to the state when the library changed. So we can find attachments to be deleted.
-    //every libraryitem is saved on its own json file in the attachments of the note.
-    const libraryCache = useRef<LibraryItem[]>([]);
-    const attachmentMetadata = useRef<AttachmentMetadata[]>([]);
+    /**
+     * The library as it is saved. `null` while that of the note loads, as the editor still has the
+     * library of the last note.
+     */
+    const savedLibrary = useRef<SavedLibrary | null>(null);
+    /** Counts the loads of a library, of which an earlier one can end last. */
+    const libraryLoadId = useRef(0);
+    /** The library as Excalidraw last reported it, without the items of library files. */
+    const ownItems = useRef<LibraryItem[]>([]);
+    /** Whether the library has changed elsewhere since the canvas began to read it. */
+    const isLibraryStale = useRef(false);
+    /** Whether Excalidraw has the library, which it adds to its own one at the start. */
+    const isLibraryReady = useRef(false);
+    const saverRef = useRef<NoteSaver<SavedData>>(null);
+    const parentComponent = useContext(ParentComponent);
 
     // fileIds of images this session owns as attachments (loaded at start + uploaded this session).
     // Drives both skip-reupload and orphan cleanup: an owned fileId no longer on the canvas marks
@@ -125,6 +147,54 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
     const initialSceneAppliedRef = useRef(true);
     const canSavePicture = !isReadOnly && !options.is("databaseReadonly");
 
+    function setLoadedLibrary({ items, saved, isComplete }: LoadedLibrary) {
+        ownItems.current = items;
+        savedLibrary.current = saved;
+        if (!isComplete) isLibraryStale.current = true;
+        saverRef.current?.forgetAttachments(note.noteId);
+    }
+
+    /** Shows what changed elsewhere, once the canvas has saved the changes of its own. */
+    async function refreshLibrary() {
+        if (!isLibraryStale.current) return;
+        // `froca` can have the attachments as they were before the last save of the canvas.
+        await ws.waitForMaxKnownEntityChangeId();
+
+        const [ api, lastLibrary ] = [ apiRef.current, savedLibrary.current ];
+        // A save of the last note can end after the next one is shown.
+        const isShown = activeNoteIdRef.current === note.noteId && isLibraryReady.current;
+        if (!api || !isShown || !isLibraryStale.current) return;
+        if (!lastLibrary || !isLibrarySaved(ownItems.current, lastLibrary)) return;
+
+        isLibraryStale.current = false;
+        const library = await loadLibrary(note);
+        if (!library.isComplete) {
+            // The next change of the library or of the note tries again.
+            isLibraryStale.current = true;
+            return;
+        }
+        void refreshNoteLibrary(api, (shownItems) => {
+            if (savedLibrary.current !== lastLibrary || !isLibrarySaved(shownItems, lastLibrary)) {
+                // The canvas has changed, saved or loaded its library since. `onLibraryChange`
+                // tries again, as Excalidraw reports each update.
+                isLibraryStale.current = true;
+                return null;
+            }
+            setLoadedLibrary(library);
+            return library.items;
+        });
+    }
+
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        const rows = loadResults.getAttachmentRows(parentComponent?.componentId);
+        const isLibraryChanged = rows.some(({ ownerId, role }) =>
+            ownerId === note.noteId && role === "canvasLibraryItem");
+        if (isLibraryChanged) {
+            isLibraryStale.current = true;
+            void refreshLibrary();
+        }
+    });
+
     async function loadInitialContent(newContent: string) {
         const runId = ++initialLoadRunRef.current;
         const loadedNoteId = note.noteId;
@@ -141,7 +211,9 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
         }
 
         try {
-            const [ imageResult, libraryResult ] = await Promise.all([ loadImageAttachments(note), loadLibrary(note) ]);
+            isLibraryStale.current = false;
+            const [ imageResult, library ] =
+                await Promise.all([ loadImageAttachments(note), loadLibrary(note) ]);
             if (initialLoadRunRef.current !== runId) return; // superseded by a newer load
 
             for (const file of imageResult.files) {
@@ -149,8 +221,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
             }
             persistedImageFileIds.current = new Set(imageResult.metadata.map((m) => m.fileId));
 
-            libraryCache.current = libraryResult.libraryItems;
-            attachmentMetadata.current = libraryResult.metadata;
+            setLoadedLibrary(library);
 
             const expectedSceneVersion = getSceneVersion(elements);
             currentSceneVersion.current = expectedSceneVersion;
@@ -161,7 +232,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
                 elements,
                 appState: { ...getNoteAppState(content), theme },
                 files,
-                libraryItems: libraryResult.libraryItems
+                libraryItems: ownItems.current
             });
             if (canSavePicture) {
                 void refreshNotePicture(note, { elements, appState: content.appState }, files,
@@ -172,6 +243,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
             if (initialLoadRunRef.current !== runId) return;
             initialDataResolvedRef.current = true;
             initialSceneAppliedRef.current = true;
+            setLoadedLibrary({ items: [], saved: new Map(), isComplete: false });
             // Resolve anyway so Excalidraw does not stay on its loading screen forever.
             initialData.resolve({
                 elements,
@@ -186,8 +258,12 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
     const pendingContentRef = useRef<string | null>(null);
 
     function loadContent(api: ExcalidrawImperativeAPI, newContent: string) {
-        libraryCache.current = [];
-        attachmentMetadata.current = [];
+        // If only the drawing has changed elsewhere, the library stays, as it follows the changes
+        // of its attachments. Changes that are not saved go, as a draft has them.
+        const isSameNote = activeNoteIdRef.current === note.noteId;
+        const isLibraryKept = isSameNote && !!savedLibrary.current
+            && isLibrarySaved(ownItems.current, savedLibrary.current);
+        if (!isLibraryKept) savedLibrary.current = null;
         persistedImageFileIds.current = new Set();
 
         // The note this load run belongs to; async results below are ignored if it's superseded.
@@ -224,14 +300,17 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
         });
 
         // load the library state
-        loadLibrary(note).then(({ libraryItems, metadata }) => {
-            if (activeNoteIdRef.current !== loadedNoteId) return; // note switched mid-load
-            // Update the library and save to independent variables
-            api.updateLibrary({ libraryItems, merge: false });
-
-            // save state of library to compare it to the new state later.
-            libraryCache.current = libraryItems;
-            attachmentMetadata.current = metadata;
+        if (isLibraryKept) {
+            void refreshLibrary();
+            return;
+        }
+        const loadId = ++libraryLoadId.current;
+        // The page can still have to hear of the last save of this note.
+        isLibraryStale.current = isSameNote;
+        void loadLibrary(note).then((library) => {
+            if (libraryLoadId.current !== loadId) return; // superseded by a newer load
+            setLoadedLibrary(library);
+            void showNoteLibrary(api, ownItems.current);
         });
     }
 
@@ -245,6 +324,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
         note,
         noteContext,
         noteType: "canvas",
+        saverRef,
         onContentChange(newContent) {
             // The first content belongs to Excalidraw's mount initialization and must be
             // routed through `initialData` (see above), never through `updateScene`.
@@ -286,66 +366,29 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
                 persistedImageFileIds.current.add(attachment.title);
             }
 
-            // libraryChanged is unset in dataSaved()
-            if (libraryChanged.current) {
-                // there's no separate method to get library items, so have to abuse this one
-                const libraryItems = await api.updateLibrary({
-                    libraryItems() {
-                        return [];
-                    },
-                    merge: true
-                });
-
-                // excalidraw saves the library as a own state. the items are saved to libraryItems. then we compare the library right now with a libraryitemcache. The cache is filled when we first load the Library into the note.
-                //We need the cache to delete old attachments later in the server.
-
-                const libraryItemsMissmatch = libraryCache.current.filter((obj1) => !libraryItems.some((obj2: LibraryItem) => obj1.id === obj2.id));
-
-                // before we saved the metadata of the attachments in a cache. the title of the attachment is a combination of libraryitem  ´s ID und it´s name.
-                // we compare the library items in the libraryitemmissmatch variable (this one saves all libraryitems that are different to the state right now. E.g. you delete 1 item, this item is saved as mismatch)
-                // then we combine its id and title and search the according attachmentID.
-
-                const matchingItems = attachmentMetadata.current.filter((meta) => {
-                    // Loop through the second array and check for a match
-                    return libraryItemsMissmatch.some((item) => {
-                        // Combine the `name` and `id` from the second array
-                        const combinedTitle = `${item.id}${item.name}`;
-                        return meta.title === combinedTitle;
-                    });
-                });
-
-                // we save the attachment ID`s in a variable and delete every attachmentID. Now the items that the user deleted will be deleted.
-                const attachmentIds = matchingItems.map((item) => item.attachmentId);
-
-                //delete old attachments that are no longer used
-                for (const item of attachmentIds) {
-                    await server.remove(`attachments/${item}`);
-                }
-
-                let position = 10;
-
-                // prepare data to save to server e.g. new library items.
-                for (const libraryItem of libraryItems) {
-                    attachments.push({
-                        role: "canvasLibraryItem",
-                        title: libraryItem.id + libraryItem.name,
-                        mime: "application/json",
-                        content: JSON.stringify(libraryItem),
-                        position
-                    });
-
-                    position += 10;
-                }
+            const lastLibrary = savedLibrary.current;
+            let libraryChange: LibraryChange | undefined;
+            if (lastLibrary && !isLibrarySaved(ownItems.current, lastLibrary)) {
+                libraryChange = getLibraryChange(ownItems.current, lastLibrary);
+                attachments.push(...libraryChange.rows);
+                savedLibrary.current = libraryChange.pending;
             }
 
             const data = { content: JSON.stringify(content), attachments };
-            savedScenes.set(data, { noteId: note.noteId, scene: content, files });
+            savedScenes.set(data, {
+                noteId: note.noteId, scene: content, files, libraryChange
+            });
             return data;
         },
         dataSaved(data) {
-            libraryChanged.current = false;
             const saved = savedScenes.get(data);
             if (saved) {
+                // By now, a later save can be on its way, or the library of the next note shown.
+                if (saved.libraryChange && savedLibrary.current === saved.libraryChange.pending) {
+                    savedLibrary.current = getSavedLibrary(saved.libraryChange,
+                        saverRef.current?.getAttachments(saved.noteId) ?? []);
+                }
+                void refreshLibrary();
                 scheduleNotePicture(saved.noteId, saved.scene, saved.files);
             }
         }
@@ -412,19 +455,15 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
                 }
             }
         },
-        onLibraryChange: (libraryItems) => {
-            if (!apiRef.current || isReadOnly) return;
+        onLibraryChange: (items) => {
+            const api = apiRef.current;
+            if (!api || isReadOnly || !savedLibrary.current) return;
 
-            // Check if library actually changed by comparing with cached state
-            const hasChanges =
-                libraryItems.length !== libraryCache.current.length ||
-                libraryItems.some(item => {
-                    const cachedItem = libraryCache.current.find(cached => cached.id === item.id);
-                    return !cachedItem || cachedItem.name !== item.name;
-                });
-
-            if (hasChanges) {
-                libraryChanged.current = true;
+            ownItems.current = getOwnItems(api, items);
+            isLibraryReady.current = true;
+            if (isLibrarySaved(ownItems.current, savedLibrary.current)) {
+                void refreshLibrary();
+            } else {
                 spacedUpdate.resetUpdateTimer();
                 spacedUpdate.scheduleUpdate();
             }
@@ -1106,7 +1145,10 @@ export function parseContent(newContent: string, entity: FNote | FAttachment): C
 
 /** The scene that each save of a canvas note sends, which its picture is drawn from. */
 const savedScenes = new WeakMap<
-    SavedData, { noteId: string; scene: PictureScene; files: BinaryFiles }
+    SavedData,
+    {
+        noteId: string; scene: PictureScene; files: BinaryFiles; libraryChange?: LibraryChange;
+    }
 >();
 
 /** Schedules the picture of the canvas note `noteId`, drawn from `scene`, for a pause in saves. */
@@ -1319,26 +1361,40 @@ function getNoteAppState(content: CanvasContent): Partial<AppState> {
     return { viewBackgroundColor: "transparent", ...content.appState };
 }
 
-async function loadLibrary(note: FNote) {
-    return Promise.all(
-        (await note.getAttachmentsByRole("canvasLibraryItem")).map(async (attachment) => {
-            const blob = await attachment.getBlob();
-            return {
-                blob, // Save the blob for libraryItems
-                metadata: {
-                    // metadata to use in the cache variables for comparing old library state and new one. We delete unnecessary items later, calling the server directly
-                    attachmentId: attachment.attachmentId,
-                    title: attachment.title
-                }
-            };
-        })
-    ).then((results) => {
-        // Extract libraryItems from the blobs
-        const libraryItems = results.map((result) => result?.blob?.getJsonContentSafely()).filter((item) => !!item) as LibraryItem[];
+/** The library that a canvas has saved, one item in each attachment. */
+async function loadLibrary(note: FNote): Promise<LoadedLibrary> {
+    const items: LibraryItem[] = [], saved = new Map<string, SavedItem>();
+    let isComplete = false;
+    try {
+        const attachments = (await note.getAttachmentsByRole("canvasLibraryItem"))
+            .toSorted((a, b) => (a.position ?? 0) - (b.position ?? 0));
+        const blobs = await Promise.all(attachments.map((attachment) => attachment.getBlob()));
+        for (const [ index, { attachmentId, title, position = 0 } ] of attachments.entries()) {
+            const blob = blobs[index], item = blob && readLibraryItem(blob, attachmentId);
+            if (!item) continue;
 
-        // Extract metadata for each attachment
-        const metadata = results.map((result) => result.metadata);
+            // Devices that save an item while they are offline leave two attachments of a title.
+            if (saved.has(getItemTitle(item))) item.id = attachmentId;
+            const content = getItemContent(item);
+            const savedItem = { title, content, position, blobId: blob.blobId, attachmentId };
+            saved.set(getItemTitle(item), savedItem);
+            items.push(item);
+        }
+        isComplete = blobs.every((blob) => blob);
+    } catch (e) {
+        console.error(`Could not load the library of canvas '${note.noteId}'`, e);
+    }
+    // An attachment without its content can be one that the server does not have any more.
+    if (!isComplete) note.attachments = null;
+    return { items, saved, isComplete };
+}
 
-        return { libraryItems, metadata };
-    });
+function readLibraryItem(blob: FBlob, attachmentId: string): LibraryItem | undefined {
+    try {
+        const data = blob.getJsonContentSafely() as LibraryItem | null;
+        // Items that an older version of Excalidraw saved can lack properties.
+        return data ? restoreLibraryItems([ data ], "unpublished")[0] : undefined;
+    } catch (e) {
+        console.error(`Could not read the library item '${attachmentId}'`, e);
+    }
 }

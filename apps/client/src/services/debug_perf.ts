@@ -248,7 +248,7 @@ let previousCensus = new Map<string, number>();
  *
  * For hunting leaks of the "the tab was closed but its widgets kept handling events" kind: take a
  * reading, open and close a few tabs, take another. The `since last` column is what matters --
- * anything that doesn't come back down stayed in the tree. `NoteWrapperWidget` should always equal
+ * anything that doesn't come back down stayed in the tree. `NoteSplitPane` should always equal
  * the number of open splits.
  *
  * Independent of `enable()`: it walks live state rather than anything that had to be recorded.

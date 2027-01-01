@@ -2,11 +2,11 @@
     "setup": {
         "heading": "Trilium をはじめましょう",
         "new-document": "新しいナレッジベース",
-        "new-document-description": "クリーンな知識ベースを用意し、すぐにはじめましょう。",
-        "sync-from-desktop": "デスクトップアプリを接続する",
-        "sync-from-desktop-description": "Trilium のデスクトップアプリは別のデバイスでのみ実行されています。このデバイスは、そのデスクトップアプリからデータを同期します。",
+        "new-document-description": "クリーンな知識ベースを用意してすぐに使いはじめる。",
+        "sync-from-desktop": "デスクトップアプリに接続",
+        "sync-from-desktop-description": "別のデバイスで Trilium デスクトップアプリのみが稼働している場合、このデバイスでそのデスクトップアプリからデータを同期します。",
         "sync-from-server": "既存のサーバーに接続",
-        "sync-from-server-description": "Trilium サーバーは別の場所（セルフホストまたはクラウド）で実行しています。このデバイスは、そのサーバーからデータを同期します。",
+        "sync-from-server-description": "Trilium サーバーが別の場所（セルフホストまたはクラウド）で稼働している場合、このデバイスでそのサーバーからデータを同期します。",
         "next": "次へ",
         "init-in-progress": "ドキュメントの初期化処理中",
         "redirecting": "まもなくアプリケーションページにリダイレクトされます。",
@@ -58,7 +58,7 @@
         "sync-failed-hint": "原因として、サーバーアドレスの誤り、プロキシによる接続の妨害、またはサーバーへの一時的な接続不可などが考えられます。",
         "button-retry": "再試行",
         "restore-from-backup": "バックアップから復元",
-        "restore-from-backup-description": "バックアップファイルから復元したナレッジベースの使用を開始します。",
+        "restore-from-backup-description": "バックアップファイルから復元したナレッジベースを使用してはじめる。",
         "restore-from-backup-page-description": "復元するバックアップを選択してください。",
         "restore-existing-backups": "既存のバックアップ",
         "restore-looking-for-backups": "バックアップを検索中...",
@@ -139,7 +139,9 @@
         "server-totp-token": "ワンタイムパスワードまたはリカバリーコード（任意）",
         "totp-required": "このサーバーには、ワンタイムパスワードまたはリカバリーコードが必要です。",
         "wrong-totp": "ワンタイムパスワードまたはリカバリーコードが正しくありません。もう一度お試しください。",
-        "unlock-no-password": "このナレッジベースにはパスワードが設定されていないため、ネットワーク経由でセットアップをロック解除できません。アプリに戻るには Trilium を再起動してください。"
+        "unlock-no-password": "このナレッジベースにはパスワードが設定されていないため、ネットワーク経由でセットアップをロック解除できません。アプリに戻るには Trilium を再起動してください。",
+        "local-network-blocked": "Android によって、Trilium からローカルネットワーク上のデバイスへの接続がブロックされています。Android の Trilium の設定画面で “付近のデバイス” への権限を許可してから、もう一度お試しください。",
+        "open-android-settings": "Android の設定を開く"
     },
     "login": {
         "heading": "Trilium Notes にログイン",

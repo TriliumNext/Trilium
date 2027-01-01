@@ -73,6 +73,55 @@ describe("migrations", () => {
         ]);
     });
 
+    it("indexes only the deleted rows, as schema.sql does for a new database", () => {
+        const schema = readFileSync(
+            join(dirname(fileURLToPath(import.meta.url)), "../assets/schema.sql"), "utf-8");
+        const migration = MIGRATIONS.find(({ version }) => version === 250);
+        const createdIndexes = (sql: string) => sql.split(";")
+            .map((statement) => statement.replace(/\s+/g, " ").trim())
+            .filter((statement) => /^CREATE INDEX \S+_deleted_utcDateModified /.test(statement));
+
+        const statements = createdIndexes(migration && "sql" in migration ? migration.sql : "");
+        expect(statements).toHaveLength(4);
+        expect(statements).toEqual(createdIndexes(schema));
+        expect(schema).not.toContain("_isDeleted_utcDateModified");
+
+        // The test database was migrated to this version when the suite started.
+        expect(getSql().getColumn(`SELECT name FROM sqlite_master
+            WHERE type = 'index' AND name LIKE '%eleted_utcDateModified' ORDER BY name`)).toEqual([
+            "IDX_attachments_deleted_utcDateModified", "IDX_attributes_deleted_utcDateModified",
+            "IDX_branches_deleted_utcDateModified", "IDX_notes_deleted_utcDateModified"
+        ]);
+    });
+
+    it("leaves SQLite no index on isDeleted to prefer over a selective one", () => {
+        const sql = getSql();
+        // Statistics hide a bad choice. The test database has them, but not one new to a device.
+        sql.execute("DELETE FROM sqlite_stat1");
+        sql.execute("ANALYZE sqlite_schema");
+        const planOf = (query: string) => sql
+            .getRows<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`)
+            .map(({ detail }) => detail).join("; ");
+
+        for (const [ query, expected ] of [
+            [ `SELECT * FROM attachments WHERE ownerId = 'a' AND role = 'file' AND isDeleted = 0
+                ORDER BY position`, "IDX_attachments_ownerId_role (ownerId=? AND role=?)" ],
+            [ "SELECT * FROM attachments WHERE ownerId = 'a' AND isDeleted = 0",
+                "IDX_attachments_ownerId_role (ownerId=?)" ],
+            [ "SELECT 1 FROM branches WHERE noteId = 'a' AND isDeleted = 0",
+                "IDX_branches_noteId_parentNoteId (noteId=?)" ],
+            [ `SELECT notes.noteId FROM notes
+                LEFT JOIN branches ON notes.noteId = branches.noteId AND branches.isDeleted = 0
+                WHERE notes.isDeleted = 0 AND branches.branchId IS NULL`,
+            "IDX_branches_noteId_parentNoteId (noteId=?)" ],
+            [ "SELECT noteId, title FROM notes WHERE isDeleted = 0", "SCAN notes" ],
+            [ "SELECT noteId FROM notes WHERE isDeleted = 1 AND utcDateModified <= 'a'",
+                "IDX_notes_deleted_utcDateModified (utcDateModified<?)" ]
+        ]) {
+            expect.soft(planOf(query), query).toContain(expected);
+        }
+    });
+
     it("deletes every row of the five new device options and every session", () => {
         const migration = MIGRATIONS.find(({ version }) => version === 248);
         expect(migration && "sql" in migration).toBe(true);

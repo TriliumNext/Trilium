@@ -197,6 +197,26 @@ describe("ChatInputBar", () => {
         expect(mocks.insertNewBlock).not.toHaveBeenCalled();
     });
 
+    it("takes the focus off the editor after sending on mobile, to close the keyboard", async () => {
+        const { api, editor } = await show(fakeChat());
+        editor.root.tabIndex = 0;
+        document.body.append(editor.root);
+        editor.root.focus();
+        expect(document.activeElement).toBe(editor.root);
+
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        try {
+            editor.enter();
+            expect(api.setText).toHaveBeenCalledExactlyOnceWith("");
+            expect(api.focus).not.toHaveBeenCalled();
+            expect(document.activeElement).not.toBe(editor.root);
+        } finally {
+            window.glob.device = device;
+            editor.root.remove();
+        }
+    });
+
     it("keeps the editor's text while the message cannot be sent", async () => {
         const unsent = [
             { isStreaming: true },

@@ -26,16 +26,20 @@ import keyboard_actions from "../../../services/keyboard_actions";
 import note_create from "../../../services/note_create";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { removeIndividualBinding } from "../../../services/shortcuts";
+import { countHtml, hasSelection } from "../../../services/text_counter";
 import { isDesktop } from "../../../services/utils";
+import { useNoteSavedData } from "../../react/hooks/editor";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
 import { useLinkTargetLanding } from "../../react/hooks/note_context";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
 import {
     extractHighlightsFromStaticHtml, type RawHighlight
 } from "../../sidebar/highlights_extract";
 import type { HeadingLinks } from "../../sidebar/TableOfContents";
 import SplitEditor from "../helpers/SplitEditor";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText";
+import { countRenderedSelection } from "../text/text_selection";
 import { TypeWidgetProps } from "../type_widget";
 import {
     getMarkdownHeadingTarget, getSavedMarkdownHeadingTarget, revealInSource, useBlockMarkers
@@ -44,6 +48,7 @@ import {
     getPastedWikilinks, insertDateTime, insertText, replaceSelection, resolveWikilinkChip,
     showEditLinkDialog, showIncludeNoteDialog, uploadImageAndInsert
 } from "./editor_utils";
+import { countSourceSelection } from "./source_selection";
 
 const marked = new Marked({ breaks: true, gfm: true });
 // Headings in the outline are rendered by this instance rather than by `renderToHtml`, so it needs
@@ -99,9 +104,26 @@ export default function Markdown(props: TypeWidgetProps) {
     // The note whose content `content` is: an editor reused for another note keeps the content
     // of the previous one until the new one loads.
     const loadedRef = useRef<LoadedContent>({ content: "" });
+    // An editor that is empty already does not report that an empty note loads.
+    const isEmpty = useNoteSavedData(props.note.noteId) === "" && !content;
+    const isLoaded = () => isEmpty || loadedRef.current.noteId === props.note.noteId;
+    const { refreshCounts } = usePublishedTextCounters(props, {
+        countText: (getLinkText) => (isLoaded() ? countHtml(html, getLinkText) : null),
+        countSelection: (getLinkText) => {
+            if (!isLoaded()) return null;
+            if (!editorView || !hasSelection(editorView.dom)) {
+                return countRenderedSelection(previewEl);
+            }
+            const { doc, selection } = editorView.state;
+            return countSourceSelection(
+                doc.toString(), selection.main, renderPreview, getLinkText);
+        }
+    });
+    useEffect(refreshCounts, [ isEmpty ]);
     const onContentChanged = useCallback((text: string, blobId?: string) => {
         loadedRef.current = { noteId: props.note.noteId, content: text, blobId };
         setContent(text);
+        refreshCounts();
     }, [ props.note.noteId ]);
     const recordHooks = useBlockMarkers(editorView, {
         getNote: () => props.note,
@@ -788,11 +810,7 @@ export function renderWithSourceLines(src: string): {
         }
     }
 
-    const html = renderToHtml(src, "", {
-        sanitize: sanitizeNoteContentHtml,
-        wikiLink: { formatHref: (id) => `#root/${id}` },
-        demoteH1: false
-    });
+    const html = renderPreview(src);
     if (!html) return { html: "", headings, highlights: [] };
 
     const container = document.createElement("div");
@@ -817,6 +835,14 @@ export function renderWithSourceLines(src: string): {
     }
 
     return { html: container.innerHTML, headings, highlights: extractHighlights(container) };
+}
+
+function renderPreview(source: string) {
+    return renderToHtml(source, "", {
+        sanitize: sanitizeNoteContentHtml,
+        wikiLink: { formatHref: (id) => `#root/${id}` },
+        demoteH1: false
+    });
 }
 
 /**

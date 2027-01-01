@@ -108,6 +108,9 @@ describe("isCodeSnippetChange", () => {
     it("reacts to snippet label/relation changes and to edits of a known snippet", () => {
         expect(isCodeSnippetChange(makeLoadResults({ attrs: [{ type: "label", name: "snippet" }] }), known)).toBe(true);
         expect(isCodeSnippetChange(makeLoadResults({ attrs: [{ type: "label", name: "snippetDescription" }] }), known)).toBe(true);
+        expect(isCodeSnippetChange(makeLoadResults({
+            attrs: [ { type: "label", name: "locale:ro:snippetDescription" } ]
+        }), known)).toBe(true);
         expect(isCodeSnippetChange(makeLoadResults({ attrs: [{ type: "relation", value: "_template_markdown_snippet" }] }), known)).toBe(true);
         expect(isCodeSnippetChange(makeLoadResults({ attrs: [{ type: "relation", value: "_template_code_snippet" }] }), known)).toBe(true);
         // Content/title edit of a snippet the caller already holds.

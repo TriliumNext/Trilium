@@ -269,6 +269,110 @@ describe("Board drag and drop", () => {
             ?.getAttribute("data-note-id")).toBe(cards[1].noteId);
     });
 
+    /** The board drawn again where the dropped card stands leaves the column where the user put it. */
+    it("scrolls to a dropped card once, not again when its reveal ends", async () => {
+        const revealed: Element[] = [];
+        const original = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (this: Element) {
+            revealed.push(this);
+        } as typeof original;
+
+        try {
+            const { columns } = await renderBoard({
+                statuses: [ "To Do", "To Do", "Doing" ], columns: [ { orderBy: "title" }, {} ]
+            });
+            const card = columns[1].querySelector<HTMLElement>(".board-note");
+            if (!card) throw new Error("expected a card to drag");
+            await act(async () => { await settle(); });
+
+            await pointer(card, "pointerdown", 250, 50);
+            await pointer(columns[0], "pointermove", 50, 120);
+            await pointer(columns[0], "pointerup", 50, 120);
+            await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+
+            const appearing = columns[0].querySelector<HTMLElement>(".board-note.appearing");
+            expect(appearing?.textContent).toContain("Third");
+            const scrolledTo = () => revealed.filter((element) => element === appearing).length;
+            expect(scrolledTo()).toBe(1);
+
+            await act(async () => {
+                const event = new Event("animationend", { bubbles: true });
+                Object.defineProperty(event, "animationName", { value: "board-item-appear" });
+                appearing?.dispatchEvent(event);
+                await new Promise((resolve) => setTimeout(resolve, 300));
+            });
+            expect(columns[0].querySelector(".board-note.appearing")).toBeNull();
+            expect(scrolledTo()).toBe(1);
+        } finally {
+            Element.prototype.scrollIntoView = original;
+        }
+    });
+
+    /**
+     * A card dropped into a long sorted column reveals once and then leaves scrolling to the
+     * user; scrolling past the card and returning does not snap back or replay the reveal.
+     */
+    it("keeps scroll position after dropping a card into a long sorted column", async () => {
+        const { board, columns } = await renderBoard({
+            children: [
+                ...Array.from({ length: 150 }, (_, index) => ({
+                    title: `Card ${String(index + 1).padStart(3, "0")}`,
+                    "#status": "Sorted"
+                })),
+                { title: "Aardvark", "#status": "Source" }
+            ],
+            columns: [ { orderBy: "title" }, {} ]
+        });
+        await act(async () => { await settle(); });
+
+        const [ sortedColumn, sourceColumn ] = columns;
+        const sortedContent = sortedColumn.querySelector<HTMLElement>(".board-column-content");
+        const sourceContent = sourceColumn.querySelector<HTMLElement>(".board-column-content");
+        const card = sourceColumn.querySelector<HTMLElement>(".board-note");
+        if (!sortedContent || !sourceContent || !card) {
+            throw new Error("expected a windowed sorted column and a card to drag");
+        }
+
+        place(board, { left: 0, top: 0, width: 500, height: 600 });
+        Object.defineProperty(sortedContent, "clientHeight", { value: 600, configurable: true });
+        place(sortedColumn, { left: 0, top: 0, width: 200, height: 600 });
+        place(sortedContent, { left: 0, top: 40, width: 200, height: 560 });
+        place(sourceColumn, { left: 220, top: 0, width: 200, height: 600 });
+        place(sourceContent, { left: 220, top: 40, width: 200, height: 560 });
+        place(card, { left: 230, top: 60, width: 180, height: 50 });
+
+        // Drag Aardvark from Source into Sorted (sorts to index 0 and sets landedNoteId).
+        await pointer(card, "pointerdown", 250, 80);
+        await pointer(sortedColumn, "pointermove", 100, 120);
+        await pointer(sortedColumn, "pointerup", 100, 120);
+        await act(async () => { await settle(); });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.dataset.windowCount).toBe("151");
+        expect(sortedContent.querySelector(".board-note")?.textContent).toContain("Aardvark");
+
+        // Scroll past the dropped card without animationend firing (as under reduced motion).
+        await act(async () => {
+            sortedContent.scrollTop = 6000;
+            sortedContent.dispatchEvent(new Event("scroll"));
+            await settle();
+        });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.scrollTop).toBe(6000);
+        expect(Number(sortedContent.dataset.windowFrom)).toBeGreaterThan(0);
+
+        // Return to the top and confirm the appear reveal does not replay.
+        await act(async () => {
+            sortedContent.scrollTop = 0;
+            sortedContent.dispatchEvent(new Event("scroll"));
+            await settle();
+        });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.querySelector(".board-note.appearing")).toBeNull();
+    });
+
     /**
      * The card is taken out of the flow the moment it is picked up. Without the gap, the cards
      * below it close up and stay closed for the length of the gesture, even though the column
@@ -646,22 +750,25 @@ describe("Board drag and drop", () => {
     /**
      * A board of one column of two cards, each given a height the pointer can be placed in. More
      * `statuses` make more cards, and a column 200px further along for each one that differs.
+     * `children` replaces the cards outright, for a column longer than four cards.
      */
     async function renderBoard({
-        collapsed, saveConfig, orderBy, statuses = [ "To Do", "To Do" ],
+        collapsed, saveConfig, orderBy, statuses = [ "To Do", "To Do" ], children,
         columns: settings = [ { collapsed, orderBy } ]
     }: {
         collapsed?: boolean, saveConfig?: () => void, orderBy?: string, statuses?: string[],
+        children?: { title: string, "#status": string }[],
         columns?: { collapsed?: boolean, orderBy?: string }[]
     } = {}) {
-        const names = [ ...new Set(statuses) ];
+        const cardNotes = children ?? statuses.map((status, index) => ({
+            title: [ "First", "Second", "Third", "Fourth" ][index], "#status": status
+        }));
+        const names = [ ...new Set(cardNotes.map((card) => card["#status"])) ];
         const note = buildNote({
             title: "Board",
             "#collection": "",
             "#viewType": "board",
-            children: statuses.map((status, index) => ({
-                title: [ "First", "Second", "Third", "Fourth" ][index], "#status": status
-            }))
+            children: cardNotes
         });
 
         const mountPoint = document.createElement("div");
@@ -709,7 +816,9 @@ describe("Board drag and drop", () => {
             const area = column.querySelector<HTMLElement>(".board-column-content");
             if (area) {
                 place(area, box);
-                Object.defineProperty(area, "scrollTop", { value: 0, configurable: true });
+                Object.defineProperty(area, "scrollTop", {
+                    value: 0, writable: true, configurable: true
+                });
                 Object.defineProperty(area, "clientHeight", { value: 400, configurable: true });
             }
         }

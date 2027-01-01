@@ -1,0 +1,135 @@
+name: Build the FreeBSD server
+on:
+  workflow_call:
+    inputs:
+      arch:
+        description: "The architecture to build for: x64, arm64"
+        required: true
+        type: string
+      release-tag:
+        description: "The existing release to add the archive to. Without it, the archive is only a workflow artifact"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # GitHub has no FreeBSD runners. The arm64 VM is emulated on an x64 runner, so it is much slower.
+  VM_ARCH: ${{ inputs.arch == 'arm64' && 'aarch64' || '' }}
+  # An addon built on 14 also loads on 15, but not the other way around.
+  ADDON_RELEASE: "14.4"
+
+jobs:
+  addon:
+    name: Compile better-sqlite3
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/server
+            scripts
+
+      - name: Read the better-sqlite3 version
+        id: version
+        run: echo "version=$(jq -r '.dependencies["better-sqlite3"]' apps/server/package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiled addon
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: freebsd-${{ inputs.arch }}.node
+          key: better-sqlite3-freebsd${{ env.ADDON_RELEASE }}-${{ inputs.arch }}-${{ steps.version.outputs.version }}-${{ hashFiles('scripts/build-freebsd-better-sqlite3.sh') }}
+
+      - name: Compile in FreeBSD
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: ${{ env.ADDON_RELEASE }}
+          arch: ${{ env.VM_ARCH }}
+          prepare: pkg install -y node24 npm-node24 python3 gmake
+          run: sh scripts/build-freebsd-better-sqlite3.sh freebsd-${{ inputs.arch }}.node
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: better-sqlite3-freebsd-${{ inputs.arch }}
+          path: freebsd-${{ inputs.arch }}.node
+
+  package:
+    name: Package the server
+    needs: addon
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: better-sqlite3-freebsd-${{ inputs.arch }}
+          path: ${{ runner.temp }}/addon
+
+      - name: Run the build
+        uses: ./.github/actions/build-server
+        with:
+          os: freebsd
+          arch: ${{ inputs.arch }}
+          native-addon: ${{ runner.temp }}/addon/freebsd-${{ inputs.arch }}.node
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TriliumNotes server freebsd ${{ inputs.arch }}
+          path: upload
+
+  check:
+    name: Run on FreeBSD ${{ matrix.release }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["14", "15"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/server/scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: TriliumNotes server freebsd ${{ inputs.arch }}
+          path: upload
+
+      - name: Start the server in FreeBSD
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: ${{ matrix.release }}
+          arch: ${{ env.VM_ARCH }}
+          prepare: pkg install -y node24 curl
+          run: sh apps/server/scripts/check-server-archive.sh upload/*.tar.xz
+          copyback: false
+
+  publish:
+    name: Publish to the release
+    if: ${{ inputs.release-tag != '' }}
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: TriliumNotes server freebsd ${{ inputs.arch }}
+          path: upload
+
+      # Uploads the file only, since nightly-notes can be writing the release's notes meanwhile.
+      - name: Upload the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: gh release upload "$RELEASE_TAG" upload/*.tar.xz --clobber --repo "$GITHUB_REPOSITORY"

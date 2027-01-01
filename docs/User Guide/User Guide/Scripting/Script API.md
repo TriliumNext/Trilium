@@ -14,6 +14,8 @@ For example, to display a message to the user the following front-end script can
 api.showMessage("Hello world.");
 ```
 
+To show such a message in the language of the user, see <a class="reference-link" href="Translations%20in%20scripts.md">Translations in scripts</a>.
+
 > [!NOTE]
 > **Note**  
 > The Script API is currently experimental and may undergo changes in future updates.

@@ -1,8 +1,5 @@
 {
   "code_block": {
-    "theme_none": "Sem destaque de sintaxe",
-    "theme_group_light": "Temas claros",
-    "theme_group_dark": "Temas escuros",
     "word_wrapping": "Quebra automática de linhas",
     "copy_title": "Copiar para a área de transferência",
     "tab_width_unit": "espaços",
@@ -22,7 +19,7 @@
     "donate_tooltip": "Doar para apoiar esse projeto",
     "version_label": "Versão:",
     "contributors_label": "Contribuidores:",
-    "version": "{{appVersion}} (bano de dados: {{dbVersion}}, protocolo de sincronização: {{syncVersion}})",
+    "version": "{{appVersion}} (banco de dados: {{dbVersion}}, protocolo de sincronização: {{syncVersion}})",
     "build_info": "Build: {{buildDate}}, revisão: <buildRevision />",
     "role_brief_history": {
       "lead-dev": "Elian Doran fundou o TriliumNext em 2024, um fork da comunidade criado depois que Zadam se afastou do projeto. Posteriormente, Zadam transferiu o repositório original para a equipe do TriliumNext, fundindo os dois projetos em um só.",
@@ -82,7 +79,7 @@
     "display_plain": "Texto",
     "display_inline": "Ícone & texto",
     "display_card": "Cartão",
-    "display_embed": "Incorporar YouTube",
+    "display_embed": "Incorporado",
     "page_title": "Título da página web",
     "title_from_url": "Igual à URL",
     "title_from_note": "Se deixado em branco, sempre refletirá o título da nota",
@@ -97,7 +94,12 @@
     "title_from_attachment": "Se não estiver definido, sempre refletirá o título do anexo",
     "top_of_note": "Link para a nota (padrão)",
     "select_note_for_targets": "Selecione uma nota para exibir os títulos e âncoras aos quais você pode criar links.",
-    "inspecting_note": "Inspecionando a estrutura da nota"
+    "inspecting_note": "Inspecionando a estrutura da nota",
+    "heading_reference_failed": "Não é possível criar referência para o título fornecido",
+    "link_to_heading": "Link para o título",
+    "link_to_anchor": "Link para uma âncora",
+    "open_file_for_targets": "Abra o arquivo para listar seus títulos.",
+    "listing_changed": "A nota mudou enquanto os títulos eram listados. Selecione o título novamente."
   },
   "branch_prefix": {
     "prefix": "Prefixo",
@@ -182,18 +184,31 @@
   },
   "export": {
     "close": "Fechar",
-    "export_type_subtree": "Esta nota e todos os seus descendentes",
+    "export_type_subtree": "Esta nota e subnotas",
     "export_type_single": "Apenas esta nota, sem seus descendentes",
     "export": "Exportar",
     "choose_export_type": "Por favor, escolha primeiro o tipo de exportação",
     "export_finished_successfully": "Exportação concluída com sucesso.",
     "format_pdf": "PDF – para impressão ou compartilhamento.",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
+    "format_html_name": "Texto como HTML",
+    "format_markdown_name": "Texto como Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "HTML para web",
+    "format_share_name": "Página web estática",
     "preparing_export": "Preparando para exportar…",
-    "export_in_progress_with_total": "Exportadas {{progressCount}} notas de {{totalCount}}"
+    "export_in_progress_with_total": "Exportadas {{progressCount}} notas de {{totalCount}}",
+    "format_docx_name": "Palavra",
+    "subtree_html_tooltip": "Notas de texto são salvas como HTML com sua formatação. Código, imagens e outros arquivos mantêm seus próprios formatos.",
+    "single_html_tooltip": "Arquivo HTML único, com as imagens e anexos da nota incorporados nele.",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "Exportar como PDF…",
+    "format_original_name": "Formato original",
+    "share_tooltip": "Uma página web que parece notas compartilhadas, pronta para ser colocada em qualquer servidor web.",
+    "pdf_tooltip": "Abre a pré-visualização de impressão com a opção \"Salvar como PDF\" selecionada.",
+    "svg_tooltip": "Uma imagem vetorial, nítida em qualquer tamanho.",
+    "png_tooltip": "Uma imagem com o dobro do seu tamanho na tela.",
+    "format_image_options_name": "Imagem…",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV"
   },
   "help": {
     "noteNavigation": "Navegação de notas",
@@ -292,7 +307,20 @@
   "include_note": {
     "dialog_title": "Incluir nota",
     "label_note": "Nota",
-    "button_include": "Incluir nota"
+    "button_include": "Incluir nota",
+    "box_size": "Tamanho da caixa",
+    "size_compact": "Compacto",
+    "size_resizable": "Redimensionável",
+    "size_resizable_description": "Uma caixa que pode ser redimensionada para qualquer tamanho.",
+    "size_full_description": "Todo o conteúdo.",
+    "size_expandable": "Expansível",
+    "size_expandable_description": "Apenas o título, até ele ser expandido.",
+    "inserted_as_image": "Essa nota foi inserida como uma imagem.",
+    "size_hint": "O tamanho pode ser alterado posteriormente.",
+    "image_size_hint": "A imagem pode ser redimensionada posteriormente.",
+    "missing_note": "A nota com o ID {{noteId}} não foi encontrada.",
+    "missing_attachment": "O anexo com o ID {{attachmentId}} não foi encontrado.",
+    "unknown_kind": "Esse conteúdo necessita de uma versão mais recente do Trilium."
   },
   "info": {
     "modalTitle": "Mensagem informativa",
@@ -1034,7 +1062,8 @@
     "electron_api_docs_button_title": "Abrir a documentação da API do Electron"
   },
   "relation_map_buttons": {
-    "create_child_note_title": "Criar nova nota filha e adicione neste mapa de relação"
+    "create_child_note_title": "Criar nova nota filha e adicione neste mapa de relação",
+    "create_child_note_text": "Adicionar nota"
   },
   "zpetne_odkazy": {
     "no_backlinks": "Nenhuma nota vincula a esta."
@@ -1264,7 +1293,6 @@
   },
   "editable_text": {
     "placeholder": "Digite o conteúdo da sua nota aqui…",
-    "auto-detect-language": "Detectado automaticamente",
     "editor_crashed_details_button": "Veja mais detalhes...",
     "editor_crashed_details_intro": "Se você encontrar este erro várias vezes, considere relatá-lo no GitHub colando as informações abaixo.",
     "editor_crashed_details_title": "Informação técnica"
@@ -1281,7 +1309,6 @@
   "protected_session": {
     "enter_password_instruction": "É necessário digitar sua senha para mostrar notas protegidas:",
     "started": "A sessão protegida foi iniciada.",
-    "wrong_password": "Senha incorreta.",
     "protecting-finished-successfully": "A proteção foi finalizada com sucesso.",
     "unprotecting-finished-successfully": "A remoção da proteção foi finalizada com sucesso.",
     "protecting-in-progress": "Proteções em andamento: {{count}}",
@@ -1402,7 +1429,6 @@
     "modern_themes": "Moderno",
     "legacy_themes": "Legado",
     "custom_themes": "Personalizados",
-    "recommended": "Recomendado",
     "color_scheme": "Esquema de cores",
     "color_scheme_system": "Sistema",
     "color_scheme_light": "Claro",
@@ -1416,9 +1442,6 @@
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Este atalho não define uma nota destino."
-  },
-  "onclick_button": {
-    "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
   },
   "database_anonymization": {
     "no_anonymized_database_yet": "Nenhuma base de dados anonimizada no momento.",
@@ -1468,8 +1491,6 @@
   "code_mime_types": {
     "title": "Tipos MIME disponíveis no dropdown",
     "tooltip_syntax_highlighting": "Realce de sintaxe",
-    "tooltip_code_block_syntax": "Blocos de código em notas de texto",
-    "tooltip_code_note_syntax": "Notas de código",
     "trilium_log": "Log do Trilium"
   },
   "vim_key_bindings": {
@@ -1720,7 +1741,7 @@
     "title_with_count_one": "{{count}} destaque",
     "title_with_count_many": "{{count}} destaques",
     "title_with_count_other": "{{count}} destaques",
-    "menu_configure": "Configurar lista de destaques…",
+    "menu_configure": "Configurar lista de destaques",
     "no_highlights": "Nenhum destaque encontrado."
   },
   "quick-search": {
@@ -1888,9 +1909,7 @@
     "duplicate-launcher": "Duplicar o atalho <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Blocos de Código",
-    "description": "Controla o destaque de sintaxe para blocos de código dentro de notas de texto, notas de código não serão afetadas.",
-    "color-scheme": "Esquema de Cor"
+    "title": "Blocos de Código"
   },
   "editor": {
     "title": "Editor"
@@ -2014,7 +2033,7 @@
   "note_language": {
     "not_set": "Nenhum idioma definido",
     "configure-languages": "Configurar idiomas...",
-    "help-on-languages": "Ajuda sobre idiomas de conteúdo…",
+    "help-on-languages": "Ajuda sobre idiomas de conteúdo",
     "not_set_with_default": "Nenhum idioma definido — {{- language}}"
   },
   "content_language": {
@@ -3115,7 +3134,11 @@
   },
   "options": {
     "title": "Opções",
-    "back": "Voltar a todas as opções"
+    "back": "Voltar a todas as opções",
+    "search_placeholder": "Configurações de busca",
+    "search_clear": "Limpar a busca",
+    "search_title": "Opções de busca",
+    "search_hint": "Digite uma palavra-chave para pesquisar sobre todas as configurações"
   },
   "image_navigation": {
     "previous": "Imagem anterior: {{- title}}",
@@ -3659,8 +3682,6 @@
       "insert-an-empty-mermaid-diagram": "Inserir um diagrama Mermaid vazio",
       "insert-date-time": "Inserir data/hora",
       "insert-footnote-0": "Inserir nota de rodapé %0",
-      "insert-paragraph-after-code-block": "Inserir parágrafo após o bloco de código",
-      "insert-paragraph-before-code-block": "Inserir parágrafo antes do bloco de código",
       "insert-text-snippet": "Inserir trecho de texto",
       "internal-link": "Link interno",
       "justify-text-alignment": "Justificar o alinhamento do texto",
@@ -3719,7 +3740,6 @@
       "undefined-name": "identificador indefinido",
       "invalid-name": "identificador inválido",
       "duplicate-name": "identificador duplicado",
-      "missing-title": "título ausente",
       "missing-icon": "ícone ausente",
       "invalid-symbol": "o símbolo markdown deve ter um caractere, exceto \"[\", \" \", \"X\" e \"]\"",
       "duplicate-symbol": "símbolo markdown duplicado"
@@ -3727,7 +3747,8 @@
   },
   "note_picker": {
     "label": "Nota",
-    "ok": "Escolha"
+    "ok": "Escolha",
+    "title": "Escolha uma nota"
   },
   "search_lint": {
     "relation_needs_property": "Relações apontam para uma anotação, então elas não podem ser checadas para igualdade. Use . ao invés para acessar suas propiedades.",
@@ -3758,6 +3779,21 @@
     "hidden": "<p>Árvore escondida é usada para registrar vários dados em nivel de aplicativo que podem se manter ocultos da visão do usuário a maioria do tempo.</p><p>Tenha certeza que você sabe o que está fazendo. Mudanças incorretas na sub-árvore podem potencialmente quebrar o aplicativo.</p>",
     "launchbar_command_launcher": "<p>Atalho de teclado para essa ação de inicializador pode ser configurada em Opções -&gt; Atalhos.</p>",
     "launchbar_history_navigation": "<p>Botões de Anterior e Próximo permitem que você se mova no histórico de navegação.</p><p>Esses inicializadores estão ativos apenas na versão desktop e serão ignorados na edição de servidor, onde você pode usar os botões nativos do navegador.</p>",
-    "launchbar_intro": "<p>Bem-vindo às configurações da Launchbar.</p><p>Você pode fazer o seguinte aqui:</p><ul><li>Mover inicializadores disponíveis para a lista visível (colocando eles na launchbar) ao arrastá-los</li><li>Mover inicializadores visíveis para a lista de disponíveis (omitindo eles da launchbar) ao arrastá-los.</li><li>Você pode reordenar os itens na lista ao arrastá-los</li><li>Você pode criar novos inicializadores ao clicar com o botão direito na pasta \"Inicializadores visíveis\"</li><li>Se você quiser voltar para as condições padrões, você pode encontrar \"recompor\" no menu contextual.</li></ul>"
+    "launchbar_intro": "<p>Bem-vindo às configurações da Launchbar.</p><p>Você pode fazer o seguinte aqui:</p><ul><li>Mover inicializadores disponíveis para a lista visível (colocando eles na launchbar) ao arrastá-los</li><li>Mover inicializadores visíveis para a lista de disponíveis (omitindo eles da launchbar) ao arrastá-los.</li><li>Você pode reordenar os itens na lista ao arrastá-los</li><li>Você pode criar novos inicializadores ao clicar com o botão direito na pasta \"Inicializadores visíveis\"</li><li>Se você quiser voltar para as condições padrões, você pode encontrar \"recompor\" no menu contextual.</li></ul>",
+    "share": "<p>Aqui você pode encontrar todas as notas compartilhadas.</p>"
+  },
+  "app_links": {
+    "note_not_found": "O link aponta para uma nota que não está no banco de dados.",
+    "day_note_missing": "O periódico não possui nota para a data {{date}}.",
+    "create_day_note": "Criar"
+  },
+  "keyring": {
+    "origin": "Origem"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description_long": "No Samsung Notes, compartilhe ou salve a nota como um \"Arquivo Samsung Notes\", então escolha um ou mais arquivos .sdocx. Cada arquivo é importado como uma nota separada.",
+    "choose_file": "Arquivos Samsung Notes (.sdocx)",
+    "import": "Importar"
   }
 }

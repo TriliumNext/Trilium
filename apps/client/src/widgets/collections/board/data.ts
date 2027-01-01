@@ -383,7 +383,9 @@ async function recursiveGroupBy(
 
         // A note with no value goes to the inbox, if the board has one and reaches this deep.
         // Anything below the board's own children is a card's child, collected only when nested.
-        const value = note.getLabelOrRelation(groupByColumn);
+        const value = groupByColumn.startsWith("~")
+            ? note.getRelationValue(groupByColumn.substring(1))
+            : note.getLabel(groupByColumn.replace(/^#/, ""))?.value;
         const group = value || (inbox && (depth === 0 || inbox.nested) ? INBOX_COLUMN : undefined);
         if (group === undefined || isTemplate || seenNoteIds.has(note.noteId)) {
             continue;

@@ -1,14 +1,12 @@
 import "./SplitEditor.css";
 
-import Split from "@triliumnext/split.js";
 import { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 
 import type NoteContext from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
-import { DEFAULT_GUTTER_SIZE } from "../../../services/resizer";
-import utils, { isMobile } from "../../../services/utils";
+import { isDesktop, isMobile } from "../../../services/utils";
 import { NoteAction } from "../../layout/NoteActionsCustom";
 import NoteContentSwitcher, { type NoteContentTemplate } from "../../layout/NoteContentSwitcher";
 import { ExtendedAdmonition } from "../../react/Admonition";
@@ -17,6 +15,7 @@ import { ButtonGroup } from "../../react/Button";
 import { useNoteBlob, useNoteLabel } from "../../react/hooks/note";
 import { useEffectiveReadOnly, usePublishedNoteActions } from "../../react/hooks/note_context";
 import { useTriliumOption } from "../../react/hooks/options";
+import ResizeGutter from "../../react/ResizeGutter";
 import { EditableCode, EditableCodeProps, ReadOnlyCode } from "../code/Code";
 import { DISPLAY_MODE_OPTIONS, type DisplayMode, resolveDisplayMode } from "./split_editor_mode";
 
@@ -25,7 +24,6 @@ export interface SplitEditorProps extends EditableCodeProps {
     error?: string | null;
     /** When the preview still shows a previous successful render despite the current {@link error}. */
     previewStale?: boolean;
-    splitOptions?: Split.Options;
     previewContent: ComponentChildren;
     previewButtons?: ComponentChildren;
     editorBefore?: ComponentChildren;
@@ -53,11 +51,11 @@ export interface SplitEditorProps extends EditableCodeProps {
  *
  * Features:
  *
- * - The two panes are resizeable via a split, on desktop. The split can be optionally customized via {@link buildSplitExtraOptions}.
+ * - On desktop, a gutter between the two panes resizes them. A note type can start from another size than half with `--preview-size` in its stylesheet.
  * - Can display errors to the user via {@link setError}.
  * - Horizontal or vertical orientation for the editor/preview split, adjustable via the switch split orientation button floating button.
  */
-export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, samples, samplesLabel, withoutNoteActions, ...editorProps }: SplitEditorProps) {
+export default function SplitEditor({ note, noteContext, error, previewStale, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, samples, samplesLabel, withoutNoteActions, ...editorProps }: SplitEditorProps) {
     const splitEditorOrientation = useSplitOrientation(forceOrientation);
     const [ displayMode ] = useNoteLabel(note, "displayMode");
     const readOnly = useEffectiveReadOnly(note, noteContext) || Boolean(forceReadOnly);
@@ -107,7 +105,6 @@ export default function SplitEditor({ note, noteContext, error, previewStale, sp
             className={`note-detail-printable ${className ?? ""}`}
             mode={mode}
             orientation={splitEditorOrientation}
-            splitOptions={splitOptions}
             editor={editor}
             isEditorMounted={editorMounted.current}
             isPreviewMounted={previewMounted.current}
@@ -162,7 +159,6 @@ export interface SplitLayoutProps {
     className?: string;
     mode: DisplayMode;
     orientation: "horizontal" | "vertical";
-    splitOptions?: Split.Options;
     /** The content of the editor pane. */
     editor: ComponentChildren;
     /** Whether each pane is mounted, see {@link useMountedPanes}. */
@@ -179,7 +175,7 @@ export interface SplitLayoutProps {
  * The editor and preview panes of a split editor, laid out for `mode`, and the render error over
  * the preview. The panes stay mounted across modes, which only toggle a CSS class.
  */
-export function SplitLayout({ className, mode, orientation, splitOptions, editor, isEditorMounted, isPreviewMounted, error, previewStale, previewContent, previewButtons }: SplitLayoutProps) {
+export function SplitLayout({ className, mode, orientation, editor, isEditorMounted, isPreviewMounted, error, previewStale, previewContent, previewButtons }: SplitLayoutProps) {
     const containerRef = useRef<HTMLDivElement>(null);
 
     const editorCol = isEditorMounted && (
@@ -193,20 +189,13 @@ export function SplitLayout({ className, mode, orientation, splitOptions, editor
         previewButtons={previewButtons}
     />;
 
-    useEffect(() => {
-        if (mode !== "split" || !utils.isDesktop() || !containerRef.current) return;
-        // Only the visible (non-display:none) panes participate in the split.
-        const elements = (Array.from(containerRef.current.children) as HTMLElement[]);
-        const splitInstance = Split(elements, {
-            rtl: glob.isRtl,
-            sizes: [ 50, 50 ],
-            direction: orientation,
-            gutterSize: DEFAULT_GUTTER_SIZE,
-            ...splitOptions
-        });
-
-        return () => splitInstance.destroy();
-    }, [ orientation, mode ]);
+    const gutter = mode === "split" && isDesktop() && (
+        <ResizeGutter
+            orientation={orientation}
+            getPane={() => containerRef.current?.querySelector<HTMLElement>(":scope > .note-detail-split-preview-col")}
+            onResize={(size, gutter) => resizePreview(containerRef.current, orientation, size, gutter)}
+        />
+    );
 
     const layoutClass = mode === "source" ? "split-source-only"
         : mode === "preview" ? "split-read-only"
@@ -215,10 +204,25 @@ export function SplitLayout({ className, mode, orientation, splitOptions, editor
     return (
         <div ref={containerRef} className={`note-detail-split ${layoutClass} ${className ?? ""}`}>
             {orientation === "horizontal"
-                ? <>{editorCol}{previewCol}</>
-                : <>{previewCol}{editorCol}</>}
+                ? <>{editorCol}{gutter}{previewCol}</>
+                : <>{previewCol}{gutter}{editorCol}</>}
         </div>
     );
+}
+
+/** The smallest size, in pixels, that a drag of the gutter leaves to a pane. */
+const MIN_PANE_SIZE = 100;
+
+/** Sets `--preview-size` to the share that `size` is of the room both panes have. */
+function resizePreview(container: HTMLElement | null, orientation: "horizontal" | "vertical", size: number, gutter: HTMLElement) {
+    if (!container) return;
+    const room = orientation === "horizontal"
+        ? container.clientWidth - gutter.offsetWidth
+        : container.clientHeight - gutter.offsetHeight;
+    if (room <= 0) return;
+    const minSize = Math.min(MIN_PANE_SIZE, room / 2);
+    const previewSize = Math.min(Math.max(size, minSize), room - minSize);
+    container.style.setProperty("--preview-size", `${(previewSize / room * 100).toFixed(2)}%`);
 }
 
 /**

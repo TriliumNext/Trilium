@@ -58,7 +58,7 @@ What the text note saves, and what the editor model holds (`contentEmbed` elemen
 |---|---|---|
 | Included note | `<figure class="include-note" data-note-id="…" [data-block="…"]>` | `noteId`, `block` |
 | Attachment | `<figure class="include-note" data-attachment-id="…">` | `attachmentId` |
-| Inline source | `<pre data-box-size=… [data-display-mode=…] data-hide-title data-editable><code class="language-mermaid">…</code></pre>` | `language`, `source` |
+| Inline source | `<pre data-box-size=… [data-display-mode=…] data-hide-title data-editable><code class="language-mermaid">…</code></pre>` | `sourceLanguage`, `source` |
 | Media | `<section class="link-embed" data-url=… data-embed-type="youtube" … [data-position=…]>`, or `"video"` or `"audio"` | the link preview fields: `url`, `embedType`, `title`, `image`, … |
 | Later kind | `<section data-trilium-embed="<kind>" …>fallback</section>` | `unknownContentEmbed`: `embedAttributes`, `embedContent` |
 
@@ -147,6 +147,35 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     the `contenteditable` of CodeMirror after a press too. A block with Editable off in the text
     editor keeps the outline of the selected widget. While a block is not edited, the arrow keys
     scroll it, then the page (`hasArrowKeyScrolling` of the editor), and Shift with them selects.
+  - _Selection._ The selection of the page and that of the text editor take each code block whole
+    or not at all, as the text editor sees one object. When an end of the selection is in the
+    code, the CodeMirror of that block holds the selected part as its own selection
+    (`selectInHost()`), and hides the highlight of the browser on the rest (`cm-unselected`).
+    `setupCodeBlockSelection()` (`text/code_block_selection.ts`), which `watchContentEmbeds()` sets
+    up for editable and read-only text, makes such a selection from drags, Shift+click and Shift
+    with the arrow keys, from the text into the code and from the code to the text. In the text
+    editor, it passes the parts to the `CodeBlockSelection` plugin, which cuts the copies of the
+    blocks (`getSelectedContent`) and deletes only the parts (`deleteContent`). Copy, cut, delete,
+    typing and pasting over the selection therefore apply to them. The parts end once the selection
+    or the code of these blocks changes, and a command that replaces whole blocks ends them with
+    `CodeBlockSelection.clear()`, as the AI assistant does. The rules that look removable:
+    - The first move of a drag is left to the browser, and a press on selected code to CodeMirror.
+      Chromium starts a drag and drop if the selection changes before that move, and one that starts
+      on code takes the changed selection, which then drops as a broken embed.
+    - The press that opens a menu on selected code is prevented. Browsers focus code that is pressed,
+      whose selection replaces that of the page.
+    - The focus leaves the code before and after the selection of the page is set. `view.focus()`
+      restores the old selection of the text editor, and Chromium focuses the code when a
+      selection of read-only text starts right before it.
+    - `CodeBlockSelection` ends a pending change of the focus (`FocusObserver.flush()`) before it
+      deletes. The page keeps its selection while the editor has no focus, as when a menu closes,
+      and the next key would delete the rest of the code.
+  - _Copy from read-only text._ The browser copies what a CodeMirror draws: the lines near the
+    window, and the line numbers. `CodeEmbedEditor` therefore passes its text and language to
+    `setCopiedCode()` (`services/clipboard_image_embed.ts`), whose copy handler puts the code, or
+    the selected part of it (`getTextInHost()`), in the clipboard. The items of the right-click
+    menu read the same with `getSelectionWithCode()`. This covers every embed with a CodeMirror,
+    such as an included code note. The text editor copies its own model.
   - _Static code._ Code blocks without embed boxes (tooltips, collection previews, slides, print,
     Markdown notes, AI chats through `hasStaticCode`) go through `formatCodeBlocks()`
     (`services/syntax_highlight.ts`). `showCodeBlock()` fills the `<pre>` and `<code>` with the
@@ -334,7 +363,8 @@ A change to a storage form reaches every reader, most of them outside the client
    `content_embed_toolbar.ts` lists the toolbar items; `content_embed_tools.ts` turns the
    content's tools into buttons; `content_embed_box_size_dropdown.ts` and
    `content_embed_position_dropdown.ts` are the size and position menus; `content_embed_caret.ts`
-   moves the caret into and out of embeds; `media_embed.ts`, `inline_source.ts`,
+   moves the caret into and out of embeds; `content_embed_insert.ts` decides what the insert
+   commands do on an embed (_Inserting on an embed_ below); `media_embed.ts`, `inline_source.ts`,
    `extended_code_block.ts` and `unknown_embed.ts` are the kinds with converters of their own. The
    editing view renders an `.include-note-wrapper` and asks the **host** to fill it.
 2. **Host contract** (`ContentEmbedHost` in `content_embed.ts`, read from the editor config as
@@ -431,6 +461,8 @@ embeds receive `SourceEmbedProps` (`content`, `editor`) whichever storage the so
     `Name ›` button and at the start of their row (`ContextToolbar`, which reads it from
     `selectedEmbedTools` on every `ui#update`). _Embed_ when left out; `CanvasTools` sets
     _Canvas_, and `InlineCodeEmbed` _Code block_.
+  - `acceptsText` — the content takes the text that the toolbar inserts, such as the date
+    (_Inserting on an embed_ below). Content with a CodeMirror pane sets it.
 - **A CodeMirror pane in an embed** (code, Markdown, Mermaid) takes its line wrapping and line
   numbers from `useEmbedLines(rootRef, note)` (`code/CodeEmbed.tsx`): pass `wrapLines` /
   `hasLineNumbers` to `EmbedSourcePane` or `CodeEmbedEditor`, and `menuItems` (the _Word wrap_
@@ -456,8 +488,8 @@ embeds receive `SourceEmbedProps` (`content`, `editor`) whichever storage the so
   `useIsContentEmbedEditable(ref)`,
   `useContentEmbedDisplayMode(ref)` (saved mode or `null`; resolve with `resolveDisplayMode(mode,
   !isEditing)` from `helpers/split_editor_mode.ts`), `useContentEmbedEvent(ref, name, cb)` for
-  `fullscreenChangeStart` / `enterFullscreen` / `leaveFullscreen`, and
-  `showContentEmbedFullscreen(element)`.
+  the events of `ContentEmbedEvents` (`fullscreenChangeStart` / `enterFullscreen` /
+  `leaveFullscreen`, `insertText` / `restoreFocus`), and `showContentEmbedFullscreen(element)`.
 - **Fullscreen hides the editor's toolbar** (only the content box goes fullscreen). Content whose
   controls live in the toolbar must show them over itself meanwhile — `MermaidDiagram` shows
   `SvgZoomControls` while `!canEdit || isFullscreen`. The box already has an exit button.
@@ -508,6 +540,16 @@ changes. Three layers, with one recorder per editor in the middle:
   drawing's buttons. It imports no CodeMirror or Excalidraw at runtime: `CodeEmbedEditor` creates
   the `SharedHistory` on it and `getDrawingHistory()` the `DrawingHistory`, each attached while
   mounted, read-only included.
+
+**The content scrolls to the change** of a step and takes the focus, as `SharedHistory` does.
+`ScrollOnUndoRedoPlugin` scrolls the text editor to its selection after each undo and redo, except while
+the content of the selected embed has the focus: that selection is the whole embed, and for an embed
+taller than the view CKEditor shows its top or its bottom. CodeMirror scrolls the page through
+`instantScroll` (`packages/codemirror/src/extensions/instant_scroll.ts`), which looks removable. Wrapped
+lines get their real height as they are drawn, and the correction of CodeMirror for them ends a scroll
+that `scroll-behavior: smooth` animates, as in a text note, or moves the cursor out of view. Do not turn
+that property off around a scroll instead: an inline style on the container of the note, or on `<html>`,
+makes the browser check the styles of the whole note, which takes tens of milliseconds in a large one.
 
 Content loaded from elsewhere goes through `view.loadText()`, which stays out of the history; a
 `setText()` (re-indent) is a step. The `content` prop of `CodeEmbedEditor` loads, so a change made
@@ -585,6 +627,45 @@ any other block. An editor takes part by opting in; without it, the caret steps 
   a nested editor. `addEditingKeydownCapture()` in
   `packages/ckeditor5/src/plugins/move_block_updown.ts` filters them with `isFromEditable()`; use
   it for any new one.
+
+## Inserting on an embed
+
+A command that inserts replaces the selected object, and an embed is the selected object while its
+content has the caret. `ContentEmbedInsert` (`content_embed_insert.ts`) keeps the insert commands
+from replacing it. Its `insertTarget` is:
+
+- **`text`** while no embed is selected, or the fake caret is beside it: the commands run as usual.
+- **`content`** while the caret is in content that takes text: _Date/time_, _Special characters_ and
+  _Emoji_ pass their text to the content, and the commands that insert a block are off.
+- **`none`** otherwise: all of them are off.
+
+The rules to follow:
+
+- **A new command that inserts a block** goes in `BLOCK_COMMANDS`. Commands that insert inline
+  content, such as `fileUpload` and `math`, are off on a selected block by their own `refresh()`,
+  and those that wrap the selection stay on. A command that changes a selected embed of some kinds,
+  as `insertLinkEmbed` changes a video, checks `getEmbedToReplace()` in its `refresh()`.
+- **A new command that inserts text** goes through `passText()`.
+- **Content that takes text** sets `acceptsText` on its tools and handles two events of its content
+  box: `insertText`, with the text as `detail`, and `restoreFocus`. `CodeEmbedEditor` handles both
+  for every CodeMirror pane. The flag counts while the content is edited, does not show only its
+  preview, and has the focus in a `contenteditable` element, which the plugin remembers while the
+  toolbar or a dialog has the focus.
+- **The text editor must not take the focus back.** The toolbar, its menus and the dialogs call
+  `editor.editing.view.focus()`, some of them before their command runs, and the next text typed
+  would replace the embed. The plugin decorates `view.focus()` and dispatches `restoreFocus` in its
+  place. A call made while the content has the focus, such as that of `leaveEmbed()`, goes through.
+- **The embed stays selected when the text editor does take the focus**: after _Preview_, Editable
+  off or another box size, which loads the content again, and for content without `acceptsText`. A
+  press on an embed focuses the text editor and then the content, so `SelectionObserver` keeps the
+  change of the page selection pending. With the next focus it would read the caret of the browser,
+  which Chromium puts at the start of the note. The plugin drops that change first, unless the
+  selection of the page is in the text.
+- **`CodeMirror.restoreFocus()`** sets the selection of the page before it takes the focus. After an
+  input had the focus, as in the emoji picker, `focus()` alone leaves the caret at the start of the
+  code in WebKit.
+- **The shortcut** of such a command does not reach the text editor from the content. Bind it there
+  with `useElementShortcut()`, as `CodeEmbedEditor` does with Alt+T.
 
 ## Disposal, saves and several views
 

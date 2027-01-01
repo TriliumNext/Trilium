@@ -135,7 +135,7 @@ export class TabSwipe {
     #startSplitSlide(slide: SplitSlide) {
         activeSplitSlide = slide;
         document.documentElement.dataset.tabDrag = this.slide;
-        slide.incoming.classList.add("tab-slide-incoming");
+        slide.incoming.dataset.tabSlideIncoming = "";
     }
 
     #placeSplits({ container }: SplitSlide) {
@@ -148,7 +148,7 @@ export class TabSwipe {
         // The incoming split stays in place until the switch shows it in its own right.
         if (this.commit) await appContext.triggerCommand(getCommand(this.direction));
         slide.container.style.transform = "";
-        slide.incoming.classList.remove("tab-slide-incoming");
+        delete slide.incoming.dataset.tabSlideIncoming;
         delete document.documentElement.dataset.tabDrag;
         if (activeSplitSlide === slide) activeSplitSlide = undefined;
     }

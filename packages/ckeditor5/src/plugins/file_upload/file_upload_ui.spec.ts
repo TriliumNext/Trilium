@@ -136,6 +136,7 @@ describe("FileUploadUI", () => {
         embedCommand.clearForceDisabled("spec");
         command.forceDisabled("spec");
         expect([ dropdown.isEnabled, actionView.isEnabled ]).toEqual([ false, false ]);
+        expect(linkItem.isEnabled).toBe(false);
     });
 
     it("builds a linking button in an editor without the commands", async () => {

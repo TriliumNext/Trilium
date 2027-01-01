@@ -455,6 +455,41 @@ describe("dismissing the attribute detail popup", () => {
 
         render(null, host);
     });
+
+    it("stays open for a press in the menu of one of its dropdowns", async () => {
+        const { AttributeDetail } = await import("./attribute_detail");
+        const onDismiss = vi.fn();
+        for (const [ name, dropdown ] of [
+            [ "greeting", ".attr-input-language" ], [ "label:mood", ".attr-input-label-type" ]
+        ]) {
+            const host = document.createElement("div");
+            document.body.appendChild(host);
+            await act(async () => {
+                render(
+                    <ParentComponent.Provider value={new Component()}>
+                        <AttributeDetail
+                            opts={opts({ attribute: { type: "label", name, value: "promoted" } })}
+                            onDismiss={onDismiss}
+                            onCancel={() => {}}
+                        />
+                    </ParentComponent.Provider>,
+                    host
+                );
+            });
+            await act(async () => {
+                document.querySelector<HTMLElement>(`${dropdown} button`)?.click();
+            });
+            const item = await vi.waitFor(() => {
+                const found = document.querySelector(".tn-dropdown-portal .dropdown-item");
+                if (!found) throw new Error(`${dropdown} has no menu.`);
+                return found;
+            });
+
+            item.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            expect(onDismiss, dropdown).not.toHaveBeenCalled();
+            await act(async () => render(null, host));
+        }
+    });
 });
 
 

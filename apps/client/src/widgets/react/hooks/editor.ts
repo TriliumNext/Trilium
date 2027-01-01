@@ -34,7 +34,7 @@ export interface SavedData {
 
 export function useEditorSpacedUpdate({
     note, noteType, noteContext, getData, onContentChange, dataSaved, updateInterval, block,
-    shownRef, resolveConflict, discardChanges
+    shownRef, resolveConflict, discardChanges, saverRef
 }: {
     /** The type of the notes that the editor writes, which its saves are based on. */
     noteType: NoteType;
@@ -63,6 +63,8 @@ export function useEditorSpacedUpdate({
      * attachments, once a revision keeps them and the editor loads the version that the user chose.
      */
     discardChanges?: () => void;
+    /** Gets the saver, for an editor that reads the attachments apart from the content. */
+    saverRef?: RefObject<NoteSaver<SavedData> | null>;
 }) {
     const parentComponent = useContext(ParentComponent);
     const blockRef = useRef(block ?? "");
@@ -101,6 +103,7 @@ export function useEditorSpacedUpdate({
             }
         }
     });
+    if (saverRef) saverRef.current = saver;
 
     /**
      * Shows `content`, the version of the note `noteId` that the user chose, and drops the queued

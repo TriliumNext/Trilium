@@ -3,6 +3,7 @@ import froca from "../../../services/froca.js";
 import type LoadResults from "../../../services/load_results.js";
 import search from "../../../services/search.js";
 import type { SnippetDefinition } from "@triliumnext/ckeditor5";
+import { isLabelOrTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
 import type FNote from "../../../entities/fnote.js";
 
 interface TemplateData {
@@ -139,8 +140,10 @@ export async function updateTemplateCache(loadResults: LoadResults, setTemplates
     if (loadResults.getAttributeRows().find((attr) => {
         if (attr.type === "label") {
             // Both the unified `#snippet(Description)` labels and their legacy `#textSnippet`
-            // forms mark a note as a snippet, so all four must trigger a rebuild.
-            return (attr.name === "snippet" || attr.name === "snippetDescription"
+            // forms mark a note as a snippet, so all four must trigger a rebuild. A translation of
+            // the description changes what the list shows.
+            return (attr.name === "snippet"
+                || isLabelOrTranslation(attr.name ?? "", "snippetDescription")
                 || attr.name === "textSnippet" || attr.name === "textSnippetDescription");
         } else if (attr.type === "relation") {
             return (attr.value === "_template_text_snippet");

@@ -149,7 +149,7 @@ describe("byMimeType", () => {
         expect(syntax).toBeTruthy();
         if (!syntax) return;
 
-        // The Mermaid grammar loads on first use, so a code block parses as plain text until then.
+        // Mermaid loads on first use, so a code block parses as plain text until then.
         const doc = "```mermaid\n---\nconfig:\n  gantt: {}\n---\nflowchart\n    A --> B\n```\n";
         await vi.waitFor(() => {
             const tree = ensureSyntaxTree(stateFor(syntax, doc), doc.length, 1000);
@@ -162,7 +162,8 @@ describe("byMimeType", () => {
                 }
                 return names;
             };
-            expect(nodeAt("A -->")).toContain("FlowchartDiagram");
+            expect(nodeAt("flowchart")).toContain("Keyword");
+            expect(nodeAt("A -->")).toContain("Variable");
             expect(nodeAt("gantt")).toContain("Key");
         });
     });

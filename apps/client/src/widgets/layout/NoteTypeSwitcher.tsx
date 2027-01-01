@@ -27,13 +27,6 @@ import { useNoteSavedData } from "../react/hooks/editor";
 import { WithLazyModule } from "../react/LazyComponent";
 import { onWheelHorizontalScroll } from "../widget_utils";
 
-/** The note types offered as a pill of their own, each a single click away. */
-const PINNED_NOTE_TYPES: { type: NoteType, mime?: string }[] = [
-    { type: "code", mime: MARKDOWN_NOTE_TYPE_MIME },
-    { type: "canvas" },
-    { type: "code", mime: HANDWRITING_MIME }
-];
-
 export default function NoteTypeSwitcher({ note }: { note?: FNote | null }) {
     const blob = useNoteSavedData(note?.noteId);
     const { noteContext } = useNoteContext();
@@ -76,10 +69,17 @@ export function NoteTypeBadges({ noteId }: { noteId: string }) {
         ? [ ...userTemplates, { kind: "separator" }, ...otherTemplates ]
         : [ ...userTemplates, ...otherTemplates ], noteId);
     const others = toSwitcherItems(note_types.buildNoteTypeItems(data), noteId);
+    // Built at render time because the status-bar chunk imports this module before
+    // `note_types.ts` finishes initializing `MARKDOWN_NOTE_TYPE_MIME`.
+    const pinnedNoteTypes: { type: NoteType, mime?: string }[] = [
+        { type: "code", mime: MARKDOWN_NOTE_TYPE_MIME },
+        { type: "canvas" },
+        { type: "code", mime: HANDWRITING_MIME }
+    ];
 
     return (
         <>
-            {PINNED_NOTE_TYPES.map(({ type, mime }) => {
+            {pinnedNoteTypes.map(({ type, mime }) => {
                 const noteType = NOTE_TYPES.find((nt) => nt.type === type && (mime === undefined || nt.mime === mime));
                 return noteType && (
                     <Badge

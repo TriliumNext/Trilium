@@ -78,9 +78,11 @@ When `isProtected` is `1`, the title is [encrypted](Protected%20notes.md?bookmar
 
 ### Index selection in large documents
 
-The `+` before `isDeleted`, as in `+branches.isDeleted = 0`, keeps SQLite from using the index on this column. In a comparison with a number, it doesn't change the result. When SQLite chooses this index, it reads all the live rows of the table once for every note. In a test document with 2,000 notes in a random tree, the statement for the tree took 5.2 seconds without the `+`, and 0.02 seconds with it, with SQLite 3.50.4.
+Up to version 249, the tables `notes`, `branches`, `attributes` and `attachments` have an index on `isDeleted`. The `+` before `isDeleted`, as in `+branches.isDeleted = 0`, keeps SQLite from using it. In a comparison with a number, it doesn't change the result. When SQLite chooses this index, it reads all the live rows of the table once for every note. In a test document with 2,000 notes in a random tree, the statement for the tree took 5.2 seconds without the `+`, and 0.02 seconds with it, with SQLite 3.50.4.
 
 This happens in a database without the table `sqlite_stat1`, in which SQLite keeps its statistics. Trilium doesn't create this table before it has run for an hour, so a new document doesn't have it, nor does a device that just downloaded the document from its synchronization server. Write the `+` in your own statements too, when they follow the branches from note to note, or when they look for the rows of a single note.
+
+Since version 250, these [indexes](Tables.md?bookmark=indexes) contain only the deleted rows, so SQLite can't choose them for `isDeleted = 0`. The `+` is then unnecessary, but harmless. The statements on these pages keep it for databases of version 249.
 
 ## Reading the content
 

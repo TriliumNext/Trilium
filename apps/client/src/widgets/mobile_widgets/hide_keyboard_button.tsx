@@ -2,18 +2,20 @@ import "./hide_keyboard_button.css";
 
 import clsx from "clsx";
 import { RefObject } from "preact";
-import { useCallback, useEffect, useRef } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { isIOS, isMobileApp } from "../../services/utils";
 import ActionButton from "../react/ActionButton";
 import { useDocumentFocus } from "../react/hooks/dom";
+import { useFocusedKeyboardBar } from "./virtual_keyboard";
 
 /**
  * Closes the virtual keyboard by blurring the focused element. The button stands at the bottom-end
  * corner, just above the keyboard, while `trackVirtualKeyboard()` marks the keyboard as open with
  * `virtual-keyboard-opened`. While `MobileEditorToolbar` is shown, which it is while its editor has
- * the focus, the toolbar carries the button instead (see `hide_keyboard_button.css`).
+ * the focus, the toolbar carries the button instead (see `hide_keyboard_button.css`). While a
+ * bar with `keyboardBarRef()` holds the focus, the button stands above it, clear of its buttons.
  * In the iOS app, the keyboard has no _Done_ button of its own, as `@capacitor/keyboard` hides the
  * bar that holds it.
  */
@@ -21,10 +23,14 @@ export default function HideKeyboardButton() {
     const containerRef = useRef<HTMLDivElement>(null);
     const hasFocus = useDocumentFocus();
     usePositioningOniOS(containerRef);
+    const isAboveBar = usePositioningAboveBar(containerRef);
 
     return (
         <HideKeyboardAction
-            className={clsx("hide-keyboard-button", !hasFocus && "no-focus")}
+            className={clsx("hide-keyboard-button", {
+                "no-focus": !hasFocus,
+                "above-bar": isAboveBar
+            })}
             containerRef={containerRef}
         />
     );
@@ -64,6 +70,42 @@ export function HideKeyboardAction({ className, containerRef, closeMenu }: {
             />
         </div>
     );
+}
+
+/**
+ * Sets `--keyboard-bar-lift` on the element to the distance from the bottom of the window to the top
+ * of the bar that holds the focus (see `keyboardBarRef()`), and returns whether there is one.
+ */
+function usePositioningAboveBar(elementRef: RefObject<HTMLElement | null>) {
+    const bar = useFocusedKeyboardBar();
+
+    useLayoutEffect(() => {
+        const element = elementRef.current;
+        if (!bar || !element) return;
+
+        const adjust = () => {
+            const lift = Math.round(window.innerHeight - bar.getBoundingClientRect().top);
+            element.style.setProperty("--keyboard-bar-lift", `${lift}px`);
+        };
+        adjust();
+        // The bar moves without a change of its own size as the keyboard resizes its parent.
+        const observer = new ResizeObserver(adjust);
+        observer.observe(bar);
+        if (bar.parentElement) observer.observe(bar.parentElement);
+        const viewport = window.visualViewport;
+        viewport?.addEventListener("resize", adjust);
+        viewport?.addEventListener("scroll", adjust);
+        window.addEventListener("scroll", adjust);
+        return () => {
+            observer.disconnect();
+            viewport?.removeEventListener("resize", adjust);
+            viewport?.removeEventListener("scroll", adjust);
+            window.removeEventListener("scroll", adjust);
+            element.style.removeProperty("--keyboard-bar-lift");
+        };
+    }, [ bar, elementRef ]);
+
+    return !!bar;
 }
 
 /**

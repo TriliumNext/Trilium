@@ -116,7 +116,7 @@ A writer can add files of its own with such objects, for example a `README.txt`.
 | Field | Type | Required | Content |
 | --- | --- | --- | --- |
 | `type` | string | Yes | `label` or `relation` |
-| `name` | string | Yes | The name, without the `#` or the `~` that Trilium shows before it. A label whose name starts with `label:` or `relation:` is [a definition](../Trilium%20database%20format/Attributes.md?bookmark=definitions) of another attribute. |
+| `name` | string | Yes | The name, without the `#` or the `~` that Trilium shows before it. A label whose name starts with `label:` or `relation:` is [a definition](../Trilium%20database%20format/Attributes.md?bookmark=definitions) of another attribute. The prefix `locale:` marks [a translation](../Trilium%20database%20format/Attributes.md?bookmark=translations) of another label. |
 | `value` | string | Yes for a relation. A label without a value gets an empty value. | The value of a label, or the `noteId` of the target of a relation |
 | `isInheritable` | boolean | No, `false` | Whether the notes below this one [inherit](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/attribute-inheritance) the attribute |
 | `position` | integer | No, but the order of the attributes can change | The sort key among the attributes of the note. The order of the array has no meaning. |

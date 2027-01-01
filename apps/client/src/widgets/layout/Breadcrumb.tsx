@@ -107,7 +107,6 @@ function BreadcrumbHoistedNoteRoot({ noteId }: { noteId: string }) {
     const note = useNote(noteId);
     const noteIcon = useNoteIcon(note);
     const [ workspace ] = useNoteLabelBoolean(note, "workspace");
-    const [ workspaceIconClass ] = useNoteLabel(note, "workspaceIconClass");
     const [ workspaceColor ] = useNoteLabel(note, "workspaceTabBackgroundColor");
 
     // Hoisted workspace shows both text and icon and a way to exit easily out of the hoisting.
@@ -115,7 +114,7 @@ function BreadcrumbHoistedNoteRoot({ noteId }: { noteId: string }) {
         <>
             <Badge
                 className="badge-hoisted"
-                icon={workspace ? (workspaceIconClass || noteIcon) : "bx bxs-chevrons-up"}
+                icon={workspace ? noteIcon : "bx bxs-chevrons-up"}
                 text={workspace ? t("breadcrumb.workspace_badge") : t("breadcrumb.hoisted_badge")}
                 tooltip={t("breadcrumb.hoisted_badge_title")}
                 onClick={() => hoisted_note.unhoist()}

@@ -107,6 +107,14 @@ describe("the theme", () => {
         expect(mocks.saved).toHaveBeenLastCalledWith("theme", "next-light");
     });
 
+    it("marks only the legacy family, as deprecated", async () => {
+        mocks.userThemes = [ { val: "ocean", title: "Ocean", icon: "bx bx-water" } ];
+        await openMenu();
+        const badges = [ ...document.querySelectorAll<HTMLElement>(".dropdown-item .badge") ];
+        expect(badges.map((badge) => badge.textContent)).toEqual([ "theme.deprecated" ]);
+        expect(badges[0]?.closest(".dropdown-item")?.textContent).toContain("theme.legacy_themes");
+    });
+
     it("offers the user's own themes, which leave no color scheme to choose", async () => {
         mocks.userThemes = [ { val: "ocean", title: "Ocean", icon: "bx bx-water" } ];
         mocks.stored.theme = "next";

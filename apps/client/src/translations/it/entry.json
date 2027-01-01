@@ -138,7 +138,8 @@
         "sync-from-server-failed": "Sincronizzazione non riuscita",
         "server-totp-token": "Password monouso o codice di recupero (facoltativo)",
         "totp-required": "Questo server richiede una password monouso o un codice di recupero.",
-        "wrong-totp": "Password monouso o codice di recupero errato. Riprova."
+        "wrong-totp": "Password monouso o codice di recupero errato. Riprova.",
+        "unlock-no-password": "Questa knowledge base non ha una password, quindi non c'è nulla che sblocchi la configurazione in rete. Riavvia Trilium per tornare all'app."
     },
     "login": {
         "password": "Password",
@@ -154,7 +155,11 @@
         "sign_in_with_sso": "Accedi con {{ssoIssuerName}}",
         "sso-wrong-account": "Questo account non è quello collegato a questa istanza di Trilium. Accedi con l'account collegato.",
         "sso-not-enrolled": "L'accesso singolo (single sign-on) non è ancora attivo. Accedi prima con la tua password, poi collega il tuo account dalle impostazioni.",
-        "sso-connection-failed": "Impossibile raggiungere il provider di autenticazione. Riprova o controlla i log del server per maggiori dettagli."
+        "sso-connection-failed": "Impossibile raggiungere il provider di autenticazione. Riprova o controlla i log del server per maggiori dettagli.",
+        "totp-wait": "Troppi codici errati. Riprova dopo {{time}}.",
+        "totp-step-ahead": "Il codice è stato utilizzato mentre l'orologio del server era in anticipo. I codici torneranno a funzionare dopo {{time}}.",
+        "factor-unreadable": "Il secondo fattore non può essere verificato su questo server. Per rimuoverlo, riavviare il server utilizzando la variabile TRILIUM_RESET_SECOND_FACTOR.",
+        "factor-removed": "Il secondo fattore è stato rimosso. Riavviare il server con la variabile TRILIUM_RESET_SECOND_FACTOR e inserire le parole corrispondenti come codice, fino a quando non verrà configurato un nuovo secondo fattore."
     },
     "set_password": {
         "password": "Password",
@@ -164,6 +169,9 @@
         "button": "Imposta password",
         "password-too-short": "La password deve essere lunga almeno {{length}} caratteri.",
         "passwords-dont-match": "Le password inserite non corrispondono.",
-        "desktop-description": "Questa app desktop Trilium non ha ancora una password, quindi non è possibile aprirla da un browser. Nell'app desktop, vai su Opzioni → Password e autenticazione e imposta una password, quindi ricarica questa pagina per effettuare l'accesso."
+        "desktop-description": "Questa app desktop Trilium non ha ancora una password, quindi non è possibile aprirla da un browser. Nell'app desktop, vai su Opzioni → Password e autenticazione e imposta una password, quindi ricarica questa pagina per effettuare l'accesso.",
+        "restore-description": "La password di questa knowledge base è stata rimossa, ma le note protette sono ancora bloccate da essa. Inserisci la password che aveva in precedenza, che diventerà nuovamente la password.",
+        "restore-refused": "Questa non è la password registrata in questa knowledge base.",
+        "refused": "La password non è stata accettata."
     }
 }

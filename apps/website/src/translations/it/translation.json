@@ -8,7 +8,8 @@
         "nightly_title": "Prova la versione nightly",
         "nightly_subtitle": "Viene compilata ogni giorno dal ramo principale, con le funzionalità e le correzioni più recenti prima ancora che vengano rilasciate. Un programma di installazione \"nightly\" sostituisce l'installazione stabile e apre le stesse note. Se una versione \"nightly\" modifica il database, per tornare alla versione stabile è necessario ripristinare un backup.",
         "nightly_all_downloads": "Tutti i download notturni",
-        "nightly_learn_more": "Informazioni sulle build notturne"
+        "nightly_learn_more": "Informazioni sulle build notturne",
+        "mobile_title": "Installa l'app per dispositivi mobili"
     },
     "hero_section": {
         "github": "GitHub",
@@ -36,7 +37,7 @@
         "revisions_title": "Nota sulle revisioni",
         "revisions_content": "Le note vengono salvate periodicamente in background e le revisioni possono essere utilizzate per la revisione o per annullare modifiche accidentali. Le revisioni possono anche essere create su richiesta.",
         "sync_title": "Sincronizzazione",
-        "sync_content": "Utilizza un'istanza self-hosted o cloud per sincronizzare facilmente le tue note su più dispositivi e accedervi dal tuo cellulare utilizzando una PWA.",
+        "sync_content": "Utilizza un'istanza self-hosted o cloud per sincronizzare facilmente i tuoi appunti su più dispositivi, compresa l'app per Android, e per accedervi da qualsiasi browser web.",
         "protected_notes_title": "Note protette",
         "protected_notes_content": "Proteggi le informazioni personali sensibili crittografando le note e bloccandole dietro una sessione protetta da password.",
         "search_title": "Ricerca e navigazione rapida",
@@ -66,7 +67,7 @@
         "mindmap_title": "Mappe mentali",
         "mindmap_description": "Organizza visivamente i tuoi pensieri o fai un brainstorming di idee.",
         "title": "Un tipo di nota per ogni tipo di contenuto",
-        "subtitle": "Non tutto si adatta perfettamente a un paragrafo. Trilium offre una vasta gamma di tipi di note, dal testo formattato e dal codice ai fogli di calcolo, ai diagrammi e alle mappe mentali, in modo da poter catturare ogni idea nella forma più adatta e combinarle liberamente all'interno del tuo albero.",
+        "subtitle": "Non tutto si adatta perfettamente a un paragrafo. Trilium offre una vasta gamma di tipi di note, dal testo formattato e dal codice ai fogli di calcolo, ai diagrammi, alle mappe mentali e alla scrittura a mano, così potrai catturare ogni idea nella forma più adatta e combinarle liberamente all’interno del tuo albero.",
         "others_label": "E altro ancora",
         "notemap_title": "Nota sulla mappa",
         "relationmap_title": "Mappa delle relazioni",
@@ -76,7 +77,9 @@
         "markdown_title": "Sconto",
         "markdown_description": "Preferisci il testo semplice? Scrivi i tuoi appunti direttamente in Markdown, mantenendoli portatili e facili da gestire in termini di versioni, visualizzando comunque tabelle, blocchi di codice e formattazione avanzata in un'anteprima affiancata.",
         "spreadsheet_title": "Foglio di calcolo",
-        "spreadsheet_description": "Un foglio di calcolo completo per dati tabellari, con formule, formattazione condizionale, convalida dei dati, ordinamento e filtro. Importazione ed esportazione di file Excel (.xlsx) e CSV."
+        "spreadsheet_description": "Un foglio di calcolo completo per dati tabellari, con formule, formattazione condizionale, convalida dei dati, ordinamento e filtro. Importazione ed esportazione di file Excel (.xlsx) e CSV.",
+        "handwriting_title": "Scrittura a mano",
+        "handwriting_description": "Scrivi a mano con una penna o uno stilo, su carta a righe, a quadretti o a puntini oppure su una tela senza limiti, con inchiostro sensibile alla pressione, un evidenziatore e forme che si allineano automaticamente. Scrivi direttamente sulle pagine di un PDF e importa le tue pagine da OneNote, Samsung Notes, RNote e Xournal++."
     },
     "collections": {
         "calendar_title": "Calendario",
@@ -92,12 +95,14 @@
         "presentation_description": "Organizza le informazioni in diapositive e presentale a schermo intero con transizioni fluide. Le diapositive possono anche essere esportate in formato PDF per una facile condivisione.",
         "subtitle": "Le raccolte offrono a un gruppo di note una visualizzazione specifica. Visualizza le stesse note come calendario, tabella, lavagna Kanban, mappa interattiva e altro ancora, e passa da un layout all'altro ogni volta che le tue esigenze cambiano.",
         "dashboard_title": "Pannello di controllo",
-        "dashboard_description": "Organizza i tuoi appunti come riquadri trascinabili e ridimensionabili su una griglia. Gli appunti diventano widget interattivi che mostrano il loro contenuto a colpo d'occhio; l'ideale per creare una homepage personale o una panoramica di progetto che riunisca tutto in un unico posto."
+        "dashboard_description": "Organizza i tuoi appunti come riquadri trascinabili e ridimensionabili su una griglia. Gli appunti diventano widget interattivi che mostrano il loro contenuto a colpo d'occhio; l'ideale per creare una homepage personale o una panoramica di progetto che riunisca tutto in un unico posto.",
+        "tasks_title": "Elenco delle attività",
+        "tasks_description": "Raggruppa tutte le tue cose da fare in un unico elenco, ordinate per data di scadenza o priorità. Le attività possono essere ricorrenti, ti avvisano quando è il momento di completarle e puoi spuntarle direttamente dalla tastiera. Ogni attività è una nota, quindi i relativi dettagli, link e allegati rimangono associati ad essa."
     },
     "faq": {
         "title": "Domande frequenti",
         "mobile_question": "Esiste un'applicazione mobile?",
-        "mobile_answer": "Al momento non esiste un'applicazione mobile ufficiale. Tuttavia, se disponi di un'istanza server, puoi accedervi utilizzando un browser web e persino installarla come PWA. Per Android, esiste un'applicazione non ufficiale chiamata TriliumDroid che funziona anche offline (come un client desktop).",
+        "mobile_answer": "Sì, su Android: l'app è disponibile su <0>Google Play</0>. Conserva una copia completa delle tue note sul telefono, funziona offline e si sincronizza con il tuo server. Stiamo inoltre pianificando di pubblicarla anche per iOS. Fino ad allora, sugli altri dispositivi, apri il tuo server in un browser web e installala come PWA.",
         "database_question": "Dove vengono archiviati i dati?",
         "database_answer": "Tutte le tue note saranno archiviate in un database SQLite all'interno della cartella dell'applicazione. Trilium utilizza un database anziché file di testo semplice per due motivi: le prestazioni e alcune funzionalità, come la possibilità di inserire la stessa nota in più punti dell'albero, che altrimenti sarebbero molto più difficili da implementare. Per individuare la cartella dell'applicazione, basta accedere alla finestra \"Informazioni\".",
         "server_question": "Ho bisogno di un server per usare Trilium?",
@@ -261,7 +266,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Qualsiasi tipo",
-        "obsidian_title": "Ossidiana"
+        "obsidian_title": "Ossidiana",
+        "samsung_notes_title": "Samsung Notes"
     },
     "ai_integration": {
         "title": "Intelligenza artificiale alle tue condizioni",
@@ -297,5 +303,11 @@
         "server_title": "Server",
         "server_description": "L'ultima versione del server, sotto forma di immagine Docker o pacchetto Linux.",
         "server_quick_start": "Per eseguirlo con Docker:"
+    },
+    "download_helper_mobile_android": {
+        "title": "Android",
+        "description": "Conserva una copia completa dei tuoi appunti sul telefono, funziona offline e si sincronizza con un server della stessa versione.",
+        "download_google_play": "Scaricalo su Google Play",
+        "download_apk": "Scarica l'APK (.apk)"
     }
 }

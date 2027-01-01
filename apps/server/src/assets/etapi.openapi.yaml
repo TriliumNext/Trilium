@@ -1077,14 +1077,18 @@ paths:
     /calendar/weeks/{week}:
         get:
             summary: Get a week note
-            description: Returns a week note for a given ISO week (format YYYY-Www, e.g., 2025-W01). The note is created if it doesn't exist.
+            description: >-
+                Returns a week note for a given week (format YYYY-Www, e.g., 2025-W01). The note is created if it doesn't exist.
+                Weeks are numbered according to the user's first day of week and first week of year settings, so by default
+                the numbers can differ from ISO 8601. A week that doesn't exist under these settings is rejected with
+                the error code WEEK_INVALID.
             tags: [Calendar]
             operationId: getWeekNote
             parameters:
                 - name: week
                   in: path
                   required: true
-                  description: The ISO 8601 week identifier (YYYY-Www).
+                  description: The week identifier (YYYY-Www), numbered according to the user's week settings.
                   schema:
                       type: string
                       pattern: "[0-9]{4}-W[0-9]{2}"

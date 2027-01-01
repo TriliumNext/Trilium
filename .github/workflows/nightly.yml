@@ -227,6 +227,19 @@ jobs:
           name: TriliumNotes server linux ${{ matrix.arch }}
           path: upload
 
+  # Not in the `needs` of nightly-notes, which would wait for the emulated arm64 VM.
+  nightly-freebsd:
+    if: ${{ github.repository == vars.REPO_MAIN }}
+    name: Deploy FreeBSD server nightly (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    uses: ./.github/workflows/freebsd-server.yml
+    with:
+      arch: ${{ matrix.arch }}
+      release-tag: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'nightly' || '' }}
+
   nightly-notes:
     if: ${{ !cancelled() && github.repository == vars.REPO_MAIN }}
     name: Publish the changes since the last release

@@ -35,6 +35,10 @@
     box-shadow: none;
     background: var(--main-background-color);
     backdrop-filter: none;
+
+    > .tn-overlay-panel-bodies {
+        flex: 1;
+    }
 }
 
 .tn-embedded-note-actions {

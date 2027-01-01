@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import options from "../services/options";
 import { useIsNoteReadOnly, useNoteContext } from "./react/hooks/note_context";
+import { useTriliumOptionBool } from "./react/hooks/options";
+import { WithLazyModule } from "./react/LazyComponent";
 
 export default function ScrollPadding() {
     const { note, noteContext, parentComponent, ntxId, viewScope } = useNoteContext();
@@ -52,5 +54,24 @@ export default function ScrollPadding() {
             onClick={() => parentComponent.triggerCommand("scrollToEnd", { ntxId })}
         />
         : <div />
+    );
+}
+
+const loadPageButtons = () => import("./page_buttons");
+
+/**
+ * The page buttons of a scroller, which load only in E-ink mode. Goes last in the scroller.
+ * `hasPageKeys` is for the scroller of a note, which Page Up and Page Down also move.
+ */
+export function EInkPageButtons({ hasPageKeys }: { hasPageKeys?: boolean }) {
+    const [ eInkMode ] = useTriliumOptionBool("eInkMode");
+    return (
+        <div className="page-buttons-host">
+            {eInkMode && (
+                <WithLazyModule load={loadPageButtons}>
+                    {({ default: PageButtons }) => <PageButtons hasPageKeys={hasPageKeys} />}
+                </WithLazyModule>
+            )}
+        </div>
     );
 }

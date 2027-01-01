@@ -3,11 +3,14 @@ import { useRef } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type CodeMirror from "@triliumnext/codemirror";
+
 import type { FindTarget } from "../../merged_find";
 import {
-    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget, MountedEmbedContext,
-    registerContentEmbedTools, registerEmbedCaretTarget, registerEmbedFindTarget,
-    useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
+    type ContentEmbedToolProvider, enterContentEmbed, getEmbedCodeEditor, getEmbedFindTarget,
+    MountedEmbedContext, registerContentEmbedTools, registerEmbedCaretTarget,
+    registerEmbedCodeEditor, registerEmbedFindTarget,
+    useContentEmbedDisplayMode, useContentEmbedEvent, watchContentEmbedTools, watchEmbedFindTargets
 } from "./content_embed_tools";
 
 const containers: HTMLElement[] = [];
@@ -56,12 +59,16 @@ describe("the targets of an embed", () => {
         const enter = vi.fn(() => true);
         const enterOther = vi.fn(() => true);
         const outer = second.children[0] as HTMLElement;
+        const [ codeEditor, otherCodeEditor ] = [ inner, other ]
+            .map((dom) => ({ dom }) as unknown as CodeMirror);
         const cleanups = [
             registerEmbedFindTarget(other, otherTarget),
             registerEmbedFindTarget(outer, outerTarget),
             registerEmbedFindTarget(inner, innerTarget),
             registerEmbedCaretTarget(other, { enter: enterOther }),
-            registerEmbedCaretTarget(inner, { enter })
+            registerEmbedCaretTarget(inner, { enter }),
+            registerEmbedCodeEditor(otherCodeEditor),
+            registerEmbedCodeEditor(codeEditor)
         ];
 
         expect(getEmbedFindTarget(second)).toBe(innerTarget);
@@ -74,9 +81,12 @@ describe("the targets of an embed", () => {
         expect(enter).toHaveBeenCalledExactlyOnceWith("end");
         expect(enterOther).not.toHaveBeenCalled();
         expect(enterContentEmbed(empty, "end")).toBe(false);
+        expect([ first, second, empty ].map(getEmbedCodeEditor))
+            .toEqual([ otherCodeEditor, codeEditor, null ]);
 
         for (const cleanup of cleanups) cleanup();
         expect(getEmbedFindTarget(second)).toBeNull();
+        expect(getEmbedCodeEditor(second)).toBeNull();
     });
 });
 
@@ -207,6 +217,37 @@ describe("useContentEmbedDisplayMode", () => {
             await Promise.resolve();
         });
         expect(probe.mode).toBe("split");
+    });
+});
+
+describe("useContentEmbedEvent", () => {
+    it("tells the content the events of its own embed, with their detail", () => {
+        const [ box, other ] = [ 0, 1 ].map(() => {
+            const element = document.body.appendChild(document.createElement("div"));
+            containers.push(element);
+            return element;
+        });
+        const insertText = vi.fn();
+        const restoreFocus = vi.fn();
+        function Probe() {
+            const ref = useRef<HTMLDivElement>(null);
+            useContentEmbedEvent(ref, "insertText", insertText);
+            useContentEmbedEvent(ref, "restoreFocus", restoreFocus);
+            return <div ref={ref} />;
+        }
+        act(() => render(<Probe />, box));
+
+        for (const element of [ other, box ]) {
+            element.dispatchEvent(new CustomEvent("insertText", { bubbles: true, detail: "→" }));
+        }
+        expect(insertText).toHaveBeenCalledExactlyOnceWith("→");
+        expect(restoreFocus).not.toHaveBeenCalled();
+        box.dispatchEvent(new CustomEvent("restoreFocus", { bubbles: true }));
+        expect(restoreFocus).toHaveBeenCalledOnce();
+
+        act(() => render(null, box));
+        box.dispatchEvent(new CustomEvent("insertText", { bubbles: true, detail: "→" }));
+        expect(insertText).toHaveBeenCalledOnce();
     });
 });
 

@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,15 +10,15 @@ import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
+import noteAttributeCache from "../../../services/note_attribute_cache";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../react_utils";
 import {
     useAttachments, useBacklinkCount, useChildNotes, useLauncherVisibility, useNote, useNoteBlob,
-    useNoteColorClass, useNoteIcon, useNoteLabelOptionalBool, useNoteLabelWithDefault,
-    useNoteRelation,
-    useNoteRelationTarget, useSortedNotePaths
+    useNoteColorClass, useNoteIcon, useNoteLabelByName, useNoteLabelOptionalBool,
+    useNoteLabelWithDefault, useNoteRelation, useNoteRelationTarget, useSortedNotePaths
 } from "./note";
 
 describe("the hooks that follow a note", () => {
@@ -228,6 +229,38 @@ describe("the hooks that follow a note", () => {
             type: "label", name: "viewType", value: "table", noteId: note.noteId, isDeleted: true
         } });
         expect(view.get()).toBe("grid");
+    });
+
+    it("follows the translation of an inherited label", async () => {
+        const language = i18next.language;
+        i18next.language = "ro";
+        const owner = buildNote({
+            title: "Parent", "#greeting(inheritable)": "Hello", "#locale:ro:greeting": "Salut",
+            children: [ { title: "Child" } ]
+        });
+        const greeting = await renderHook(
+            (note: FNote) => useNoteLabelByName(note, "greeting")[0],
+            froca.notes[owner.children[0]]);
+        expect(greeting.get()).toBe("Salut");
+
+        const [ translation ] = owner.getOwnedLabels("locale:ro:greeting");
+        const attribute = { type: "label", name: translation.name, noteId: owner.noteId };
+        translation.value = "Bună";
+        await reload({ attribute: { ...attribute, value: "Bună" } });
+        expect(greeting.get()).toBe("Bună");
+
+        owner.attributes = owner.attributes.filter((id) => id !== translation.attributeId);
+        noteAttributeCache.invalidate();
+        await reload({ attribute: { ...attribute, value: "Bună", isDeleted: true } });
+        expect(greeting.get()).toBe("Hello");
+
+        owner.attributes = [];
+        noteAttributeCache.invalidate();
+        await reload({ attribute: {
+            ...attribute, name: "greeting", value: "Hello", isInheritable: true, isDeleted: true
+        } });
+        i18next.language = language;
+        expect(greeting.get()).toBeNull();
     });
 
     it("lists the children of a note, again when a branch under it changes", async () => {

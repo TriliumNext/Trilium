@@ -22,7 +22,7 @@ function register(router: Router) {
         attributeId: [v.mandatory, v.notNull, v.isValidEntityId],
         noteId: [v.mandatory, v.notNull, v.isNoteId],
         type: [v.mandatory, v.notNull, v.isAttributeType],
-        name: [v.mandatory, v.notNull, v.isString],
+        name: [v.mandatory, v.notNull, v.isString, v.isNotBlank],
         value: [v.notNull, v.isString],
         isInheritable: [v.notNull, v.isBoolean],
         position: [v.notNull, v.isInteger]

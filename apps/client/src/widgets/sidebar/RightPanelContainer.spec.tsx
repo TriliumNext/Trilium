@@ -12,10 +12,7 @@ const shownNote = vi.hoisted(() => ({
     /** What the widget of the document in view publishes. */
     tocDocument: undefined as { attachmentId?: string } | undefined
 }));
-const mocks = vi.hoisted(() => ({
-    split: vi.fn(), setSizes: vi.fn(), destroy: vi.fn(), showMenu: vi.fn()
-}));
-vi.mock("@triliumnext/split.js", () => ({ default: mocks.split }));
+const mocks = vi.hoisted(() => ({ showMenu: vi.fn() }));
 vi.mock("../../menus/context_menu", () => ({ default: { show: mocks.showMenu } }));
 // The tabs' names live in tooltips only; Bootstrap's own machinery is not what is under test here.
 const useStaticTooltip = vi.hoisted(() => vi.fn());
@@ -61,6 +58,7 @@ import appContext from "../../components/app_context";
 import type Component from "../../components/component";
 import type LoadResults from "../../services/load_results";
 import options from "../../services/options";
+import { dragGutter, placeAt } from "../../test/drag_gutter";
 import { buildNote } from "../../test/easy-froca";
 import { ParentComponent } from "../react/react_utils";
 import RightPanelWidget from "../right_panel_widget";
@@ -134,10 +132,10 @@ describe("RightPanelContainer", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.split.mockReturnValue({ setSizes: mocks.setSizes, destroy: mocks.destroy });
         options.set("rightPaneCollapsedItems", "[]");
         options.set("rightPaneVisible", "true");
         options.set("rightPaneWidth", "25");
+        options.set("rightPaneWidthInPixels", "0");
         options.set("rightPaneSelectedTab", "attributes");
         options.set("highlightsList", "[]");
         options.set("aiEnabled", "false");
@@ -149,7 +147,6 @@ describe("RightPanelContainer", () => {
     afterEach(() => {
         act(() => render(null, container));
         container.remove();
-        document.querySelector("#center-pane")?.remove();
         vi.restoreAllMocks();
     });
 
@@ -261,58 +258,56 @@ describe("RightPanelContainer", () => {
         expect(container.querySelector(".right-pane-header")).toBeNull();
     });
 
-    it("splits the docked pane from the note at its saved width, within its limits", () => {
+    it("resizes the pane by its gutter, docked and in a peek, and keeps the width in pixels", () => {
         const save = vi.spyOn(options, "save").mockResolvedValue(undefined);
-        const center = document.createElement("div");
-        center.id = "center-pane";
-        document.body.appendChild(center);
         renderContainer();
-        expect(mocks.split).toHaveBeenCalledOnce();
-        const [ selectors, { sizes, onDrag, onDragEnd } ] = mocks.split.mock.calls[0];
-        expect(selectors).toEqual([ "#center-pane", "#right-pane-host" ]);
-        expect(sizes).toEqual([ 75, 25 ]);
+        const host = container.querySelector<HTMLElement>("#right-pane-host");
+        if (!host) throw new Error("No host");
+        const width = () => host.style.getPropertyValue("--side-pane-width");
+        // The old percentage applies until the first resize.
+        expect(width()).toBe("25%");
 
-        onDrag([ 10, 90 ]);
-        expect(mocks.setSizes).not.toHaveBeenCalled();
-        onDrag([ 9, 91 ]);
-        expect(mocks.setSizes).toHaveBeenCalledExactlyOnceWith([ 10, 90 ]);
-        onDragEnd([ 66.6, 33.4 ]);
-        expect(save).toHaveBeenCalledExactlyOnceWith("rightPaneWidth", 33);
+        const docked = host.previousElementSibling;
+        expect(container.querySelectorAll(".gutter")).toHaveLength(1);
+        placeAt(host, 705, 300);
+        // To the left, the pane grows; the stylesheet limits it.
+        dragGutter(docked, -500, () => {
+            expect(width()).toBe("800px");
+            placeAt(host, 305, 700);
+        });
+        expect(width()).toBe("700px");
+        expect(save).toHaveBeenCalledExactlyOnceWith("rightPaneWidthInPixels", 700);
 
-        // A saved width out of range is brought back into it.
-        for (const [ width, expected ] of [ [ "99", 90 ], [ "1", 5 ] ] as const) {
-            act(() => render(null, container));
-            options.set("rightPaneWidth", width);
-            renderContainer();
-            expect(mocks.split.mock.lastCall?.[1].sizes).toEqual([ 100 - expected, expected ]);
-        }
-        expect(mocks.destroy).toHaveBeenCalledTimes(2);
+        expect(document.body.classList.contains("right-pane-docked")).toBe(true);
+        raise("toggleRightPane");
+        expect(container.querySelector(".gutter")).toBeNull();
+        expect(document.body.classList.contains("right-pane-docked")).toBe(false);
+        raise("peekRightPane");
+        // The host covers the note, so the drag measures the pane inside it.
+        placeAt(host, 0, 1000);
+        const peeked = pane();
+        if (!peeked) throw new Error("No pane");
+        placeAt(peeked, 305, 700);
+        expect([ ...host.children ].map((el) => el.classList[0])).toEqual([ "peek-pane-spacer", "gutter", "peek-pane" ]);
+        dragGutter(host.children[1], 100, () => placeAt(peeked, 405, 600));
+        expect(width()).toBe("600px");
+        expect(save).toHaveBeenLastCalledWith("rightPaneWidthInPixels", 600);
+
+        act(() => render(null, container));
+        options.set("rightPaneWidthInPixels", "420");
+        renderContainer();
+        expect(container.querySelector<HTMLElement>("#right-pane-host")?.style.getPropertyValue("--side-pane-width")).toBe("420px");
     });
 
-    it("waits a frame for the note's pane before splitting, and gives up once it closes", () => {
-        vi.useFakeTimers({ toFake: [ "requestAnimationFrame", "cancelAnimationFrame" ] });
+    it("has no gutter beside the docked pane of a tablet", () => {
+        const { device } = window.glob;
+        window.glob.device = "mobile";
         try {
-            const center = document.createElement("div");
-            center.id = "center-pane";
             renderContainer();
-            expect(mocks.split).not.toHaveBeenCalled();
-            document.body.appendChild(center);
-            vi.advanceTimersToNextFrame();
-            expect(mocks.split).toHaveBeenCalledOnce();
-
-            act(() => render(null, container));
-            center.remove();
-            renderContainer();
-            expect(vi.getTimerCount()).toBe(1);
-            act(() => render(null, container));
-            expect(vi.getTimerCount()).toBe(0);
-
-            // Without a note's pane by then, there is nothing to split from.
-            renderContainer();
-            vi.advanceTimersToNextFrame();
-            expect(mocks.split).toHaveBeenCalledOnce();
+            expect(pane()?.className).toContain("right-pane-mode-docked");
+            expect(container.querySelector(".gutter")).toBeNull();
         } finally {
-            vi.useRealTimers();
+            window.glob.device = device;
         }
     });
 

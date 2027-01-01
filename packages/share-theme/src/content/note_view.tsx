@@ -46,7 +46,7 @@ const SHARE_NOTE_VIEWS: Partial<Record<string, () => Promise<SharedView>>> = {
     // The picture that the plugin of the note saved of it. The plugin itself does not run here.
     plugin: async () => ImageView,
     // Loads the library ahead of the view, which draws with it.
-    mermaid: () => import("mermaid").then(() => MermaidView),
+    mermaid: () => import("@mermaid-js/mermaid-max").then(() => MermaidView),
     noteMap: async () => {
         const { default: NoteMap } = await import(
             "@triliumnext/client/src/widgets/note_map/NoteMap.js");

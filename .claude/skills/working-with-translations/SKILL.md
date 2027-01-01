@@ -159,8 +159,9 @@ escaped by the caller: `Menu` titles and `highlightedNotePathTitle` take HTML, s
 `area`, `base`, `col`, `embed`, `hr`, `source`, `track`, `wbr`…). `<Trans>` parses the message with
 `html-parse-stringify`, which reads those names as self-closing, so `From <link>the site</link>` renders
 an empty link followed by the words as plain text. The lookup is case-sensitive: use `<Link>`, as the
-catalogue already does. Specs stub `<Trans>` (the real `react-i18next` resolves to React, not
-`preact/compat`, under Vitest), so no spec catches this; it shows only in the running app.
+catalogue already does. Most specs stub `<Trans>`, so they do not catch this. A spec can render the
+real one, which runs on `preact/compat` under Vitest too: see
+`apps/client/src/services/script_translations.spec.ts`.
 
 ### Multi-paragraph text
 

@@ -3,24 +3,20 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext, { type EventData } from "../../components/app_context";
+import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
 import LoadResults from "../../services/load_results";
-import resizer from "../../services/resizer";
+import { dragGutter, placeAt } from "../../test/drag_gutter";
 import { buildNote } from "../../test/easy-froca";
-import NoteWrapperWidget from "../note_wrapper";
+import { renderInto } from "../../test/render";
+import type NoteSplitPane from "../note_wrapper";
+import type { NoteSplitPart } from "../note_wrapper";
 import { useNoteContext } from "../react/hooks/note_context";
+import BasicWidget from "../basic_widget";
+import { ParentComponent } from "../react/react_utils";
+import NoteSplitPanes from "./NoteSplitPanes";
 import SplitNoteContainer from "./split_note_container";
-
-// The resizer drives Split.js against the real #center-pane layout, on an animation frame that
-// outlives the test. These tests are about which splits the container opens, closes and moves.
-vi.mock("../../services/resizer", () => ({
-    default: {
-        setupNoteSplitResizer: vi.fn(),
-        delNoteSplitResizer: vi.fn(),
-        moveNoteSplitResizer: vi.fn()
-    }
-}));
 
 describe("SplitNoteContainer", () => {
     let noteContexts: NoteContext[];
@@ -28,6 +24,7 @@ describe("SplitNoteContainer", () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        document.body.className = "";
     });
 
     beforeEach(() => {
@@ -46,10 +43,22 @@ describe("SplitNoteContainer", () => {
         } as unknown as TabManager;
     });
 
+    /** Renders the panes, and returns the container that handles their events. */
+    function renderContainer(createParts: () => NoteSplitPart[] = () => []) {
+        const parent = new Component();
+        act(() => { renderInto((
+            <ParentComponent.Provider value={parent}>
+                <NoteSplitPanes createParts={createParts} />
+            </ParentComponent.Provider>
+        )); });
+        const [ container ] = parent.children;
+        if (!(container instanceof SplitNoteContainer)) throw new Error("The container is not a child of its parent.");
+        return container;
+    }
+
     /** Opens one tab: the first id becomes its main context, the rest its splits. */
-    async function openSplits(ntxIds: string[], widgetFactory = () => new NoteWrapperWidget()) {
-        const container = new SplitNoteContainer(widgetFactory);
-        container.render();
+    async function openSplits(ntxIds: string[], createParts?: () => NoteSplitPart[]) {
+        const container = renderContainer(createParts);
 
         for (const [ index, ntxId ] of ntxIds.entries()) {
             const noteContext = new NoteContext(ntxId, "root", index === 0 ? null : ntxIds[0]);
@@ -85,7 +94,6 @@ describe("SplitNoteContainer", () => {
         expect(openHandler).toHaveBeenCalledOnce();
         expect(closedHandler).not.toHaveBeenCalled();
         expect(container.children).toHaveLength(1);
-        expect(resizer.delNoteSplitResizer).toHaveBeenLastCalledWith([ "split-b" ]);
     });
 
     it("unmounts the React widgets of a split once its tab is closed", async () => {
@@ -104,7 +112,7 @@ describe("SplitNoteContainer", () => {
 
         const container = await openSplits(
             [ "split-a" ],
-            () => new NoteWrapperWidget().child(<Probe />));
+            () => [ <Probe /> ]);
         expect(isMounted).toBe(true);
 
         container.noteContextRemovedEvent({ ntxIds: [ "split-a" ] });
@@ -120,8 +128,7 @@ describe("SplitNoteContainer", () => {
             return <div className="probe">{note?.noteId ?? ""}</div>;
         }
 
-        const container = new SplitNoteContainer(() => new NoteWrapperWidget().child(<Probe />));
-        container.render();
+        const container = renderContainer(() => [ <Probe /> ]);
 
         // A shown tab, then a background tab of two splits, each opened on a note as loadTabs() does:
         // openEmptyTab() creates the pane, then setNote() switches it to the note.
@@ -152,7 +159,7 @@ describe("SplitNoteContainer", () => {
         expect(readProbe("shown")).toBe("shown-note");
         expect(readProbe("background")).toBe("");
         expect(readProbe("background-split")).toBe("");
-        // `resizer.ts` selects the panes of a tab by this class, also before the tab is shown.
+        // Stylesheets select the panes of a tab by this class, also before the tab is shown.
         expect(findPane("background").hasClass("note-split")).toBe(true);
         expect(findPane("background-split").hasClass("note-split")).toBe(true);
 
@@ -178,8 +185,7 @@ describe("SplitNoteContainer", () => {
         window.glob.device = "mobile";
         vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
         try {
-            const container = new SplitNoteContainer(() => new NoteWrapperWidget().child(<Probe />));
-            container.render();
+            const container = renderContainer(() => [ <Probe /> ]);
             // The first tab is active: the second is next to it, and the last is not, around the end.
             const tabs = [ "first", "second", "third", "fourth" ].map((ntxId) => new NoteContext(ntxId));
             await act(async () => {
@@ -231,7 +237,7 @@ describe("SplitNoteContainer", () => {
         const background = new NoteContext("background");
         noteContexts.push(background);
         await container.newNoteContextCreatedEvent({ noteContext: background });
-        const panes = container.children as NoteWrapperWidget[];
+        const panes = container.children as NoteSplitPane[];
         const received = panes.map((pane) => vi.spyOn(pane, "handleEvent"));
         const events = () => received.map((spy) => spy.mock.calls.map(([ name ]) => name));
 
@@ -301,8 +307,6 @@ describe("SplitNoteContainer", () => {
             expect(activateNoteContext).toHaveBeenCalledExactlyOnceWith("created");
             expect(noteContexts[2].setNote)
                 .toHaveBeenCalledExactlyOnceWith("root/note", { viewScope });
-            expect(resizer.setupNoteSplitResizer)
-                .toHaveBeenLastCalledWith([ "split-a", "created" ]);
         });
 
         it("opens an empty one without a note, in the hoisting it is given", async () => {
@@ -390,6 +394,230 @@ describe("SplitNoteContainer", () => {
         expect(removeNoteContext).toHaveBeenCalledOnce();
     });
 
+    it("shows the splits of the active tab, and marks its active, last and translucent ones", async () => {
+        const container = await openSplits([ "split-a", "split-b" ]);
+        const background = new NoteContext("background");
+        noteContexts.push(background);
+        await container.newNoteContextCreatedEvent({ noteContext: background });
+        const classesOf = (ntxId: string) => [ "visible", "hidden-ext", "active", "last-visible", "bgfx" ]
+            .filter((cls) => container.$widget.find(`[data-ntx-id="${ntxId}"]`).hasClass(cls));
+        const bodyMarks = () => [ "first-split-bgfx", "last-split-bgfx" ]
+            .filter((cls) => document.body.classList.contains(cls));
+
+        appContext.tabManager.activeNtxId = "split-a";
+        const photo = buildNote({ title: "Photo", type: "image" });
+        const text = buildNote({ title: "Plain", type: "text" });
+        vi.spyOn(noteContexts[0], "note", "get").mockReturnValue(photo);
+        vi.spyOn(noteContexts[1], "note", "get").mockReturnValue(text);
+        await container.handleEvent("noteSwitched", { noteContext: noteContexts[0], notePath: photo.noteId });
+        await container.handleEvent("noteSwitched", { noteContext: noteContexts[1], notePath: text.noteId });
+        expect(classesOf("split-a")).toEqual([ "visible", "active", "bgfx" ]);
+        expect(classesOf("split-b")).toEqual([ "visible", "last-visible" ]);
+        expect(classesOf("background")).toEqual([ "hidden-ext", "bgfx" ]);
+        expect(container.$widget.hasClass("multiple-splits")).toBe(true);
+        expect(bodyMarks()).toEqual([ "first-split-bgfx" ]);
+
+        appContext.tabManager.getActiveMainContext = () => background;
+        appContext.tabManager.activeNtxId = "background";
+        await container.handleEvent("activeContextChanged", { noteContext: background });
+        expect(classesOf("split-a")).toEqual([ "hidden-ext", "bgfx" ]);
+        expect(classesOf("split-b")).toEqual([ "hidden-ext" ]);
+        expect(classesOf("background")).toEqual([ "visible", "active", "last-visible", "bgfx" ]);
+        expect(container.$widget.hasClass("multiple-splits")).toBe(false);
+        expect(bodyMarks()).toEqual([ "first-split-bgfx", "last-split-bgfx" ]);
+    });
+
+    it("writes no class of a pane while its classes stay the same", async () => {
+        const container = await openSplits([ "split-a", "split-b" ]);
+        container.refresh();
+        const observer = new MutationObserver(() => {});
+        observer.observe(container.$widget[0], { attributes: true, subtree: true });
+        await container.handleEvent("activeContextChanged", { noteContext: noteContexts[0] });
+        const unchanged = observer.takeRecords();
+        appContext.tabManager.activeNtxId = "split-b";
+        container.refresh();
+        const changed = observer.takeRecords();
+        observer.disconnect();
+
+        expect(unchanged).toEqual([]);
+        // `preact/compat` writes a class twice, as `class` and as `className`.
+        expect(new Set(changed.map(({ target }) => (target as HTMLElement).dataset.ntxId))).toEqual(new Set([ "split-b" ]));
+    });
+
+    it("has a pane on the page, in its container, by the time its parts hear of it", async () => {
+        const heard: [ string, boolean ][] = [];
+        class Part extends BasicWidget {
+            doRender() {
+                this.$widget = $("<div>");
+            }
+            async handleEventInChildren(name: string) {
+                heard.push([ name, !!this.$widget[0].closest("body .note-split[data-ntx-id=split-a]") ]);
+            }
+        }
+        await openSplits([ "split-a" ], () => [ new Part() ]);
+        expect(heard).toEqual([ [ "initialRenderComplete", true ], [ "setNoteContext", true ] ]);
+    });
+
+    it("leaves every other pane and its gutter in place when it moves one", async () => {
+        const container = await openSplits([ "split-a", "split-b", "split-c" ]);
+        for (const [ ntxId, mainNtxId ] of [ [ "other", null ], [ "other-split", "other" ] ] as const) {
+            const noteContext = new NoteContext(ntxId, "root", mainNtxId);
+            noteContexts.push(noteContext);
+            await container.newNoteContextCreatedEvent({ noteContext });
+        }
+        container.refresh();
+        const observer = new MutationObserver(() => {});
+        observer.observe(container.$widget[0], { childList: true });
+        // As when a closed split is opened again: it comes last, then goes back to its place.
+        const reopened = new NoteContext("reopened", "root", "split-a");
+        noteContexts.push(reopened);
+        await container.newNoteContextCreatedEvent({ noteContext: reopened });
+        container.contextsReopenedEvent({
+            ntxId: "reopened", mainNtxId: "split-a", tabPosition: 0, afterNtxId: "split-a"
+        });
+        const removed = observer.takeRecords().flatMap((record) => [ ...record.removedNodes ]);
+        observer.disconnect();
+
+        expect(removed.map((node) => (node as HTMLElement).dataset.ntxId)).toEqual([ "reopened" ]);
+        const order = container.$widget.children(":not(.caret-stop)").toArray()
+            .map((child) => child.dataset.ntxId ?? "|");
+        expect(order).toEqual([ "split-a", "|", "reopened", "|", "split-b", "|", "split-c", "other", "other-split" ]);
+    });
+
+    it("tells the side panes how many splits are shown", async () => {
+        const hosts = [ "left-pane-host", "right-pane-host" ].map((id) => {
+            const host = document.body.appendChild(document.createElement("div"));
+            host.id = id;
+            return host;
+        });
+        const counts = () => hosts.map((host) => host.style.getPropertyValue("--shown-splits"));
+        try {
+            const container = await openSplits([ "split-a", "split-b" ]);
+            container.refresh();
+            expect(counts()).toEqual([ "2", "2" ]);
+            container.noteContextRemovedEvent({ ntxIds: [ "split-b" ] });
+            expect(counts()).toEqual([ "1", "1" ]);
+        } finally {
+            for (const host of hosts) host.remove();
+        }
+    });
+
+    it("separates the shown panes by gutters, which share the width between their two panes", async () => {
+        const container = await openSplits([ "split-a", "split-b", "split-c" ]);
+        const order = () => container.$widget.children(":not(.caret-stop)").toArray()
+            .map((child) => child.dataset.ntxId ?? "|");
+        container.refresh();
+        expect(order()).toEqual([ "split-a", "|", "split-b", "|", "split-c" ]);
+
+        const pane = (ntxId: string) => container.$widget.find(`[data-ntx-id=${ntxId}]`)[0];
+        const weights = () => container.$widget.children(".visible").toArray()
+            .map((el) => Number(el.style.getPropertyValue("--split-weight")));
+        const [ first, second ] = container.$widget.children(".gutter").toArray();
+        placeAt(pane("split-a"), 0, 400);
+        placeAt(first, 400, 5);
+        placeAt(pane("split-b"), 405, 400);
+        placeAt(second, 805, 5);
+        placeAt(pane("split-c"), 810, 400);
+        dragGutter(second, 100);
+        expect(weights()).toEqual([ 1, 1.25, 0.75 ]);
+        // A pane keeps at least 150 px.
+        dragGutter(first, -390);
+        expect(weights()).toEqual([ 0.375, 1.625, 1 ]);
+
+        // The others keep their proportions when a pane closes, and its gutter goes with it. Their
+        // average is 1 again, which is the weight of a pane opened later.
+        container.noteContextRemovedEvent({ ntxIds: [ "split-b" ] });
+        expect(order()).toEqual([ "split-a", "|", "split-c" ]);
+        expect(weights()).toEqual([ 0.5455, 1.4545 ]);
+        container.noteContextRemovedEvent({ ntxIds: [ "split-c" ] });
+        expect(weights()).toEqual([ 1 ]);
+
+        appContext.tabManager.getActiveMainContext = () => null;
+        container.refresh();
+        expect(order()).toEqual([ "split-a" ]);
+    });
+
+    it("keeps the elements and the widgets of a split whose tab changes its main one", async () => {
+        const mounts = vi.fn();
+        function Probe() {
+            useLayoutEffect(mounts, []);
+            return <div className="probe" />;
+        }
+        const container = await openSplits([ "split-a", "split-b" ], () => [ <Probe /> ]);
+        const [ kept ] = container.$widget.find("[data-ntx-id=split-b]").toArray();
+        const probe = kept.querySelector(".probe");
+        expect(mounts).toHaveBeenCalledTimes(2);
+
+        // What `noteContextReorder` and the removal of the main context do.
+        noteContexts.shift();
+        noteContexts[0].mainNtxId = null;
+        container.noteContextRemovedEvent({ ntxIds: [ "split-a" ] });
+
+        expect(container.$widget.children("[data-ntx-id]").toArray()).toEqual([ kept ]);
+        expect(kept.classList.contains("visible")).toBe(true);
+        expect(kept.querySelector(".probe")).toBe(probe);
+        expect(mounts).toHaveBeenCalledTimes(2);
+    });
+
+    it("places the parts of a split between a caret stop at each of its ends", async () => {
+        const container = await openSplits([ "split-a" ], () => [ <p />, <hr /> ]);
+        const [ pane ] = container.$widget.find("[data-ntx-id=split-a]").toArray();
+        expect([ ...pane.children ].map((child) => child.className.split(" ").includes("caret-stop") || child.tagName))
+            .toEqual([ true, "P", "HR", true ]);
+        for (const stop of pane.querySelectorAll(".caret-stop")) {
+            expect(stop.getAttribute("aria-hidden")).toBe("true");
+            expect(stop.textContent).toBe("\u200B");
+        }
+        // How `appContext.getComponentByEl()` and `triggerLegacyCommand()` find the component.
+        expect($(pane).prop("component")).toBe(container.children[0]);
+        expect(pane.dataset.componentId).toBe(container.children[0].componentId);
+    });
+
+    it("keeps the rest of a split when one of its parts fails to render", async () => {
+        const logRenderingError = vi.spyOn(BasicWidget.prototype, "logRenderingError").mockReturnValue(undefined);
+        class Broken extends BasicWidget {
+            render(): JQuery<HTMLElement> {
+                throw new Error("broken");
+            }
+        }
+        const container = await openSplits([ "split-a" ], () => [ new Broken(), <p /> ]);
+        expect(container.$widget.find("[data-ntx-id=split-a] > p")).toHaveLength(1);
+        expect(logRenderingError).toHaveBeenCalledExactlyOnceWith(new Error("broken"));
+        logRenderingError.mockRestore();
+    });
+
+    it("releases the focus and the selection inside a split it hides, and no others", async () => {
+        const container = await openSplits([ "split-a" ], () => [ <p><input />Inside</p> ]);
+        container.refresh();
+        const inside = container.$widget.find("input")[0];
+        const insideText = inside.nextSibling as Text;
+        const outside = document.createElement("input");
+        const outsideText = document.createTextNode("Outside");
+        document.body.append(outside, outsideText);
+        const selection = document.getSelection();
+        const activeMainContext = vi.spyOn(appContext.tabManager, "getActiveMainContext");
+        const show = (isShown: boolean) => {
+            activeMainContext.mockReturnValue(isShown ? noteContexts[0] : null);
+            container.refresh();
+        };
+
+        outside.focus();
+        selection?.collapse(outsideText, 1);
+        show(false);
+        expect(document.activeElement).toBe(outside);
+        expect(selection?.anchorNode).toBe(outsideText);
+
+        show(true);
+        inside.focus();
+        selection?.collapse(insideText, 1);
+        expect(document.activeElement).toBe(inside);
+        show(false);
+        expect(document.activeElement).toBe(document.body);
+        expect(selection?.rangeCount).toBe(0);
+        outside.remove();
+        outsideText.remove();
+    });
+
     describe("keyboard actions", () => {
         it("closes the active split, leaving a tab that has no split alone", async () => {
             const container = await openSplits([ "split-a", "split-b" ]);
@@ -433,7 +661,6 @@ describe("SplitNoteContainer", () => {
             const activate = vi.spyOn(appContext.tabManager, "activateNoteContext")
                 .mockResolvedValue(undefined);
             const triggerCommand = vi.spyOn(container, "triggerCommand");
-            vi.mocked(resizer.moveNoteSplitResizer).mockClear();
             const paneIds = () => container.$widget.children("[data-ntx-id]").toArray()
                 .map((pane) => pane.getAttribute("data-ntx-id"));
 
@@ -449,7 +676,6 @@ describe("SplitNoteContainer", () => {
             });
             expect(paneIds()).toEqual([ "split-a", "split-c", "split-b" ]);
             expect(activate).toHaveBeenLastCalledWith("split-b");
-            expect(resizer.moveNoteSplitResizer).toHaveBeenCalledOnce();
 
             // The model is unchanged here, as nothing answers the reorder.
             await container.moveActiveNoteSplitLeftEvent({ ntxId: "split-b" });
@@ -458,7 +684,6 @@ describe("SplitNoteContainer", () => {
                 oldMainNtxId: "split-a", newMainNtxId: "split-b"
             });
             expect(activate).toHaveBeenLastCalledWith("split-b");
-            expect(resizer.moveNoteSplitResizer).toHaveBeenCalledTimes(2);
         });
 
         it("reports a move aimed at a pane that is not open", async () => {

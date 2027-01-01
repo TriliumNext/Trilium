@@ -13,6 +13,7 @@ import { t } from "../../../services/i18n.js";
 import link from "../../../services/link.js";
 import options from "../../../services/options.js";
 import { isMobile } from "../../../services/utils.js";
+import { keyboardBarRef } from "../../mobile_widgets/virtual_keyboard.js";
 import ActionButton from "../../react/ActionButton.js";
 import Button from "../../react/Button.js";
 import CKEditor, { type CKEditorApi } from "../../react/CKEditor.js";
@@ -140,7 +141,13 @@ export default function ChatInputBar({
         baseSubmit(e);
         if (willSubmit) {
             editorApiRef.current?.setText("");
-            editorApiRef.current?.focus();
+            if (isMobile()) {
+                // An editor that keeps the focus reopens the virtual keyboard once the reply ends
+                // and `disableReadOnlyMode()` makes it editable again.
+                editorInstanceRef.current?.editing.view.getDomRoot()?.blur();
+            } else {
+                editorApiRef.current?.focus();
+            }
         }
     }, [baseSubmit, chat.hasInputText, chat.isStreaming, chat.pendingAttachments, chat.availableModels, chat.selectedModel, chat.selectedProvider, chat.selectedProviderId]);
     submitRef.current = handleSubmit;
@@ -288,6 +295,7 @@ export default function ChatInputBar({
     return (
         <>
             <form
+                ref={keyboardBarRef}
                 className="llm-chat-input-form composer-card"
                 onSubmit={handleSubmit}
                 onDrop={attachments.handleDrop}

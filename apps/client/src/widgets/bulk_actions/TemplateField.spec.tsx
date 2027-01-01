@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
@@ -31,6 +32,19 @@ describe("noteTemplateVariables", () => {
             "${note.getLabelValues('tag')}",
             noteTemplateVariables(note, METADATA)
         )).toBe("a,b");
+    });
+
+    it("previews the default of a label, as the server saves it in every language", async () => {
+        const note = buildNote({
+            title: "Note", "#greeting": "Hello", "#locale:ro:greeting": "Salut"
+        });
+        const { evaluateTemplate } = await import("@triliumnext/commons");
+        const language = i18next.language;
+        i18next.language = "ro";
+        const preview = evaluateTemplate(
+            "${note.getLabelValue('greeting')}", noteTemplateVariables(note, METADATA));
+        i18next.language = language;
+        expect(preview).toBe("Hello");
     });
 });
 

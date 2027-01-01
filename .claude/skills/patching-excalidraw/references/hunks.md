@@ -142,6 +142,7 @@ patching them. After an upgrade, a failure there names Trilium code to review, n
 | zooms with the step, the limits and the math that the toolbar copies | `ZOOM_STEP` and `getZoomState()` in `CanvasEmbedTools.tsx`, `MIN_ZOOM`/`MAX_ZOOM` in `drawing_view.ts` |
 | exports in dark colors with the filters that a saved picture applies | `DRAWING_DARK_FILTER`, `IMAGE_DARK_FILTER` and `saveDrawingPicture()` in `persistence.ts` |
 | opens the library and the search in the sidebar that the menus name | `DEFAULT_SIDEBAR`, `SEARCH_TAB` |
+| updates the library of an editor from its own items, as `LibraryFiles` does | `LibraryFiles.tsx`: the function that `updateLibrary()` calls with the items of the editor, the IDs that it keeps, `onLibraryChange`, the order of imported items, and the classes that `clearStaleSelection()` counts |
 | shows the keystrokes that Excalidraw binds to the commands of the menu | `MENU_COMMANDS` keystrokes |
 | draws the matches of its search as `DrawingMatches` draws them | `MATCH_COLORS` in `drawing_find.tsx`, `.canvas-drawing-find` in `CanvasDrawing.css` |
 | lets Ctrl+F reach the note once the drawing replaces the `searchMenu` action | `attachExcalidraw()` in `drawing_find.tsx` |

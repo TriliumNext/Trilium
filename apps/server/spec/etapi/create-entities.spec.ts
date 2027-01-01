@@ -1,4 +1,4 @@
-import { BBranch, becca, note_service as noteService } from "@triliumnext/core";
+import { BAttribute, BBranch, becca, note_service as noteService } from "@triliumnext/core";
 import { Application } from "express";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import supertest from "supertest";
@@ -191,6 +191,49 @@ describe("etapi/create-entities", () => {
             expect(response.body.type).toStrictEqual("relation");
         });
 
+        it("refuses a blank attribute name, and the note can still be deleted", async () => {
+            const noteId = await createNoteWithServerId();
+
+            for (const name of [ "", "   " ]) {
+                const response = await supertest(app)
+                    .post("/etapi/attributes")
+                    .auth(USER, token, { type: "basic" })
+                    .send({ noteId, type: "label", name, value: "x" })
+                    .expect(400);
+                expect(response.body.code).toStrictEqual("PROPERTY_VALIDATION_ERROR");
+            }
+
+            expect(becca.getNoteOrThrow(noteId).getOwnedAttributes()).toStrictEqual([]);
+            await supertest(app)
+                .delete(`/etapi/notes/${noteId}`)
+                .auth(USER, token, { type: "basic" })
+                .expect(204);
+            expect(becca.getNote(noteId)).toBeNull();
+        });
+
+        it("leaves no attribute behind when its save fails, so the note deletes", async () => {
+            const noteId = await createNoteWithServerId();
+
+            vi.spyOn(BAttribute.prototype, "validate").mockImplementation(() => {
+                throw new Error("boom");
+            });
+            const response = await supertest(app)
+                .post("/etapi/attributes")
+                .auth(USER, token, { type: "basic" })
+                .send({ noteId, type: "label", name: "failing", value: "x" })
+                .expect(500);
+            expect(response.body.message).toStrictEqual("boom");
+            vi.restoreAllMocks();
+
+            expect(becca.getNoteOrThrow(noteId).getOwnedAttributes()).toStrictEqual([]);
+            expect(becca.findAttributes("label", "failing")).toStrictEqual([]);
+            await supertest(app)
+                .delete(`/etapi/notes/${noteId}`)
+                .auth(USER, token, { type: "basic" })
+                .expect(204);
+            expect(becca.getNote(noteId)).toBeNull();
+        });
+
         it("reports a 400 when branch creation throws", async () => {
             // A fresh note with no existing branch under _hidden, so the route takes the
             // "new BBranch().save()" path (the try/catch) rather than updating an existing one.
@@ -246,6 +289,15 @@ async function createNote() {
         createdNoteId: response.body.note.noteId,
         createdBranchId: response.body.branch.branchId
     };
+}
+
+async function createNoteWithServerId() {
+    const response = await supertest(app)
+        .post("/etapi/create-note")
+        .auth(USER, token, { type: "basic" })
+        .send({ parentNoteId: "root", title: "Hello", type: "text", content: "x" })
+        .expect(201);
+    return response.body.note.noteId as string;
 }
 
 async function createClone() {

@@ -3,6 +3,7 @@ import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes
 import { walkAttributes } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { Calendar } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
 
 import type FAttribute from "../../../entities/fattribute";
@@ -298,13 +299,18 @@ describe("getEventLabelReaders", () => {
                 "~template": ringIds[(index + 1) % ringIds.length] });
         }
         const note = buildNote({ id: "ringEntry", title: "Entry", "#startDate": "2026-12-16",
-            "~template": "ring0" });
+            "#place": "Room", "#locale:ro:place": "Sala", "~template": "ring0" });
         noteAttributeCache.invalidate();
 
         expect(walkAttributes(toWalkNote(note))).toBeNull();
         const { read, readInherited } = getEventLabelReaders(note);
         expect([ read("startDate"), readInherited("startDate"), readInherited("ringLabel") ])
             .toEqual([ "2026-12-16", null, "ring0" ]);
+        const language = i18next.language;
+        i18next.language = "ro";
+        const place = read("place");
+        i18next.language = language;
+        expect(place).toBe("Room");
         const events = await buildEvents([ note.noteId ]);
         expect(events.map((event) => event.start)).toEqual([ "2026-12-16" ]);
     });

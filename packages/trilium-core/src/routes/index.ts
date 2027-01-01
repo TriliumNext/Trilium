@@ -25,6 +25,7 @@ import recentChangesApiRoute from "./api/recent_changes";
 import deletedNotesApiRoute from "./api/deleted_notes";
 import boardRoute from "./api/board";
 import calendarRoute from "./api/calendar";
+import canvasLibrariesRoute from "./api/canvas_libraries";
 import bulkActionRoute from "./api/bulk_action";
 import searchRoute from "./api/search";
 import specialNotesRoute from "./api/special_notes";
@@ -376,6 +377,7 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/search/note-mimes", searchRoute.getNoteMimes);
     apiRoute(GET, "/api/search", searchRoute.search);
     apiRoute(GET, "/api/search-templates", searchRoute.searchTemplates);
+    apiRoute(GET, "/api/canvas-libraries", canvasLibrariesRoute.getLibraryFiles);
 
     // Streaming a chat is not here — it has no single form every runtime can serve.
     // The server and the desktop app answer `/api/llm-chat/stream` with Server-Sent

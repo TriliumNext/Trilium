@@ -90,6 +90,7 @@ declare module "trilium:api" {
         setHoistedNoteId, bindGlobalShortcut, waitUntilSynced, refreshIncludedNote,
         randomString, formatSize, formatNoteSize, formatDateISO, parseDate,
         logMessages, logSpacedUpdates, log, preact,
+        useCustomTranslations, getAppTranslation, getCurrentLanguage,
     }: FrontendApi;
 }
 `;

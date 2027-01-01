@@ -82,7 +82,6 @@ declare const __TRILIUM_INTEGRATION_TEST__: string;
 // =============================================================================
 // MODULE STATE (populated by dynamic imports)
 // =============================================================================
-let BrowserSqlProvider: typeof import('./lightweight/sql_provider').default;
 let WorkerMessagingProvider: typeof import('./lightweight/messaging_provider').default;
 let BrowserExecutionContext: typeof import('./lightweight/cls_provider').default;
 let BrowserCryptoProvider: typeof import('./lightweight/crypto_provider').default;
@@ -95,13 +94,17 @@ let StandaloneBackupService: typeof import('./lightweight/backup_provider').defa
 let removeBackupLeftovers: typeof import('./lightweight/backup_provider').removeBackupLeftovers;
 let StandaloneInAppHelpProvider: typeof import('./lightweight/in_app_help_provider').default;
 let inAppHelpProvider: InstanceType<typeof import('./lightweight/in_app_help_provider').default>;
-let inAppHelpLoaded: Promise<void>;
+let inAppHelpLoaded: Promise<void> | null = null;
 let translationProvider: typeof import('./lightweight/translation_provider').default;
 let createConfiguredRouter: typeof import('./lightweight/browser_routes').createConfiguredRouter;
-let waitForSahPoolRelease: typeof import('./lightweight/sql_provider').waitForSahPoolRelease;
+let createEarlyBootstrapRouter: typeof import('./lightweight/browser_routes').createEarlyBootstrapRouter;
+let standaloneZipExportProviderFactory: typeof import('./lightweight/zip_export_provider_factory').standaloneZipExportProviderFactory;
+let standaloneImageProvider: typeof import('./services/image_provider').standaloneImageProvider;
+let setupMarkerModule: typeof import('./lightweight/setup_marker');
+let databaseSchema: string;
 
 // Instance state
-let sqlProvider: InstanceType<typeof BrowserSqlProvider> | null = null;
+let sqlProvider: InstanceType<typeof import('./lightweight/sql_provider').default> | null = null;
 let messagingProvider: InstanceType<typeof WorkerMessagingProvider> | null = null;
 
 /** Holds the lock on `security.json` for as long as this worker lives, and is its only writer. */
@@ -168,69 +171,162 @@ async function fetchTestFixture(): Promise<Uint8Array> {
 }
 
 /**
- * Load all required modules using dynamic imports.
+ * Load core and the modules around it using dynamic imports.
  * This allows errors to be caught by our error handlers.
  */
 async function loadModules(): Promise<void> {
-    console.log("[Worker] Loading lightweight modules...");
+    console.log("[Worker] Loading modules...");
     const [
-        sqlModule,
+        core,
+        schemaModule,
         messagingModule,
         clsModule,
         cryptoModule,
         zipModule,
         requestModule,
+        bridgedRequestModule,
         platformModule,
         logModule,
         backupModule,
         translationModule,
-        routesModule
+        routesModule,
+        inAppHelpModule,
+        zipExportModule,
+        imageModule,
+        setupMarker
     ] = await Promise.all([
-        import('./lightweight/sql_provider.js'),
+        import("@triliumnext/core"),
+        import("@triliumnext/core/src/assets/schema.sql?raw"),
         import('./lightweight/messaging_provider.js'),
         import('./lightweight/cls_provider.js'),
         import('./lightweight/crypto_provider.js'),
         import('./lightweight/zip_provider.js'),
         import('./lightweight/request_provider.js'),
+        import('./lightweight/bridged_request_provider.js'),
         import('./lightweight/platform_provider.js'),
         import('./lightweight/log_provider.js'),
         import('./lightweight/backup_provider.js'),
-        import('./lightweight/translation_provider.js'),
-        import('./lightweight/browser_routes.js')
+        loadTranslationProvider(),
+        import('./lightweight/browser_routes.js'),
+        import('./lightweight/in_app_help_provider.js'),
+        import("./lightweight/zip_export_provider_factory.js"),
+        import("./services/image_provider.js"),
+        import('./lightweight/setup_marker.js')
     ]);
 
-    BrowserSqlProvider = sqlModule.default;
-    waitForSahPoolRelease = sqlModule.waitForSahPoolRelease;
+    coreModule = core;
+    databaseSchema = schemaModule.default;
     WorkerMessagingProvider = messagingModule.default;
     BrowserExecutionContext = clsModule.default;
     BrowserCryptoProvider = cryptoModule.default;
     BrowserZipProvider = zipModule.default;
     FetchRequestProvider = requestModule.default;
+    BridgedRequestProvider = bridgedRequestModule.default;
     StandalonePlatformProvider = platformModule.default;
     StandaloneLogService = logModule.default;
     StandaloneBackupService = backupModule.default;
     removeBackupLeftovers = backupModule.removeBackupLeftovers;
     translationProvider = translationModule.default;
     createConfiguredRouter = routesModule.createConfiguredRouter;
-
-    // Loaded separately to avoid breaking Promise.all tuple inference
-    BridgedRequestProvider = (await import('./lightweight/bridged_request_provider.js')).default;
-    StandaloneInAppHelpProvider = (await import('./lightweight/in_app_help_provider.js')).default;
-    // Started here rather than at the point of use: the guide's content is a plain fetch, so it
-    // can run alongside opening the database instead of adding to startup, and it has to be in
-    // memory before anything reads a page — `getContent` is synchronous by then.
-    inAppHelpProvider = new StandaloneInAppHelpProvider();
-    inAppHelpLoaded = inAppHelpProvider.load();
+    createEarlyBootstrapRouter = routesModule.createEarlyBootstrapRouter;
+    StandaloneInAppHelpProvider = inAppHelpModule.default;
+    standaloneZipExportProviderFactory = zipExportModule.standaloneZipExportProviderFactory;
+    standaloneImageProvider = imageModule.standaloneImageProvider;
+    setupMarkerModule = setupMarker;
 
     // Create instances
-    sqlProvider = new BrowserSqlProvider();
+    inAppHelpProvider = new StandaloneInAppHelpProvider();
     messagingProvider = new WorkerMessagingProvider();
 
-    console.log("[Worker] Lightweight modules loaded successfully");
+    console.log("[Worker] Modules loaded successfully");
+}
+
+/** The catalogue starts downloading as soon as its provider has loaded, without waiting for core. */
+async function loadTranslationProvider() {
+    const translationModule = await import('./lightweight/translation_provider.js');
+    translationModule.requestEnglishCatalogue();
+    return translationModule;
 }
 
 /**
- * Initialize SQLite WASM and load the core module.
+ * Opens the database, and takes the lock on the security settings. This runs while core loads, so
+ * nothing here can use a module that imports core, the log service included.
+ */
+async function openDatabase(): Promise<void> {
+    const { StepTimer } = await import("@triliumnext/commons/src/lib/step_timer.js");
+    const timer = new StepTimer("Worker database", "modules");
+    // Started ahead of the locks below: it only compiles code, and touches no file.
+    const sqliteLoaded = loadSqlite();
+    // Reported by the `await` below, unless a lock fails first.
+    sqliteLoaded.catch(() => {});
+
+    // Before the database, and before anything that can take time: the window in which
+    // this file is locked by nobody is the window in which a page that outlived the
+    // previous worker could write it, so it is made as short as this boot allows.
+    const { acquireSecuritySettings } = await import('./lightweight/security_settings.js');
+    timer.step("security settings");
+    securityStore = await acquireSecuritySettings();
+
+    // A reload starts this worker while the browser is still releasing the previous
+    // worker's exclusive OPFS access handles, so the boot waits for the database pool
+    // to be free. Running installSahPool() against files another context still holds is worse
+    // than not booting: installOpfsSAHPoolVfs() answers the acquisition failure by deleting
+    // the pool directory, and a lock covering only part of it takes the rest with it.
+    timer.step("OPFS release");
+    const { waitForSahPoolRelease } = await import('./lightweight/sql_provider.js');
+    if (!await waitForSahPoolRelease()) {
+        throw opfsAccessError("another context still holds the database files");
+    }
+
+    reportStartupPhase("sqlite");
+    timer.step("sqlite");
+    const provider = await sqliteLoaded;
+
+    // A failure past the wait is a broken environment rather than a transient, so it
+    // ends the boot: throwing from initialize() reaches the page as WORKER_ERROR.
+    timer.step("pool");
+    try {
+        await provider.installSahPool();
+    } catch (e) {
+        throw opfsAccessError(e instanceof Error ? e.message : String(e));
+    }
+
+    // Which pool entry holds the database is a stored answer rather than a constant: a
+    // restore cannot rename an entry, so it writes the new database in beside the old one
+    // and changes this. Unrestored instances read the name they have always used.
+    reportStartupPhase("database");
+    timer.step("database");
+    const { readCurrentDatabaseName } = await import('./lightweight/current_database.js');
+    const dbName = await readCurrentDatabaseName();
+
+    // Integration test mode is baked in at build time via the
+    // __TRILIUM_INTEGRATION_TEST__ Vite define (derived from the
+    // TRILIUM_INTEGRATION_TEST env var when the bundle was built).
+    if (__TRILIUM_INTEGRATION_TEST__ === "memory") {
+        // Use OPFS for the DB in integration test mode so option changes
+        // (and any other writes) survive page reloads within a single test.
+        // Playwright gives each test a fresh BrowserContext, which means a
+        // fresh OPFS — so on the first worker init of a test we seed from
+        // the fixture, and subsequent inits in the same test reuse it.
+        await loadTestDatabase(dbName);
+    } else {
+        console.log("[Worker] Loading persistent database from SAHPool (WAL)...");
+        provider.loadFromSahPool(dbName);
+    }
+
+    console.log(`[Worker] Database opened in ${timer.finish()}`);
+}
+
+async function loadSqlite() {
+    const { default: BrowserSqlProvider } = await import('./lightweight/sql_provider.js');
+    const provider = new BrowserSqlProvider();
+    sqlProvider = provider;
+    await provider.initWasm();
+    return provider;
+}
+
+/**
+ * Open the database and start core.
  * This happens once at worker startup.
  */
 async function initialize(): Promise<void> {
@@ -247,74 +343,19 @@ async function initialize(): Promise<void> {
             const { StepTimer } = await import("@triliumnext/commons/src/lib/step_timer.js");
             const timer = new StepTimer("Worker startup", "worker script", 0);
 
-            timer.step("modules");
-            // First, load all modules dynamically
-            await loadModules();
-
-            // Before the database, and before anything that can take time: the window in which
-            // this file is locked by nobody is the window in which a page that outlived the
-            // previous worker could write it, so it is made as short as this boot allows.
-            timer.step("security settings");
-            const { acquireSecuritySettings, toCoreConfig } = await import('./lightweight/security_settings.js');
-            securityStore = await acquireSecuritySettings();
-            const securityConfig = toCoreConfig(securityStore.read());
-
-            // A reload starts this worker while the browser is still releasing the previous
-            // worker's exclusive OPFS access handles, so the boot waits for the database pool
-            // to be free — before the log service, whose own OPFS file is held the same way.
-            // Running installSahPool() against files another context still holds is worse than
-            // not booting: installOpfsSAHPoolVfs() answers the acquisition failure by deleting
-            // the pool directory, and a lock covering only part of it takes the rest with it.
-            timer.step("OPFS release");
-            if (!await waitForSahPoolRelease()) {
-                throw opfsAccessError("another context still holds the database files");
+            timer.step("modules and database");
+            await Promise.all([ loadModules(), openDatabase() ]);
+            if (!coreModule || !securityStore) {
+                throw new Error("The worker's modules did not load");
             }
 
-            // Initialize log service as early as possible so subsequent
-            // initialization steps are persisted to the OPFS log file.
-            timer.step("log");
+            // After the wait for the previous worker, which holds the log file the same way as
+            // the database. The service keeps the entries in memory until the file is open.
             const logService = new StandaloneLogService();
-            await logService.initialize();
-            logService.info("[Worker] Log service initialized with OPFS");
-
-            reportStartupPhase("sqlite");
-            timer.step("sqlite");
-            logService.info("[Worker] Initializing SQLite WASM...");
-            await sqlProvider!.initWasm();
-
-            // A failure past the wait is a broken environment rather than a transient, so it
-            // ends the boot: throwing from initialize() reaches the page as WORKER_ERROR.
-            try {
-                await sqlProvider!.installSahPool();
-            } catch (e) {
-                throw opfsAccessError(e instanceof Error ? e.message : String(e));
-            }
-
-            // Integration test mode is baked in at build time via the
-            // __TRILIUM_INTEGRATION_TEST__ Vite define (derived from the
-            // TRILIUM_INTEGRATION_TEST env var when the bundle was built).
-            const integrationTestMode = __TRILIUM_INTEGRATION_TEST__;
-            // Which pool entry holds the database is a stored answer rather than a constant: a
-            // restore cannot rename an entry, so it writes the new database in beside the old one
-            // and changes this. Unrestored instances read the name they have always used.
-            reportStartupPhase("database");
-            timer.step("database");
-            const { readCurrentDatabaseName } = await import('./lightweight/database_restore.js');
-            const dbName = await readCurrentDatabaseName();
-
-            if (integrationTestMode === "memory") {
-                // Use OPFS for the DB in integration test mode so option changes
-                // (and any other writes) survive page reloads within a single test.
-                // Playwright gives each test a fresh BrowserContext, which means a
-                // fresh OPFS — so on the first worker init of a test we seed from
-                // the fixture, and subsequent inits in the same test reuse it.
-                await loadTestDatabase(dbName);
-            } else {
-                logService.info("[Worker] Loading persistent database from SAHPool (WAL)...");
-                sqlProvider!.loadFromSahPool(dbName);
-            }
-
-            logService.info("[Worker] Database loaded");
+            void logService.initialize().then(
+                () => logService.info("[Worker] Log service initialized with OPFS"),
+                (e) => console.warn("[Worker] The log file could not be opened:", e)
+            );
 
             // A backup interrupted by the page going away leaves its snapshot in the pool, up to
             // the database's own size. Reclaimed here so the space is back whether or not another
@@ -324,45 +365,46 @@ async function initialize(): Promise<void> {
                 removeBackupLeftovers(backupPool);
             }
 
-            reportStartupPhase("core");
-            timer.step("core import");
-            logService.info("[Worker] Loading @triliumnext/core...");
-            const schemaModule = await import("@triliumnext/core/src/assets/schema.sql?raw");
-            coreModule = await import("@triliumnext/core");
             const {
                 consumeSetupMarker,
                 hasSetupMarker,
                 removeSetupMarker,
                 writeSetupMarker
-            } = await import('./lightweight/setup_marker.js');
+            } = setupMarkerModule;
+            const { toCoreConfig } = await import('./lightweight/security_settings.js');
+            // Read before core opens anything, because what it says is whether to open the
+            // database at all: a page reloaded by the app itself comes back to the wizard.
+            timer.step("setup marker");
+            const setupMarker = await consumeSetupMarker();
+
+            reportStartupPhase("core");
 
             timer.step("core init");
             await coreModule.initializeCore({
                 executionContext: new BrowserExecutionContext(),
                 crypto: new BrowserCryptoProvider(),
                 zip: new BrowserZipProvider(),
-                zipExportProviderFactory: (await import("./lightweight/zip_export_provider_factory.js")).standaloneZipExportProviderFactory,
+                zipExportProviderFactory: standaloneZipExportProviderFactory,
                 messaging: messagingProvider!,
                 request: useNativeHttp ? new BridgedRequestProvider() : new FetchRequestProvider(),
                 platform: new StandalonePlatformProvider(queryString, workerEnv),
                 log: logService,
                 backup: new StandaloneBackupService(coreModule!.options),
                 translations: translationProvider,
-                schema: schemaModule.default,
+                schema: databaseSchema,
                 getDemoArchive: async () => {
                     const response = await fetch("/server-assets/db/demo.zip");
                     if (!response.ok) return null;
                     return new Uint8Array(await response.arrayBuffer());
                 },
                 inAppHelp: inAppHelpProvider,
-                image: (await import("./services/image_provider.js")).standaloneImageProvider,
+                image: standaloneImageProvider,
                 // What `assertScriptingEnabled()` answers from. Read from a locked OPFS file rather
                 // than the database, because the SQL console is enabled separately and an `UPDATE
                 // options` would otherwise be all it takes to grant backend scripting.
-                config: securityConfig,
-                // Read before core opens anything, because what it says is whether to open the
-                // database at all: a page reloaded by the app itself comes back to the wizard.
-                setupMarker: await consumeSetupMarker(),
+                config: toCoreConfig(securityStore.read()),
+                setupMarker,
+                onDatabaseOpen: answerEarlyBootstrap,
                 setupPlatform: {
                     writeMarker: writeSetupMarker,
                     hasMarker: hasSetupMarker,
@@ -386,7 +428,7 @@ async function initialize(): Promise<void> {
             // since resolved; awaited so a slow network delays the first page rather than
             // silently serving it empty.
             timer.step("help");
-            await inAppHelpLoaded;
+            await loadInAppHelp();
 
             // This build's half of the LLM stack, mirroring what the server
             // contributes in registerServerLlmExtensions. Imported here rather than
@@ -491,6 +533,44 @@ async function ensureInitialized() {
     return router;
 }
 
+/** Settles before Becca loads, with the router for the `/bootstrap` requests that can be answered. */
+let resolveEarlyRouter: (router: BrowserRouter | null) => void;
+const earlyRouter = new Promise<BrowserRouter | null>((resolve) => {
+    resolveEarlyRouter = resolve;
+});
+let isNoteLoadStarted = false;
+
+/**
+ * Answers the `/bootstrap` requests received so far, so the page renders while Becca loads. The
+ * load blocks this worker, so it has to start only after the answers have been posted.
+ */
+async function answerEarlyBootstrap() {
+    resolveEarlyRouter(createEarlyBootstrapRouter());
+    void loadInAppHelp();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isNoteLoadStarted = true;
+}
+
+/**
+ * Loads the pages of the user guide, once. They are several MB of JSON that `/bootstrap` does not
+ * need, so the download starts after the early answers and runs while Becca loads.
+ */
+function loadInAppHelp() {
+    inAppHelpLoaded ??= inAppHelpProvider.load();
+    return inAppHelpLoaded;
+}
+
+/** The router that answers `request` before the worker is ready, if there is one. */
+async function getEarlyRouter({ url }: LocalRequest) {
+    const { pathname, searchParams } = new URL(url);
+    // A printed page keeps the icons it shows, so it waits for the notes.
+    if (pathname !== "/bootstrap" || searchParams.has("print") || isNoteLoadStarted) {
+        return null;
+    }
+    // A database that is not opened never settles `earlyRouter`.
+    return Promise.race([ earlyRouter, initialize().then(() => null) ]);
+}
+
 interface LocalRequest {
     method: string;
     url: string;
@@ -501,7 +581,7 @@ interface LocalRequest {
 // Main dispatch
 async function dispatch(request: LocalRequest) {
     // Ensure initialization is complete and get the router
-    const appRouter = await ensureInitialized();
+    const appRouter = await getEarlyRouter(request) ?? await ensureInitialized();
 
     // Dispatch to the router
     return appRouter.dispatch(request.method, request.url, request.body, request.headers);

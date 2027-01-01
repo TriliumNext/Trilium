@@ -46,8 +46,9 @@ export default abstract class FileBasedLogService extends LogService {
      */
     async initialize(): Promise<void> {
         if (this.isInitialized) return;
-        await this.ensureLogDirectory();
+        // Set first, as formatting an entry needs it and entries can arrive while the file opens.
         this.todaysMidnight = this.getTodaysMidnight();
+        await this.ensureLogDirectory();
         await this.openLogFile(this.getLogFileName());
         this.isInitialized = true;
     }

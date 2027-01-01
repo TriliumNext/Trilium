@@ -26,8 +26,8 @@
     #rest-pane {
         display: flex;
         flex-direction: column;
-        flex-grow: 1;
-        min-width: 0;
+        flex: 1 1 0;
+        min-width: min(300px, 45%);
     }
 
     .note-splits-host {
@@ -44,9 +44,9 @@
     #center-pane {
         display: flex;
         flex-direction: column;
-        flex-grow: 1;
+        flex: 1 1 0;
         min-height: 0;
-        min-width: 0;
+        min-width: min(300px, 45%);
     }
 }
 

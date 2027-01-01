@@ -24,6 +24,7 @@ import {
     type ScriptRecordNote,
     toBundle
 } from "../../script.js";
+import { collectTranslationFiles } from "../../script_translations.js";
 import { encodeBase64 } from "../../utils/binary.js";
 import type { AttributeSnapshot } from "../model.js";
 
@@ -141,11 +142,13 @@ export function getFrontendBundle(
         return null;
     }
     const built = buildBundle(record, "frontend");
+    const notes = part === "script" ? collected.notes : collected.widgetNotes;
     return {
         script: built.script,
         html: built.html,
         noteId: record.noteId,
-        allNoteIds: built.allNoteIds
+        allNoteIds: built.allNoteIds,
+        translations: collectTranslationFiles(record, notes)
     };
 }
 

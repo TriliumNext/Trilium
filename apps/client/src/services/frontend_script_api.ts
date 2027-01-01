@@ -2,6 +2,7 @@ import type {
     FrontendNotificationApi, NotificationChannelDelivery, NotificationChannelPayload,
     ToMarkdownResponse, TransientNotificationOptions
 } from "@triliumnext/commons";
+import { toDisplayLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import {
     BUILT_IN_NOTIFICATION_PREFIX, getScriptSourceNoteId
 } from "@triliumnext/commons/src/lib/notifications.js";
@@ -11,8 +12,12 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import type {
     FrontendApi as PublicFrontendApi, ScriptFNote as PublicScriptFNote,
-    ScriptFrontendNotificationApi, ScriptLinkOptions, ScriptTransientNotificationOptions
+    ScriptFrontendNotificationApi, ScriptLinkOptions, ScriptTransientNotificationOptions,
+    ScriptTranslate
 } from "@triliumnext/commons/src/lib/script_api.js";
+import {
+    createUseCustomTranslations, type ScriptTranslationFile
+} from "@triliumnext/commons/src/lib/script_translations.js";
 import { formatLogMessage, readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 import DOMPurify from "dompurify";
 
@@ -31,7 +36,7 @@ import { dayjs } from "./dayjs.js";
 import dialogService from "./dialog.js";
 import froca from "./froca.js";
 import { preactAPI } from "./frontend_script_api_preact.js";
-import { t } from "./i18n.js";
+import { getCurrentLanguage, t } from "./i18n.js";
 import linkService from "./link.js";
 import noteCreateService, { type CreateNoteOpts } from "./note_create.js";
 import noteTooltipService from "./note_tooltip.js";
@@ -158,6 +163,12 @@ export interface Api {
 
     getInstanceName(): string | null;
 
+    useCustomTranslations: ReturnType<typeof createUseCustomTranslations>;
+
+    getAppTranslation: ScriptTranslate;
+
+    getCurrentLanguage(): string;
+
     formatDateISO: typeof utils.formatDateISO;
 
     parseDate: typeof utils.parseDate;
@@ -270,7 +281,8 @@ export type ScriptApiParams = Required<Pick<Api, "notification" | "delivery" | "
  */
 function FrontendScriptApi(
     this: Api, startNote: FNote, currentNote: FNote, originEntity: Entity | null = null,
-    $container: JQuery<HTMLElement> | null = null, params?: ScriptApiParams
+    $container: JQuery<HTMLElement> | null = null, params?: ScriptApiParams,
+    translationFiles: Record<string, ScriptTranslationFile> = {}
 ) {
     this.$container = $container;
     this.startNote = startNote;
@@ -432,6 +444,13 @@ function FrontendScriptApi(
     this.removeRelation = (noteId, name, targetNoteId) =>
         removeOwnedAttributes(noteId, "relation", name, targetNoteId);
     this.getInstanceName = () => window.glob.instanceName;
+    this.useCustomTranslations = createUseCustomTranslations({
+        getLanguage: getCurrentLanguage,
+        readFile: (name) => readTranslationFile(translationFiles, name),
+        warn: (message) => this.log(message)
+    });
+    this.getAppTranslation = (key, options) => t(key, { ...options });
+    this.getCurrentLanguage = () => toDisplayLanguageTag(getCurrentLanguage());
     this.formatDateISO = utils.formatDateISO;
     this.parseDate = utils.parseDate;
 
@@ -585,9 +604,21 @@ function FrontendScriptApi(
 export default FrontendScriptApi as any as {
     new(
         startNote: FNote, currentNote: FNote, originEntity: Entity | null,
-        $container: JQuery<HTMLElement> | null, params?: ScriptApiParams
+        $container: JQuery<HTMLElement> | null, params?: ScriptApiParams,
+        translationFiles?: Record<string, ScriptTranslationFile>
     ): Api;
 };
+
+/** Returns the content of a translation file that came with the bundle. Throws if it is missing. */
+function readTranslationFile(files: Record<string, ScriptTranslationFile>, name: string) {
+    const file: ScriptTranslationFile | undefined = files[name];
+    if (typeof file !== "string") {
+        throw new Error(file?.error ?? `Translation file "${name}" did not come with the script. `
+            + "Write out its name in the list of languages that is passed to "
+            + "useCustomTranslations(), in the same note.");
+    }
+    return file;
+}
 
 /** The names that a notification can give as its handler. */
 const HANDLER_NAME = /^[A-Za-z0-9_.:-]{1,100}$/;

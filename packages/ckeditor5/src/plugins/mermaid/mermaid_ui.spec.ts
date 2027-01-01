@@ -48,7 +48,7 @@ describe("MermaidUI", () => {
 
     function getInsertedDiagram() {
         const embed = editor.model.document.selection.getSelectedElement();
-        expect(embed?.getAttribute("language")).toBe("mermaid");
+        expect(embed?.getAttribute("sourceLanguage")).toBe("mermaid");
         return embed?.getAttribute("source");
     }
 

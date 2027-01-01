@@ -110,6 +110,12 @@ interface BackendApi {
     sql: Sql;
     /** Application info (version, build date, etc.). */
     getAppInfo(): AppInfo;
+    /** Loads the translations of the script. */
+    useCustomTranslations(files: Record<string, string | TranslationTexts>, fallbackLanguage?: string): Translate;
+    /** Returns one of the texts of Trilium's backend in the language that Trilium is displayed in, such as `weekdays.monday`. */
+    getAppTranslation(key: string, options?: TranslationOptions): string;
+    /** Returns the language that Trilium is displayed in, as a code that `Intl` and `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`. */
+    getCurrentLanguage(): string;
     /** Creates a new launcher to the launchbar. */
     createOrUpdateLauncher(opts: { id: string; type: "note" | "script" | "customWidget"; title: string; isVisible: boolean; icon: string; keyboardShortcut: string; targetNoteId?: string; scriptNoteId?: string; widgetNoteId?: string }): { note: BNote };
     exportSubtreeToZipFile(noteId: string, format: "markdown" | "html", zipFilePath: string): Promise<void>;
@@ -809,6 +815,22 @@ interface AppInfo {
     clipperProtocolVersion: string;
     /** The date and time, in UTC, that Trilium started, in ISO 8601 form. */
     utcDateTime: string;
+}
+
+/** The texts of a language by their keys. */
+interface TranslationTexts {}
+
+/** Returns the text of a key. */
+type Translate = (key: string, options?: TranslationOptions) => string;
+
+/** The values of the placeholders of a text by their names: `name` fills `{{name}}`. */
+interface TranslationOptions {
+    /** A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. */
+    count?: number;
+    /** Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. */
+    context?: string;
+    /** The text to return if no language has the key. */
+    defaultValue?: string;
 }
 
 /** What a notification channel script receives as `api.notification`. */

@@ -15,6 +15,7 @@ So we have frontend and backend, each with their own set of responsibilities, bu
 *   <a class="reference-link" href="Scripting/Frontend%20Basics/Examples/New%20Task%20launcher%20button.md">"New Task" launcher button</a>
 *   <a class="reference-link" href="Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>
 *   <a class="reference-link" href="Scripting/Secrets%20in%20scripts.md">Secrets in scripts</a>
+*   <a class="reference-link" href="Scripting/Translations%20in%20scripts.md">Translations in scripts</a>
 
 ## Action handler
 
@@ -37,7 +38,10 @@ Runnable code notes (frontend or backend) and saved SQL consoles can optionally 
 To do so, apply the following [labels](Advanced%20Usage/Attributes/Labels.md):
 
 *   A `#executeButton` with the value of the label being displayed as the label of the button.
+*   An optional `#executeTitle` which is displayed instead of the value of `#executeButton`.
 *   An optional `#executeDescription` which adds explanatory text beside it.
+
+`#executeTitle` and `#executeDescription` can be translated, for example with `#executeTitle="Insert diagram" #executeTitle=<ro>"Inserare diagramă"`.
 
 ## Autocomplete & linting
 

@@ -597,7 +597,8 @@ class SNote extends AbstractShacaEntity {
             noteId: this.noteId,
             type: this.type,
             mime: this.mime,
-            workspaceIconClass: undefined,
+            workspaceIconClass: this.getLabels("workspaceIconClass")
+                .map((label) => label.value).find(isAvailable),
             iconClass,
             isFolder: this.isFolder.bind(this),
             getLabelValue: this.getLabelValue.bind(this),

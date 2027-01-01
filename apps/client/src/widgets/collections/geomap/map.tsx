@@ -12,7 +12,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "preact/hooks";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
 import { getMeasurementSystem } from "../../../utils/formatters";
-import { useElementSize, useSyncedRef } from "../../react/hooks/dom";
+import { useSyncedRef } from "../../react/hooks/dom";
 import { useTriliumOption } from "../../react/hooks/options";
 import NoItems from "../../react/NoItems";
 import { DEFAULT_RASTER_MAX_ZOOM, type MapLayer } from "./map_layer";
@@ -323,11 +323,15 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         };
     }, [ map, layerData ]);
 
+    // The centers passed to `viewportChanged`. `GeoView` passes them back as `coordinates` when it
+    // next renders, and the camera can be moving again by then, so they must not be applied.
+    const reportedCenters = useRef(new WeakSet<object>());
+
     // React to coordinate changes.
     useEffect(() => {
-        if (!map) return;
-        map.setCenter(toCenter(coordinates));
-        map.setZoom(zoom);
+        if (!map || reportedCenters.current.has(coordinates)) return;
+        // One call, because MapLibre limits the center to what the current zoom allows.
+        map.jumpTo({ center: toCenter(coordinates), zoom });
     }, [ map, coordinates, zoom ]);
 
     // Viewport callback. MapLibre fires "moveend" for every camera change, including zooming.
@@ -335,8 +339,10 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         if (!map) return;
 
         const updateFn = () => {
-            const center = map.getCenter();
-            viewportChanged({ lat: center.lat, lng: center.lng }, map.getZoom());
+            const { lat, lng } = map.getCenter();
+            const center = { lat, lng };
+            reportedCenters.current.add(center);
+            viewportChanged(center, map.getZoom());
         };
         map.on("moveend", updateFn);
 
@@ -374,12 +380,6 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
             }
         };
     }, [ map, scale, formattingLocale ]);
-
-    // Adapt to container size changes.
-    const size = useElementSize(containerRef);
-    useEffect(() => {
-        map?.resize();
-    }, [ map, size?.width, size?.height ]);
 
     // The container stays in place either way: it is what the effect above is handed, so taking it
     // away would leave nothing to build the map in should the component be mounted again.

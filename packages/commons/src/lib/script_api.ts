@@ -358,14 +358,15 @@ export interface ScriptFNote {
     getOwnedAttribute(type: string, name: string): ScriptAttribute | null;
     /**
      * Returns the value of the first attribute of the given type and name, including inherited
-     * ones, or `null` if the note has none.
+     * ones, or `null` if the note has none. Gives the translation of a label, as
+     * `getLabelValue()` does.
      *
      * @param type `label` or `relation`.
      */
     getAttributeValue(type: string, name: string): string | null;
     /**
      * Returns the value of the first of the note's own attributes with the given type and name, or
-     * `null` if the note has none.
+     * `null` if the note has none. Gives the translation of a label, as `getLabelValue()` does.
      *
      * @param type `label` or `relation`.
      */
@@ -404,7 +405,7 @@ export interface ScriptFNote {
     getOwnedLabels(name?: string): ScriptAttribute[];
     /**
      * Returns the first label with the given name, including inherited ones, or `undefined` if the
-     * note has none.
+     * note has none. Its `value` is never a translation.
      */
     getLabel(name: string): ScriptAttribute | null;
     /**
@@ -414,12 +415,14 @@ export interface ScriptFNote {
     getOwnedLabel(name: string): ScriptAttribute | null;
     /**
      * Returns the value of the first label with the given name, including inherited ones, or
-     * `null` if the note has none.
+     * `null` if the note has none. If the label has a translation for the language that Trilium is
+     * displayed in, returns the translation. To compare, sort or save a value, use
+     * `getLabel(name)?.value`, which is the same in every language.
      */
     getLabelValue(name: string): string | null;
     /**
      * Returns the value of the first of the note's own labels with the given name, or `null` if the
-     * note has none.
+     * note has none. Gives the translation of the label, as `getLabelValue()` does.
      */
     getOwnedLabelValue(name: string): string | null;
     /** Returns whether the note has a label with the given name, including inherited ones. */
@@ -474,7 +477,8 @@ export interface ScriptFNote {
     hasOwnedRelation(name: string): boolean;
     /**
      * Returns the value of a label or relation, inherited ones included, or `null` if the note has
-     * none. A relation's value is the ID of its target note.
+     * none. A relation's value is the ID of its target note. Gives the translation of a label, as
+     * `getLabelValue()` does.
      *
      * @param nameWithPrefix the attribute name prefixed with `#` for a label or `~` for a relation.
      * A name without a prefix is looked up as a label.
@@ -547,7 +551,8 @@ export interface ScriptFNote {
     // --- Type & state predicates -------------------------------------------
     /**
      * Returns the CSS classes of the note's icon, such as `tn-icon bx bx-note`. The icon comes from
-     * the `iconClass` label, then the `workspaceIconClass` label, then a default for the note type.
+     * the `iconClass` label, then the legacy `workspaceIconClass` label, then a default for the note
+     * type.
      */
     getIcon(): string;
     /**
@@ -630,6 +635,8 @@ export interface ScriptFNote {
     /**
      * Returns the value of the note's `workspaceIconClass` label, or an empty string if it has
      * none.
+     *
+     * @deprecated Use `getIcon()` instead. The icon picker no longer writes this label.
      */
     getWorkspaceIconClass(): string;
     /**
@@ -1367,6 +1374,37 @@ export interface ScriptFrontendNotificationApi extends ScriptNotificationApi {
 }
 
 /**
+ * The texts of a language by their keys. A key can have an object with more keys, which are joined
+ * with a dot: `dialog.title`.
+ */
+export interface ScriptTranslationTexts {
+    [key: string]: string | ScriptTranslationTexts;
+}
+
+/**
+ * The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below
+ * have a special meaning.
+ */
+export interface ScriptTranslationOptions {
+    /**
+     * A number that fills `{{count}}` and selects the plural form of the text: for the key `items`,
+     * `items_one` or `items_other`. Some languages have more forms, such as `items_few`.
+     */
+    count?: number;
+    /** Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. */
+    context?: string;
+    /** The text to return if no language has the key. Without it, the key itself is returned. */
+    defaultValue?: string;
+    [name: string]: unknown;
+}
+
+/**
+ * Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them
+ * if the text becomes HTML.
+ */
+export type ScriptTranslate = (key: string, options?: ScriptTranslationOptions) => string;
+
+/**
  * The `api` global available inside **frontend** script notes
  * (`application/javascript;env=frontend`).
  */
@@ -1582,7 +1620,8 @@ export interface FrontendApi {
     /**
      * Sets the value of the first label of that name that the note owns, or adds a label that is
      * not inheritable when the note owns none. Works on the frontend, without backend scripting,
-     * and resolves once the frontend cache holds the change.
+     * and resolves once the frontend cache holds the change. Translations of the label stay as they
+     * are. To set one, give its own name, such as `locale:ro:greeting`.
      *
      * @param noteId the note to change
      * @param name the name of the label, without `#`
@@ -1590,8 +1629,8 @@ export interface FrontendApi {
      */
     setLabel(noteId: string, name: string, value?: string): Promise<void>;
     /**
-     * Removes the labels of that name that the note owns. Inherited labels stay. Works like
-     * `setLabel()`.
+     * Removes the labels of that name that the note owns. Inherited labels stay, and so do
+     * translations of the label, which have no effect without it. Works like `setLabel()`.
      *
      * @param noteId the note to change
      * @param name the name of the label, without `#`
@@ -1621,6 +1660,48 @@ export interface FrontendApi {
      * if some action needs to happen on only one specific instance.
      */
     getInstanceName(): string | null;
+    /**
+     * Loads the translations of the script. Returns a function, usually called `t()`, that gives
+     * the text of a key in the language that Trilium is displayed in. A text that this language
+     * lacks comes from the same language without its region, such as `pt` for `pt-BR`, and then
+     * from the fallback language.
+     *
+     * Write out the name of each file in the script, as in the example. The list can also be in a
+     * variable of the same note.
+     *
+     * @example
+     * const t = api.useCustomTranslations({
+     *     en: "translation.json",
+     *     de: "translation-de.json",
+     *     es: "rel:spanishTexts"
+     * }, "en");
+     * api.showMessage(t("greet", { name: "Ada" }));
+     * @param files the JSON file of each language: the title of an attachment of the script note,
+     *              or `rel:` and the name of a relation of the script note to a note with the JSON.
+     *              The texts themselves work too, as an object. A language is a code such as
+     *              `de`, `pt-BR` or `zh-CN`.
+     * @param fallbackLanguage the language for all other languages and for missing texts, `en` by
+     *              default
+     * @throws Error if the texts of the fallback language cannot be read, or if a language code is
+     *         wrong
+     */
+    useCustomTranslations(
+        files: Record<string, string | ScriptTranslationTexts>,
+        fallbackLanguage?: string
+    ): ScriptTranslate;
+    /**
+     * Returns one of Trilium's own texts in the language that Trilium is displayed in, such as
+     * `common.save`. The keys can change with each version of Trilium, so give a `defaultValue`.
+     *
+     * @param key the key of the text
+     * @param options the values of the placeholders, and `defaultValue`
+     */
+    getAppTranslation(key: string, options?: ScriptTranslationOptions): string;
+    /**
+     * Returns the language that Trilium is displayed in, as a code that `Intl` and
+     * `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`.
+     */
+    getCurrentLanguage(): string;
 
     /**
      * Adds given text to the editor cursor
@@ -2856,13 +2937,15 @@ export interface ScriptBNote {
     /**
      * Returns the value of the first attribute of the given type and name, inherited ones
      * included, or `null` if there is none. For a relation, the value is the target note's ID.
+     * Gives the translation of a label, as `getLabelValue()` does.
      *
      * @param type `"label"` or `"relation"`.
      */
     getAttributeValue(type: string, name: string): string | null;
     /**
      * Returns the value of the first attribute of the given type and name defined directly on this
-     * note, or `null` if there is none. For a relation, the value is the target note's ID.
+     * note, or `null` if there is none. For a relation, the value is the target note's ID. Gives
+     * the translation of a label, as `getLabelValue()` does.
      *
      * @param type `"label"` or `"relation"`.
      */
@@ -2919,7 +3002,7 @@ export interface ScriptBNote {
     // --- Labels ------------------------------------------------------------
     /**
      * Returns the first label with the given name, inherited ones included, or `null` if there is
-     * none. Pass the name without the leading `#`.
+     * none. Pass the name without the leading `#`. The `value` of the label is never a translation.
      */
     getLabel(name: string): ScriptAttribute | null;
     /**
@@ -2936,17 +3019,20 @@ export interface ScriptBNote {
     getOwnedLabels(name: string): ScriptAttribute[];
     /**
      * Returns the value of the first label with the given name, inherited ones included, or `null`
-     * if there is none. A label without a value returns an empty string.
+     * if there is none. A label without a value returns an empty string. If the label has a
+     * translation for the language that Trilium is displayed in, returns the translation. To
+     * compare, sort or save a value, use `getLabel(name)?.value`, which is the same in every
+     * language.
      */
     getLabelValue(name: string): string | null;
     /**
      * Returns the value of the first label with the given name defined directly on this note, or
-     * `null` if there is none.
+     * `null` if there is none. Gives the translation of the label, as `getLabelValue()` does.
      */
     getOwnedLabelValue(name: string): string | null;
     /**
      * Returns the values of all labels with the given name, inherited ones included, for labels
-     * that can occur more than once.
+     * that can occur more than once. Translations are left out.
      */
     getLabelValues(name: string): string[];
     /** Returns the values of all labels with the given name defined directly on this note. */
@@ -3059,7 +3145,8 @@ export interface ScriptBNote {
     /**
      * Sets the value of the first label with the given name defined directly on this note, or adds
      * a non-inheritable label if the note has none of its own. Inherited labels are left alone. The
-     * change is saved immediately.
+     * change is saved immediately. Translations of the label stay as they are. To set one, give its
+     * own name: `note.setLabel("locale:ro:greeting", "Salut")`.
      *
      * @param value The new value. Defaults to an empty string.
      */
@@ -3109,7 +3196,7 @@ export interface ScriptBNote {
     toggleAttribute(type: string, enabled: boolean, name: string, value?: string): void;
     /**
      * Removes every label with the given name defined directly on this note. Inherited labels are
-     * not affected.
+     * not affected. Translations of the label stay, and have no effect without it.
      *
      * @param value The value to match; when omitted, labels with any value are removed.
      */
@@ -3730,6 +3817,46 @@ export interface BackendApi {
     sql: ScriptSql;
     /** Application info (version, build date, etc.). */
     getAppInfo(): ScriptAppInfo;
+    /**
+     * Loads the translations of the script. Returns a function, usually called `t()`, that gives
+     * the text of a key in the language that Trilium is displayed in. A text that this language
+     * lacks comes from the same language without its region, such as `pt` for `pt-BR`, and then
+     * from the fallback language.
+     *
+     * @example
+     * const t = api.useCustomTranslations({
+     *     en: "translation.json",
+     *     de: "translation-de.json",
+     *     es: "rel:spanishTexts"
+     * }, "en");
+     * api.log(t("greet", { name: "Ada" }));
+     * @param files the JSON file of each language: the title of an attachment of the script note,
+     *              or `rel:` and the name of a relation of the script note to a note with the JSON.
+     *              The texts themselves work too, as an object. A language is a code such as
+     *              `de`, `pt-BR` or `zh-CN`.
+     * @param fallbackLanguage the language for all other languages and for missing texts, `en` by
+     *              default
+     * @throws Error if the texts of the fallback language cannot be read, or if a language code is
+     *         wrong
+     */
+    useCustomTranslations(
+        files: Record<string, string | ScriptTranslationTexts>,
+        fallbackLanguage?: string
+    ): ScriptTranslate;
+    /**
+     * Returns one of the texts of Trilium's backend in the language that Trilium is displayed in,
+     * such as `weekdays.monday`. The texts of the app are only available to frontend scripts. The
+     * keys can change with each version of Trilium, so give a `defaultValue`.
+     *
+     * @param key the key of the text
+     * @param options the values of the placeholders, and `defaultValue`
+     */
+    getAppTranslation(key: string, options?: ScriptTranslationOptions): string;
+    /**
+     * Returns the language that Trilium is displayed in, as a code that `Intl` and
+     * `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`.
+     */
+    getCurrentLanguage(): string;
 
     /**
      * Creates a new launcher to the launchbar. If the launcher (id) already exists, it will be updated.

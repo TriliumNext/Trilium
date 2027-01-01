@@ -215,6 +215,10 @@ describe("SNote", () => {
         expect(parent.getAttachmentByTitle("Missing")).toBeUndefined();
         expect(parent.getIcon()).toBe("tn-icon bx bx-star");
         expect(parent.getIcon([ "tn-icon" ])).toBe("tn-icon tn-icon-x");
+        // The legacy label of a workspace gives the icon, if an icon pack supplies it.
+        const workspace = buildShareNote({ id: "workspace", "#workspaceIconClass": "bx bx-star" });
+        expect(workspace.getIcon()).toBe("tn-icon bx bx-star");
+        expect(workspace.getIcon([ "tn-icon" ])).toBe("tn-icon bx bx-note");
         // A plugin note takes the icon of its plugin, and the generic one where no plugin provides it.
         expect(buildShareNote({ id: "pluginNote", type: "plugin", mime: "text/x-not-installed" }).getIcon())
             .toBe("tn-icon bx bx-extension");

@@ -122,7 +122,7 @@ describe("NoteIcon", () => {
         noteContext.initialNote = buildNote("note-b", "bx-note-b", [], true);
         renderInto(<NoteIcon />);
         iconPickerProps.current?.onSelect("bx-moon");
-        expect(attributes.setLabel).toHaveBeenLastCalledWith("note-b", "workspaceIconClass", "bx-moon");
+        expect(attributes.setLabel).toHaveBeenLastCalledWith("note-b", "iconClass", "bx-moon");
     });
 
     it("offers no tooltip to change the icon of a note whose icon cannot be changed", () => {

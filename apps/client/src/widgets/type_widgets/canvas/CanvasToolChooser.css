@@ -71,6 +71,12 @@
     }
 }
 
+/* A picker opens from its button in the panel, also by a key (S, G, Shift+F), and is placed by it. */
+.canvas-render[data-canvas-properties-hidden] .excalidraw
+    .App-menu__left:not(:has([aria-expanded="true"])) {
+    display: none;
+}
+
 /* Matches `diamondIcon` in `CanvasEmbedTools.tsx`. */
 :is(.tn-overlay-icon-button, .tn-overlay-menu-button > .bx).canvas-tool-diamond::before {
     display: inline-block;

@@ -42,7 +42,6 @@ vi.mock("./LibraryBrowser", () => ({
 type LibraryBrowserProps = {
     show: boolean;
     onHidden(): void;
-    addLibrary(library: Promise<Blob>): Promise<void>;
 };
 
 const goToLinkExt = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
@@ -52,6 +51,14 @@ vi.mock("../../../services/link", async (importOriginal) => ({
 const useCanvasPersistence = vi.hoisted(() => vi.fn());
 vi.mock("./persistence", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./persistence")>()), default: useCanvasPersistence
+}));
+const libraryFiles = vi.hoisted(() => ({ props: vi.fn(), followLibrary: vi.fn() }));
+vi.mock("./LibraryFiles", () => ({
+    default: (props: object) => {
+        libraryFiles.props(props);
+        return <span className="mock-library-files" />;
+    },
+    followLibrary: libraryFiles.followLibrary
 }));
 vi.mock("./CanvasDrawingMenu", () => ({ CanvasNoteMenu: () => <span className="mock-menu" /> }));
 vi.mock("./CanvasToolChooser", () => ({
@@ -144,8 +151,6 @@ describe("CanvasEditor", () => {
     });
 
     it("opens Trilium's list of libraries in place of libraries.excalidraw.com", async () => {
-        const updateLibrary = vi.fn(async () => []);
-        apiRef.current = { ...apiRef.current, updateLibrary } as unknown as ExcalidrawImperativeAPI;
         const excalidraw = await mount({
             children: (
                 <a className="library-menu-browse-button" href="https://libraries.excalidraw.com">
@@ -171,30 +176,8 @@ describe("CanvasEditor", () => {
         expect(click.defaultPrevented).toBe(true);
         expect(browser()?.show).toBe(true);
 
-        const library = new Blob([ "{}" ]);
-        await browser()?.addLibrary(Promise.resolve(library));
-        expect(updateLibrary).toHaveBeenCalledExactlyOnceWith({
-            libraryItems: library, merge: true, defaultStatus: "published", openLibraryMenu: true
-        });
-
         await act(async () => browser()?.onHidden());
         expect(browser()?.show).toBe(false);
-    });
-
-    it("adds a library only to the note it was asked for from", async () => {
-        const updateLibrary = vi.fn(async () => []);
-        apiRef.current = { ...apiRef.current, updateLibrary } as unknown as ExcalidrawImperativeAPI;
-        await mount({ noteId: "canvasA" });
-        const addLibrary = libraryBrowserProps.mock.lastCall?.[0].addLibrary;
-        expect(addLibrary).toBeDefined();
-
-        let download: (library: Blob) => void = () => {};
-        const added = addLibrary?.(new Promise((resolve) => { download = resolve; }));
-        // The same editor shows another canvas note before the download ends.
-        await mount({ noteId: "canvasB" });
-        download(new Blob([ "{}" ]));
-        await added;
-        expect(updateLibrary).not.toHaveBeenCalled();
     });
 
     it("renders its children inside Excalidraw", async () => {
@@ -204,6 +187,32 @@ describe("CanvasEditor", () => {
         });
 
         expect(excalidraw?.querySelector(".excalidraw-child")).not.toBeNull();
+    });
+
+    it("offers the library files in every editor that can be edited", async () => {
+        const isOffered = (excalidraw?: Element | null) =>
+            !!excalidraw?.querySelector(".mock-library-files");
+        expect(isOffered(await mount())).toBe(true);
+        const root = container.querySelector(".canvas-render");
+        expect(libraryFiles.props.mock.lastCall).toEqual([ { apiRef, root } ]);
+        expect(isOffered(await mount({ isEmbedded: true }))).toBe(true);
+        expect(isOffered(await mount({ isReadOnly: true }))).toBe(false);
+    });
+
+    it("reports each change of the library, also in a drawing that saves none", async () => {
+        const onLibraryChange = vi.fn();
+        const items = [ { id: "l1" } ] as never;
+        const update = () => excalidrawProps.mock.lastCall?.[0].onLibraryChange?.(items);
+        await mount({ persistence: { onLibraryChange } });
+        const root = container.querySelector(".canvas-render");
+        update();
+        expect(onLibraryChange).toHaveBeenCalledExactlyOnceWith(items);
+        expect(libraryFiles.followLibrary)
+            .toHaveBeenCalledExactlyOnceWith(apiRef.current, root, items);
+
+        await mount({ isEmbedded: true });
+        update();
+        expect(libraryFiles.followLibrary).toHaveBeenCalledTimes(2);
     });
 
     it("keeps Excalidraw's desktop layout at any size only with `isDesktopLayout`", async () => {

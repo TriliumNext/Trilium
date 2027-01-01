@@ -1,5 +1,9 @@
+import {
+    CANVAS_LIBRARY_OFF_LABEL, CANVAS_LIBRARY_QUERY
+} from "@triliumnext/commons/src/lib/notes.js";
+
 import type FNote from "../entities/fnote";
-import attributes from "./attributes";
+import attributes, { removeOwnedAttributesByNameOrType } from "./attributes";
 import froca from "./froca";
 import search from "./search";
 
@@ -59,6 +63,11 @@ export interface ContentCategory {
      * so the Content Manager is the one place that has to look for both.
      */
     filter: string;
+    /**
+     * The label that turns an item off, where {@link filter} selects notes by what they are, so
+     * there is no attribute to rename. Without the label, the item is on.
+     */
+    offLabel?: string;
 }
 
 /**
@@ -96,6 +105,12 @@ export const CONTENT_CATEGORIES: ContentCategory[] = [
         id: "snippets",
         titleKey: "content_manager.category_snippets",
         filter: "#snippet OR #textSnippet OR #disabled:snippet OR #disabled:textSnippet"
+    },
+    {
+        id: "canvasLibraries",
+        titleKey: "content_manager.category_canvas_libraries",
+        filter: CANVAS_LIBRARY_QUERY,
+        offLabel: CANVAS_LIBRARY_OFF_LABEL
     },
     {
         id: "iconPacks",
@@ -229,9 +244,13 @@ export const CONTENT_CATEGORIES: ContentCategory[] = [
 
 /** Runs one category's query and returns the user-made notes it matches, already sorted. */
 export async function findCategoryNotes(category: ContentCategory, sortOrder: ContentSortOrder, titleFilter = "") {
-    const notes = await search.searchForNotes(buildCategoryQuery(category.filter, sortOrder, titleFilter));
+    // Some of the content is in the hidden subtree, such as launchers.
+    const notes = await search.searchForNotes(
+        buildCategoryQuery(category.filter, sortOrder, titleFilter), true
+    );
 
-    return notes.filter((note) => isUserContent(note) && ownsCategoryTrigger(note, category));
+    return notes.filter((note) => isUserContent(note)
+        && (!!category.offLabel || ownsCategoryTrigger(note, category)));
 }
 
 /**
@@ -251,7 +270,8 @@ export function buildCategoryQuery(filter: string, sortOrder: ContentSortOrder, 
     // its operands in order, so the index-backed attribute lookup shrinks the set before the title
     // comparisons have to walk it. The leading bare "#" is what ends the fulltext portion — without
     // it the opening paren is swallowed into that portion and the expression parses unbalanced.
-    const expression = wanted ? `# (${filter}) AND (${buildTitleFilter(wanted)})` : filter;
+    // It also keeps the order: the search ranks the results of a query that starts otherwise.
+    const expression = wanted ? `# (${filter}) AND (${buildTitleFilter(wanted)})` : `# ${filter}`;
 
     return `${expression} orderBy ${orderBy}`;
 }
@@ -419,8 +439,9 @@ export function buildLocationTree(items: FNote[]): LocationNode[] {
 
     function isKept(noteId: string) {
         // The tree root is never a grouping node: it would only ever say "everything lives in the
-        // vault", and would swallow the whole tree under one useless heading.
-        if (noteId === "root") return false;
+        // vault", and would swallow the whole tree under one useless heading. Neither is the root
+        // of the hidden subtree, which `ListView` leaves out.
+        if (noteId === "root" || noteId === "_hidden") return false;
         if (itemsById.has(noteId)) return true;
 
         /* v8 ignore next -- every path ends at an item, so a node that is not one has children */
@@ -479,6 +500,7 @@ export function ownsCategoryTrigger(note: FNote, category: ContentCategory) {
 
 /** Whether the note is currently active in this category, i.e. at least one trigger is not disabled. */
 export function isCategoryEnabled(note: FNote, category: ContentCategory) {
+    if (category.offLabel) return !note.hasOwnedLabel(category.offLabel);
     return getCategoryTriggers(note, category).some(({ enabled }) => enabled);
 }
 
@@ -489,6 +511,15 @@ export function isCategoryEnabled(note: FNote, category: ContentCategory) {
  * triggers of other categories are deliberately left alone.
  */
 export async function setCategoryEnabled(note: FNote, category: ContentCategory, enabled: boolean) {
+    if (category.offLabel) {
+        if (enabled) {
+            await removeOwnedAttributesByNameOrType(note, "label", category.offLabel);
+        } else {
+            await attributes.setLabel(note.noteId, category.offLabel);
+        }
+        return;
+    }
+
     for (const { type, name } of getCategoryTriggers(note, category)) {
         await attributes.toggleDangerousAttribute(note, type, name, enabled);
     }

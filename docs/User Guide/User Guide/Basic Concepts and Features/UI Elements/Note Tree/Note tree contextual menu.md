@@ -95,6 +95,8 @@ To access these options, first look for the _Advanced_ option at the bottom of t
 
 *   **Apply bulk actions…**
     *   Opens the <a class="reference-link" href="../../../Advanced%20Usage/Bulk%20Actions.md">Bulk Actions</a> dialog, to apply actions such as adding labels or moving notes to multiple notes at once (see <a class="reference-link" href="Multiple%20selection.md">Multiple selection</a>).
+*   **Create shortcut on desktop…** (desktop application only)
+    *   Puts a shortcut to the note on the desktop of the computer. See _Desktop shortcuts_ in <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.
 *   **Edit branch prefix…**
     *   Opens a dialog to assign a name to be able to distinguish [clones](../../Notes/Cloning%20Notes.md), see <a class="reference-link" href="../../Notes/Cloning%20Notes/Branch%20prefix.md">Branch prefix</a> for more information.
 *   **Convert to attachment…**

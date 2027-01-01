@@ -1,6 +1,9 @@
 package org.triliumnotes.trilium;
 
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.util.Log;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -26,12 +29,21 @@ public class TriliumWebViewClient extends BridgeWebViewClient {
     /** Null when the WebView cannot host it; the page then uses its service worker. */
     private final TriliumRequestBridge requestBridge;
 
-    private final NativeHttpProxy proxy =
-        new NativeHttpProxy(message -> Log.w(TAG, message), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+    private final NativeHttpProxy proxy;
 
     public TriliumWebViewClient(Bridge bridge, TriliumRequestBridge requestBridge) {
         super(bridge);
         this.requestBridge = requestBridge;
+        Context context = bridge.getContext();
+        LocalNetworkGuard localNetwork = new LocalNetworkGuard(() -> lacksLocalNetworkPermission(context));
+        proxy = new NativeHttpProxy(message -> Log.w(TAG, message), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS,
+                localNetwork::isBlocked);
+    }
+
+    private static boolean lacksLocalNetworkPermission(Context context) {
+        return Build.VERSION.SDK_INT >= 37
+                && context.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK")
+                        != PackageManager.PERMISSION_GRANTED;
     }
 
     @Override

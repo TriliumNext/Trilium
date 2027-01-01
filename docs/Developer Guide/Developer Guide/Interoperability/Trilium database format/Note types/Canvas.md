@@ -475,7 +475,7 @@ Fill the area with the `strokeColor`. `strokeStyle` and `roughness` have no effe
 | --- | --- |
 | The pictures in the drawing | Attachments with the role `image`: see [Pictures](#pictures) |
 | A picture of the whole drawing | The attachment [`canvas-export.svg`](../Note%20types.md?bookmark=pictures-of-notes). It has a margin of 5 units. Since v0.107.0, it has a transparent background, and a style inside the SVG inverts its colors on a page with a dark color scheme. A picture from an earlier version has the background color of the drawing, white by default, and no such style. |
-| Shapes for later use | The [library](#the-library) |
+| Shapes for later use | The [library](#the-library) of the canvas, and the [library files](#library-files) of the document |
 
 ### The library
 
@@ -486,6 +486,7 @@ The user can keep shapes in a library, to use them again in this canvas. Each it
 | `role` | `canvasLibraryItem` |
 | `mime` | `application/json` |
 | `title` | The `id`, followed by the `name` without a separator, both from the content. When the item has no name, the word `undefined` takes its place, as in `VmHnxnEfCbT_7iM_p00x9undefined`. |
+| `position` | The order of the items. Trilium puts a new item before the others, so its position is lower than theirs, and can be 0 or negative. |
 
 ```json
 {"id": "VmHnxnEfCbT_7iM_p00x9", "status": "unpublished", "created": 1798280020252, "elements": [{"id": "shape", "type": "rectangle", "x": 0, "y": 0, "width": 60, "height": 40}]}
@@ -499,10 +500,44 @@ The user can keep shapes in a library, to use them again in this canvas. Each it
 | `created` | Integer | The time when the item was added, in milliseconds since 1970-01-01 00:00 UTC |
 | `elements` | Array, required | The [elements](#fields-of-every-element) of the item. The example leaves out most of their fields. There are no elements of the types `image`, `embeddable` and `iframe` in a library. |
 
-A reader finds the items by their role. A writer must give each item an `id` and the exact title, because Trilium looks for the title when it saves the library. With another title, Trilium adds a second attachment for the item at the next change of the library, and the user then sees the item twice.
+A reader finds the items by their role, and sorts them by their `position`. Two attachments can have the same title, because two devices can add the same item before they synchronize. Trilium then shows both items.
+
+A writer must give each item an `id` and the exact title. When an attachment has another title, Trilium keeps it until the user changes the item, and then saves the item with the exact title. Up to v0.109.0, Trilium adds a second attachment for the item instead, at the next change of the library, and the user then sees the item twice.
 
 > [!WARNING]
-> Every item must be valid. When one of them has no `elements`, or an element that Trilium can't read, Trilium deletes all the items when the user opens the canvas.
+> Every item must be valid. When an item has no `elements`, or an element that Trilium can't read, Trilium doesn't show the item, and keeps its attachment. Up to v0.109.0, Trilium deletes all the items instead when the user opens the canvas.
+
+### Library files
+
+Every canvas also offers the items of the Excalidraw library files in the document, and so does a [drawing in a text note](#drawings-in-text-notes). Trilium reads these files when the user opens the library. A canvas has neither copies of their items nor a reference to the files.
+
+A library file is a [file note](Files%20and%20images.md?bookmark=files), or an [attachment](Files%20and%20images.md?bookmark=attached-files) of a note with the role `file`, anywhere in the document. The copies of attachments in [revisions](../Content%20storage.md?bookmark=attachments-in-revisions) don't count. The libraries that the user added from the public list are [under `_hidden`](../Built-in%20notes.md?bookmark=excalidraw-libraries). Trilium recognizes a library file in one of these ways:
+
+*   Its MIME type is `application/vnd.excalidrawlib+json`.
+*   Its title ends with `.excalidrawlib`, in upper or lower case. A file that was imported with v0.109.0 or an earlier version usually has the MIME type `application/octet-stream`, so only its name shows that it is a library.
+*   It is a file note whose label `originalFileName` has a value that ends with `.excalidrawlib`.
+
+Trilium leaves out these files:
+
+*   A file note with the label [`#disabled:canvasLibrary`](../Attribute%20reference.md?bookmark=state-and-look-of-a-note), with which the user turns the library off, and a file that is attached to a note with this label.
+*   A file note with an own or inherited label [`#archived`](../Attribute%20reference.md?bookmark=state-and-look-of-a-note), and a file that is attached to such a note.
+*   A [protected](../Protected%20notes.md) file, until the user enters the password.
+
+The content is JSON, in the format in which Excalidraw saves a library:
+
+```json
+{"type": "excalidrawlib", "version": 2, "source": "https://excalidraw.com", "libraryItems": [{"id": "VmHnxnEfCbT_7iM_p00x9", "status": "published", "created": 1798280020252, "name": "Table", "elements": [{"id": "shape", "type": "rectangle", "x": 0, "y": 0, "width": 60, "height": 40}]}]}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `type` | String, required | `excalidrawlib` |
+| `version` | Number, required | `2`, or `1` in an older file. Trilium doesn't read a file with another `type` or `version`. |
+| `libraryItems` | Array | The items, with the same fields as [an item of a canvas](#the-library). Only `elements` is required. |
+| `library` | Array of arrays | In a file with the version `1`, in place of `libraryItems`: each inner array has the [elements](#fields-of-every-element) of one item. |
+| `source` | String | The program that wrote the file. It has no meaning for a reader. |
+
+When several files have the same item, or when the canvas has it in its own library, Trilium shows it once. To offer shapes in every canvas, a writer [adds a file note](Files%20and%20images.md?bookmark=files) with this content and the MIME type `application/vnd.excalidrawlib+json`.
 
 ## Drawings in text notes
 
@@ -547,7 +582,7 @@ When `files` has no entry for a `fileId`, the picture is an attachment of the te
 
 To show the whole drawing, a writer leaves out `frame`, and also the keys `scrollX`, `scrollY` and `zoom` of `appState`. Trilium then fits the drawing into the embed, and adds a `frame` when the user opens the note and can edit the drawing. The zoom is always from 10% to 3,000%. So a small drawing becomes larger, and of a drawing that is more than 10 times as large as the embed, the user sees only the middle. Without a `frame`, but with a `zoom`, it shows the view in `appState`. When one of the five numbers is missing or not valid, Trilium ignores the whole `frame`.
 
-A writer that adds a `frame` also writes the same view into `appState`: `scrollX` and `scrollY` are the `x` and the `y` of the `frame` with the opposite sign, and `zoom.value` is its `scale`. Trilium does this too, because its earlier versions ignore the `frame` and open the drawing at this view. A drawing in a text note has no [library](#the-library).
+A writer that adds a `frame` also writes the same view into `appState`: `scrollX` and `scrollY` are the `x` and the `y` of the `frame` with the opposite sign, and `zoom.value` is its `scale`. Trilium does this too, because its earlier versions ignore the `frame` and open the drawing at this view. A drawing in a text note has no [library](#the-library) of its own, but it offers the items of the [library files](#library-files).
 
 ## Unexpected content
 

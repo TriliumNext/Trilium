@@ -1,42 +1,29 @@
 import { test, expect, Page, BrowserContext, Locator } from "@playwright/test";
 import App from "../support/app";
 
+const FLOWCHART_LABELS = "- img: Guarantee User attributes Master data Exchange Rate "
+    + "Profit Centers Vendor Partners Work Situation Customer "
+    + "Profit Centers Guarantee A B C Interfaces for B";
+
 test("renders ELK flowchart", async ({ page, context }) => {
     await testAriaSnapshot({
         page,
         context,
         noteTitle: "Flowchart ELK on",
-        snapshot: `
-            - document:
-                - paragraph: Guarantee
-                - paragraph: User attributes
-                - paragraph: Master data
-                - paragraph: Exchange Rate
-                - paragraph: Profit Centers
-                - paragraph: Vendor Partners
-                - paragraph: Work Situation
-                - paragraph: Customer
-                - paragraph: Profit Centers
-                - paragraph: Guarantee
-                - paragraph: A
-                - paragraph: B
-                - paragraph: C
-                - text: Interfaces for B
-        `
+        snapshot: FLOWCHART_LABELS
     });
 });
 
-// The aria snapshots above read label text in DOM order, which mermaid emits from the
-// diagram source and is therefore the same under either layout. Node coordinates are what
-// differ, so this is the assertion that `layout: elk` in a note's front matter still beats
-// the `layout: dagre` the client pins in getMermaidConfig().
-test("lays the ELK flowchart out differently from the dagre one", async ({ page, context }) => {
+// The aria snapshots read label text in DOM order, which Mermaid emits from the diagram source
+// and is therefore the same under either layout. Node coordinates are what differ, so this is
+// the assertion that `layout: elk` in a note's front matter applies.
+test("lays the ELK flowchart out differently from the default one", async ({ page, context }) => {
     const elk = await nodePositions(page, context, "Flowchart ELK on");
-    const dagre = await nodePositions(page, context, "Flowchart ELK off");
+    const standard = await nodePositions(page, context, "Flowchart ELK off");
 
     expect(elk.length).toBeGreaterThan(0);
-    expect(elk.length).toBe(dagre.length);
-    expect(elk).not.toEqual(dagre);
+    expect(elk.length).toBe(standard.length);
+    expect(elk).not.toEqual(standard);
 });
 
 test("renders standard flowchart", async ({ page, context }) => {
@@ -44,23 +31,7 @@ test("renders standard flowchart", async ({ page, context }) => {
         page,
         context,
         noteTitle: "Flowchart ELK off",
-        snapshot: `
-            - document:
-                - paragraph: Guarantee
-                - paragraph: User attributes
-                - paragraph: Master data
-                - paragraph: Exchange Rate
-                - paragraph: Profit Centers
-                - paragraph: Vendor Partners
-                - paragraph: Work Situation
-                - paragraph: Customer
-                - paragraph: Profit Centers
-                - paragraph: Guarantee
-                - paragraph: A
-                - paragraph: B
-                - paragraph: C
-                - text: Interfaces for B
-        `
+        snapshot: FLOWCHART_LABELS
     });
 });
 

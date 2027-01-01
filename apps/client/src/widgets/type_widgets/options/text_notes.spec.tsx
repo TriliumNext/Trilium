@@ -163,6 +163,20 @@ describe("the editor features", () => {
         expect(mocks.saved).toEqual([ [ "textNoteScrollRailHighlightsEnabled", true ] ]);
     });
 
+    it("offers the word count below Vim mode and its settings, writing it back", () => {
+        const getOptionAbove = () => {
+            open();
+            const labels = optionLabels();
+            return labels[labels.indexOf("editorfeatures.word_count_enabled") - 1];
+        };
+        expect(getOptionAbove()).toBe("vim_mode.option");
+        act(() => toggle("word-count-enabled")?.click());
+        expect(mocks.saved).toEqual([ [ "textNoteWordCountEnabled", true ] ]);
+
+        mocks.stored = { ...mocks.stored, textNoteVimModeEnabled: true };
+        expect(getOptionAbove()).toBe("vim_mode.startup_commands");
+    });
+
     it("offers heading and anchor suggestions under note auto-completion while it is on", () => {
         open();
         expect(optionLabels()).toContain("editorfeatures.note_completion_enabled");

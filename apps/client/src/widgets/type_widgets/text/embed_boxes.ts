@@ -72,6 +72,17 @@ export function prepareEmbedBoxes(
     return () => Promise.all(loads.map((load) => load()));
 }
 
+/** The source of each diagram and code block that is in an embed box. */
+const boxSources = new WeakMap<Element, string>();
+
+/**
+ * Returns the source of the diagram or code block in `box`, which {@link prepareEmbedBoxes}
+ * created. The content of the box, such as a code editor, loads later.
+ */
+export function getBoxSource(box: Element) {
+    return boxSources.get(box) ?? "";
+}
+
 /**
  * Whether rendered text shows its diagrams, extended code blocks and media in embed boxes, unless
  * it changes as it is typed (`isChanging`), as a box would remount on every change.
@@ -218,6 +229,7 @@ function prepareSourceEmbeds(
             normalizeLineBreaks(code);
         }
         const source = code.textContent;
+        boxSources.set(figure, source);
         loads.push(async () => {
             const language = diagramType?.language
                 ?? await getShownCodeLanguage(savedLanguage, source);

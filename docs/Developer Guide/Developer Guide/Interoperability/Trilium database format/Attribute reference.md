@@ -3,7 +3,7 @@ These tables list every attribute name that has a meaning for Trilium. All other
 
 ## Reading the tables
 
-A name with a `#` is a label, and a name with a `~` is a relation. `template` and `widget` exist in both kinds, with different meanings. Every name can also have one or more of the [prefixes](Attributes.md?bookmark=names) `label:`, `relation:`, `child:` and `disabled:`, as in `#disabled:child:run`.
+A name with a `#` is a label, and a name with a `~` is a relation. `template` and `widget` exist in both kinds, with different meanings. Every name can also have one or more of the [prefixes](Attributes.md?bookmark=names) `label:`, `relation:`, `child:` and `disabled:`, as in `#disabled:child:run`. Only the names with the mark _can be translated_ can have the prefix `locale:`.
 
 Some tables have no column _Value_. For such a table, the values, the defaults and all other details are in the sections to which the text before the table or a row links.
 
@@ -32,6 +32,7 @@ The last column has these marks:
 *   **own**: only an attribute of the note itself counts. Without this mark, an [inherited](Attributes.md?bookmark=inheritance) one works in the same way.
 *   **several**: every attribute with this name counts. Without this mark, only [the first one](Attributes.md?bookmark=several-attributes-with-the-same-name) does.
 *   **can be disabled**: Trilium can turn the attribute off with the [prefix `disabled:`](Attributes.md?bookmark=disabled-attributes). A program must do the same when it writes data from an untrusted source. The five attributes that [only the user](Attributes.md?bookmark=disabled-attributes) turns off with this prefix, such as `#template`, don't have the mark.
+*   **can be translated**: the label can have [translations](Attributes.md?bookmark=translations) into other languages.
 *   **Trilium**: Trilium writes the attribute itself. A program must not add, change or delete it, unless the linked page describes how to write it.
 
 Trilium looks for some labels only on notes in the [visible tree](Built-in%20notes.md): `#run`, `#widget`, `#template`, `#workspaceTemplate`, `#workspace`, `#snippet`, `#textSnippet`, `#aiQuickAction`, `#appCss`, `#appTheme`, `#customFont` and `#iconPack`. On a note that is only under `_hidden`, they have no effect, with two exceptions: `#template` works on the children of `_templates`, which are the [built-in templates](Built-in%20notes.md?bookmark=built-in-templates), and a theme or a font that is already chosen stays active.
@@ -65,6 +66,7 @@ Most of these attributes only change how Trilium shows or treats a note. A progr
 | `#fullContentWidth` | Flag | The content has the full width of the window, in Trilium and on a shared page. |  |
 | `#alwaysLight` | Flag | A canvas, spreadsheet or handwriting note keeps its light colors in a dark theme. |  |
 | `#displayMode` | `source`, `split`, `preview` | What a note with a source and a preview shows, such as a Mermaid diagram. Without it, a read-only note shows the preview, and any other note shows both. |  |
+| `#disabled:canvasLibrary` | Flag | On an [Excalidraw library](Note%20types/Canvas.md?bookmark=library-files), or on the note to which it is attached: the canvases don't offer its shapes. This name has no form without the prefix. | any value, own |
 | `#mediaNotesPlayMode` | `loop`, `next` | On the parent of audio and video notes: the player repeats the recording, or continues with the next note. Without it, the player stops at the end. |  |
 
 ## Opening a note
@@ -78,7 +80,7 @@ The user can _hoist_ a note. The tree then shows only this note and the notes be
 | `#bookmarkFolder` | Flag | A [bookmark](Built-in%20notes.md?bookmark=bookmarks) of the note opens a menu with the note and its children. The bookmark itself is a branch, not a label. |  |
 | `#bookmarkOpenMode` | `currentTab` (default), `newTab`, `newSplit`, `newWindow`, `quickEdit` | Where a click on the bookmark opens the note |  |
 | `#workspace` | Flag | The note is a workspace. An inheritable label also turns the notes below into workspaces. | any value |
-| `#workspaceIconClass` | Like `#iconClass` | The icon of the tab while the workspace is hoisted. It is also the icon of the note when `#iconClass` is absent. |  |
+| `#workspaceIconClass` | Like `#iconClass` | An older label for the icon of a workspace. It is the icon of the note when `#iconClass` is absent. Since v0.110.0, Trilium writes `#iconClass` for a workspace too, and `#iconClass` counts wherever Trilium shows the workspace. Up to v0.109.1, Trilium wrote this label when the user picked an icon for a workspace. It was also the icon of the workspace's tab, even next to an `#iconClass`, and didn't count on a shared page. |  |
 | `#workspaceTabBackgroundColor` | Color | The color of the tab while the workspace is hoisted |  |
 
 ## Templates and new notes
@@ -96,7 +98,7 @@ The user can _hoist_ a note. The tree then shows only this note and the notes be
 | `~template:newNoteDefaultParent` | A note | On a template or a note above it: the parent of the notes that are made from the template, unless the user chooses another one. With several, the new note gets a branch below each. | several |
 | `#newNotesOnTop` | Flag | On a parent: a new child [comes before the other children](Notes%20and%20branches.md?bookmark=the-order-of-children), instead of after them. |  |
 | `#snippet` | Flag | The note is a snippet. The user can insert the content of a text note into other text notes, and the content of a code note into notes with the same MIME type. Trilium offers a snippet with `text/plain` in all code notes, and a Markdown snippet in all Markdown notes. | any value |
-| `#snippetDescription` | Text | The description of the snippet, shown beside its title |  |
+| `#snippetDescription` | Text | The description of the snippet, shown beside its title | can be translated |
 | `#textSnippet` | Flag | The same as `#snippet`, but only for text notes. The built-in template for text snippets still uses this older name. | any value |
 | `#textSnippetDescription` | Text | The description that belongs to `#textSnippet`. When both are present, `#snippetDescription` counts. |  |
 | `#aiQuickAction` | Flag | The text or code note is an instruction for the AI assistant of text notes. The title is its name, and the content is the prompt. | any value |
@@ -337,7 +339,7 @@ Trilium writes these labels when it creates a note from something else, and show
 
 | Name | Value | Meaning | Marks |
 | --- | --- | --- | --- |
-| `#originalFileName` | Text | The name of the file from which the content came. It usually has the extension of the file, which the title of the note often lacks. For a [PDF that was changed in Trilium](Note%20types/Files%20and%20images.md?bookmark=pdf-documents), it is the title of the note. |  |
+| `#originalFileName` | Text | The name of the file from which the content came. It usually has the extension of the file, which the title of the note often lacks. Trilium recognizes an [Excalidraw library](Note%20types/Canvas.md?bookmark=library-files) by it. For a [PDF that was changed in Trilium](Note%20types/Files%20and%20images.md?bookmark=pdf-documents), it is the title of the note. |  |
 | `#clipType` | `clippings`, `page`, `note`, `tabs`, `file`, `share` | What the Web Clipper saved. `share` means that the user shared something with Trilium from another app. The Web Clipper adds new content from a page to the note that has the same `#pageUrl` and `#clipType`. |  |
 | `#pageUrl` | URL | The address of the saved page |  |
 | `#pageDescription`, `#pageAuthor` | Text | The description and the author of the saved page |  |
@@ -430,8 +432,8 @@ No other page has the values of these attributes:
 | `#customRequestHandler` | A regular expression, such as `create-note` | The backend script answers the requests to addresses below `/custom/`. The expression must match the whole path after `/custom/`, with or without a slash at its end. | own, several, can be disabled |
 | `#customResourceProvider` | A regular expression, such as `fonts/title.woff2` | The same, but Trilium answers with the content of the note. | own, several, can be disabled |
 | `#executeButton` | Flag, or the text of the button | A JavaScript or SQL note shows a button that runs it. |  |
-| `#executeTitle` | Text | The text of this button. It counts instead of the value of `#executeButton`. |  |
-| `#executeDescription` | Text | The tooltip of this button. The button also appears when only `#executeDescription` is present. |  |
+| `#executeTitle` | Text | The text of this button. It counts instead of the value of `#executeButton`. | can be translated |
+| `#executeDescription` | Text | The tooltip of this button. The button also appears when only `#executeDescription` is present. | can be translated |
 | `#secret` | Text | The name of a secret that the backend script reads. The secret itself is in the [table `keyring`](Tables.md?bookmark=local-tables). | own, several |
 
 The following relations point to a backend script note. Trilium runs the script when the event happens to the note that has or inherits the relation. All eleven relations have the marks _several_ and _can be disabled_.

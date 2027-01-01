@@ -2,6 +2,7 @@ import type {
     AttributeChange, AttributeType, BuiltinLabel, DefinitionObject, LabelType
 } from "@triliumnext/commons";
 import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
+import { isLabelOrTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 
 import type FAttribute from "../entities/fattribute.js";
@@ -360,6 +361,23 @@ function isAffecting(attrRow: AttributeRow, affectedNote: FNote | null | undefin
 }
 
 /**
+ * Whether a changed attribute can change what `note.getLabelValue(labelName)` returns: the label
+ * itself, or a translation of it, which counts in the note that owns the label in effect.
+ */
+function isAffectingLabelValue(
+    attrRow: AttributeRow, note: FNote | null | undefined, labelName: string
+) {
+    if (attrRow.type !== "label" || !attrRow.name) {
+        return false;
+    }
+    if (attrRow.name === labelName) {
+        return isAffecting(attrRow, note);
+    }
+    const label = isLabelOrTranslation(attrRow.name, labelName) && note?.getLabel(labelName);
+    return !!label && label.noteId === attrRow.noteId;
+}
+
+/**
  * Toggles whether a dangerous attribute is enabled or not. When an attribute is disabled, its name is prefixed with `disabled:`.
  *
  * Note that this work for non-dangerous attributes as well.
@@ -461,6 +479,7 @@ export default {
     removeOwnedLabelByName,
     removeOwnedRelationByName,
     isAffecting,
+    isAffectingLabelValue,
     toggleDangerousAttribute,
     getNameWithoutDangerousPrefix
 };

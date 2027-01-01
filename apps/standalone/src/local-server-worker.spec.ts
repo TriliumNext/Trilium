@@ -41,6 +41,17 @@ describe("local-server-worker.ts static imports", () => {
 });
 
 /**
+ * `openDatabase()` runs while the core chunk still loads, which it can only do as long as its modules
+ * do not wait for that chunk.
+ */
+describe("the modules that open the database", () => {
+    it.each([ "sql_provider", "security_settings", "current_database" ])("%s does not import core", (name) => {
+        const imports = staticValueImportsOf(join(__dirname, "lightweight", `${name}.ts`));
+        expect(imports.filter((specifier) => specifier.startsWith("@triliumnext/core"))).toEqual([]);
+    });
+});
+
+/**
  * Backend note scripts run through `eval()` inside this worker's realm, which makes every global
  * theirs to call — `self.onmessage` included. A command reachable that way is a command a script
  * can issue for itself, so the one that writes `security.json` must not live there: a startup

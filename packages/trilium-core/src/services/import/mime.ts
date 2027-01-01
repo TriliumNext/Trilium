@@ -2,8 +2,8 @@
 
 import { types as extToMime } from "mime-types";
 import {
-    CHAT_FILE_MIME, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType, RELATION_MAP_FILE_MIME,
-    type TaskData
+    CANVAS_LIBRARY_MIME, CHAT_FILE_MIME, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType,
+    RELATION_MAP_FILE_MIME, type TaskData
 } from "@triliumnext/commons";
 import { extname } from "../utils/path";
 
@@ -82,6 +82,7 @@ const EXTENSION_TO_MIME = new Map<string, string>([
     [".swift", "text/x-swift"],
     [".ts", "text/x-typescript"],
     [".excalidraw", "application/json"],
+    [".excalidrawlib", CANVAS_LIBRARY_MIME],
     [".mermaid", "text/vnd.mermaid"],
     [".mmd", "text/vnd.mermaid"],
     [".triliumsheet", "text/x-spreadsheet"],

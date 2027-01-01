@@ -1,8 +1,8 @@
 import {
     type AttributeRow, dayjs, formatLogMessage, getScriptSourceNoteId, type NotificationApi,
     type NotificationChannelDelivery, type NotificationChannelPayload, type NotificationInput,
-    type NotificationPatch, type TransientNotification, type TransientNotificationInput,
-    type TriliumNotification
+    type NotificationPatch, toDisplayLanguageTag, type TransientNotification,
+    type TransientNotificationInput, type TriliumNotification
 } from "@triliumnext/commons";
 import type {
     ReminderFields, ReminderInfo, ReminderOccurrenceInfo, ReminderSearchParams
@@ -14,8 +14,10 @@ import type {
     ScriptReminder, ScriptReminderInput, ScriptReminderOccurrence, ScriptReminderSearchParams,
     ScriptRequest, ScriptResponse, ScriptSearchParams, ScriptSecretBinding, ScriptSecretRequest,
     ScriptSecretResponse, ScriptSecretsApi as PublicScriptSecretsApi, ScriptSql,
-    ScriptTransientNotification, ScriptTransientNotificationInput
+    ScriptTransientNotification, ScriptTransientNotificationInput, ScriptTranslate
 } from "@triliumnext/commons/src/lib/script_api.js";
+import { createUseCustomTranslations } from "@triliumnext/commons/src/lib/script_translations.js";
+import i18next from "i18next";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity";
 import Becca from "../becca/becca-interface";
 import * as htmlParser from "node-html-parser";
@@ -51,6 +53,7 @@ import optionsService from "./options.js";
 import {
     createReminder, findReminders, listReminders, removeReminder
 } from "./reminders/api.js";
+import { readTranslationFile } from "./script_translations.js";
 import searchService from "./search/services/search.js";
 import type { SearchParams as CoreSearchParams } from "./search/services/types.js";
 import SpacedUpdate from "./spaced_update.js";
@@ -230,6 +233,12 @@ export interface Api {
     sql: any;
 
     getAppInfo(): typeof appInfo;
+
+    useCustomTranslations: ReturnType<typeof createUseCustomTranslations>;
+
+    getAppTranslation: ScriptTranslate;
+
+    getCurrentLanguage(): string;
 
     createOrUpdateLauncher(opts: {
         /** id of the launcher, only alphanumeric at least 6 characters long */
@@ -487,6 +496,14 @@ function BackendScriptApi(
     this.unescapeHtml = unescapeHtml;
     this.sql = sql;
     this.getAppInfo = () => appInfo;
+    this.useCustomTranslations = createUseCustomTranslations({
+        getLanguage: () => i18next.language,
+        readFile: (name) => readTranslationFile(currentNote, name),
+        warn: (message) => this.log(message)
+    });
+    this.getAppTranslation = (key, options) =>
+        i18next.t(key, { ...options, interpolation: { escapeValue: false } });
+    this.getCurrentLanguage = () => toDisplayLanguageTag(i18next.language);
 
     this.createOrUpdateLauncher = (opts) => {
         if (!opts.id) {

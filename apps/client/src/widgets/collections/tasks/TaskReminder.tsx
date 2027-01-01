@@ -27,7 +27,7 @@ import { type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useNoteLabel } from "../../react/hooks/note";
 import { useTriliumOption } from "../../react/hooks/options";
 import { EventRow } from "../calendar/EventField";
-import { type DueDate, DueDatePicker, formatDueDate, useDraftOnDismiss } from "./TaskDueDate";
+import { DATE_POPUP_PROPS, type DueDate, DueDatePicker, formatDueDate, useDraftOnDismiss } from "./TaskDueDate";
 
 /**
  * The reminder of `task` as a bell chip that opens a date picker, or nothing while it has none. A
@@ -80,7 +80,7 @@ export function ReminderButton({ value, onChange }: { value: DueDate; onChange(v
                     : t("tasks_view.set-reminder"),
                 className: clsx({ past: value.date && isReminderPast(value, now) })
             })}
-            autoClose="outside"
+            {...DATE_POPUP_PROPS}
             dropdownRef={dropdownRef}
             onHidden={onHidden}
         >
@@ -237,7 +237,7 @@ function ReminderChip({ value, shownDate, isPast, disabled, now, onPick }: {
                 icon="bx bx-bell"
                 text={formatDueDate(shownDate, value.time, now.slice(0, 10))}
                 tooltip={t("tasks_view.reminder-tooltip", { date: formatDayName(shownDate) })}
-                dropdownProps={{ dropdownRef, disabled, onHidden }}
+                dropdownProps={{ ...DATE_POPUP_PROPS, dropdownRef, disabled, onHidden }}
             >
                 <DueDatePicker
                     value={value}

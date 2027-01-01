@@ -5,7 +5,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BrowserRouter } from "./browser_router.js";
-import { createConfiguredRouter, registerRoutes } from "./browser_routes.js";
+import { createConfiguredRouter, createEarlyBootstrapRouter, registerRoutes } from "./browser_routes.js";
 
 const decoder = new TextDecoder();
 
@@ -98,6 +98,38 @@ describe("registerRoutes (real wiring)", () => {
         expect(data.isElectron).toBe(false);
         expect(data.csrfToken).toBe("dummy-csrf-token");
         expect(typeof data.triliumVersion).toBe("string");
+    });
+
+    it("answers /bootstrap before the notes load, and what they add from another route", async () => {
+        const early = createEarlyBootstrapRouter();
+        if (!early) throw new Error("Expected an early router");
+        type Payload = Record<string, unknown> & { iconPacks: unknown[]; iconPackCss: string };
+        const get = async (from: BrowserRouter, path: string) => {
+            const { status, body } = await from.dispatch("GET", `http://localhost${path}`);
+            expect(status).toBe(200);
+            return parseJson(body) as Payload;
+        };
+
+        becca.loaded = false;
+        const items = await get(early, "/bootstrap?extraWindow=1").finally(() => {
+            becca.loaded = true;
+        });
+        const full = await get(router, "/bootstrap?extraWindow=1");
+        expect(items).toMatchObject({
+            areNotesLoading: true, iconPackGlyphCssUrl: "", isMainWindow: false,
+            theme: full.theme, currentLocale: full.currentLocale, options: full.options
+        });
+        expect(items.iconPacks.length).toBeGreaterThan(0);
+        // The characters of the built-in icons.
+        expect(items.iconPackCss).toContain(".bx-file");
+        expect(full).not.toHaveProperty("areNotesLoading");
+
+        const { iconPacks, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds } = full;
+        expect(await get(router, "/api/bootstrap/notes"))
+            .toEqual({ iconPacks, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds });
+
+        vi.spyOn(sql_init, "isDbInitialized").mockReturnValue(false);
+        expect(createEarlyBootstrapRouter()).toBeNull();
     });
 
     it("marks a plain window as the main one, and `?extraWindow` as a detached one", async () => {

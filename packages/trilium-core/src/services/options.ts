@@ -19,6 +19,7 @@ import type { FilterOptionsByType, OptionDefinitions, OptionMap, OptionNames } f
 import { isOpenedDatabase, OPENED_DATABASE_SIGNS } from "./database_validation.js";
 import { getDefaultOptionSyncedFlag } from "./options_init.js";
 import { getSql } from "./sql/index.js";
+import sqlInit from "./sql_init.js";
 
 function getOptionOrNull(name: OptionNames): string | null {
     let option;
@@ -128,8 +129,12 @@ function getOptions() {
 
 function getOptionMap() {
     const map: Record<string, string> = {};
+    // Standalone answers `/bootstrap` before Becca loads.
+    const options = becca.loaded || !sqlInit.isDbInitialized()
+        ? Object.values(becca.options)
+        : getSql().getRows<OptionRow>("SELECT name, value FROM options");
 
-    for (const option of Object.values(becca.options)) {
+    for (const option of options) {
         map[option.name] = option.value;
     }
 

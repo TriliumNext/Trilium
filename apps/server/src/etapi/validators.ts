@@ -23,6 +23,12 @@ function isString(obj: unknown) {
     }
 }
 
+function isNotBlank(obj: unknown) {
+    if (typeof obj === "string" && !obj.trim()) {
+        return `cannot be empty`;
+    }
+}
+
 function isLocalDateTime(obj: unknown) {
     if (typeof obj !== "string") {
         return;
@@ -107,6 +113,7 @@ export default {
     mandatory,
     notNull,
     isString,
+    isNotBlank,
     isBoolean,
     isInteger,
     isNoteId,

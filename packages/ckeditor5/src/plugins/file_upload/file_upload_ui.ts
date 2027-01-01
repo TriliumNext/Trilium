@@ -116,7 +116,13 @@ export default class FileUploadUI extends Plugin {
             embedButton.bind("isEnabled").to(embedCommand);
             buttons.push(embedButton);
         }
-        buttons.push(this.createListButton(locale, t("Attach file as a link"), bxLink, {}));
+
+        const linkButton = this.createListButton(locale, t("Attach file as a link"), bxLink, {});
+        const uploadCommand = editor.commands.get("fileUpload");
+        if (uploadCommand) {
+            linkButton.bind("isEnabled").to(uploadCommand);
+        }
+        buttons.push(linkButton);
 
         return buttons;
     }

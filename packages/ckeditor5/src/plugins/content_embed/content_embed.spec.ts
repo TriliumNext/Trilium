@@ -2187,7 +2187,7 @@ describe("ContentEmbed position", () => {
                 throw new Error("The editor has no root.");
             }
             const embed = writer.createElement("contentEmbed", {
-                language: "mermaid", source: "graph TD", boxSize: "resizable"
+                sourceLanguage: "mermaid", source: "graph TD", boxSize: "resizable"
             });
             writer.remove(writer.createRangeIn(root));
             writer.insert(embed, root, 0);

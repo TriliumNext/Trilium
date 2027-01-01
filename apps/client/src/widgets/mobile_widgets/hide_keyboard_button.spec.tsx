@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { useRef } from "preact/hooks";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { renderInto } from "../../test/render";
 
@@ -19,6 +19,7 @@ vi.mock("../../services/utils", async (importOriginal) => ({
 import HideKeyboardButton, {
     HideKeyboardAction, holdVisibleBottom, usePositioningOniOS
 } from "./hide_keyboard_button";
+import { keyboardBarRef } from "./virtual_keyboard";
 
 describe("HideKeyboardButton", () => {
     let input: HTMLInputElement | undefined;
@@ -60,6 +61,59 @@ describe("HideKeyboardButton", () => {
 
         act(() => input?.blur());
         expect(button?.classList.contains("no-focus")).toBe(true);
+    });
+
+    it("stands above a bar that holds the focus, and follows it as it moves, until the bar goes", () => {
+        const onResize: (() => void)[] = [];
+        const disconnect = vi.fn();
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: () => void) { onResize.push(callback); }
+            observe() {}
+            disconnect = disconnect;
+        });
+        const innerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+        Object.defineProperty(window, "innerHeight", { configurable: true, value: 500 });
+        const barHost = renderInto(<form ref={keyboardBarRef}><input /><button type="submit" /></form>);
+        const bar = barHost.querySelector("form");
+        const field = bar?.querySelector("input");
+        if (!bar || !field) throw new Error("the bar is not rendered");
+        input = document.createElement("input");
+        document.body.append(input);
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+            if (innerHeight) Object.defineProperty(window, "innerHeight", innerHeight);
+        });
+        let container: HTMLElement | undefined;
+        act(() => { container = renderInto(<HideKeyboardButton />); });
+        const state = () => {
+            const button = container?.querySelector<HTMLElement>(".hide-keyboard-button");
+            return [
+                button?.classList.contains("above-bar"),
+                button?.style.getPropertyValue("--keyboard-bar-lift")
+            ];
+        };
+
+        act(() => input?.focus());
+        expect(state()).toEqual([ false, "" ]);
+
+        bar.getBoundingClientRect = () => new DOMRect(0, 440, 400, 50);
+        act(() => field.focus());
+        expect(state()).toEqual([ true, "60px" ]);
+
+        bar.getBoundingClientRect = () => new DOMRect(0, 400, 400, 90);
+        act(() => { for (const callback of onResize) callback(); });
+        expect(state()).toEqual([ true, "100px" ]);
+        act(() => bar.querySelector("button")?.focus());
+        expect(state()).toEqual([ true, "100px" ]);
+
+        act(() => input?.focus());
+        expect(state()).toEqual([ false, "" ]);
+        expect(disconnect).toHaveBeenCalled();
+
+        act(() => field.focus());
+        expect(state()).toEqual([ true, "100px" ]);
+        act(() => render(null, barHost));
+        expect(state()).toEqual([ false, "" ]);
     });
 
     it("closes the menu instead, as an X, while it is given one to close", () => {

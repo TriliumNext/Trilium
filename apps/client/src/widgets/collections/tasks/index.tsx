@@ -19,6 +19,7 @@ import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
+import { claimLinkClick } from "../../../services/link";
 import { getCreationDate, loadCreationDates } from "../../../services/note_dates";
 import server from "../../../services/server";
 import ws from "../../../services/ws";
@@ -47,6 +48,7 @@ import { buildPriorityMenuItem, getOverdueColorClass, parseTaskPriority, TaskPri
 import { TaskRecurrenceIcon } from "./TaskRecurrence";
 import TaskReminder, { useReminderNow } from "./TaskReminder";
 import { buildStateMenuItem, setTaskState, TaskStateCheckbox, useTaskStates } from "./TaskState";
+import TaskTitleEditor from "./TaskTitleEditor";
 
 /** Labels a task row shows in its own controls rather than as badges. */
 const HIDDEN_TASK_ATTRIBUTES = new Set([
@@ -78,6 +80,10 @@ export default function TasksView({
         && !(hasTreeSort && note.getLabelValue("sorted") !== "off");
     const [ isCompletedCollapsed, setCompletedCollapsed ] = useCompletedCollapsed(viewConfig, saveConfig, isReadOnly);
     const [ selectedNoteId, setSelectedNoteId ] = useState<string>();
+    const [ renamedNoteId, setRenamedNoteId ] = useState<string>();
+    const startRenaming = (task: FNote) => {
+        if (task.isContentAvailable()) setRenamedNoteId(task.noteId);
+    };
     const selectedTask = tasks?.find((task) => task.noteId === selectedNoteId);
 
     const viewRef = useRef<HTMLDivElement>(null);
@@ -94,6 +100,7 @@ export default function TasksView({
                 const isDone = isCompletedTaskState(taskStates, task.getLabelValue("taskState"));
                 void setTaskState(task, isDone ? NONE_STATE_NAME : DONE_STATE_NAME, taskStates);
             },
+            onRename: startRenaming,
             onDelete: (task: FNote) => deleteTask(task, note)
         }),
         ...(canMoveTasks && {
@@ -146,6 +153,10 @@ export default function TasksView({
                                                 : undefined}
                                             isSelected={task.noteId === selectedNoteId}
                                             onSelect={() => setSelectedNoteId(task.noteId)}
+                                            isRenaming={!isReadOnly && task.noteId === renamedNoteId}
+                                            onRename={() => startRenaming(task)}
+                                            onRenamed={() => setRenamedNoteId(
+                                                (current) => current === task.noteId ? undefined : current)}
                                         />
                                     ))}
                                 </Card>
@@ -167,7 +178,8 @@ export default function TasksView({
 }
 
 function TaskItem({
-    task, parentNote, taskStates, now, reminderNow, isReadOnly, neighbours, isSelected, onSelect
+    task, parentNote, taskStates, now, reminderNow, isReadOnly, neighbours, isSelected, onSelect,
+    isRenaming, onRename, onRenamed
 }: {
     task: FNote;
     parentNote: FNote;
@@ -181,6 +193,11 @@ function TaskItem({
     neighbours?: TaskNeighbours;
     isSelected: boolean;
     onSelect(): void;
+    /** Whether the row shows the editor of its title. */
+    isRenaming: boolean;
+    onRename(): void;
+    /** Called once the title is saved or the renaming is canceled. */
+    onRenamed(): void;
 }) {
     const notePath = getNotePath(parentNote, task);
     const [ taskState ] = useNoteLabel(task, "taskState");
@@ -188,14 +205,17 @@ function TaskItem({
     // Read to paint the row again when the color changes.
     useNoteLabel(task, "color");
     const isDone = getClosedTaskStates(taskStates).has(taskState ?? "");
-    const openMenu = (e: MouseEvent) => openTaskMenu(e, { task, parentNote, notePath, taskStates, isReadOnly, neighbours });
+    const openMenu = (e: MouseEvent) => openTaskMenu(e, {
+        task, parentNote, notePath, taskStates, isReadOnly, neighbours, onRename
+    });
 
     return (
         <CardSection
             className={clsx("nested-note-list-item", "task-item", "no-tooltip-preview", task.getColorClass(), {
                 archived: task.isArchived,
                 done: isDone,
-                selected: isSelected
+                selected: isSelected,
+                renaming: isRenaming
             })}
             highlightOnHover
             tabIndex={0}
@@ -203,7 +223,7 @@ function TaskItem({
                 // A modified click on the title still opens the task as a link does elsewhere.
                 if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
                 if (e.target instanceof Element && e.target.closest(ROW_CONTROLS)) return;
-                e.preventDefault();
+                claimLinkClick(e);
                 onSelect();
             }}
             onContextMenu={(e) => {
@@ -218,7 +238,13 @@ function TaskItem({
             <h5>
                 <TaskStateCheckbox task={task} states={taskStates} disabled={isReadOnly} />
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
-                <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
+                <NoteLink
+                    className="note-book-title"
+                    containerClassName="task-item-title"
+                    notePath={notePath}
+                    noPreview
+                />
+                {isRenaming && <TaskTitleEditor task={task} onClose={onRenamed} />}
                 <span className="task-item-details">
                     <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
                     <TaskRecurrenceIcon task={task} isDone={isDone} />
@@ -270,17 +296,18 @@ interface TaskNeighbours {
 }
 
 /**
- * Opens the note menu of a task, which adds its state, due date and priority, moving it past
+ * Opens the note menu of a task, which adds renaming it, its state, due date and priority, moving it past
  * `neighbours` when given, duplicating, archiving and deleting it, and its color, unless the
  * collection is read-only.
  */
-function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, isReadOnly, neighbours }: {
+function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, isReadOnly, neighbours, onRename }: {
     task: FNote;
     parentNote: FNote;
     notePath: string;
     taskStates: TaskStateDef[];
     isReadOnly: boolean;
     neighbours?: TaskNeighbours;
+    onRename(): void;
 }) {
     const branch = getTaskBranch(task, parentNote);
     const moveItem = (title: string, uiIcon: string, neighbour: FNote | undefined, step: -1 | 1) => ({
@@ -291,6 +318,13 @@ function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, i
     });
     void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly ? [] : [
         { kind: "separator" },
+        {
+            title: t("tasks_view.rename"),
+            uiIcon: "bx bx-rename",
+            shortcut: "F2",
+            enabled: task.isContentAvailable(),
+            handler: onRename
+        },
         buildStateMenuItem(task, taskStates),
         buildDueDateMenuItem(task),
         buildPriorityMenuItem(task),

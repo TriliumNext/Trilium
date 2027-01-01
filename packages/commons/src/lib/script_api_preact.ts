@@ -668,6 +668,25 @@ interface TableProps {
 }
 export declare const Table: FunctionComponent<TableProps>;
 
+interface TransProps {
+    /** The `t()` of `api.useCustomTranslations()`. Without it, the key is one of Trilium's own. */
+    t?: (key: string, options?: Record<string, unknown>) => string;
+    i18nKey: string;
+    /**
+     * An element for each tag in the text: `{ Name: <strong /> }` for `<Name>Ada</Name>`. Start the
+     * names with a capital letter, as some names in lower case, such as `link`, do not work.
+     */
+    components?: Record<string, VNode>;
+    /** The values of the placeholders. */
+    values?: Record<string, unknown>;
+    count?: number;
+}
+/**
+ * Shows a text with elements in it, such as a link, whose place depends on the language. A tag in
+ * the text only names an element: its attributes are ignored.
+ */
+export declare const Trans: FunctionComponent<TransProps>;
+
 interface RightPanelWidgetProps {
     id: string;
     title: string;

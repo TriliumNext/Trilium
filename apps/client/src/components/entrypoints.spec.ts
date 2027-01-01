@@ -342,7 +342,16 @@ describe("hoisting commands", () => {
     const context = {
         hoistedNoteId: "root",
         unhoist: vi.fn(async () => {}),
-        setHoistedNoteId: vi.fn(async (_noteId: string) => {})
+        setHoistedNoteId: vi.fn(async (_noteId: string) => {}),
+        isEmpty: () => false,
+        setNote: vi.fn()
+    };
+    /** An empty split that is not the active one. */
+    const pane = {
+        hoistedNoteId: "root",
+        setHoistedNoteId: vi.fn(async (_noteId: string) => {}),
+        isEmpty: () => true,
+        setNote: vi.fn()
     };
 
     beforeEach(() => {
@@ -357,7 +366,9 @@ describe("hoisting commands", () => {
 
     function useActiveContext(active: typeof context | null) {
         appContext.tabManager = {
-            getActiveContext: () => active, getActiveContextNoteId: () => "activeNote"
+            getActiveContext: () => active,
+            getActiveContextNoteId: () => "activeNote",
+            getCommandContext: (ntxId?: string | null) => (ntxId === "pane" ? pane : active)
         } as unknown as TabManager;
     }
 
@@ -392,6 +403,22 @@ describe("hoisting commands", () => {
         expect(context.setHoistedNoteId).toHaveBeenCalledOnce();
         expect(context.unhoist).toHaveBeenCalledOnce();
         expect(logError).toHaveBeenCalledOnce();
+    });
+
+    it("hoists in the split the command names", async () => {
+        await entrypoints.hoistNoteCommand({ noteId: "workspace", ntxId: "pane" });
+        expect(pane.setHoistedNoteId).toHaveBeenCalledExactlyOnceWith("workspace");
+        expect(context.setHoistedNoteId).not.toHaveBeenCalled();
+    });
+
+    it("opens the note it is already hoisted to only in an empty split", async () => {
+        pane.hoistedNoteId = "workspace";
+        await entrypoints.hoistNoteCommand({ noteId: "workspace", ntxId: "pane" });
+        expect(pane.setNote).toHaveBeenCalledExactlyOnceWith("workspace", { keepScreen: true });
+
+        context.hoistedNoteId = "workspace";
+        await entrypoints.hoistNoteCommand({ noteId: "workspace" });
+        expect(context.setNote).not.toHaveBeenCalled();
     });
 });
 

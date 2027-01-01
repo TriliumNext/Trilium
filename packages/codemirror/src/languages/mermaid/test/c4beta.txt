@@ -1,0 +1,93 @@
+
+# Sample
+
+c4-beta container
+  title Online shop
+
+  person customer "Customer" "Buys products."
+  softwareSystem shop "Online shop" {
+    container web "Web app" "Shows the products." "React"
+    container api "API" "Takes orders." "Node.js" :::backend
+    container db "Database" "Stores orders." "SQLite" :::store
+  }
+
+  customer --> web : "Orders from"
+  web --> api : "Calls" "HTTPS"
+  api --> db : "Reads and writes"
+
+  style store shape:cylinder
+
+==>
+
+C4BetaDiagram(DiagramName,Keyword,Title(Keyword,TitleText),Element(Keyword,Name,String,String),Element(Keyword,Name,String,Body("{",Element(Keyword,Name,String,String,String),Element(Keyword,Name,String,String,String,Tag),Element(Keyword,Name,String,String,String,Tag),"}")),Relation(Name,Arrow,Name,":",String),Relation(Name,Arrow,Name,":",String,String),Relation(Name,Arrow,Name,":",String),Style(Keyword,Name,StyleEntry(Key,":",Value)))
+
+# Steps and arrows
+
+c4-beta dynamic
+  1: a --> b : "x"
+  2 : a <--> b
+  a <-- b
+  a---b :::async :::slow-path
+
+==>
+
+C4BetaDiagram(DiagramName,Keyword,Relation(Step,Name,Arrow,Name,":",String),Relation(Step,Name,Arrow,Name),Relation(Name,Arrow,Name),Relation(Name,Arrow,Name,Tag,Tag))
+
+# Keywords as ids
+
+c4-beta
+container container "C" {
+  component x "X"
+}
+container --> db
+on --> instances
+
+==>
+
+C4BetaDiagram(DiagramName,Element(Keyword,Name,String,Body("{",Element(Keyword,Name,String),"}")),Relation(Name,Arrow,Name),Relation(Name,Arrow,Name))
+
+# Instances, legend and direction
+
+c4-beta deployment
+direction LR
+legend off
+deploymentNode node "Node" instances "2..4" :::eu {
+}
+
+==>
+
+C4BetaDiagram(DiagramName,Keyword,Direction(Keyword,Orientation),Legend(Keyword,Boolean),Element(Keyword,Name,String,Instances(Keyword,String),Tag,Body("{","}")))
+
+# Style values
+
+c4-beta
+style person fill:#1f2937, stroke:rgb(1, 2, 3), shape:person %% comment
+
+==>
+
+C4BetaDiagram(DiagramName,Style(Keyword,Name,StyleEntry(Key,":",Color),",",StyleEntry(Key,":",Color),",",StyleEntry(Key,":",Value)),LineComment)
+
+# Empty title
+
+c4-beta
+title
+person a 'A'
+
+==>
+
+C4BetaDiagram(DiagramName,Title(Keyword),Element(Keyword,Name,String))
+
+# Accessibility lines
+
+c4-beta
+accTitle: My title
+accDescr: One line
+accDescr {
+  Two
+  lines
+}
+person a "A"
+
+==>
+
+C4BetaDiagram(DiagramName,AccTitle(Keyword,":",AccText),AccDescr(Keyword,":",AccText),AccDescr(Keyword,"{",AccText,"}"),Element(Keyword,Name,String))

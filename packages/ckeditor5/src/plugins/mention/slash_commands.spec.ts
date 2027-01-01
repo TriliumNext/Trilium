@@ -372,8 +372,6 @@ describe("TriliumSlashCommands", () => {
         }
 
         it("is offered only where an `uploadImage` command is registered", async () => {
-            // The entry runs a file picker rather than naming the command, so `commandName` cannot
-            // gate it and `isEnabled` has to.
             expect(isSlashCommandEnabled(editor, uploadEntry(editor))).toBe(false);
             expect(paletteIds("")).not.toContain("uploadImage");
 
@@ -384,6 +382,12 @@ describe("TriliumSlashCommands", () => {
 
             expect(isSlashCommandEnabled(editor, uploadEntry(editor))).toBe(true);
             expect(paletteIds("")).toContain("uploadImage");
+
+            // The entries inserted beside a block include those that do not apply to the selection.
+            editor.commands.get("uploadImage")?.forceDisabled("spec");
+            expect(paletteIds("")).not.toContain("uploadImage");
+            expect(editor.plugins.get(TriliumSlashCommands).listAll().map(({ id }) => id))
+                .toContain("uploadImage");
         });
 
         it("uploads only the picked files whose type `image.upload.types` allows", async () => {

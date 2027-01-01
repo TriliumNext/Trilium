@@ -1,0 +1,70 @@
+// Follows the lexer of ZenUML (`@zenuml/core`) without its statement structure: highlighting rests
+// on the tokens.
+@top ZenUMLDiagram { DiagramName item* }
+
+item {
+  Title | AccTitle | AccDescr | Message | Keyword | Boolean | Annotation | Stereotype | Divider | Name | Number | Color |
+  String | Arrow | Symbol | "(" | ")" | "{" | "}"
+}
+
+Title { titleKeyword TitleText? }
+
+AccTitle { accTitleKeyword ":" AccText? }
+
+AccDescr { accDescrKeyword (":" AccText? | "{" accBlockText? "}") }
+
+Message { ":" MessageText? }
+
+Keyword {
+  kw<"as"> | kw<"group"> | kw<"new"> | kw<"return"> | kw<"if"> | kw<"else"> | kw<"while"> |
+  kw<"for"> | kw<"forEach"> | kw<"foreach"> | kw<"loop"> | kw<"in"> | kw<"opt"> | kw<"par"> |
+  kw<"try"> | kw<"catch"> | kw<"finally"> | kw<"critical"> | kw<"section"> | kw<"frame"> |
+  kw<"ref"> | kw<"const"> | kw<"readonly"> | kw<"static"> | kw<"await"> | kw<"null"> | kw<"nil">
+}
+
+titleKeyword { @specialize[@name=Keyword]<Name, "title"> }
+
+accTitleKeyword { @specialize[@name=Keyword]<Name, "accTitle"> }
+
+accDescrKeyword { @specialize[@name=Keyword]<Name, "accDescr"> }
+
+Boolean { kw<"true"> | kw<"false"> }
+
+DiagramName { kw<"zenuml"> }
+
+kw<term> { @specialize<Name, term> }
+
+@skip { space | LineComment | BlockComment }
+
+@external tokens lineTexts from "./tokens.js" { TitleText }
+
+@external tokens messageTexts from "./tokens.js" { MessageText }
+
+@external tokens accText from "./tokens.js" { AccText }
+
+@external tokens accBlock from "./tokens.js" { accBlockText[@name=AccText] }
+
+@tokens {
+  space { $[ \t\r\n]+ }
+  nameStart { @asciiLetter | "_" | $[\u{a1}-\u{10ffff}] }
+  Name { nameStart (nameStart | @digit)* }
+  Number { @digit+ ("." @digit+)? | "." @digit+ }
+  Color { "#" $[0-9A-Fa-f]+ }
+  String { '"' !["\n]* '"' | "'" !['\n]* "'" }
+  Annotation { "@" nameStart (nameStart | @digit)* }
+  Stereotype { "<<" ![>\n]* ">>" }
+  Divider { "==" "="* $[ \t]* ![ \t\n=] ![=\n]* "==" "="* }
+  Arrow { "-"+ ">" }
+  LineComment { ("//" | "%%") ![\n]* }
+  BlockComment { "/*" blockCommentRest }
+  blockCommentRest { ![*] blockCommentRest | "*" blockCommentStar }
+  blockCommentStar { "/" | "*" blockCommentStar | ![*/] blockCommentRest }
+  "(" ")" "{" "}" ":"
+  Symbol { ![ \t\r\n] }
+  @precedence {
+    LineComment, BlockComment, String, Stereotype, Divider, Annotation, Arrow, Name, Number, Color,
+    "(", ")", "{", "}", ":", Symbol
+  }
+}
+
+@external propSource zenumlHighlighting from "./highlight.js"

@@ -508,6 +508,44 @@ describe("Modal stacking", () => {
     });
 });
 
+describe("Modal status bar tint", () => {
+    const userAgent = navigator.userAgent;
+    const setUserAgent = (value: string) => Object.defineProperty(navigator, "userAgent", {
+        value, configurable: true
+    });
+
+    afterEach(() => {
+        setUserAgent(userAgent);
+        window.glob.device = initialDevice;
+    });
+
+    /** Renders a dialog, removes it and returns whether it had the strip. */
+    function hasTint(props: { isFullPageOnMobile?: boolean; hasMobileHeader?: boolean } = {}) {
+        act(() => render(
+            <Modal size="lg" title="Task" show onHidden={() => {}} {...props}>x</Modal>, container
+        ));
+        expect(container.querySelector(".modal-dialog")).not.toBeNull();
+        const found = !!container.querySelector(".modal > .modal-status-bar-tint");
+        act(() => render(null, container));
+        return found;
+    }
+
+    it("is only in the sheets of the mobile layout on iOS", () => {
+        setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)");
+        window.glob.device = "mobile";
+        expect(hasTint()).toBe(true);
+        expect(hasTint({ isFullPageOnMobile: true })).toBe(false);
+        expect(hasTint({ hasMobileHeader: true })).toBe(false);
+
+        window.glob.device = "desktop";
+        expect(hasTint()).toBe(false);
+
+        window.glob.device = "mobile";
+        setUserAgent("Mozilla/5.0 (Linux; Android 16) Mobile");
+        expect(hasTint()).toBe(false);
+    });
+});
+
 describe("Modal focus", () => {
     it("gives focus back on closing, unless another dialog has taken it meanwhile", () => {
         const before = document.createElement("button");

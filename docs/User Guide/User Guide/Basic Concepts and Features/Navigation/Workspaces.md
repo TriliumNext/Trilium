@@ -14,10 +14,11 @@ So far workspace consists of these features:
 
 ### Configuration
 
+The icon of a workspace is the icon of its note. To change it, click the icon next to the title of the note. Earlier versions of Trilium stored this icon in the label `workspaceIconClass`, which still works if the note has no `iconClass`.
+
 | Label | Description |
 | --- | --- |
 | `workspace` | Marks this note as a workspace, button to enter the workspace is controlled by this |
-| `workspaceIconClass` | defines box icon CSS class which will be used in tab when hoisted to this note, and in the menu of the tab bar's <span class="tn-icon bx bx-plus"></span> button |
 | `workspaceTabBackgroundColor` | CSS color used in the note tab when hoisted to this note, for the workspace's icon in the menu of the tab bar's <span class="tn-icon bx bx-plus"></span> button, and for the <span class="tn-icon bx bx-exit"></span> button that leaves the workspace on a phone; use any CSS color format, e.g. "lightblue" or "#ddd". See [https://www.w3schools.com/cssref/css\_colors.asp](https://www.w3schools.com/cssref/css_colors.asp). |
 | `workspaceCalendarRoot` | Marking a note with this label will define a new per-workspace calendar for <a class="reference-link" href="../../Advanced%20Usage/Advanced%20Showcases/Day%20Notes.md">Day Notes</a>. If there's no such note, the global calendar will be used. |
 | `workspaceTemplate` | This note will appear in the selection of available template when creating new note, but only when hoisted into a workspace containing this template |

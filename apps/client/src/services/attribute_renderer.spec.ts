@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import FAttribute from "../entities/fattribute.js";
 import type { AttributeType } from "../entities/fattribute.js";
 import { buildNote } from "../test/easy-froca";
+import { getPreprocessedData } from "./attribute_clipboard.js";
+import attributeParser from "./attribute_parser.js";
 import attributeRenderer from "./attribute_renderer.js";
 import froca from "./froca.js";
 import ws from "./ws.js";
@@ -105,6 +107,39 @@ describe("formatValue (via label rendering)", () => {
     });
 });
 
+describe("translations", () => {
+    async function rendered(name: string, value: string, isInheritable = false) {
+        const label = attr({ type: "label", name, value, isInheritable });
+        return (await attributeRenderer.renderAttribute(label, true)).text();
+    }
+
+    it("writes the language in front of the value", async () => {
+        expect(await rendered("locale:ro:greeting", "Salut")).toBe("#greeting=<ro>Salut");
+        expect(await rendered("locale:en_GB:greeting", "Good day", true))
+            .toBe('#greeting(inheritable)=<en-GB>"Good day"');
+        expect(await rendered("locale:ro:executeTitle", "Start")).toBe("#executeTitle=<ro>Start");
+    });
+
+    it("keeps the stored name where the parser reads no translation", async () => {
+        expect(await rendered("locale:ro:greeting", "")).toBe("#locale:ro:greeting");
+        expect(await rendered("locale:ro:color", "red")).toBe("#locale:ro:color=red");
+        expect(await rendered("locale:ro:label:status", "x")).toBe("#locale:ro:label:status=x");
+    });
+
+    it("writes any value so that the attribute editor reads it back", async () => {
+        for (const value of [ "b", "b c", "<ro>", "#x", '"', "\\", "a'b\"c`d", "ă", "" ]) {
+            const labels = [
+                attr({ type: "label", name: "a", value: "x" }),
+                attr({ type: "label", name: "locale:en_GB:a", value, isInheritable: true })
+            ];
+            const html = (await attributeRenderer.renderAttributes(labels, true)).html();
+            const parsed = attributeParser.lexAndParse(getPreprocessedData(`<p>${html}</p>`));
+            expect(parsed.map(({ name, value, isInheritable }) => [ name, value, isInheritable ]))
+                .toEqual([ [ "a", "x", false ], [ "locale:en_GB:a", value || undefined, true ] ]);
+        }
+    });
+});
+
 describe("renderAttributes", () => {
     it("joins multiple attributes with a space and stays empty for none", async () => {
         const $container = await attributeRenderer.renderAttributes(
@@ -154,7 +189,8 @@ describe("renderNormalAttributes", () => {
             "#pageAuthor": "Someone",
             "#publishedDate": "2026-01-01",
             "#modifiedDate": "2026-01-02",
-            "#internalBookmark": "x" // auto-link -> excluded
+            "#internalBookmark": "x", // auto-link -> excluded
+            "#locale:ro:greeting": "Salut" // translation -> excluded
         });
         // a definition-style label is also excluded by isDefinition()
         const def = attr({ type: "label", name: "label:foo", value: "promoted" });

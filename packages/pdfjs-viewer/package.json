@@ -1,6 +1,6 @@
 {
   "name": "@triliumnext/pdfjs-viewer",
-  "version": "0.109.0",
+  "version": "0.109.1",
   "private": true,
   "scripts": {
     "build": "tsx scripts/build.ts",

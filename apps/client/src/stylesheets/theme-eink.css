@@ -20,6 +20,7 @@
     --status-bar-border-color: black;
     --inline-code-border-color: black;
     --tooltip-kbd-border: black;
+    --tooltip-border: 1px solid black;
     --help-kbd-shortcut-border: black;
 
     --root-background: white;
@@ -50,11 +51,20 @@
     --glass-background: white;
     --glass-grouped-background: white;
     --glass-card-background: white;
+    --toast-background: white;
+    --toast-text-color: black;
+    --toast-close-button-background: white;
+    --tooltip-background-color: white;
+    --tooltip-foreground-color: black;
+    --tooltip-backdrop-filter: none;
+    --tooltip-kbd-background: white;
+    --tooltip-kbd-color: black;
     --note-tooltip-background-color: white;
     --help-background-color: white;
     --help-kbd-shortcut-background: white;
 
     --active-tab-background-color: white;
+    --badge-background-color: white;
     --new-tab-button-background: white;
     --new-tab-button-hover-background: white;
     --floating-button-background-color: white;
@@ -63,6 +73,7 @@
     --help-card-background: white;
     --promoted-attribute-card-background-color: white;
     --quick-search-background: white;
+    --quick-search-hover-background: white;
     --quick-search-focus-background: white;
     --input-background-color: white;
     --code-block-background-vs-code-light: white;
@@ -93,6 +104,7 @@
     --code-block-expander-color-light: black;
     --launcher-pane-vert-text-color: black;
     --inactive-tab-text-color: black;
+    --badge-text-color: black;
     --new-tab-button-color: black;
     --help-card-heading-color: black;
     --help-kbd-shortcut-color: black;
@@ -122,6 +134,10 @@
     --dropdown-backdrop-filter: none;
     --dropdown-shadow-opacity: 0;
 
+    --task-checkbox-with-state-background: black;
+    --task-checkbox-done-color: black;
+    --task-checkbox-unknown-state-color: #c80000;
+
     --peek-button-arrow-color: black;
     --peek-pane-backdrop-color: transparent;
     --peek-pane-shadow-color: transparent;
@@ -144,7 +160,9 @@ body.eink {
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
     &#trilium-app
-        :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
+        :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar,
+            .tooltip-inner, .ck-tooltip, .cm-tooltip-hover, .cm-tooltip-lint, .float-tooltip-kap,
+            .geo-hover-name .maplibregl-popup-content, .toast) {
         box-shadow: var(--eink-hard-shadow) !important;
     }
 
@@ -196,10 +214,22 @@ body.eink {
         &:not(.electron) > .setup-outer-wrapper {
             background: white;
 
+            @media (min-width: 700px) {
+                background:
+                    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg y='100%25' overflow='visible'%3E%3Cg id='c' fill='none' stroke-width='4'%3E%3Cpath stroke='%23c81e1e' d='M-20-90C81-113 55-31 130 20M-20-142C119-178 81-50 192 20M-20-194C157-243 107-68 254 20M-20-246C196-308 133-86 316 20'/%3E%3Cpath stroke='%23c75a00' d='M-20-298C234-373 159-104 378 20M-20-350C273-438 185-122 440 20M-20-402C311-503 211-141 502 20M-20-454C350-568 237-159 564 20'/%3E%3Cpath stroke='%232f7d12' d='M-20-506C388-633 263-177 626 20M-20-558C427-698 289-195 688 20M-20-610C465-763 315-214 750 20M-20-662C503-828 341-232 812 20'/%3E%3C/g%3E%3C/svg%3E%3Csvg x='100%25' overflow='visible'%3E%3Cuse href='%23c' transform='rotate(180)'/%3E%3C/svg%3E%3C/svg%3E") center / 100% 100%
+                    white;
+            }
+
             .setup-container {
                 @media (min-width: 700px) {
-                    border: 1px solid black;
+                    border: 2px solid black;
                 }
+            }
+        }
+
+        &#trilium-app:not(.electron) > .setup-outer-wrapper > .setup-container {
+            @media (min-width: 700px) {
+                box-shadow: 3px 3px 0 #777 !important;
             }
         }
 
@@ -208,11 +238,80 @@ body.eink {
             --switch-on-track-background: black;
             --switch-off-thumb-background: black;
             --switch-on-thumb-background: white;
+        }
+    }
 
-            .switch-button {
-                outline: 1px solid black;
-                outline-offset: -1px;
+    .switch-widget .switch-button,
+    .ck.ck-switchbutton .ck-button__toggle {
+        outline: 1px solid black;
+        outline-offset: -1px;
+    }
+
+    .switch-widget .switch-button.disabled {
+        --switch-off-thumb-background: #777;
+        --switch-on-track-background: #777;
+        outline: 1px dashed #777;
+    }
+
+    .tn-progress-bar {
+        height: 10px;
+        border: 1px solid black;
+        border-radius: 5px;
+        background-color: white;
+    }
+
+    [data-trilium-task-state] {
+        --task-state-adjusted-color: hsl(var(--task-state-hue), 90%, 30%);
+    }
+
+    .tn-task-checkbox,
+    .ck-content.ck-content ul.todo-list li .todo-list__label input[type="checkbox"] {
+        &::before {
+            box-sizing: border-box;
+            border: 2px solid var(--_task-checkbox-background, black);
+            background: white !important;
+        }
+
+        &::after {
+            color: var(--_task-checkbox-background, black);
+            transform: scale(.8);
+        }
+
+        &:checked,
+        &[data-trilium-task-state="done"] {
+            &::before {
+                background: var(--_task-checkbox-background, black) !important;
             }
+
+            &::after {
+                color: white;
+                transform: scale(1.1);
+            }
+        }
+    }
+
+    .task-item .task-state-checkbox:enabled {
+        --_checkbox-size: 22px;
+        --task-state-area-background: transparent;
+    }
+
+    .use-note-color:is(.task-priority-icon, .task-group-overdue, .overdue) {
+        --custom-color: hsl(var(--custom-color-hue), 100%, 33%);
+    }
+
+    .tasks-view {
+        .tn-icon.task-priority-icon:not(.task-priority-none)::before {
+            scale: 1;
+        }
+
+        .overdue .task-due-date-badge {
+            font-weight: 700;
+        }
+
+        .ext-badge .tn-icon,
+        .task-due-date.done,
+        .task-reminder.past {
+            opacity: 1;
         }
     }
 
@@ -251,6 +350,105 @@ body.eink {
 
     .peek-pane-button {
         border-inline: 1px solid black;
+    }
+
+    &.layout-vertical #left-pane-host:not(.peek),
+    #launcher-pane.vertical ~ #mobile-sidebar-wrapper:not(.peek) {
+        border-inline-start: 1px solid black;
+    }
+
+    #rest-pane > .classic-toolbar-widget,
+    &.desktop .popup-editor-dialog .classic-toolbar-widget {
+        border-bottom: 1px solid black;
+    }
+
+    #rest-pane > .classic-toolbar-widget {
+        margin-bottom: 0;
+    }
+
+    &.layout-vertical:not(.zen) {
+        #left-pane-host + .gutter,
+        .mobile-sidebar-gutter {
+            background: none !important;
+        }
+
+        .left-pane-peek-button {
+            border-inline-end: 0;
+        }
+
+        #rest-pane > .classic-toolbar-widget,
+        #center-pane .note-split:not(.visible ~ .visible),
+        &.tablet #detail-container,
+        .status-bar :is(.bottom-panel-title-bar, .bottom-panel-content) {
+            border-inline-start: 1px solid black;
+        }
+
+        #rest-pane > .classic-toolbar-widget:first-child,
+        #rest-pane > .classic-toolbar-widget:first-child ~ #vertical-main-container {
+            --note-split-top-border-radius: 0;
+        }
+
+        .tablet.horizontal-layout #detail-container {
+            --center-pane-border-radius: 0;
+        }
+
+        :is(#rest-pane, #mobile-rest-pane) > .tab-row-container {
+            --tab-row-line-direction: to right;
+
+            background:
+                linear-gradient(var(--tab-row-line-direction),
+                    transparent var(--center-pane-border-radius),
+                    black var(--center-pane-border-radius)) bottom / 100% 1px no-repeat,
+                white !important;
+
+            &:dir(rtl) {
+                --tab-row-line-direction: to left;
+            }
+
+            &::after {
+                content: "";
+                position: absolute;
+                top: calc(100% - 1px);
+                inset-inline-start: 0;
+                width: var(--center-pane-border-radius);
+                height: var(--center-pane-border-radius);
+                border: solid black;
+                border-width: 1px 0 0;
+                border-inline-start-width: 1px;
+                border-start-start-radius: var(--center-pane-border-radius);
+                pointer-events: none;
+                z-index: 1;
+            }
+        }
+    }
+
+    .quick-search:not(:focus-within) .quick-search-box {
+        border: 1px solid black;
+        padding: 1px;
+    }
+
+    .cm-editor .cm-placeholder,
+    .quick-search .search-string .search-string-placeholder {
+        opacity: 1;
+        color: #333;
+    }
+
+    .llm-chat-message-user {
+        border: 1px solid black;
+    }
+
+    :is(.llm-chat-tool-call-detail, .llm-chat-tool-call-attachment-title, .llm-chat-tool-call-count,
+        .llm-chat-tool-call-result-count, .llm-chat-tool-call-approval-badge,
+        .llm-chat-tool-call-error-badge, .llm-chat-tool-call-old-title,
+        .llm-chat-tool-call-deleted-title, .llm-chat-model-icon, .llm-chat-no-provider-icon) {
+        opacity: 1;
+    }
+
+    .badge,
+    .tn-chip,
+    .tn-card-heading-count,
+    .record-meeting-launcher .record-meeting-beta-badge {
+        border: 1px solid black;
     }
 
     .note-badges .save-status-badge {
@@ -314,6 +512,20 @@ body.eink {
         border-inline-start: 1px solid black;
     }
 
+    #mobile-rest-container > #right-pane-host:not(.peek) > #right-pane {
+        border-inline-start: 1px solid black;
+    }
+
+    .chat-message-list {
+        mask-image: none;
+    }
+
+    &#trilium-app .chat-scroll-to-bottom.icon-action {
+        outline: 1px solid black;
+        background-color: white;
+        opacity: 1;
+    }
+
     .tn-overlay-control-group,
     .tn-overlay-toolbar {
         border: 1px solid black;
@@ -369,6 +581,72 @@ body.eink {
         border: 1px dashed #777;
     }
 
+    select:not(.input-group *),
+    .select-button.dropdown-toggle.btn:not(.status-bar *) {
+        border: 1px solid black;
+
+        &:disabled {
+            border: 1px dashed #777;
+        }
+    }
+
+    .composer-card .composer-submit.disabled {
+        border: 1px dashed #777 !important;
+    }
+
+    .modal-content {
+        border-width: 2px;
+    }
+
+    :is(.cm-tooltip-host, .search-string-editor .cm-editor)
+        .cm-tooltip:is(.cm-tooltip-hover, .cm-tooltip-lint),
+    .ck.ck.ck-balloon-panel.ck-tooltip,
+    .note-map-container .float-tooltip-kap,
+    .geo-map-container .geo-hover-name .maplibregl-popup-content {
+        border: 1px solid black;
+    }
+
+    .tooltip.note-tooltip {
+        --tooltip-background-color: white;
+        --tooltip-border: none;
+
+        .open-popup-button {
+            border: 1px solid black;
+        }
+    }
+
+    .geo-map-container.dark {
+        --geo-map-panel-border-color: black;
+    }
+
+    #toast-container .toast {
+        border: 2px solid black;
+
+        :is(.tn-icon, .toast-notes-heading, .note-path, .note-link-suffix) {
+            opacity: 1;
+        }
+
+        .toast-progress {
+            height: 6px;
+        }
+
+        .toast-buttons {
+            padding-bottom: 16px;
+        }
+
+        .toast-buttons .btn {
+            border: 1px solid black;
+        }
+    }
+
+    .promoted-attribute-cell {
+        border: 1px solid black;
+
+        :is(.input-group, textarea, input:not([type="checkbox"], [type="color"])) {
+            border: 0;
+        }
+    }
+
     &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
         padding-inline: 0 !important;
 
@@ -378,7 +656,7 @@ body.eink {
         }
 
         .dropdown-divider {
-            visibility: visible;
+            visibility: inherit;
 
             &::after {
                 inset-inline: 0;
@@ -388,6 +666,10 @@ body.eink {
         .tn-menu-actions,
         .form-list-row {
             padding-inline: var(--menu-padding-size);
+        }
+
+        .tn-menu-filter {
+            padding-inline: calc(2 * var(--tn-popup-padding));
         }
     }
 
@@ -399,5 +681,83 @@ body.eink {
     &.mobile .tn-menu-actions.tn-menu-actions-cards > .tn-menu-action {
         border: 1px solid black;
         border-radius: 6px;
+    }
+
+    .ck-content :is(h1, h2, h3, h4, h5, h6):where(:not(.excalidraw *)),
+    .login-page h1,
+    .about-dialog h2 {
+        font-weight: 400;
+    }
+
+    /* Onyx's guide for Boox apps sets 14sp as the smallest text. */
+    &#trilium-app :is(
+        #right-pane .card-header-title,
+        .title-details,
+        .breadcrumb,
+        .status-bar .actions-row .btn,
+        .ck.ck-heading-dropdown > .ck-button .ck-button__label,
+        .code-language-badge,
+        .notification-bell-count,
+        .badge-hoisted,
+        .read-only-badge,
+        .shortcut-hint-button-key,
+        .shortcut-hint-button > kbd,
+        .tn-menu-action-title,
+        .dropdown-header,
+        .left-container > .dropdown > .select-button,
+        .mobile-navigator-children-label,
+        .note-suggestion-path,
+        .jump-to-note-preview-path,
+        small > .note-path,
+        .tn-card-heading,
+        .tn-card-option-description,
+        .directory-location-label,
+        .etapi-description,
+        .property-sheet dl,
+        .build-info,
+        .note-detail-editable-text-editor kbd,
+        .note-detail-readonly-text-content kbd
+    ) {
+        font-size: max(14px, .85em);
+    }
+
+    .tn-menu-actions > .tn-menu-action > .tn-menu-action-title {
+        white-space: normal;
+        text-align: center;
+        text-wrap: balance;
+    }
+
+    --code-language-badge-height: 23px;
+
+    .notification-bell-count {
+        border-radius: 10px;
+        min-width: 20px;
+        height: 20px;
+    }
+}
+
+/*
+ * The text boxes and input groups of theme-next/forms.css, at the specificity they have there, so
+ * that a field without a box of its own keeps the `border: none` of its component.
+ */
+:where(body.eink) {
+    input:not([type]):where(:not(.input-group *)),
+    input:is([type="text"], [type="number"], [type="password"], [type="url"], [type="email"],
+        [type="tel"], [type="date"], [type="time"], [type="datetime-local"]
+    ):where(:not(.input-group *)),
+    input.ck.ck.ck-input-text:where(:not(.ck-input-color *)),
+    input.ck.ck.ck-input-number,
+    textarea:where(:not(.input-group *)),
+    textarea.ck.ck.ck-textarea,
+    .ck.ck.ck-math-input > .ck-mathlive-container,
+    .tn-input-field:where(:not(.input-group *)),
+    .input-group,
+    .ck.ck.ck-input-color {
+        border: 1px solid black;
+    }
+
+    :is(input, textarea):disabled:not(.input-group *) {
+        border-style: dashed;
+        border-color: #777;
     }
 }

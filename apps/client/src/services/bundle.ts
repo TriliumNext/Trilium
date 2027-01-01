@@ -1,4 +1,5 @@
 import { ScriptParams } from "@triliumnext/commons";
+import type { ScriptTranslationFiles } from "@triliumnext/commons/src/lib/script_translations.js";
 import { h, VNode } from "preact";
 
 import FNote from "../entities/fnote.js";
@@ -19,6 +20,8 @@ export interface Bundle {
     html: string;
     noteId: string;
     allNoteIds: string[];
+    /** The translation files that the script names, by note ID and name. */
+    translations?: ScriptTranslationFiles;
 }
 
 type LegacyWidget = (BasicWidget | RightPanelWidget) & {
@@ -51,7 +54,7 @@ export async function executeBundleWithoutErrorHandling(
     params?: ScriptApiParams
 ) {
     const apiContext = await ScriptContext(
-        bundle.noteId, bundle.allNoteIds, originEntity, $container, params);
+        bundle.noteId, bundle.allNoteIds, originEntity, $container, params, bundle.translations);
     return await new Function(
         `"use strict"; const apiContext = this; return (async function() { ${bundle.script}\r\n})();`
     ).call(apiContext);

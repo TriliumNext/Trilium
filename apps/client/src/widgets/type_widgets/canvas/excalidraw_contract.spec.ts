@@ -86,6 +86,15 @@ describe("Excalidraw contract of the canvas drawing", () => {
         expect(missing).toEqual([]);
     });
 
+    it("opens the pickers of the properties from triggers with `aria-expanded`", () => {
+        const source = readBundle(developmentDir, [ ".js" ]);
+        for (const name of [ "ColorPickerTrigger", "FontPickerTrigger" ]) {
+            expect(source).toMatch(new RegExp(`${name} = [^;]*?;?[^;]*?Popover\\d*\\.Trigger`));
+        }
+        const popover = createRequire(entry).resolve("@radix-ui/react-popover");
+        expect(readFileSync(popover, "utf8")).toContain('"aria-expanded": context.open');
+    });
+
     it("renders the footer buttons of the phone layout that `CanvasDrawingRail` finds", () => {
         const source = readBundle(developmentDir, [ ".js" ]).replace(/\s+/g, "");
         const menu = source.split("varMobileMenu=(")[1]?.split("//components/")[0] ?? "";
@@ -162,6 +171,25 @@ describe("Excalidraw contract of the canvas drawing", () => {
 
         expect(source).toContain(`varDEFAULT_SIDEBAR={name:"${DEFAULT_SIDEBAR}"`);
         expect(source).toContain(`varCANVAS_SEARCH_TAB="${SEARCH_TAB}";`);
+    });
+
+    it("updates the library of an editor from its own items, as `LibraryFiles` does", () => {
+        for (const dir of [ developmentDir, productionDir ]) {
+            const source = readBundle(dir, [ ".js" ]).replace(/\s+/g, "");
+            // `updateLibrary()` gives the items of the editor to a function, keeps the IDs of the
+            // items that it returns, and reports the result.
+            expect(source).toMatch(/\?(\w+)\(this\.currLibraryItems\):\1[;),]/);
+            expect(source).toMatch(/id:(\w+)\.id\|\|\w+\(\),status:\1\.status\|\|/);
+            expect(source).toContain("this.app.props.onLibraryChange?.(");
+            // The library counts the selected items and marks them, until its tab unmounts.
+            const names = [ "library-actions-counter", "library-unit__checkbox", "is-checked" ];
+            for (const name of names) {
+                expect(source).toContain(`"${name}"`);
+            }
+            // Imported items come before those of the library.
+            expect(source).toMatch(
+                /\((\w+),(\w+)\).{0,5}?(\w+)\.push\(\2\);\}*return\[\.{3}\3,\.{3}\1\]/);
+        }
     });
 
     it("shows the keystrokes that Excalidraw binds to the commands of the menu", () => {

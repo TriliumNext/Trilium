@@ -32,6 +32,39 @@ In the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/
 *   If the string contains quotes (regardless of whether it has spaces), then the text must be quoted with apostrophes instead: `#myLabel='Hello "world"'`.
 *   To create an inheritable label called `myLabel`, simply write `#myLabel(inheritable)` for no value or `#myLabel(inheritable)=value` if there is a value.
 
+## Translations
+
+The value of a label can have a translation for each language in which Trilium can be displayed. This is meant for texts that a script shows. For more information, see <a class="reference-link" href="../../Scripting/Translations%20in%20scripts.md">Translations in scripts</a>.
+
+A translation can be added in two ways:
+
+*   In the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Attributes%20tab.md">Attributes tab</a>, right-click the label, select _Add translation_ and then the language. Type the translation in the new row and press <kbd>Enter</kbd>.
+*   In the list of attributes of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Status%20bar.md">Status bar</a>, type the label again, with the code of the language in front of the value: `#greeting="Hello" #greeting=<ro>"Salut"`.
+
+The label without a language is the default. Trilium uses it for all the languages without a translation, so a translation has no effect if the default is missing or empty.
+
+Most of the [predefined labels](#predefined-labels) are settings, so they cannot be translated. The exceptions are `executeTitle`, `executeDescription` and `snippetDescription`.
+
+> [!NOTE]
+> Sorting, <a class="reference-link" href="../../Collections.md">Collections</a>, <a class="reference-link" href="Promoted%20Attributes.md">Promoted Attributes</a>, [title templates](../Default%20Note%20Title.md) and [shared pages](../Sharing.md) always use the default, so they are the same in every language. In a <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a>, `#greeting=Hello` also refers to the default. On a shared page, only the script of a <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a> uses the translations, in the language in which Trilium is displayed.
+
+### Language codes
+
+The code of a language usually has two letters, such as `de` for German or `ro` for Romanian. These are the codes of the languages with more than one variant:
+
+| Language | Code | Name of the translation |
+| --- | --- | --- |
+| English (United States) | `en` | `locale:en:greeting` |
+| English (United Kingdom) | `en-GB` | `locale:en_GB:greeting` |
+| Portuguese (Portugal) | `pt` | `locale:pt:greeting` |
+| Portuguese (Brazil) | `pt_br` | `locale:pt_br:greeting` |
+| Chinese (simplified) | `cn` | `locale:cn:greeting` |
+| Chinese (traditional) | `tw` | `locale:tw:greeting` |
+
+If there is no translation for British English, Trilium uses the one for `en`. In the same way, it uses the one for `pt` if there is none for Brazilian Portuguese.
+
+Trilium saves each translation as a separate label, whose name is in the last column. Use this name to search for a translation, for example with `#locale:ro:greeting=Salut`, or to change it in a script.
+
 ## Predefined labels
 
 This is a list of labels that Trilium natively supports.
@@ -54,7 +87,7 @@ This is a list of labels that Trilium natively supports.
 | `autoReadOnlyDisabled` | Disables automatic [read-only mode](../../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) for the given note. |
 | `appCss` | Marks CSS notes which are loaded into the Trilium application and can thus be used to modify Trilium's looks. See <a class="reference-link" href="../../Theme%20development/Custom%20app-wide%20CSS.md">Custom app-wide CSS</a> for more info. |
 | `appTheme` | Marks CSS notes which are full Trilium themes and are thus available in Trilium options. See <a class="reference-link" href="../../Theme%20development">Theme development</a> for more information. |
-| `appThemeBase` | Set to `next`, `next-light`, or `next-dark` to use the corresponding TriliumNext theme (auto, light or dark) as the base for a custom theme, instead of the legacy one. See <a class="reference-link" href="../../Theme%20development/Customize%20the%20Next%20theme.md">Customize the Next theme</a> for more information. |
+| `appThemeBase` | Set to `next`, `next-light`, or `next-dark` to use the corresponding TriliumNext theme (auto, light or dark) as the base for a custom theme, instead of the legacy one, which is deprecated. See <a class="reference-link" href="../../Theme%20development/Customize%20the%20Next%20theme.md">Customize the Next theme</a> for more information. |
 | `customFont` | Marks a font as selectable in the Options → Appearance font selection. See <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Themes/Personalizing%20the%20font.md">Personalizing the font</a>. |
 | `cssClass` | Value of this label is then added as CSS class to the node representing given note in the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. This can be useful for advanced theming. Can be used in template notes. |
 | `iconClass` | value of this label is added as a CSS class to the icon on the tree which can help visually distinguish the notes in the tree. Example might be bx bx-home - icons are taken from boxicons. Can be used in template notes. |
@@ -78,7 +111,8 @@ This is a list of labels that Trilium natively supports.
 | `keyboardShortcut` | Defines a keyboard shortcut which will immediately jump to this note. Example: 'ctrl+alt+e'. Requires frontend reload for the change to take effect. |
 | `keepCurrentHoisting` | Opening this link won't change hoisting even if the note is not displayable in the current hoisted subtree. |
 | `executeButton` | Title of the button which will execute the current code note |
-| `executeDescription` | Longer description of the current code note displayed together with the execute button |
+| `executeTitle` | Title of the same button, displayed instead of the value of `executeButton`. Unlike `executeButton`, it can be [translated](#translations). |
+| `executeDescription` | Longer description of the current code note displayed together with the execute button. It can be [translated](#translations). |
 | `excludeFromNoteMap` | Notes with this label will be hidden from the <a class="reference-link" href="../../Note%20Types/Note%20Map.md">Note Map</a>. |
 | `excludeFromLlm` | Hides this note from the AI chat and the MCP server. Make it inheritable to hide the notes below it as well. See <a class="reference-link" href="../../AI/Privacy.md">Privacy</a>. |
 | `newNotesOnTop` | New notes will be created at the top of the parent note, not on the bottom. |

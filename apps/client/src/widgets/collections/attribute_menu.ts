@@ -102,7 +102,7 @@ export function buildAttributeMenuItems<T>({
  * move that ends with them agreeing.
  */
 function buildBooleanItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const state = shared(notes, (note) => note.getLabelValue(attribute.name) === TRUE);
+    const state = shared(notes, (note) => note.getLabel(attribute.name)?.value === TRUE);
     const isSet = state.agreed && state.value;
 
     return {
@@ -122,7 +122,7 @@ function buildBooleanItem<T>(notes: FNote[], attribute: PromotedAttribute): Menu
 function buildSelectItem<T>(
     notes: FNote[], attribute: PromotedAttribute, options: string[]
 ): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return {
         ...attributeEntry<T>(attribute),
@@ -145,7 +145,7 @@ function buildSelectItem<T>(
  * items hold, and nothing where they disagree. A pick writes the date.
  */
 function buildDateItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return buildPickerItem<T>(notes, attribute, current, () => DatePicker({
         value: current.agreed ? current.value || undefined : undefined,
@@ -156,7 +156,7 @@ function buildDateItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCom
 
 /** A `datetime`, with Not set and then a {@link DateTimeMenuPicker} in a submenu. */
 function buildDateTimeItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return buildPickerItem<T>(notes, attribute, current, () => DateTimeMenuPicker({
         value: current.agreed ? current.value : null,
@@ -166,7 +166,7 @@ function buildDateTimeItem<T>(notes: FNote[], attribute: PromotedAttribute): Men
 
 /** A `time`, with Not set and then a {@link TimeMenuPicker} in a submenu. */
 function buildTimeItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCommandItem<T> {
-    const current = shared(notes, (note) => note.getLabelValue(attribute.name));
+    const current = shared(notes, (note) => note.getLabel(attribute.name)?.value ?? null);
 
     return buildPickerItem<T>(notes, attribute, current, () => TimeMenuPicker({
         value: current.agreed ? current.value : null,

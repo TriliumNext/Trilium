@@ -53,5 +53,13 @@
 
     .date-picker {
         font-size: var(--reminder-dates-calendar-font-size);
+
+        &.calendar-has-time {
+            padding-inline: 0;
+
+            .calendar-with-time {
+                column-gap: 3em;
+            }
+        }
     }
 }

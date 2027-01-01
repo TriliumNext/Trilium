@@ -20,10 +20,14 @@ export interface BlockReferenceLabel {
     isHeading: boolean;
 }
 
+/** Labels a reference to `block`, a `block` link parameter. */
+export type BlockLabelReader = (block: string) => BlockReferenceLabel;
+
 interface CachedContent {
-    blobId: string;
-    content: Document | null;
-    loaded: Promise<Document | null>;
+    /** What the blocks are read from, as {@link getBlockSource} names it. */
+    source: string;
+    readLabel: BlockLabelReader | null;
+    loaded: Promise<BlockLabelReader | null>;
 }
 
 const cache = new Map<string, CachedContent>();
@@ -33,18 +37,18 @@ const cache = new Map<string, CachedContent>();
  * content of the note cannot be read.
  */
 export async function loadBlockReferenceLabel(note: FNote, block: string) {
-    const content = await loadContent(note);
-    return content ? getBlockReferenceLabel(content, block) : null;
+    const readLabel = await loadContent(note);
+    return readLabel ? readLabel(block) : null;
 }
 
 /** The label of {@link loadBlockReferenceLabel}, if the content of `note` is loaded already. */
 export function getCachedBlockReferenceLabel(note: FNote, block: string) {
     const cached = cache.get(note.noteId);
-    if (cached?.blobId !== note.blobId || !cached.content) {
+    if (cached?.source !== getBlockSource(note) || !cached.readLabel) {
         return null;
     }
 
-    return getBlockReferenceLabel(cached.content, block);
+    return cached.readLabel(block);
 }
 
 /** A short text of the blocks from `start` to `end`. */
@@ -63,7 +67,33 @@ export function getBlockExcerpt(start: Element, end: Element) {
  * as the content of an editor.
  */
 export function getBlockReferenceLabel(root: ParentNode, block: string): BlockReferenceLabel {
-    const blocks = findBlocks(root, block);
+    const blocks = getBlocks(root);
+    return createLabel(findBlocks(blocks, block, (id) =>
+        blocks.findIndex((element) => element.getAttribute(BLOCK_ID_ATTRIBUTE) === id)));
+}
+
+/**
+ * Returns a {@link getBlockReferenceLabel} for many references to the blocks under `root`. It
+ * looks for the blocks once and reads each label once, so the blocks must not change while it is
+ * used.
+ */
+export function createBlockLabelReader(root: ParentNode): BlockLabelReader {
+    const blocks = getBlocks(root);
+    // A reference points at the first of several blocks with the same id, which is added last.
+    const positions = new Map(blocks.map((element, position) => (
+        [ element.getAttribute(BLOCK_ID_ATTRIBUTE), position ] as const
+    )).reverse());
+    const labels = new Map<string, BlockReferenceLabel>();
+
+    return (block) => {
+        const label = labels.get(block)
+            ?? createLabel(findBlocks(blocks, block, (id) => positions.get(id) ?? -1));
+        labels.set(block, label);
+        return label;
+    };
+}
+
+function createLabel(blocks: [ Element, Element ] | null): BlockReferenceLabel {
     if (!blocks) {
         return { text: t("block_reference.broken"), isBroken: true, isHeading: false };
     }
@@ -77,20 +107,24 @@ export function getBlockReferenceLabel(root: ParentNode, block: string): BlockRe
     return { text: getBlockExcerpt(start, end), isBroken: false, isHeading: false };
 }
 
+/** The blocks with an id under `root`. A selector finds them without a walk through every node. */
+function getBlocks(root: ParentNode) {
+    return [ ...root.querySelectorAll(`[${BLOCK_ID_ATTRIBUTE}]`) ];
+}
+
 /**
- * The first and the last block that `block` points at under `root`, in document order, as
- * `resolveBlockReference()` finds them. A selector reaches the blocks with an id without a walk
- * through every node.
+ * The first and the last block that `block` points at, in document order, as
+ * `resolveBlockReference()` finds them. `indexOf` returns where the block with an id is in
+ * `blocks`, or -1.
  */
-function findBlocks(root: ParentNode, block: string): [ Element, Element ] | null {
+function findBlocks(
+    blocks: Element[], block: string, indexOf: (id: string) => number
+): [ Element, Element ] | null {
     const range = parseBlockRange(block);
     if (!range) {
         return null;
     }
 
-    const blocks = [ ...root.querySelectorAll(`[${BLOCK_ID_ATTRIBUTE}]`) ];
-    const indexOf = (id: string) =>
-        blocks.findIndex((element) => element.getAttribute(BLOCK_ID_ATTRIBUTE) === id);
     const start = indexOf(range.startId);
     const end = indexOf(range.endId);
     if (start < 0 || end < 0) {
@@ -100,28 +134,43 @@ function findBlocks(root: ParentNode, block: string): [ Element, Element ] | nul
     return [ blocks[Math.min(start, end)], blocks[Math.max(start, end)] ];
 }
 
-function loadContent(note: FNote) {
+/**
+ * What the blocks of `note` are read from: the format and the content. `null` if the note has no
+ * blocks, or its content is protected.
+ */
+export function getBlockSource(note: FNote) {
     const isMarkdown = note.isMarkdown();
     if ((note.type !== "text" && !isMarkdown) || !note.isContentAvailable()) {
+        return null;
+    }
+
+    return `${isMarkdown ? "Markdown" : "HTML"} ${note.blobId}`;
+}
+
+function loadContent(note: FNote) {
+    const source = getBlockSource(note);
+    if (!source) {
         return Promise.resolve(null);
     }
 
     const cached = cache.get(note.noteId);
-    if (cached?.blobId === note.blobId) {
+    if (cached?.source === source) {
         return cached.loaded;
     }
 
+    const isMarkdown = note.isMarkdown();
     const entry: CachedContent = {
-        blobId: note.blobId,
-        content: null,
+        source,
+        readLabel: null,
         loaded: Promise.resolve(null)
     };
     entry.loaded = note.getBlob()
         .then(async (blob) => {
             const content = blob?.content ?? "";
             const html = isMarkdown ? await renderMarkdown(content) : content;
-            entry.content = new DOMParser().parseFromString(html, "text/html");
-            return entry.content;
+            entry.readLabel = createBlockLabelReader(
+                new DOMParser().parseFromString(html, "text/html"));
+            return entry.readLabel;
         })
         .catch(() => {
             if (cache.get(note.noteId) === entry) {

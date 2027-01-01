@@ -205,7 +205,7 @@ export function buildVisibleScriptBundle(note: BNote, isVisible: IsVisibleNote) 
 
     let bundle;
     try {
-        bundle = scriptService.getScriptBundleForFrontend(note);
+        bundle = scriptService.getScriptBundleForFrontend(note, undefined, undefined, isVisible);
     } catch {
         // A protected module cannot be read.
         return undefined;

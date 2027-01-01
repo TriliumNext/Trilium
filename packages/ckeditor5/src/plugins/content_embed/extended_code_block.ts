@@ -64,7 +64,7 @@ export default class ExtendedCodeBlock extends Plugin {
 
         // Fires for the language of an inserted block too, with no old value.
         editor.editing.downcastDispatcher.on<DowncastAttributeEvent<ModelElement>>(
-            "attribute:language:contentEmbed",
+            "attribute:sourceLanguage:contentEmbed",
             (_evt, data) => {
                 const { attributeNewValue: language, attributeOldValue: oldLanguage } = data;
                 if (language === MIME_TYPE_AUTO) {
@@ -95,11 +95,11 @@ export default class ExtendedCodeBlock extends Plugin {
         const root = codeBlock.root;
         if (editor.state === "destroyed" || !root.is("rootElement")
             || root.rootName === "$graveyard"
-            || codeBlock.getAttribute("language") !== MIME_TYPE_AUTO) {
+            || codeBlock.getAttribute("sourceLanguage") !== MIME_TYPE_AUTO) {
             return;
         }
         editor.model.enqueueChange({ isUndoable: false }, (writer) => {
-            writer.setAttribute("language", language, codeBlock);
+            writer.setAttribute("sourceLanguage", language, codeBlock);
         });
     }
 }
@@ -129,7 +129,7 @@ class ExtendedCodeBlockCommand extends CodeBlockCommand {
         model.change((writer) => {
             const codeBlocks = getSiblingRuns(blocks).map((run) => {
                 const codeBlock = writer.createElement("contentEmbed", {
-                    language,
+                    sourceLanguage: language,
                     source: isFence ? "" : run.map((block) => getCode(editor, block)).join("\n"),
                     boxSize: "full",
                     hideTitle: true,

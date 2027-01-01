@@ -26,6 +26,20 @@ vi.mock("../../services/i18n.js", () => ({
     t: (key: string) => key
 }));
 
+// In the production bundle, `NoteTypeSwitcher.tsx` can be evaluated before `note_types.ts`, so the
+// constant stays undefined until the imports of this file finish.
+const imports = vi.hoisted(() => ({ done: false }));
+vi.mock("../../services/note_types.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../services/note_types.js")>();
+    return {
+        ...actual,
+        get MARKDOWN_NOTE_TYPE_MIME() {
+            return imports.done ? actual.MARKDOWN_NOTE_TYPE_MIME : undefined;
+        }
+    };
+});
+imports.done = true;
+
 let container: HTMLDivElement | undefined;
 
 afterEach(() => {

@@ -10,7 +10,7 @@ import { openDialog } from "../../services/dialog";
 import { t } from "../../services/i18n";
 import { RENDER_SCOPE_CLASS } from "../../services/render_css_scope";
 import { onSystemBack } from "../../services/system_back";
-import { isMobile, openInAppHelpFromUrl, STACKED_TREE_LAYOUT } from "../../services/utils";
+import { isIOS, isMobile, openInAppHelpFromUrl, STACKED_TREE_LAYOUT } from "../../services/utils";
 import ActionButton from "./ActionButton";
 import { useMediaQuery, useSyncedRef } from "./hooks/dom";
 import { setBootstrapModal, suspendModalFocusTraps } from "./modal_focustrap";
@@ -466,6 +466,8 @@ export default function Modal({
                     </ModalMain>
                 </div>
             </div></ContainerVisibilityContext.Provider>}
+            {show && !isFullPageOnMobile && !hasMobileHeader && isMobile() && isIOS()
+                && <div className="modal-status-bar-tint" />}
         </div>
     );
     return portal ? createPortal(dialog, document.body) : dialog;

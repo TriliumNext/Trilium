@@ -1,7 +1,7 @@
 import type { Locale } from "@triliumnext/commons";
 import { useMemo } from "preact/hooks";
 
-import { getAvailableLocales, t } from "../../../services/i18n";
+import { getAvailableLocales, getDisplayLocales, t } from "../../../services/i18n";
 import { isElectron } from "../../../services/utils";
 import { Card, OptionCardSection } from "../../react/Card";
 import FormSelect from "../../react/FormSelect";
@@ -43,11 +43,7 @@ function LocalizationOptions() {
     const { uiLocales, formattingLocales: contentLocales, writingLocales } = useMemo<{ uiLocales: Locale[], formattingLocales: Locale[], writingLocales: Locale[] }>(() => {
         const allLocales = getAvailableLocales();
         return {
-            uiLocales: allLocales.filter(locale => {
-                if (locale.contentOnly) return false;
-                if (locale.devOnly && !glob.isDev) return false;
-                return true;
-            }),
+            uiLocales: getDisplayLocales(),
             // Anything a note can be written in, so unlike the formatting list this keeps the
             // content-only right-to-left locales.
             writingLocales: allLocales.filter(locale => !locale.devOnly || glob.isDev),

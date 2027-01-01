@@ -72,7 +72,13 @@ export class Mutex {
     }
 }
 
-/** The text without its diacritics. */
+/**
+ * The marks that a search ignores. `Diacritic` leaves out the Arabic hamza, madda and small alef,
+ * which NFD splits from their letter (`أ` is `ا` and a hamza), and which many people do not type.
+ */
+export const DIACRITICS = /[\p{Diacritic}\u{653}-\u{65f}\u{670}]/gu;
+
+/** The text without its diacritics, and with the Turkish dotless `ı`, which has none, as `i`. */
 export function removeDiacritic(str: string) {
     if (!str) {
         return "";
@@ -80,7 +86,7 @@ export function removeDiacritic(str: string) {
     str = str.toString();
     // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
     // so `normalizePreservingLength()` keeps the same characters it does one at a time.
-    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
+    return str.normalize("NFD").replace(DIACRITICS, "").replace(/ı/g, "i").normalize("NFC");
 }
 
 /** The text without its diacritics, in lower case, as a search compares it. */

@@ -125,7 +125,7 @@ function getRecentlyChangedNoteIds(req: Request<{ ancestorNoteId: string }, { li
     }
 
     const noteIds: string[] = [];
-    // Walks `IDX_notes_isDeleted_utcDateModified` and stops once the list is full.
+    // Walks `IDX_notes_utcDateModified` and stops once the list is full.
     const rows = getSql().iterateRows<{ noteId: string }>(`
         SELECT noteId FROM notes WHERE isDeleted = 0 ORDER BY utcDateModified DESC`);
 

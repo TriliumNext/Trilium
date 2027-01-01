@@ -2,14 +2,12 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
-const setupLeftPaneResizer = vi.hoisted(() => vi.fn());
 const focusTree = vi.hoisted(() => vi.fn());
 /** What the stub tree's `firstRender` returns; `renderTree()` settles it. */
 const treeRender = vi.hoisted(() => {
     const state = { firstRender: Promise.resolve(), renderTree: () => {} };
     return state;
 });
-vi.mock("../../services/resizer", () => ({ default: { setupLeftPaneResizer } }));
 vi.mock("../note_tree", async () => {
     const { default: NoteContextAwareWidget } = await import("../note_context_aware_widget");
     return {
@@ -37,6 +35,7 @@ vi.mock("../quick_search", async () => {
 
 import appContext, { type EventNames } from "../../components/app_context";
 import options from "../../services/options";
+import { dragGutter, placeAt } from "../../test/drag_gutter";
 import { ParentComponent } from "../react/react_utils";
 import LeftPane, { useLeftPane } from "./LeftPane";
 
@@ -46,7 +45,6 @@ describe("LeftPane", () => {
     let triggerEvent: MockInstance<typeof appContext.triggerEvent>;
 
     beforeEach(() => {
-        setupLeftPaneResizer.mockClear();
         focusTree.mockClear();
         save = vi.spyOn(options, "save").mockResolvedValue(undefined);
         triggerEvent = vi.spyOn(appContext, "triggerEvent");
@@ -69,7 +67,7 @@ describe("LeftPane", () => {
         expect(host.querySelector(":scope > .peek-pane-spacer")).not.toBeNull();
         expect(host.classList.contains("hidden-int")).toBe(true);
         expect(getMainContainer().classList.contains("left-pane-hidden")).toBe(true);
-        expect(setupLeftPaneResizer).toHaveBeenLastCalledWith("closed");
+        expect(getGutterPlace()).toBe("none");
         expect(host.querySelector(".tree-stub")).toBeNull();
 
         // A peek covers the content without reflowing it, and is not persisted.
@@ -77,7 +75,7 @@ describe("LeftPane", () => {
         expect(host.classList.contains("hidden-int")).toBe(false);
         expect(host.classList.contains("peek")).toBe(true);
         expect(getMainContainer().classList.contains("left-pane-hidden")).toBe(true);
-        expect(setupLeftPaneResizer).toHaveBeenLastCalledWith("peek");
+        expect(getGutterPlace()).toBe("in the host");
         expect(save).not.toHaveBeenCalled();
         expect(triggerEvent).toHaveBeenCalledWith("focusTree", {});
         expect(triggerEvent).toHaveBeenCalledWith("paneModeChanged", { pane: "left", mode: "peek" });
@@ -90,7 +88,7 @@ describe("LeftPane", () => {
         await trigger("setLeftPaneVisibility", { leftPaneVisible: true });
         expect(host.classList.contains("peek")).toBe(false);
         expect(getMainContainer().classList.contains("left-pane-hidden")).toBe(false);
-        expect(setupLeftPaneResizer).toHaveBeenLastCalledWith("docked");
+        expect(getGutterPlace()).toBe("after the host");
         expect(save).toHaveBeenCalledWith("leftPaneVisible", "true");
 
         // The toggle closes it, keeps the tree, and moves the focus to the note.
@@ -101,6 +99,25 @@ describe("LeftPane", () => {
         expect(save).toHaveBeenLastCalledWith("leftPaneVisible", "false");
         expect(triggerEvent).toHaveBeenCalledWith("focusOnDetail", { ntxId: undefined });
         expect(triggerEvent).toHaveBeenCalledWith("paneModeChanged", { pane: "left", mode: "closed" });
+    });
+
+    it("resizes the docked pane by its gutter, from the saved percentage to a width in pixels", async () => {
+        options.set("leftPaneWidth", "30");
+        options.set("leftPaneWidthInPixels", "0");
+        await mount(true);
+        const host = getHost();
+        const width = () => host.style.getPropertyValue("--side-pane-width");
+        expect(width()).toBe("30%");
+        placeAt(host, 0, 300);
+        const gutter = host.nextElementSibling;
+        if (!gutter) throw new Error("No gutter");
+        placeAt(gutter, 300, 5);
+        dragGutter(gutter, -400, () => {
+            expect(width()).toBe("0px");
+            placeAt(host, 0, 150);
+        });
+        expect(width()).toBe("150px");
+        expect(save).toHaveBeenCalledExactlyOnceWith("leftPaneWidthInPixels", 150);
     });
 
     it("leaves the focus in the note as the pane closes, if the note has it", async () => {
@@ -130,7 +147,7 @@ describe("LeftPane", () => {
         await mount(true);
         expect(getHost().classList.contains("hidden-int")).toBe(false);
         expect(getMainContainer().classList.contains("left-pane-hidden")).toBe(false);
-        expect(setupLeftPaneResizer).toHaveBeenLastCalledWith("docked");
+        expect(getGutterPlace()).toBe("after the host");
         await vi.waitFor(() => expect(getHost().querySelector(".tree-stub")).not.toBeNull());
         expect(appContext.noteTreeWidget?.noteContext).toBe(activeContext);
         expect(getHost().querySelector(".tree-stub")?.classList.contains("hidden-int")).toBe(false);
@@ -252,6 +269,13 @@ describe("LeftPane", () => {
     });
 
     /** @param settle whether to wait for the lazy modules the first render starts loading. */
+    function getGutterPlace() {
+        const gutters = document.querySelectorAll(".gutter");
+        if (gutters.length !== 1) return gutters.length ? "several" : "none";
+        return gutters[0].previousElementSibling === getHost() ? "after the host"
+            : gutters[0].previousElementSibling?.id === "left-pane" ? "in the host" : "elsewhere";
+    }
+
     async function mount(docked: boolean, isHorizontalLayout = true, settle = true) {
         options.set("leftPaneVisible", docked.toString());
         container = document.createElement("div");

@@ -6,6 +6,7 @@ import "./content.css";
 import { StepTimer } from "@triliumnext/commons/src/lib/step_timer.js";
 
 import { requestCatalogues } from "./services/catalogue_requests";
+import { resolveDevice } from "./services/device";
 import { loadIconPackGlyphs } from "./services/icon_pack_glyphs";
 import { createFontPreloadLink, createFontStylesheet } from "./services/font";
 import { hideSplash, reportSplashPhase, showStartupFailure } from "./services/splash";
@@ -57,7 +58,7 @@ async function bootstrap() {
     if (debugSafeAreaInsets) {
         (await import("./services/debug_safe_area")).default(debugSafeAreaInsets);
     }
-    // Standalone's splash covers the page until hideSplash(); server and desktop pages have none.
+    // Standalone's splash covers the page in a browser until hideSplash(); the other pages have none.
     reportSplashPhase("application");
     await loadScripts(timer);
     hideSplash();
@@ -117,7 +118,7 @@ async function setupGlob() {
     window.glob = {
         ...json,
         activeDialog: null,
-        device: json.device || getDevice()
+        device: resolveDevice(json)
     };
     window.glob.getThemeStyle = getThemeStyle;
 }
@@ -147,32 +148,6 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
         );
         promise.then(resolve, reject).finally(() => clearTimeout(timer));
     });
-}
-
-function getDevice() {
-    // Respect user's manual override via URL.
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.has("print")) {
-        return "print";
-    } else if (urlParams.has("desktop")) {
-        return "desktop";
-    } else if (urlParams.has("mobile")) {
-        return "mobile";
-    }
-
-    const deviceCookie = document.cookie.split("; ").find(row => row.startsWith("trilium-device="))?.split("=")[1];
-    if (deviceCookie === "desktop" || deviceCookie === "mobile") return deviceCookie;
-    return isMobile() ? "mobile" : "desktop";
-}
-
-// https://stackoverflow.com/a/73731646/944162
-function isMobile() {
-    const mQ = matchMedia?.("(pointer:coarse)");
-    if (mQ?.media === "(pointer:coarse)") return !!mQ.matches;
-
-    if ("orientation" in window) return true;
-    const userAgentsRegEx = /\b(Android|iPhone|iPad|iPod|Windows Phone|BlackBerry|webOS|IEMobile)\b/i;
-    return userAgentsRegEx.test(navigator.userAgent);
 }
 
 async function loadBootstrapCss() {
@@ -224,7 +199,9 @@ function loadIcons() {
     // scan walks all of them on every keyboard focus, freezing the app for seconds.
     styleEl.textContent = window.glob.iconPackCss;
     document.head.appendChild(styleEl);
-    return loadIconPackGlyphs(window.glob.iconPackGlyphCssUrl);
+    // While the notes load, `iconPackCss` has the characters of the built-in icons, and
+    // `note_bootstrap_items.ts` loads the rest.
+    return glob.areNotesLoading ? undefined : loadIconPackGlyphs(glob.iconPackGlyphCssUrl);
 }
 
 function setBodyAttributes() {
@@ -267,7 +244,8 @@ async function loadScripts(timer: StepTimer) {
 
 /**
  * Starts fetching the catalogues of the page {@link importEntry} loads, in its language, so they
- * download while its modules do. Printing translates nothing.
+ * download while its modules do. The print page only loads them for a script, in
+ * `ensurePrintLocale()`.
  */
 function requestStartupCatalogues() {
     const locale = glob.currentLocale?.id ?? "en";

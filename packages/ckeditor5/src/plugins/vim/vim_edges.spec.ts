@@ -535,7 +535,7 @@ describe("Vim mode edge cases", () => {
             for (const [ command, expected ] of [
                 [ "codeBlock text-x-python",
                     "<contentEmbed boxSize=\"full\" editable=\"true\" hideTitle=\"true\""
-                    + " language=\"text-x-python\" source=\"x\"></contentEmbed>" ],
+                    + " source=\"x\" sourceLanguage=\"text-x-python\"></contentEmbed>" ],
                 [ "admonition warning",
                     "<aside admonitionType=\"warning\"><paragraph>x</paragraph></aside>" ],
                 [ "insertText hi", "<paragraph>hix</paragraph>" ]

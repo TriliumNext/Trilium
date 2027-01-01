@@ -44,7 +44,7 @@ const mockBlobService = {
 };
 
 const mockEntityChangesService = {
-    putBlobEntityChange: vi.fn()
+    putBlobTextRepresentation: vi.fn()
 };
 
 vi.mock('../sql.js', () => ({
@@ -248,32 +248,26 @@ describe('OCRService', () => {
         it('should store OCR result in blob successfully', () => {
             ocrService.storeOCRResult('blob123', ocrResult, false);
 
-            expect(mockSql.execute).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE blobs SET textRepresentation = ?'),
-                ['Sample text', 'blob123']
-            );
+            expect(mockEntityChangesService.putBlobTextRepresentation).toHaveBeenCalledWith('blob123', 'Sample text');
         });
 
         it('encrypts the text before storing it on a protected blob', () => {
             ocrService.storeOCRResult('blob123', ocrResult, true);
 
             expect(mockBlobService.encryptTextRepresentation).toHaveBeenCalledWith('Sample text', true);
-            expect(mockSql.execute).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE blobs SET textRepresentation = ?'),
-                ['encrypted(Sample text)', 'blob123']
-            );
+            expect(mockEntityChangesService.putBlobTextRepresentation).toHaveBeenCalledWith('blob123', 'encrypted(Sample text)');
         });
 
         it('should handle undefined blobId gracefully', () => {
             ocrService.storeOCRResult(undefined, ocrResult, false);
 
-            expect(mockSql.execute).not.toHaveBeenCalled();
+            expect(mockEntityChangesService.putBlobTextRepresentation).not.toHaveBeenCalled();
             expect(mockLog.error).toHaveBeenCalledWith('Cannot store OCR result: blobId is undefined');
         });
 
         it('should handle database update errors', () => {
             const error = new Error('Database error');
-            mockSql.execute.mockImplementation(() => {
+            mockEntityChangesService.putBlobTextRepresentation.mockImplementationOnce(() => {
                 throw error;
             });
 
@@ -287,7 +281,7 @@ describe('OCRService', () => {
             });
 
             expect(() => ocrService.storeOCRResult('blob123', ocrResult, true)).toThrow('Cannot encrypt');
-            expect(mockSql.execute).not.toHaveBeenCalled();
+            expect(mockEntityChangesService.putBlobTextRepresentation).not.toHaveBeenCalled();
         });
     });
 
@@ -424,10 +418,7 @@ describe('OCRService', () => {
 
             expect(result?.text).toBe('Secret text');
             expect(mockBlobService.encryptTextRepresentation).toHaveBeenCalledWith('Secret text', true);
-            expect(mockSql.execute).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE blobs SET textRepresentation = ?'),
-                ['encrypted(Secret text)', 'blob123']
-            );
+            expect(mockEntityChangesService.putBlobTextRepresentation).toHaveBeenCalledWith('blob123', 'encrypted(Secret text)');
         });
 
         it('skips a protected note when no protected session is available', async () => {
@@ -438,7 +429,7 @@ describe('OCRService', () => {
 
             expect(result).toBeNull();
             expect(mockNote.getContent).not.toHaveBeenCalled();
-            expect(mockSql.execute).not.toHaveBeenCalled();
+            expect(mockEntityChangesService.putBlobTextRepresentation).not.toHaveBeenCalled();
             expect(mockLog.info).toHaveBeenCalledWith(
                 'note note123 is protected and no protected session is available, skipping OCR'
             );
@@ -467,7 +458,7 @@ describe('OCRService', () => {
             const result = await ocrService.processNoteOCR('note123');
 
             expect(result?.text).toBe('text');
-            expect(mockEntityChangesService.putBlobEntityChange).toHaveBeenCalledWith('blob123');
+            expect(mockEntityChangesService.putBlobTextRepresentation).toHaveBeenCalledWith('blob123', 'text');
         });
     });
 
@@ -530,10 +521,7 @@ describe('OCRService', () => {
             const result = await ocrService.processAttachmentOCR('attach123');
 
             expect(result?.text).toBe('Secret attachment text');
-            expect(mockSql.execute).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE blobs SET textRepresentation = ?'),
-                ['encrypted(Secret attachment text)', 'blob456']
-            );
+            expect(mockEntityChangesService.putBlobTextRepresentation).toHaveBeenCalledWith('blob456', 'encrypted(Secret attachment text)');
         });
 
         it('skips a protected attachment when no protected session is available', async () => {

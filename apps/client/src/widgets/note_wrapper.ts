@@ -1,6 +1,8 @@
 import { isFullWidthNoteType } from "@triliumnext/commons/src/lib/notes.js";
+import type { VNode } from "preact";
 
 import type { EventData } from "../components/app_context.js";
+import Component from "../components/component.js";
 import type NoteContext from "../components/note_context.js";
 import type FNote from "../entities/fnote.js";
 import attributeService from "../services/attributes.js";
@@ -9,30 +11,51 @@ import { isPluginNoteTypeFullWidth } from "../plugins/plugins.js";
 import utils from "../services/utils.js";
 import { isContentRightToLeft } from "../utils/formatters.js";
 import type BasicWidget from "./basic_widget.js";
-import FlexContainer from "./containers/flex_container.js";
+import { wrapReactWidgets } from "./basic_widget.js";
 
-export default class NoteWrapperWidget extends FlexContainer<BasicWidget> {
+export type NoteSplitPart = BasicWidget | VNode;
 
-    private noteContext?: NoteContext;
+/**
+ * A note split: the component that holds the note context of the split and passes events on to its
+ * parts. `NoteSplitPanes` renders its element, with the classes that `SplitNoteContainer` puts together.
+ */
+export default class NoteSplitPane extends Component {
 
-    constructor() {
-        super("column");
+    /** The note context that the pane was opened for. */
+    readonly ownContext: NoteContext;
+    /** `ownContext` once the parts have received it, which waits until the tab is first shown. */
+    noteContext?: NoteContext;
+    hasBeenAlreadyShown = false;
+    /** Whether the pane has received `setNoteContext`. */
+    hasNoteContext = false;
+    /** Whether the pane belongs to the active tab, as of the last `SplitNoteContainer.refresh()`. */
+    isShown = false;
+    isActive = false;
+    /** The classes that come from the note, set by `refresh()`. */
+    noteClasses: ReadonlySet<string> = new Set();
+    /** The elements of the parts, which exist before the element of the pane does. */
+    readonly partElements: HTMLElement[] = [];
+    private onRefreshed?: () => void;
 
-        this.css("flex-grow", "1").collapsible();
-    }
+    constructor(ownContext: NoteContext, parts: NoteSplitPart[], onRefreshed?: () => void) {
+        super();
 
-    doRender() {
-        super.doRender();
-        this.$widget.prepend(createCaretStop()).append(createCaretStop());
-        // Adds `note-split` before the note context arrives: `resizer.ts` selects the panes by it.
-        this.refresh();
-    }
-
-    toggleExt(show: boolean | null | "" | undefined) {
-        super.toggleExt(show);
-        if (!show) {
-            releaseFocusAndSelection(this.$widget[0]);
+        this.ownContext = ownContext;
+        const widgets = wrapReactWidgets<BasicWidget>(parts);
+        this.child(...widgets);
+        for (const widget of widgets) {
+            try {
+                this.partElements.push(...widget.render().toArray());
+            } catch (e: unknown) {
+                widget.logRenderingError(e instanceof Error ? e : new Error(String(e)));
+            }
         }
+        this.refresh();
+        this.onRefreshed = onRefreshed;
+    }
+
+    get ntxId() {
+        return this.ownContext.ntxId;
     }
 
     setNoteContextEvent({ noteContext }: EventData<"setNoteContext">) {
@@ -55,34 +78,15 @@ export default class NoteWrapperWidget extends FlexContainer<BasicWidget> {
         this.refresh();
     }
 
+    /** Reads the classes of the note again. */
     refresh() {
-        const classes = new Set(this.getClasses().join(" ").split(/[\t\n\f\r ]+/).filter(Boolean));
-
-        // Only the difference is applied: a class change on the split restyles the whole note.
-        const classList = this.$widget[0].classList;
-        for (const cls of [ ...classList ]) {
-            if (!classes.has(cls)) {
-                classList.remove(cls);
-            }
-        }
-        for (const cls of classes) {
-            if (!classList.contains(cls)) {
-                classList.add(cls);
-            }
-        }
-
-        // `bgfx` can change here without SplitNoteContainer refreshing.
-        const container = this.$widget[0].parentElement;
-        if (container) {
-            markVisibleSplits(container);
-        }
+        this.noteClasses = new Set(this.getClasses().join(" ").split(/[\t\n\f\r ]+/).filter(Boolean));
+        this.onRefreshed?.();
     }
 
-    /** The classes of the split, each entry holding one or more class names split by whitespace. */
+    /** The classes that come from the note, each entry holding one or more names split by whitespace. */
     private getClasses() {
-        // These are owned by SplitNoteContainer, not by the note, so they are kept as they are.
-        const classes = CONTAINER_OWNED_CLASSES.filter((cls) => this.$widget.hasClass(cls));
-        classes.push(this.isHiddenExt() ? "hidden-ext" : "visible", "component", "note-split");
+        const classes: string[] = [];
 
         const note = this.noteContext?.note;
         if (!note) {
@@ -185,60 +189,6 @@ function loadAttachmentRoles() {
     attachmentRolesLoad ??= import("@triliumnext/commons/src/lib/attachment_roles.js")
         .then((module) => { attachmentRoles = module; });
     return attachmentRolesLoad;
-}
-
-/** Classes set on the split by `SplitNoteContainer`, based on the split's position among its siblings. */
-const CONTAINER_OWNED_CLASSES = [ "active", "last-visible" ];
-
-/**
- * Marks the rightmost visible split of `container` with `last-visible`, and the container with
- * `multiple-splits` while it shows more than one. Sets `first-split-bgfx` and `last-split-bgfx` on
- * `body` while the outer visible splits are translucent, for the peek buttons on either side of
- * `#center-pane`. Reads the DOM order, since `SplitNoteContainer` reorders the splits in place.
- */
-export function markVisibleSplits(container: HTMLElement) {
-    const splits = [ ...container.children ]
-        .filter((child) => child.classList.contains("note-split"));
-    const visibleSplits = splits.filter((split) => !split.classList.contains("hidden-ext"));
-    const firstVisible = visibleSplits.at(0);
-    const lastVisible = visibleSplits.at(-1);
-    for (const split of splits) {
-        split.classList.toggle("last-visible", split === lastVisible);
-    }
-
-    const bodyClasses = document.body.classList;
-    container.classList.toggle("multiple-splits", visibleSplits.length > 1);
-    bodyClasses.toggle("first-split-bgfx", !!firstVisible?.classList.contains("bgfx"));
-    bodyClasses.toggle("last-split-bgfx", !!lastVisible?.classList.contains("bgfx"));
-}
-
-/**
- * Returns an invisible, selectable element. When an editor takes focus, Chromium searches the page
- * for the nearest selectable position, and stops at this element instead of walking through the
- * notes of the hidden tabs.
- */
-export function createCaretStop() {
-    const stop = document.createElement("div");
-    stop.className = "caret-stop";
-    stop.setAttribute("aria-hidden", "true");
-    stop.textContent = "\u200B";
-    return stop;
-}
-
-/**
- * Blurs the focused element and clears the selection inside a split that is being hidden. Chromium
- * keeps both in a `content-visibility: hidden` split, where resolving the caret walks the note.
- */
-function releaseFocusAndSelection(split: HTMLElement) {
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && split.contains(focused)) {
-        focused.blur();
-    }
-
-    const selection = document.getSelection();
-    if (selection?.anchorNode && split.contains(selection.anchorNode)) {
-        selection.removeAllRanges();
-    }
 }
 
 /**

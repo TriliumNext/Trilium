@@ -16,6 +16,7 @@ describe("FAttachment", () => {
         expect(attachment.role).toBe("image");
         expect(attachment.mime).toBe("image/png");
         expect(attachment.title).toBe("My attachment");
+        expect(attachment.position).toBe(20);
         expect(attachment.utcDateModified).toBe("2026-01-01 00:00:00.000Z");
         expect(attachment.utcDateScheduledForErasureSince).toBe("2026-02-01 00:00:00.000Z");
         expect(attachment.contentLength).toBe(42);
@@ -61,6 +62,7 @@ function buildRow(overrides: Partial<FAttachmentRow> = {}): FAttachmentRow {
         role: "image",
         mime: "image/png",
         title: "My attachment",
+        position: 20,
         dateModified: "2026-01-01 00:00:00.000",
         utcDateModified: "2026-01-01 00:00:00.000Z",
         utcDateScheduledForErasureSince: "2026-02-01 00:00:00.000Z",

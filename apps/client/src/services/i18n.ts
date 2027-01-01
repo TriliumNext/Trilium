@@ -65,6 +65,19 @@ export async function initLocale(locale: LOCALE_IDS = "en", scope: CatalogueScop
     resolveTranslationsInitialized();
 }
 
+let printLocale: Promise<void> | undefined;
+
+/**
+ * Loads the texts of the app on the print page, which starts without them. A script needs them for
+ * the display language of its own texts, and for the components that it uses.
+ */
+export function ensurePrintLocale() {
+    if (window.glob.device === "print") {
+        printLocale ??= initLocale(window.glob.currentLocale.id as LOCALE_IDS);
+    }
+    return printLocale;
+}
+
 /**
  * The locales offered everywhere a language is picked: the display and formatting language, the
  * enabled content languages and a note's own language.
@@ -82,6 +95,12 @@ export function getAvailableLocales(): Locale[] {
         const englishName = getEnglishAnnotation(locale, englishNames);
         return { ...locale, name: englishName ? `${locale.name} (${englishName})` : locale.name };
     });
+}
+
+/** The locales of {@link getAvailableLocales} that the app itself can be displayed in. */
+export function getDisplayLocales(): Locale[] {
+    return getAvailableLocales()
+        .filter((locale) => !locale.contentOnly && (!locale.devOnly || window.glob.isDev));
 }
 
 /**

@@ -67,7 +67,8 @@ describe("MermaidDiagram", () => {
         const { figure } = await mount({ editor: buildEditor() });
         expect(getContentEmbedTools(figure)).toMatchObject({
             hasEditableFlag: true,
-            hasDisplayModes: true
+            hasDisplayModes: true,
+            acceptsText: true
         });
     });
 

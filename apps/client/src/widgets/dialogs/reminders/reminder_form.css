@@ -3,6 +3,10 @@
     flex-direction: column;
     gap: 10px;
 
+    > .reminder-form-class {
+        align-self: center;
+    }
+
     > .admonition {
         margin: 0;
     }

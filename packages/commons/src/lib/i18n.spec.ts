@@ -8,6 +8,7 @@ import {
     LOCALES,
     normalizeLocale,
     resolveContentLanguage,
+    toDisplayLanguageTag,
     toLanguageTag
 } from "./i18n.js";
 
@@ -125,6 +126,13 @@ describe("toLanguageTag", () => {
         expect(toLanguageTag("en_rtl")).toBe("en");
         expect(toLanguageTag("!!")).toBe("en");
         expect(toLanguageTag("")).toBe("en");
+    });
+});
+
+describe("toDisplayLanguageTag", () => {
+    it("names the region of Trilium's pt, which Intl takes for the one of Brazil", () => {
+        expect([ "pt", "pt_br", "cn", "en-GB", "en_rtl" ].map(toDisplayLanguageTag))
+            .toStrictEqual([ "pt-PT", "pt-BR", "zh-CN", "en-GB", "en" ]);
     });
 });
 

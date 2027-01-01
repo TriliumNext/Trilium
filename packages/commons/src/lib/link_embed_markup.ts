@@ -153,16 +153,18 @@ export function renderLinkEmbedBoxHtml(
     return isTitleRow ? renderLinkMentionHtml(data, options) : renderLinkEmbedHtml(data, options);
 }
 
-/**
- * The markup of an icon & text link: the site's favicon and the page title, or the host when
- * the note stores no title.
- */
+/** The text of an icon & text link: the page title, or the host when the note stores no title. */
+export function getLinkMentionText({ url, title }: Pick<LinkPreviewData, "url" | "title">) {
+    return title || safeHostname(url);
+}
+
+/** The markup of an icon & text link: the site's favicon and the text of the link. */
 export function renderLinkMentionHtml(data: LinkPreviewData, options: LinkPreviewMarkupOptions) {
     return `<a class="link-embed-mention" href="${escapeHtml(safeLinkPreviewHref(data.url))}"`
         + `${targetAttribute(options)} rel="noopener noreferrer">`
         + renderFavicon(data.favicon)
         + `<span class="link-embed-mention-title">`
-        + `${escapeHtml(data.title || safeHostname(data.url))}</span>`
+        + `${escapeHtml(getLinkMentionText(data))}</span>`
         + `</a>`;
 }
 

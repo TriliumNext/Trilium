@@ -33,13 +33,18 @@ These actions operate the <a class="reference-link" href="Attributes/Labels.md"
     *   The label is added even if the note already has one of the same name, so the note ends up with both. To change the value of an existing label instead, use _Update label value_.
 *   **Update label value**
     *   For each note, if it has a [label](Attributes/Labels.md) of the given name, it will change its value to the specified one. Leave _New value_ field empty to create a label without a value.
+    *   The translations of the label (see _Translations_ in <a class="reference-link" href="Attributes/Labels.md">Labels</a>) are left unchanged.
     *   Notes without the label will not be affected.
 *   _**Rename label**_
     *   For each note, if it has a [label](Attributes/Labels.md) of the given name, it will be renamed/replaced with a label of the new name. The value of the label (if present) will be kept intact.
+    *   The translations of the label are renamed along with it. They keep their old name if the note already has a label of the new name, or if the new name cannot have translations.
     *   Notes without the label will not be affected.
 *   **Delete label**
-    *   For each note, if it has a label of a given name, it will be deleted (regardless of whether it has a value or not).
+    *   For each note, if it has a label of a given name, it will be deleted (regardless of whether it has a value or not), together with its translations.
     *   Notes without the label will not be affected.
+
+> [!NOTE]
+> Trilium v0.109.0 and earlier versions do not rename or delete the translations. If some of your labels have translations, update Trilium on all your devices before renaming or deleting these labels.
 
 ### Relations
 

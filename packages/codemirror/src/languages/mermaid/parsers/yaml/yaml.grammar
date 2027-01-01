@@ -1,0 +1,60 @@
+// Follows `yaml.ebnf` of Mermaid's `yaml` diagram: statements, then a document to the end of the
+// text, which index.ts parses as YAML.
+@top YamlDiagram { DiagramName statement* YamlBody? }
+
+statement { AccTitle | AccDescr | Direction | ClassDef | Class | Style | Fold }
+
+AccTitle { accTitleKeyword ":" AccText? }
+
+AccDescr { accDescrKeyword (":" AccText? | "{" accBlockText? "}") }
+
+Direction { directionKeyword Orientation }
+
+Orientation { word<"TB"> | word<"TD"> | word<"BT"> | word<"LR"> | word<"RL"> }
+
+ClassDef { classDefKeyword ClassNames Styles }
+
+Class { classKeyword Paths ClassNames }
+
+Style { styleKeyword Paths Styles }
+
+Fold { foldPath Metadata }
+
+DiagramName { word<"yaml"> | word<"yaml-beta"> }
+
+word<term> { @specialize<identifier, term> }
+
+@skip { space | LineComment }
+
+// Before `statementStart`, which would read the text of an `accTitle` as the document.
+@external tokens accText from "./tokens.js" { AccText }
+
+@external tokens statementStart from "./tokens.js" {
+  accTitleKeyword[@name=Keyword],
+  accDescrKeyword[@name=Keyword],
+  directionKeyword[@name=Keyword],
+  classDefKeyword[@name=Keyword],
+  classKeyword[@name=Keyword],
+  styleKeyword[@name=Keyword],
+  foldPath[@name=Paths],
+  YamlBody
+}
+
+@external tokens stylesText from "./tokens.js" { Styles }
+
+@external tokens accBlock from "./tokens.js" { accBlockText[@name=AccText] }
+
+@tokens {
+  space { $[ \t\r\n]+ }
+  identifier { $[A-Za-z_] $[A-Za-z0-9_\-]* }
+  key { $[A-Za-z_$] $[A-Za-z0-9_$]* }
+  index { "[" (@digit+ | '"' (!["\\\n] | "\\" ![\n])* '"') "]" }
+  path { (key | index) ("." key | index)* }
+  Paths { path ("," path)* }
+  ClassNames { identifier ("," identifier)* }
+  Metadata { "@{" ![}\n]* "}"? }
+  LineComment { "%%" ![\n]* }
+  ":" "{" "}"
+}
+
+@external propSource yamlHighlighting from "./highlight.js"

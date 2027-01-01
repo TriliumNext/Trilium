@@ -64,7 +64,7 @@ export async function buildRowDefinitions(parentNote: FNote, infos: AttributeDef
                 // set, and an empty one is a value the field never offered.
                 labels[name] = note.getLabels(name).map((label) => label.value).filter(Boolean);
             } else {
-                labels[name] = note.getLabelValue(name);
+                labels[name] = note.getLabel(name)?.value ?? null;
             }
         }
 

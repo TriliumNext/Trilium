@@ -60,6 +60,7 @@ scripts/translation/.language*.json
 # Capacitor regenerates this on every `cap sync` and produces different
 # output on Windows vs macOS, causing constant churn — keep it local.
 apps/mobile/ios/App/CapApp-SPM/Package.swift
+apps/mobile/ios/App/CapApp-SPM/symlinks/
 # Ignore local Claude Code settings, but keep shared project settings and skills.
 .claude/*
 !.claude/settings.json

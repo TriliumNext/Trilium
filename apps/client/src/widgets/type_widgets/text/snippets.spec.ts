@@ -146,7 +146,8 @@ describe("updateTemplateCache", () => {
         };
 
         for (const name of [
-            "snippet", "snippetDescription", "textSnippet", "textSnippetDescription"
+            "snippet", "snippetDescription", "textSnippet", "textSnippetDescription",
+            "locale:ro:snippetDescription"
         ]) {
             expect(await rebuilds("label", name), name).toEqual([ "Rebuilt" ]);
         }

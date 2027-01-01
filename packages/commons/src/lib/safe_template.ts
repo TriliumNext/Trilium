@@ -221,9 +221,21 @@ function evaluateExpression(expr: string, variables: TemplateVariables): unknown
         throw new Error(`'${name}' is not a function on the resolved object`);
     }
 
+    // The result can be saved as a title, which must not depend on the display language.
+    if (name === "getLabelValue" && isLabelSource(target)) {
+        return target.getLabel(arg ?? "")?.value;
+    }
+
     return arg === undefined
         ? (method as () => unknown).call(target)
         : (method as (arg: string) => unknown).call(target, arg);
+}
+
+/** Whether `target` is a note, whose `getLabel()` gives the stored value of a label. */
+function isLabelSource(
+    target: unknown
+): target is { getLabel(name: string): { value: string } | null | undefined } {
+    return typeof (target as Record<string, unknown>).getLabel === "function";
 }
 
 /**

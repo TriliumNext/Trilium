@@ -20,6 +20,9 @@ vi.mock("../services/block_reference.js", () => ({
     buildBlockReferenceMenuItems: vi.fn(async () => null)
 }));
 vi.mock("../services/clipboard_ext.js", () => ({ copyHtml: vi.fn(), copyTextWithToast: vi.fn() }));
+vi.mock("../services/clipboard_image_embed.js", () => ({
+    getSelectionWithCode: vi.fn(() => null)
+}));
 vi.mock("../services/i18n.js", () => ({ t: (key: string) => key }));
 vi.mock("../services/options.js", () => ({
     default: { get: (name: string) => h.options[name] ?? "" }
@@ -53,6 +56,7 @@ vi.mock("./text_editor_context_menu.js", async (importOriginal) => {
 
 import { buildBlockReferenceMenuItems } from "../services/block_reference.js";
 import { copyHtml, copyTextWithToast } from "../services/clipboard_ext.js";
+import { getSelectionWithCode } from "../services/clipboard_image_embed.js";
 import server from "../services/server.js";
 import utils from "../services/utils.js";
 import { setEditorNoteId } from "../widgets/react/NoteStore.js";
@@ -1202,6 +1206,21 @@ describe("showBrowserContextMenu", () => {
         vi.spyOn(window, "getSelection").mockReturnValue(null);
         await run(items, "electron_context_menu.copy");
         expect(copyHtml).toHaveBeenCalledOnce();
+    });
+
+    it("copies the code of read-only text instead of what its editors draw", async () => {
+        const items = await shownItems();
+        setSelection(document.createElement("span"), "<div>1 line</div>", "1 line");
+        const payload = { html: "<pre><code>line</code></pre>", text: "line" };
+        vi.mocked(getSelectionWithCode).mockReturnValue(payload);
+
+        try {
+            expect(await getSelectedHtmlForMarkdown()).toBe(payload.html);
+            await run(items, "electron_context_menu.copy");
+            expect(copyHtml).toHaveBeenCalledExactlyOnceWith(payload.html, payload.text);
+        } finally {
+            vi.mocked(getSelectionWithCode).mockReturnValue(null);
+        }
     });
 });
 

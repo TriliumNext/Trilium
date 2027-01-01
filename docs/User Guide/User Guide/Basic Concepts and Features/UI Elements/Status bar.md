@@ -12,11 +12,15 @@ On the right side, specific sections will show depending on the type of the curr
 2.  For <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> notes, the content language is displayed and can be changed, thus configuring the spell-check and the right-to-left support.
     1.  Note that this applies to the entire note and not the selection, unlike some text editors.
     2.  While <a class="reference-link" href="../../Note%20Types/Text/Vim%20mode.md">Vim mode</a> is turned on in the options, a _Vim_ badge turns it on or off for the note, followed by the current mode of Vim.
-3.  If a note is placed in multiple places in the tree (cloned), the number of the note paths will be displayed.
+3.  For <a class="reference-link" href="../../Note%20Types/Text.md">Text</a>, <a class="reference-link" href="../../Note%20Types/Markdown.md">Markdown</a> and plain text notes, the number of words can be displayed, such as _30 words_. To turn this on, go to <a class="reference-link" href="Options.md">Options</a> → _Text Notes_ → _Features_ → _Word count_.
+    1.  While text is selected, the number of selected words is displayed instead, such as _Selected: 2 words_.
+    2.  Clicking it displays the number of characters, including the spaces. Clicking it again displays the words.
+    3.  Embedded notes, diagrams and formulas are not counted.
+4.  If a note is placed in multiple places in the tree (cloned), the number of the note paths will be displayed.
     1.  Clicking it opens a popup with the full list of note paths, from which the note can also be cloned to a new location. The same list is available in the sidebar's <a class="reference-link" href="Right%20Sidebar/Connections%20tab.md">Connections tab</a>.
-4.  If a note has attachments, their number will be displayed. System attachments, which Trilium generates for itself (see <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>), are not counted.
+5.  If a note has attachments, their number will be displayed. System attachments, which Trilium generates for itself (see <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>), are not counted.
     1.  Clicking on it will reveal the list of attachments in a new tab.
-5.  If a note is linked from other text notes (backlinks), the number of backlinks will be displayed.
+6.  If a note is linked from other text notes (backlinks), the number of backlinks will be displayed.
     1.  Clicking on it opens a popup with the list of notes that link to this note, as well as an excerpt of where the note is referenced. The same list is available in the sidebar's <a class="reference-link" href="Right%20Sidebar/Connections%20tab.md">Connections tab</a>.
 
 Regardless of note type, the following items will always be displayed if there is a note:

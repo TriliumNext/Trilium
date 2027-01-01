@@ -11,6 +11,8 @@ Trilium is available as an Android app on [Google Play](https://play.google.com/
 
 The APK of each version is also attached to its [GitHub release](https://github.com/TriliumNext/Trilium/releases/latest), for devices without Google Play.
 
+On Android 17 and later, the app needs a permission to reach a self-hosted sync server on your local network. Android asks for it the first time you connect to such a server: when you set up sync, press the sync button or test the connection in the sync settings. If you deny the prompt and later need to sync over the local network, allow the _Nearby devices_ permission for Trilium Notes in the Android settings.
+
 ## Layout basics
 
 Unlike the desktop version, the mobile version has a slightly different UI meant to better fit the constrained screens of a mobile phone.

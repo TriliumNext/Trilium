@@ -141,6 +141,7 @@ export const ATTR_HELP: AttrHelpMap = {
         docUrl: t("attribute_detail.doc_url"),
         language: t("attribute_detail.language"),
         originalFileName: t("attribute_detail.original_file_name"),
+        annotatedAttachment: t("attribute_detail.annotated_attachment"),
         pageUrl: t("attribute_detail.page_url"),
         pageDescription: t("attribute_detail.page_description"),
         pageAuthor: t("attribute_detail.page_author"),

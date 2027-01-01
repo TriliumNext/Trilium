@@ -14,6 +14,7 @@ import { isPluginNoteTypeReadOnlyCapable } from "../../../plugins/plugins";
 import protected_session_holder from "../../../services/protected_session_holder";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import type { ReactWrappedWidget } from "../../basic_widget";
+import type { TypeWidgetProps } from "../../type_widgets/type_widget";
 import { findClosestNoteContext, NoteContextContext, ParentComponent } from "../react_utils";
 import { useTriliumEvent, useTriliumEvents } from "./events";
 import { useNoteLabelBoolean, useNoteProperty } from "./note";
@@ -377,6 +378,30 @@ export function useSetContextData<K extends keyof NoteContextDataMap>(
             noteContext.clearContextData(key);
         };
     }, [noteContext, key, value]);
+}
+
+/** A type widget, and whether it is displayed. */
+export type ShownWidget = Pick<TypeWidgetProps, "note" | "noteContext" | "isVisible">;
+
+/**
+ * Publishes `value` as the context data `key` while the type widget is displayed for the note of
+ * `noteContext`. A note switch clears the context data, and a displayed widget publishes it again.
+ * A hidden widget clears it, unless another widget has published its own value since.
+ */
+export function usePublishedContextData<K extends keyof NoteContextDataMap>(
+    { note, noteContext, isVisible }: ShownWidget,
+    key: K,
+    value: NoteContextDataMap[K] | null | undefined
+) {
+    useEffect(() => {
+        if (!noteContext || !value || !isVisible || noteContext.noteId !== note.noteId) return;
+        noteContext.setContextData(key, value);
+        return () => {
+            if (noteContext.getContextData(key) === value) {
+                noteContext.clearContextData(key);
+            }
+        };
+    }, [ noteContext, note.noteId, isVisible, key, value ]);
 }
 
 /**

@@ -666,6 +666,52 @@ describe("CodeMirror", () => {
             expect(editor.getText()).not.toBe("a\nb\nc");
         });
 
+        it("inserts text in place of the selection, as a step of its own to undo", () => {
+            editor = build({ doc: "one two" });
+            const type = (text: string) => {
+                const from = editor?.state.selection.main.head ?? 0;
+                editor?.dispatch({
+                    changes: { from, insert: text },
+                    selection: { anchor: from + text.length },
+                    userEvent: "input.type"
+                });
+            };
+            editor.dispatch({ selection: { anchor: 4, head: 7 } });
+            editor.insertText("→");
+            type("a");
+            editor.insertText("b");
+            type("c");
+            expect(editor.getText()).toBe("one →abc");
+            expect(editor.state.selection.main.head).toBe(8);
+
+            const texts: string[] = [];
+            while (undo(editor)) {
+                texts.push(editor.getText());
+            }
+            expect(texts).toEqual([ "one →ab", "one →a", "one →", "one two" ]);
+            expect(editor.getSelectedText()).toBe("two");
+        });
+
+        it("takes the focus back with its selection, which has left the text meanwhile", () => {
+            editor = build({ doc: "one\ntwo" });
+            editor.dispatch({ selection: { anchor: 7, head: 5 } });
+            editor.focus();
+            const input = document.body.appendChild(document.createElement("input"));
+            input.focus();
+            // CodeMirror still sees the selection in the text, and WebKit reports no move after it.
+            editor.update([]);
+            getSelection()?.collapse(document.body, 0);
+
+            editor.restoreFocus();
+            input.remove();
+            const selection = getSelection();
+            expect(editor.hasFocus).toBe(true);
+            expect([ selection?.anchorNode?.textContent, selection?.anchorOffset ])
+                .toEqual([ "two", 3 ]);
+            expect([ selection?.focusNode?.textContent, selection?.focusOffset ])
+                .toEqual([ "two", 1 ]);
+        });
+
         it("adds a named extension once and reconfigures it afterwards", () => {
             editor = build();
 
@@ -1083,6 +1129,53 @@ describe("CodeMirror", () => {
             expect(instance.getEdgeLeftBy(arrowDown)).toBe(null);
             element = null;
             expect(instance.getEdgeLeftBy(arrowDown)).toBe("end");
+        });
+    });
+
+    describe("selection of the host", () => {
+        it("holds a part of the selection of the host, without the focus", () => {
+            editor = build({ doc: "one\ntwo" });
+            const updates = vi.fn();
+            editor.addUpdateListener(updates);
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+
+            editor.selectInHost(0, 5);
+            editor.selectInHost(0, 5);
+            expect(updates).toHaveBeenCalledOnce();
+            expect(editor.hasFocus).toBe(false);
+            expect(editor.getTextInHost()).toBe("one\nt");
+
+            const press = (key: string) =>
+                editor?.moveInHost(new KeyboardEvent("keydown", { key, shiftKey: true }));
+            expect(press("ArrowRight")).toBe(true);
+            expect(editor.getTextInHost()).toBe("one\ntw");
+            expect([ press("End"), press("End"), press("x") ]).toEqual([ true, false, false ]);
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+
+            editor.leaveHostSelection();
+            editor.leaveHostSelection();
+            expect(editor.state.selection.main).toMatchObject({ anchor: 7, head: 7 });
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+        });
+
+        it("takes the selection back with the focus", () => {
+            editor = build({ doc: "one\ntwo" });
+            editor.selectInHost(1, 7);
+            editor.focusSelection(1, 2);
+
+            expect(editor.hasFocus).toBe(true);
+            expect(editor.getSelectedText()).toBe("n");
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+        });
+
+        it("ends the selection that the user drags, as a move without a button does", () => {
+            editor = build({ doc: "one" });
+            const onMouseMove = vi.fn((e: MouseEvent) => e.buttons);
+            document.addEventListener("mousemove", onMouseMove);
+            onTestFinished(() => document.removeEventListener("mousemove", onMouseMove));
+
+            editor.endMouseSelection();
+            expect(onMouseMove).toHaveReturnedWith(0);
         });
     });
 

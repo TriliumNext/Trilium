@@ -24,6 +24,8 @@ import type FNote from "../../../entities/fnote";
 import type { ContentEditor } from "../../../services/content_renderer";
 import LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
+import toast from "../../../services/toast";
+import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import type { SavedData } from "../../react/hooks/editor";
@@ -51,7 +53,25 @@ interface PlacedElement {
     isDeleted?: boolean;
 }
 
+/** The items that the library files add to the library of the editor. */
+const fileItems = vi.hoisted((): object[] => []);
+vi.mock("./LibraryFiles", () => ({
+    showNoteLibrary: (api: ExcalidrawImperativeAPI, ownItems: object[]) =>
+        api.updateLibrary({ libraryItems: [ ...ownItems, ...fileItems ] as never }),
+    refreshNoteLibrary: (
+        api: ExcalidrawImperativeAPI, getItems: (ownItems: object[]) => object[] | null
+    ) => api.updateLibrary({ libraryItems: ((items: object[]) => {
+        const ownItems = getItems(items.filter((item) => !fileItems.includes(item)));
+        return ownItems ? [ ...ownItems, ...fileItems ] : items;
+    }) as never }),
+    getOwnItems: (_api: unknown, items: object[]) =>
+        items.filter((item) => !fileItems.includes(item))
+}));
 vi.mock("@excalidraw/excalidraw", () => ({
+    // An older version saved no `locked`.
+    restoreLibraryItems: (items: { elements: object[] }[]) => items.map((item) => ({
+        ...item, elements: item.elements.map((element) => ({ ...element, locked: true }))
+    })),
     // Mirrors the real behavior closely enough for change tracking: the version of a scene
     // is derived from its elements, and an empty scene is always version 0.
     getSceneVersion: (elements: FakeElement[]) => elements.reduce((sum, el) => sum + (el.version ?? 0), 0),
@@ -632,11 +652,16 @@ describe("useCanvasPersistence saves", () => {
 });
 
 describe("useCanvasPersistence attachments", () => {
-    interface LibraryEntry { id: string; name: string }
+    interface LibraryEntry { id: string; name?: string; elements: object[] }
+    interface StoredAttachment {
+        attachmentId: string; role: string; title: string; blobId: string;
+    }
     let container: HTMLElement;
     let puts: SavedData[];
-    let remove: ReturnType<typeof vi.spyOn>;
+    /** The library items that the server has, in attachments of the notes. */
+    let stored: Map<string, StoredAttachment[]>;
     let library: LibraryEntry[];
+    let parent: Component;
     let files: Record<string, { id: string, dataURL: string, mimeType: string }>;
     let api: ExcalidrawImperativeAPI;
     let sceneElements: (FakeElement & { fileId?: string })[];
@@ -644,14 +669,29 @@ describe("useCanvasPersistence attachments", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         puts = [];
+        parent = new Component();
+        stored = new Map();
         library = [];
         files = {};
         sceneElements = [];
-        server.put = vi.fn(async (_url: string, data: SavedData) => {
+        server.put = vi.fn(async (url: string, data: SavedData) => {
             puts.push(data);
-            return {};
+            const rows = stored.get(url.split("/")[1]) ?? [];
+            const attachments: StoredAttachment[] = [];
+            for (const { attachmentId, role, title, blobId, isDeleted } of data.attachments ?? []) {
+                const index = rows.findIndex((row) => attachmentId
+                    ? row.attachmentId === attachmentId : row.title === title);
+                if (rows[index] && rows[index].blobId !== blobId) throw new Error("Refused");
+                // As the server, saves nothing under the ID of an attachment that was deleted.
+                if (index < 0 && (attachmentId || isDeleted)) continue;
+
+                const id = rows[index]?.attachmentId ?? `new-${title}-${puts.length}`;
+                const row = { attachmentId: id, role, title, blobId: `b${puts.length}` };
+                rows.splice(index < 0 ? rows.length : index, 1, ...(isDeleted ? [] : [ row ]));
+                if (!isDeleted) attachments.push(row);
+            }
+            return { blobId: "saved", attachments };
         }) as typeof server.put;
-        remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
         vi.stubGlobal("fetch", vi.fn(async () =>
             new Response(new Blob([ "x" ], { type: "image/png" }))));
         api = {
@@ -659,9 +699,11 @@ describe("useCanvasPersistence attachments", () => {
             getFiles: () => files,
             // As Excalidraw does, adds to its library or replaces it, and answers with the result.
             updateLibrary: vi.fn(async ({ libraryItems, merge }: {
-                libraryItems: LibraryEntry[] | (() => LibraryEntry[]), merge?: boolean
+                libraryItems: LibraryEntry[] | ((items: LibraryEntry[]) => LibraryEntry[]);
+                merge?: boolean;
             }) => {
-                const items = typeof libraryItems === "function" ? libraryItems() : libraryItems;
+                const items = typeof libraryItems === "function"
+                    ? libraryItems(library) : libraryItems;
                 library = merge ? [ ...items, ...library ] : items;
                 return library;
             })
@@ -671,21 +713,26 @@ describe("useCanvasPersistence attachments", () => {
 
     afterEach(() => {
         act(() => render(null, container));
-        remove.mockRestore();
         vi.unstubAllGlobals();
         vi.stubGlobal("logError", vi.fn());
         vi.stubGlobal("logInfo", vi.fn());
         vi.useRealTimers();
     });
 
+    function buildItem(id: string, name?: string, width = 10): LibraryEntry {
+        const element = { id: `${id}-1`, type: "rectangle", width, locked: true };
+        return { id, name, elements: [ element ] };
+    }
+
     /** A canvas note whose library and images are stored as attachments. */
     function buildNoteWith(entries: LibraryEntry[], imageIds: string[] = []) {
         const { note, elements } = buildCanvasNote([ "a1" ]);
         note.getMetadata = (async () => ({ utcDateModified: "" })) as never;
         const attachments = {
-            canvasLibraryItem: entries.map((entry) => ({
-                attachmentId: `att-${entry.id}`, title: `${entry.id}${entry.name}`,
-                getBlob: async () => ({ getJsonContentSafely: () => entry })
+            canvasLibraryItem: entries.map((entry, index) => ({
+                attachmentId: `library-${index}`, title: `${entry.id}${entry.name}`,
+                role: "canvasLibraryItem", blobId: "b0", position: 10 * (index + 1),
+                getBlob: async () => ({ blobId: "b0", getJsonContentSafely: () => entry })
             })),
             image: [
                 { attachmentId: "export", title: CANVAS_EXPORT_TITLE, utcDateModified: "1" },
@@ -694,14 +741,22 @@ describe("useCanvasPersistence attachments", () => {
         };
         note.getAttachmentsByRole =
             (async (role: keyof typeof attachments) => attachments[role]) as never;
-        note.getAttachments = async () => [];
+        // `froca` can have heard of a version that the canvas has not read.
+        note.getAttachments = async () => attachments.canvasLibraryItem
+            .map((attachment) => ({ ...attachment, blobId: "theirs" })) as never;
+        stored.set(note.noteId, attachments.canvasLibraryItem.map(
+            ({ attachmentId, role, title, blobId }) => ({ attachmentId, role, title, blobId })));
         return { note, elements };
     }
 
     async function mount(note: FNote, isReadOnly = false) {
         await act(async () => {
             render(
-                <Probe note={note} apiRef={{ current: api }} isReadOnly={isReadOnly} />, container);
+                <ParentComponent.Provider value={parent}>
+                    <Probe note={note} apiRef={{ current: api }} isReadOnly={isReadOnly} />
+                </ParentComponent.Provider>,
+                container
+            );
         });
         await act(async () => {
             await vi.advanceTimersByTimeAsync(20);
@@ -715,28 +770,59 @@ describe("useCanvasPersistence attachments", () => {
         });
     }
 
+    /** Reports `items` as the library of the editor, as Excalidraw does after a change. */
+    function changeLibrary(...items: LibraryEntry[]) {
+        library = items;
+        props?.onLibraryChange?.(items as never);
+    }
+
+    /** The titles of the library items that `note` has saved. */
+    function getStoredTitles(note: FNote) {
+        return stored.get(note.noteId)?.filter(({ role }) => role === "canvasLibraryItem")
+            .map(({ title }) => title);
+    }
+
+    /** Makes the next save wait until the returned function is called. */
+    function holdSave() {
+        const put = vi.mocked(server.put).getMockImplementation();
+        let finish = () => {};
+        const hold = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        vi.mocked(server.put).mockImplementationOnce(async (url, data) => {
+            await hold;
+            return put?.(url, data);
+        });
+        return () => finish();
+    }
+
     it("saves the library items as attachments, and deletes the one that is removed", async () => {
-        const [ kept, dropped ] = [ { id: "l1", name: "Kept" }, { id: "l2", name: "Dropped" } ];
+        const [ kept, dropped ] = [ buildItem("l1", "Kept"), buildItem("l2", "Dropped") ];
         const { note, elements } = buildNoteWith([ kept, dropped ]);
         await mount(note);
         expect((await resolvedInitialData())?.libraryItems).toEqual([ kept, dropped ]);
 
         // Excalidraw reports the library it loaded, which is no change.
-        library = [ kept, dropped ];
-        await props?.onLibraryChange?.(library as never);
+        changeLibrary(kept, dropped);
         await save();
         expect(puts).toEqual([]);
 
-        const added = { id: "l3", name: "Added" };
-        library = [ kept, added ];
-        await props?.onLibraryChange?.(library as never);
+        const added = buildItem("l3", "Added");
+        changeLibrary(kept, added);
         await save();
-        expect(remove.mock.calls).toEqual([ [ "attachments/att-l2" ] ]);
+        expect(getStoredTitles(note)).toEqual([ "l1Kept", "l3Added" ]);
         expect(puts).toHaveLength(1);
-        expect(puts[0].attachments).toEqual([ kept, added ].map((entry, index) => ({
-            role: "canvasLibraryItem", title: `${entry.id}${entry.name}`, mime: "application/json",
-            content: JSON.stringify(entry), position: 10 * (index + 1)
-        })));
+        // Only what changed, at the version that the canvas read.
+        const row = { role: "canvasLibraryItem", mime: "application/json" };
+        expect(puts[0].attachments).toEqual([
+            {
+                ...row, title: "l3Added", content: JSON.stringify(added), position: 20, blobId: ""
+            },
+            {
+                ...row, title: "l2Dropped", content: "", attachmentId: "library-1", blobId: "b0",
+                isDeleted: true
+            }
+        ]);
 
         // A later change of the scene alone does not send the library again.
         sceneElements = [ { ...elements[0], version: 99 } ];
@@ -744,16 +830,624 @@ describe("useCanvasPersistence attachments", () => {
         await save();
         expect(puts).toHaveLength(2);
         expect(puts[1].attachments).toEqual([]);
-        expect(remove).toHaveBeenCalledOnce();
+
+        // An item comes back in another attachment, whether the note had it when it loaded or not.
+        const titleOf = ({ id, name }: LibraryEntry) => `${id}${name}`;
+        for (const [ left, removed ] of [ [ kept, added ], [ added, kept ] ]) {
+            changeLibrary(left);
+            await save();
+            expect(getStoredTitles(note)).toEqual([ titleOf(left) ]);
+            changeLibrary(left, removed);
+            await save();
+            expect(getStoredTitles(note)).toEqual([ titleOf(left), titleOf(removed) ]);
+        }
     });
 
-    it("saves the library when only the name of an item changes", async () => {
-        await mount(buildNoteWith([ { id: "l1", name: "Old" } ]).note);
-        library = [ { id: "l1", name: "New" } ];
-        await props?.onLibraryChange?.(library as never);
+    it("saves nothing when a library loads as an older version saved it", async () => {
+        const item = buildItem("l1", "Old");
+        const text = { id: "t1", type: "text", text: "" };
+        const elements = [
+            { id: "l1-1", type: "rectangle", width: 10 }, { ...text, isDeleted: true }
+        ];
+        const { note } = buildNoteWith([ { ...item, elements } ]);
+        await mount(note);
+        changeLibrary(item);
+        await save();
+        expect(puts).toEqual([]);
+    });
+
+    it("saves the library when only the name or the drawing of an item changes", async () => {
+        const { note } = buildNoteWith([ buildItem("l1", "Old") ]);
+        await mount(note);
+        changeLibrary(buildItem("l1", "New"));
         await save();
         expect(puts).toHaveLength(1);
-        expect(puts[0].attachments?.map(({ title }) => title)).toEqual([ "l1New" ]);
+        expect(getStoredTitles(note)).toEqual([ "l1New" ]);
+
+        const changed = buildItem("l1", "New", 20);
+        changeLibrary(changed);
+        await save();
+        expect(puts[1].attachments).toMatchObject([ { content: JSON.stringify(changed) } ]);
+    });
+
+    it.each([ 0, 1 ])("deletes one of two items that differ in the name only (%i)",
+        async (index) => {
+            const items = [ buildItem("item0", undefined, 230), buildItem("item0", "Wide", 120) ];
+            const { note } = buildNoteWith(items);
+            await mount(note);
+            changeLibrary(...items);
+            await save();
+            expect(puts).toEqual([]);
+
+            const [ left ] = items.toSpliced(index, 1);
+            changeLibrary(left);
+            await save();
+            expect(getStoredTitles(note)).toEqual([ `item0${left.name}` ]);
+        });
+
+    it("loads the items in the order of their attachments, and puts new ones first", async () => {
+        const items = [ "l1", "l2", "l3" ].map((id) => buildItem(id, "Item"));
+        const { note } = buildNoteWith(items);
+        const attachments = await note.getAttachmentsByRole("canvasLibraryItem");
+        // `froca` has the attachments that it heard of last at the end.
+        const { position, ...withoutPosition } = attachments[0];
+        expect(position).toBe(10);
+        note.getAttachmentsByRole = (async (role: string) => role === "canvasLibraryItem"
+            ? [ attachments[2], attachments[1], withoutPosition ] : []) as never;
+        await mount(note);
+        expect((await resolvedInitialData())?.libraryItems).toEqual(items);
+
+        changeLibrary(buildItem("l5", "New"), buildItem("l4", "New"), ...items);
+        await save();
+        expect(puts[0].attachments).toMatchObject([
+            { title: "l5New", position: -20 }, { title: "l4New", position: -10 }
+        ]);
+        expect(puts[0].attachments).toHaveLength(2);
+    });
+
+    it("keeps two attachments with one title apart", async () => {
+        const twins = [ buildItem("l1", "Twin"), buildItem("l2"), buildItem("l1", "Twin", 20) ];
+        const { note } = buildNoteWith(twins);
+        await mount(note);
+        const items = (await resolvedInitialData())?.libraryItems as unknown as LibraryEntry[];
+        const [ first, other, second ] = items;
+        expect([ first, other ]).toEqual(twins.slice(0, 2));
+        expect(second).toEqual({ ...twins[2], id: second.id });
+        expect(second.id).not.toBe(first.id);
+        changeLibrary(...items);
+        await save();
+        expect(puts).toEqual([]);
+
+        // Another version of the second one gets a title of its own.
+        const changed = { ...second, elements: buildItem("l1", "", 30).elements };
+        changeLibrary(first, other, changed);
+        await save();
+        expect(puts[0].attachments).toMatchObject([
+            { title: `${second.id}Twin`, position: 30 },
+            { title: "l1Twin", attachmentId: "library-2", isDeleted: true }
+        ]);
+        changeLibrary(other, changed);
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l2undefined", `${second.id}Twin` ]);
+    });
+
+    it("saves the library again after a save whose answer got lost", async () => {
+        const item = buildItem("l1", "Kept");
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        const put = vi.mocked(server.put).getMockImplementation();
+        vi.mocked(server.put).mockImplementationOnce(async (url, data) => {
+            await put?.(url, data);
+            throw new Error("offline");
+        });
+        note.getAttachments = async () => [];
+        changeLibrary();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1001);
+        });
+        expect(server.put).toHaveBeenCalledOnce();
+        expect(getStoredTitles(note)).toEqual([]);
+
+        // The library is again as it was when the note loaded, but the attachment is gone.
+        changeLibrary(item);
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l1Kept" ]);
+    });
+
+    it("saves a change that is undone while its save is on its way", async () => {
+        const { note } = buildNoteWith([]);
+        await mount(note);
+        const finish = holdSave();
+        changeLibrary(buildItem("l1", "Added"));
+        await save();
+        changeLibrary();
+        finish();
+        await save();
+        await save();
+        expect(getStoredTitles(note)).toEqual([]);
+    });
+
+    /** Another page saves `entries` as the library of `note`, or `componentId` does. */
+    async function saveElsewhere(note: FNote, entries: LibraryEntry[], componentId = "other") {
+        const { note: saved } = buildNoteWith(entries);
+        note.getAttachmentsByRole = saved.getAttachmentsByRole;
+        stored.set(note.noteId, stored.get(saved.noteId) ?? []);
+        await reportChange(note, componentId);
+    }
+
+    async function reportChange(note: FNote, componentId = "other", role = "canvasLibraryItem") {
+        const loadResults = new LoadResults([]);
+        loadResults.addAttachmentRow({ ownerId: note.noteId, role } as never, componentId);
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+            await vi.advanceTimersByTimeAsync(1);
+        });
+    }
+
+    /** Counts how often `note` reads its library. */
+    function countReads(note: FNote) {
+        const read = vi.fn(note.getAttachmentsByRole);
+        note.getAttachmentsByRole = read;
+        return () => read.mock.calls.filter(([ role ]) => role === "canvasLibraryItem").length;
+    }
+
+    it("shows a library that changes elsewhere, and saves nothing for that", async () => {
+        const [ first, second ] = [ buildItem("l1", "First"), buildItem("l2", "Second") ];
+        const fileItem = buildItem("l0", "Icon");
+        fileItems.push(fileItem);
+        onTestFinished(() => void fileItems.pop());
+        const { note } = buildNoteWith([ first ]);
+        const countNoteReads = countReads(note);
+        await mount(note);
+
+        // Excalidraw adds the first library to its own one, so nothing replaces that before.
+        await saveElsewhere(note, [ second, first ]);
+        expect(api.updateLibrary).not.toHaveBeenCalled();
+        changeLibrary(first, fileItem);
+        await vi.waitFor(() => expect(library).toEqual([ second, first, fileItem ]));
+        changeLibrary(...library);
+        await saveElsewhere(note, [ second ]);
+        expect(library).toEqual([ second, fileItem ]);
+        changeLibrary(...library);
+        await save();
+        expect(puts).toEqual([]);
+
+        // The saves of this canvas, other attachments and other notes change nothing here.
+        const [ reads, updates ] = [ countNoteReads(), vi.mocked(api.updateLibrary).mock.calls ];
+        const updateCount = updates.length;
+        await reportChange(note, parent.componentId);
+        await reportChange(note, "other", "image");
+        await reportChange(buildNoteWith([]).note);
+        expect([ countNoteReads(), updates.length ]).toEqual([ reads, updateCount ]);
+
+        // A change of the canvas is based on what it shows by now.
+        changeLibrary(fileItem);
+        await save();
+        expect(puts[0].attachments).toMatchObject([ { title: "l2Second", isDeleted: true } ]);
+    });
+
+    it("saves its own changes before it shows those of another page", async () => {
+        const [ item, added ] = [ buildItem("l1", "Item"), buildItem("l2", "Added") ];
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        changeLibrary(item);
+        const finish = holdSave();
+        changeLibrary(added, item);
+        await save();
+
+        const theirs = buildItem("l3", "Theirs");
+        await saveElsewhere(note, [ theirs, item ]);
+        expect(library).toEqual([ added, item ]);
+        expect(api.updateLibrary).not.toHaveBeenCalled();
+        // The page hears of its own save some time after the answer.
+        const { getAttachmentsByRole } = buildNoteWith([ added, theirs, item ]).note;
+        const waitForOwnSaves = vi.spyOn(ws, "waitForMaxKnownEntityChangeId");
+        waitForOwnSaves.mockImplementation(async () => {
+            note.getAttachmentsByRole = getAttachmentsByRole;
+        });
+        finish();
+        await save();
+        waitForOwnSaves.mockRestore();
+        expect(library).toEqual([ added, theirs, item ]);
+        expect(getStoredTitles(note)).toEqual([ "l3Theirs", "l1Item", "l2Added" ]);
+    });
+
+    it("keeps a change that is made while it reads the library again", async () => {
+        const [ item, added ] = [ buildItem("l1", "Item"), buildItem("l2", "Added") ];
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        changeLibrary(item);
+        const { note: changed } = buildNoteWith([]);
+        const finish = holdLibrary(changed);
+        await saveElsewhere(note, []);
+        note.getAttachmentsByRole = changed.getAttachmentsByRole;
+        // The first change is shown at once, and the second one while the library is read.
+        changeLibrary();
+        await reportChange(note);
+        changeLibrary(added);
+        finish();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1);
+        });
+        expect(library).toEqual([ added ]);
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l2Added" ]);
+    });
+
+    it("reads the library again if it saves a change meanwhile", async () => {
+        const [ item, added ] = [ buildItem("l1", "Item"), buildItem("l2", "Added") ];
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        changeLibrary(item);
+        const finish = holdLibrary(note);
+        await reportChange(note);
+        for (const items of [ [ added, item ], [ item ] ]) {
+            changeLibrary(...items);
+            await save();
+        }
+        expect(puts).toHaveLength(2);
+
+        // This answer is that of before the saves, though the library is as it was.
+        note.getAttachmentsByRole = buildNoteWith([ item ]).note.getAttachmentsByRole;
+        const countNoteReads = countReads(note);
+        finish();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1);
+        });
+        changeLibrary(...library);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1);
+        });
+        expect(countNoteReads()).toBe(1);
+        expect(library).toEqual([ item ]);
+    });
+
+    it("bases a save on the version that it has read since its last one", async () => {
+        const { note } = buildNoteWith([ buildItem("l1", "Item") ]);
+        await mount(note);
+        changeLibrary(buildItem("l1", "Item", 15));
+        await save();
+        expect(puts).toHaveLength(1);
+
+        const theirs = buildItem("l1", "Item", 20);
+        await saveElsewhere(note, [ theirs ]);
+        expect(library).toEqual([ theirs ]);
+        changeLibrary(theirs);
+        changeLibrary();
+        await save();
+        expect(getStoredTitles(note)).toEqual([]);
+    });
+
+    it("tries again at the next change if the library cannot be read", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const item = buildItem("l1", "Item");
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        changeLibrary(item);
+        note.getAttachmentsByRole = async () => {
+            throw new Error("offline");
+        };
+        const countNoteReads = countReads(note);
+        await reportChange(note);
+        await save();
+        expect(countNoteReads()).toBe(1);
+        expect(library).toEqual([ item ]);
+
+        // The canvas has reported the same library, or the user has opened it.
+        note.getAttachmentsByRole = buildNoteWith([]).note.getAttachmentsByRole;
+        changeLibrary(item);
+        await vi.waitFor(() => expect(library).toEqual([]));
+        logged.mockRestore();
+    });
+
+    /** Lets `note` list its library, without the content of the item with `id`. */
+    function failToRead(note: FNote, id: string) {
+        const { getAttachmentsByRole } = note;
+        note.getAttachmentsByRole = async (role) =>
+            (await getAttachmentsByRole(role)).map((attachment) => attachment.title.startsWith(id)
+                ? { ...attachment, getBlob: async () => null } as never : attachment);
+    }
+
+    it("keeps an item whose content cannot be read again", async () => {
+        const items = [ "l1", "l2", "l3" ].map((id) => buildItem(id, "Item"));
+        const { note } = buildNoteWith(items.slice(0, 2));
+        await mount(note);
+        changeLibrary(...items.slice(0, 2));
+        const all = buildNoteWith(items).note;
+        note.getAttachmentsByRole = all.getAttachmentsByRole;
+        failToRead(note, "l1");
+        note.attachments = [];
+        await reportChange(note);
+        await save();
+        expect(api.updateLibrary).not.toHaveBeenCalled();
+        expect(puts).toEqual([]);
+        // `froca` can list an attachment that the server does not have any more.
+        expect(note.attachments).toBeNull();
+
+        note.getAttachmentsByRole = all.getAttachmentsByRole;
+        note.attachments = [];
+        await reportChange(note);
+        expect(library).toEqual(items);
+        expect(note.attachments).toEqual([]);
+    });
+
+    it("reads the items that are missing in a library that has just opened", async () => {
+        const items = [ "l1", "l2" ].map((id) => buildItem(id, "Item"));
+        const { note } = buildNoteWith(items);
+        const { getAttachmentsByRole } = note;
+        failToRead(note, "l1");
+        await mount(note);
+        expect((await resolvedInitialData())?.libraryItems).toEqual([ items[1] ]);
+        note.getAttachmentsByRole = getAttachmentsByRole;
+        changeLibrary(items[1]);
+        await vi.waitFor(() => expect(library).toEqual(items));
+
+        // The same when the tab shows another note, and comes back.
+        await mount(buildNoteWith([]).note);
+        failToRead(note, "l2");
+        await mount(note);
+        await vi.waitFor(() => expect(library).toEqual([ items[0] ]));
+        note.getAttachmentsByRole = getAttachmentsByRole;
+        changeLibrary(items[0]);
+        await vi.waitFor(() => expect(library).toEqual(items));
+        await save();
+        expect(puts).toEqual([]);
+    });
+
+    /** Another page changes the drawing of `note`. */
+    async function drawElsewhere(note: FNote) {
+        const elements = [ { id: "drawn", type: "rectangle", version: 50 } ];
+        const content = JSON.stringify({ type: "excalidraw", version: 2, elements });
+        note.getBlob = async () => ({ blobId: "drawn", content }) as never;
+        const loadResults = new LoadResults([]);
+        loadResults.addNoteContent(note.noteId, "other");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1);
+        });
+    }
+
+    it("keeps the library when only the drawing changes elsewhere", async () => {
+        const [ item, added ] = [ buildItem("l1", "Item"), buildItem("l2", "Added") ];
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        changeLibrary(item);
+        changeLibrary(added, item);
+        await save();
+        const countNoteReads = countReads(note);
+        await drawElsewhere(note);
+        expect(vi.mocked(api.updateScene).mock.lastCall?.[0].elements)
+            .toMatchObject([ { id: "drawn" } ]);
+        expect(api.updateLibrary).not.toHaveBeenCalled();
+        expect(countNoteReads()).toBe(0);
+
+        // The canvas still knows the version that it has saved itself.
+        changeLibrary(item);
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l1Item" ]);
+
+        // The library that could not be read is read again.
+        const { getAttachmentsByRole } = buildNoteWith([ added, item ]).note;
+        note.getAttachmentsByRole = getAttachmentsByRole;
+        failToRead(note, "l1");
+        await reportChange(note);
+        await drawElsewhere(note);
+        expect(api.updateLibrary).not.toHaveBeenCalled();
+        note.getAttachmentsByRole = getAttachmentsByRole;
+        await drawElsewhere(note);
+        expect(library).toEqual([ added, item ]);
+    });
+
+    it("drops the changes that a draft keeps when the user loads the other version", async () => {
+        vi.spyOn(toast, "closePersistent").mockImplementation(() => {});
+        const showQuestion = vi.spyOn(toast, "showPersistent").mockImplementation(() => {});
+        const item = buildItem("l1", "Item");
+        const { note } = buildNoteWith([ item ]);
+        await mount(note);
+        changeLibrary(item);
+        const [ own, all ] = [ buildItem("l2", "Own"), buildNoteWith([ item ]).note ];
+        const conflict = { reason: "version", message: "", blobId: "other", isVersioned: true };
+        vi.mocked(server.put).mockRejectedValueOnce(JSON.stringify(conflict));
+        server.post = vi.fn(async () => ({ isKept: true })) as typeof server.post;
+        server.get = vi.fn(async () => ({ blobId: "other", content: "{}" })) as typeof server.get;
+        changeLibrary(own, item);
+        await save();
+
+        // The page has not heard of an item that the canvas has saved before.
+        const { getAttachmentsByRole } = buildNoteWith([ own, item ]).note;
+        note.getAttachmentsByRole = all.getAttachmentsByRole;
+        const waitForOwnSaves = vi.spyOn(ws, "waitForMaxKnownEntityChangeId");
+        waitForOwnSaves.mockImplementation(async () => {
+            note.getAttachmentsByRole = getAttachmentsByRole;
+        });
+        const [ , loadOther ] = showQuestion.mock.lastCall?.[0].buttons ?? [];
+        await act(async () => {
+            loadOther.onClick({ dismissToast: () => {} });
+            await vi.advanceTimersByTimeAsync(20);
+        });
+        expect(library).toEqual([ item ]);
+        changeLibrary(item);
+        await vi.waitFor(() => expect(library).toEqual([ own, item ]));
+        expect(puts).toEqual([]);
+        waitForOwnSaves.mockRestore();
+    });
+
+    it("keeps the library of the next note when a save of the last one ends", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { note: last } = buildNoteWith([ buildItem("l1", "Last") ]);
+        await mount(last);
+        const finish = holdSave();
+        changeLibrary();
+        await save();
+        const nextItem = buildItem("l2", "Next");
+        const { note: next } = buildNoteWith([ nextItem ]);
+        await mount(next);
+        await vi.waitFor(() => expect(library).toEqual([ nextItem ]));
+        changeLibrary(nextItem);
+
+        // The change of the next note is still to be read when the save of the last one ends.
+        next.getAttachmentsByRole = async () => {
+            throw new Error("offline");
+        };
+        await reportChange(next);
+        finish();
+        await save();
+        expect(library).toEqual([ nextItem ]);
+        expect(puts).toHaveLength(1);
+        logged.mockRestore();
+    });
+
+    it("keeps the library of the next note apart from a late save of the last one", async () => {
+        const { note: last } = buildNoteWith([]);
+        await mount(last);
+        const finish = holdSave();
+        changeLibrary(buildItem("l1", "Last"));
+        await save();
+
+        const { note: next } = buildNoteWith([ buildItem("l2", "Next") ]);
+        await mount(next);
+        await vi.waitFor(() => expect(library).toMatchObject([ { id: "l2" } ]));
+        finish();
+        await save();
+        expect(getStoredTitles(last)).toEqual([ "l1Last" ]);
+
+        changeLibrary();
+        await save();
+        expect(getStoredTitles(next)).toEqual([]);
+        expect(getStoredTitles(last)).toEqual([ "l1Last" ]);
+    });
+
+    it("saves the items of the canvas only, without those of library files", async () => {
+        const [ own, fileItem ] = [ buildItem("l1", "Own"), buildItem("l0", "Icon") ];
+        fileItems.push(fileItem);
+        onTestFinished(() => void fileItems.pop());
+        await mount(buildNoteWith([ own ]).note);
+        changeLibrary(own, fileItem);
+        await save();
+        expect(puts).toEqual([]);
+
+        changeLibrary(buildItem("l2", "Added"), own, fileItem);
+        await save();
+        expect(puts[0].attachments?.map(({ title, position }) => [ title, position ]))
+            .toEqual([ [ "l2Added", 0 ] ]);
+        // Every editor of the page shows the library that was updated last, so a save updates none.
+        expect(api.updateLibrary).not.toHaveBeenCalled();
+    });
+
+    /** Makes the library of `note` load only once the returned function is called. */
+    function holdLibrary(note: FNote) {
+        const readAttachments = note.getAttachmentsByRole.bind(note);
+        let finish = () => {};
+        const hold = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        note.getAttachmentsByRole = async (role) => {
+            if (role === "canvasLibraryItem") await hold;
+            return readAttachments(role);
+        };
+        return () => finish();
+    }
+
+    it("shows the library of the next note with the library files, once it loads", async () => {
+        const [ last, nextItem ] = [ buildItem("l1", "Last"), buildItem("l2", "Next") ];
+        const fileItem = buildItem("l0", "Icon");
+        fileItems.push(fileItem);
+        onTestFinished(() => void fileItems.pop());
+        await mount(buildNoteWith([ last ]).note);
+
+        const next = buildNoteWith([ nextItem ]).note;
+        const finish = holdLibrary(next);
+        await mount(next);
+        // The library is opened before that of the next note has loaded.
+        changeLibrary(last, fileItem);
+        await save();
+        expect(puts).toEqual([]);
+
+        finish();
+        await vi.waitFor(() => expect(library).toEqual([ nextItem, fileItem ]));
+        // The library that the note has loaded is the one to save before Excalidraw reports it.
+        sceneElements = [ { id: "a1", type: "rectangle", version: 99 } ];
+        props?.onChange?.([], {} as never, {} as never);
+        await save();
+        expect(puts.map(({ attachments }) => attachments)).toEqual([ [] ]);
+        expect(getStoredTitles(next)).toEqual([ "l2Next" ]);
+        changeLibrary(nextItem, fileItem);
+        await save();
+        expect(puts).toHaveLength(1);
+    });
+
+    it("keeps the library when an earlier load of the same note ends late", async () => {
+        const { note: first } = buildNoteWith([]);
+        await mount(first);
+        const { note } = buildNoteWith([ buildItem("l1", "Kept") ]);
+        const { getAttachmentsByRole } = note;
+        const finish = holdLibrary(note);
+        await mount(note);
+        await mount(first);
+        note.getAttachmentsByRole = getAttachmentsByRole;
+        await mount(note);
+        await vi.waitFor(() => expect(library).toMatchObject([ { id: "l1" } ]));
+
+        changeLibrary(buildItem("l2", "Added"), buildItem("l1", "Kept"));
+        finish();
+        await save();
+        expect(library).toMatchObject([ { id: "l2" }, { id: "l1" } ]);
+        expect(getStoredTitles(note)).toEqual([ "l1Kept", "l2Added" ]);
+    });
+
+    it("saves no library with a note whose own has not loaded", async () => {
+        const { note } = buildNoteWith([]);
+        // The saves of the first note fail, so its library still counts as changed.
+        vi.mocked(server.put).mockImplementation(async (url, data) => {
+            if (url.includes(note.noteId)) throw new Error("offline");
+            puts.push(data as SavedData);
+        });
+        await mount(note);
+        changeLibrary(buildItem("l1", "Last"));
+        await save();
+        expect(server.put).toHaveBeenCalled();
+
+        const { note: next, elements } = buildNoteWith([ buildItem("l2", "Next") ]);
+        holdLibrary(next);
+        await mount(next);
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        props?.onChange?.([], {} as never, {} as never);
+        await save();
+        expect(puts.map(({ attachments }) => attachments)).toEqual([ [] ]);
+        expect(getStoredTitles(next)).toEqual([ "l2Next" ]);
+    });
+
+    it("leaves out an item that cannot be read, and keeps its attachment", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const item = buildItem("l1", "Kept");
+        const { note } = buildNoteWith([ { id: "l0", name: "Broken" } as LibraryEntry, item ]);
+        await mount(note);
+        expect((await resolvedInitialData())?.libraryItems).toEqual([ item ]);
+        expect(logged).toHaveBeenCalledOnce();
+        changeLibrary(buildItem("l2", "Added"), item);
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l0Broken", "l1Kept", "l2Added" ]);
+        logged.mockRestore();
+    });
+
+    it("keeps the attachments of a library that cannot be read", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        await mount(buildNoteWith([ buildItem("l0", "Last") ]).note);
+        const { note } = buildNoteWith([ buildItem("l1", "Kept") ]);
+        const readAttachments = note.getAttachmentsByRole.bind(note);
+        note.getAttachmentsByRole = async (role) => {
+            if (role === "canvasLibraryItem") throw new Error("offline");
+            return readAttachments(role);
+        };
+        await mount(note);
+        await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
+        expect(library).toEqual([]);
+        changeLibrary(buildItem("l2", "Added"));
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l1Kept", "l2Added" ]);
+        logged.mockRestore();
     });
 
     it("saves neither the library nor the scene of a read-only canvas", async () => {
@@ -761,8 +1455,7 @@ describe("useCanvasPersistence attachments", () => {
         await mount(note, true);
         sceneElements = [ { ...elements[0], version: 99 } ];
         props?.onChange?.([], {} as never, {} as never);
-        library = [ { id: "l1", name: "New" } ];
-        await props?.onLibraryChange?.(library as never);
+        changeLibrary(buildItem("l1", "New"));
         await save();
         expect(puts).toEqual([]);
     });
@@ -794,17 +1487,16 @@ describe("useCanvasPersistence attachments", () => {
         expect(puts[1].attachments).toEqual([]);
 
         // The next note in the same editor brings its own images and library.
-        const next = buildNoteWith([ { id: "l9", name: "Next" } ], [ "img9" ]);
+        const next = buildNoteWith([ buildItem("l9", "Next") ], [ "img9" ]);
         await mount(next.note);
         await vi.waitFor(() => expect(vi.mocked(api.addFiles).mock.lastCall?.[0])
             .toMatchObject([ { id: "img9" } ]));
-        expect(api.updateLibrary).toHaveBeenLastCalledWith(
-            { libraryItems: [ { id: "l9", name: "Next" } ], merge: false });
+        expect(library).toEqual([ buildItem("l9", "Next") ]);
     });
 
     it("leaves out the images and the library of a note left before they loaded", async () => {
         await mount(buildNoteWith([]).note);
-        const left = buildNoteWith([ { id: "l1", name: "Left" } ], [ "img1" ]).note;
+        const left = buildNoteWith([ buildItem("l1", "Left") ], [ "img1" ]).note;
         const readAttachments = left.getAttachmentsByRole.bind(left);
         let finish = () => {};
         const hold = new Promise<void>((resolve) => {
@@ -815,7 +1507,7 @@ describe("useCanvasPersistence attachments", () => {
             return readAttachments(role);
         };
         await mount(left);
-        const shown = [ { id: "l2", name: "Shown" } ];
+        const shown = [ buildItem("l2", "Shown") ];
         await mount(buildNoteWith(shown, [ "img2" ]).note);
         const addedImages = () => vi.mocked(api.addFiles).mock.calls
             .flatMap(([ added ]) => added.map(({ id }) => id));
@@ -870,6 +1562,9 @@ describe("useCanvasPersistence attachments", () => {
         await mount(note);
         expect((await resolvedInitialData())?.elements).toMatchObject([ { id: "a1" } ]);
         expect(logged).toHaveBeenCalled();
+        changeLibrary(buildItem("l1", "Added"));
+        await save();
+        expect(getStoredTitles(note)).toEqual([ "l1Added" ]);
         logged.mockRestore();
     });
 

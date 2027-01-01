@@ -40,6 +40,7 @@ Client, under `apps/client/src/widgets/type_widgets/handwriting/`:
 | `HandwritingToolbar.tsx`, `InkRails.tsx`, `BoxBar.tsx` | The toolbar, the pen and eraser rails (colors from the synced `handwritingColors` palette, read by `useInkPalette()` in `ink_palette.ts`, which the settings page shares without loading the rails), the bar over a selected box. The ⋮ menu holds its pickers directly, with no submenus: Layout and Paper as `TilePicker` grids of previews drawn by `createPaperLines()`, and `PressureSlider`. |
 | `PressureSlider.tsx` | The pressure sensitivity as a `PreviewSlider` over a sample stroke, shared by the ⋮ menu and the settings page. |
 | `options/handwriting.tsx` (in `type_widgets/`) | Settings → Handwriting (`_optionsHandwriting`): pressure sensitivity, left-handed, finger drawing, the color palette. See the **`adding-settings`** skill. |
+| `stylus_button.ts` | Tells `StylusButtonPlugin` of the Android app where the paper is. Chromium on Android keeps a stroke that starts with the pen's side button held for text selection, so the app turns it into an eraser stroke (`buttons: 32`) before the WebView gets it. It passes the button of a hovering pen on as `buttons: 2`, so the toolbar shows the eraser before the pen touches. |
 | `handwriting_files.ts`, `handwriting_fullscreen.ts` | Uploads (images, PDFs), `getThumbnailRow()`, fullscreen. |
 
 Elsewhere:

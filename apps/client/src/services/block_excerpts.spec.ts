@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca";
 import {
-    getBlockExcerpt, getBlockReferenceLabel, getCachedBlockReferenceLabel, loadBlockReferenceLabel
+    createBlockLabelReader, getBlockExcerpt, getBlockReferenceLabel, getCachedBlockReferenceLabel,
+    loadBlockReferenceLabel
 } from "./block_excerpts.js";
 
 vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
@@ -52,6 +53,23 @@ describe("loadBlockReferenceLabel", () => {
         expect(getCachedBlockReferenceLabel(note, "a")).toBeNull();
         await loadBlockReferenceLabel(note, "a");
         expect(getBlob).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads a content again if the note gets another format", async () => {
+        const note = buildNote({
+            title: "Source",
+            content: "```\n<p data-trilium-block-id=\"b\">HTML</p>\n```\n\n"
+                + "Markdown <a data-trilium-block-id=\"b\"></a>"
+        });
+        for (const [ type, mime, text ] of [
+            [ "text", "text/html", "HTML" ], [ "code", "text/x-markdown", "Markdown" ],
+            [ "code", "text/css", undefined ], [ "text", "text/html", "HTML" ]
+        ] as const) {
+            Object.assign(note, { type, mime });
+            expect(getCachedBlockReferenceLabel(note, "b")).toBeNull();
+            expect((await loadBlockReferenceLabel(note, "b"))?.text).toBe(text);
+            expect(getCachedBlockReferenceLabel(note, "b")?.text).toBe(text);
+        }
     });
 
     it("keeps a newer version cached when the read of an older one fails", async () => {
@@ -150,6 +168,10 @@ describe("getBlockReferenceLabel", () => {
                 text: "block_reference.broken", isBroken: true, isHeading: false
             });
         }
+        // The search for one label ends at its block.
+        const last = vi.spyOn(root.lastElementChild as Element, "getAttribute");
+        getBlockReferenceLabel(root, "h");
+        expect(last).not.toHaveBeenCalled();
 
         root.querySelector("h2")?.append(" renamed");
         expect(getBlockReferenceLabel(root, "h").text).toBe(`${long} renamed`);
@@ -167,6 +189,31 @@ describe("getBlockReferenceLabel", () => {
         expect(getBlockReferenceLabel(root, "a").text).toBe("See and in Note");
         expect(getBlockReferenceLabel(root, "b").text).toBe("Other");
         expect(root.querySelectorAll("a")).toHaveLength(4);
+    });
+});
+
+describe("createBlockLabelReader", () => {
+    it("looks for the blocks once, and reads each label once", () => {
+        const root = document.createElement("div");
+        root.innerHTML = `<h2 data-trilium-block-id="h">A heading</h2>`
+            + `<p data-trilium-block-id="p">first</p><p data-trilium-block-id="p">copy</p>`;
+        const search = vi.spyOn(root, "querySelectorAll");
+        const reads = [ ...root.children ]
+            .map((element) => vi.spyOn(element, "textContent", "get"));
+        const readLabel = createBlockLabelReader(root);
+
+        const texts = [ "p", "h", "p", "p:h", "h", "p:h", "gone" ]
+            .map((block) => readLabel(block).text);
+        const range = "A heading … first";
+        expect(texts).toEqual([
+            "first", "A heading", "first", range, "A heading", range, "block_reference.broken"
+        ]);
+        expect(search).toHaveBeenCalledOnce();
+        // Once for the block alone, and once for the range.
+        expect(reads.map(({ mock }) => mock.calls.length)).toEqual([ 2, 2, 0 ]);
+        for (const block of [ "h", "p", "p:h", "h:p", "h:gone", "gone", "" ]) {
+            expect(getBlockReferenceLabel(root, block), block).toEqual(readLabel(block));
+        }
     });
 });
 

@@ -93,6 +93,27 @@ describe("assignStartupChunks", () => {
         }
     });
 
+    it("counts what the input itself loads with import() as loaded before the shells", () => {
+        const pages = {
+            mobile: [ { name: "shell", entries: [ "mobile.ts" ] } ],
+            desktop: [ { name: "shell", entries: [ "desktop.ts" ] } ]
+        };
+        const loader = buildGraph({
+            "standalone.html": { imports: [ "main.ts" ], isEntry: true },
+            "main.ts": { lazy: [ "index.ts" ] },
+            "index.ts": { imports: [ "splash.ts" ], lazy: [ "mobile.ts", "desktop.ts" ] },
+            "mobile.ts": { imports: [ "splash.ts", "utils.ts" ], lazy: [ "dialog.tsx" ] },
+            "desktop.ts": { imports: [ "splash.ts", "utils.ts" ], lazy: [ "dialog.tsx" ] },
+            "dialog.tsx": { imports: [ "splash.ts", "utils.ts" ] },
+            "splash.ts": {},
+            "utils.ts": {}
+        });
+
+        expect(Object.fromEntries(assignStartupChunks({
+            entry: "standalone.html", entryImports: [ "index.ts" ], pages, getModule: loader
+        }))).toEqual({ "splash.ts": "entry", "utils.ts": "shell" });
+    });
+
     it("keeps what a later step shares with an optional step out of the optional step's chunk", () => {
         const optionalChunks = assignStartupChunks({
             entry: "index.html",

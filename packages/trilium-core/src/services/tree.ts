@@ -122,7 +122,7 @@ function sortNotes(
             let rawValue: string | null = null;
 
             if (isLabel) {
-                rawValue = note.getLabelValue(key);
+                rawValue = note.getLabel(key)?.value ?? null;
             } else if (key === "title") {
                 const branch = note.getParentBranches()
                     .find((branch) => branch.parentNoteId === parentNoteId);

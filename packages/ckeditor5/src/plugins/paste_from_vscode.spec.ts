@@ -137,7 +137,7 @@ describe("PasteFromVsCode", () => {
         /** The code block a paste makes, as {@link paste} returns it. */
         function codeBlock(language: string, source: string) {
             return "<contentEmbed boxSize=\"full\" editable=\"true\" hideTitle=\"true\""
-                + ` language="${language}" source="${source}"></contentEmbed>`;
+                + ` source="${source}" sourceLanguage="${language}"></contentEmbed>`;
         }
 
         it("pastes a multi-line copy as a code block in its language, without the theme colors", () => {

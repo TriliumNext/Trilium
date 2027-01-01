@@ -170,6 +170,7 @@ class MermaidDiagramTools implements ContentEmbedToolProvider {
     readonly hiddenToolbarItems: readonly ContentEmbedToolbarItem[] = [ "contentEmbedBoxSizeDropdown" ];
     readonly hasEditableFlag = true;
     readonly hasDisplayModes = true;
+    readonly acceptsText = true;
     private zoom: SvgZoom | null = null;
     private isDiagramShown = true;
     private isSourceShown = false;

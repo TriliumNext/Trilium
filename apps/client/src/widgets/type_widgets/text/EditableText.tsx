@@ -9,6 +9,8 @@ import {
     type FileUploadData,
     type FileUploadEvent,
     getLinkUnderCursor,
+    getSelectionStatistics,
+    getTextStatistics,
     type LinkDialogRequest,
     type LinkUnderCursor,
     SnippetDefinition
@@ -28,6 +30,7 @@ import link, { parseNavigationStateFromUrl, type ViewScope } from "../../../serv
 import {
     createEditorHeadings, findTarget, type LinkTarget, splitTargetParameters
 } from "../../../services/link_targets";
+import type { GetLinkText } from "../../../services/link_texts";
 import type LoadResults from "../../../services/load_results";
 import { getNoteIdFromUrl } from "../../../services/navigation_state";
 import note_create from "../../../services/note_create";
@@ -43,7 +46,8 @@ import { useTriliumOption } from "../../react/hooks/options";
 import { useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
-import { setEditorNoteId } from "../../react/NoteStore";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
+import { getEditorNoteId, setEditorNoteId } from "../../react/NoteStore";
 import { useScrollRailHighlights } from "../../scroll_rail_markers";
 import { TypeWidgetProps } from "../type_widget";
 import AttachmentSaves, { InlineSourceSaves, useNoteEditor } from "./attachment_saves";
@@ -53,6 +57,7 @@ import { getContentEmbedTools } from "./content_embed_tools";
 import { useEmbedEditors } from "./editable_embed";
 import EmbedHistories from "./embed_history";
 import getTemplates, { updateTemplateCache } from "./snippets.js";
+import { countEditorSelection } from "./text_selection";
 import { usesClassicToolbar } from "./toolbar";
 import {
     enterEmbed,
@@ -119,6 +124,28 @@ export default function EditableText({
     } = useEmbedEditors({
         noteEditor, attachmentEditor: attachmentSaves, histories: embedHistories
     });
+    const { refreshCounts, refreshSelection } = usePublishedTextCounters(
+        { note, noteContext, isVisible },
+        {
+            countText(getLinkText) {
+                const editor = getLoadedEditor();
+                return editor && getTextStatistics(editor, readLinksIn(editor, getLinkText));
+            },
+            countSelection(getLinkText) {
+                const editor = getLoadedEditor();
+                return editor && countEditorSelection(editor.editing.view.getDomRoot(),
+                    () => getSelectionStatistics(editor, readLinksIn(editor, getLinkText)));
+            }
+        },
+        note.noteId
+    );
+
+    /** The editor, or `null` until it has the content of the note. */
+    function getLoadedEditor() {
+        const editor = editorRef.current;
+        return editor && getEditorNoteId(editor) === note.noteId ? editor : null;
+    }
+
     const spacedUpdate = useEditorSpacedUpdate({
         note,
         noteContext,
@@ -155,6 +182,7 @@ export default function EditableText({
             }
             if (editor) {
                 onContentShown?.();
+                refreshCounts();
             }
 
             // Jump to the first search match when navigated from search results.
@@ -551,6 +579,7 @@ export default function EditableText({
                     // `getData()` serializes the whole note, so saves wait for typing to pause.
                     spacedUpdate.resetUpdateTimer();
                     spacedUpdate.scheduleUpdate();
+                    refreshCounts();
                     const editor = editorRef.current;
                     if (editor) {
                         reportBlocks?.(editor);
@@ -572,6 +601,8 @@ export default function EditableText({
 
                     editor.plugins.get("FileUploadEditing")
                         .on<FileUploadEvent>("upload", showFileUploadProgress);
+                    // The page has the same selection while the user selects more cells of a table.
+                    editor.model.document.selection.on("change:range", refreshSelection);
 
                     if (block !== undefined) {
                         editor.plugins.get("BlockReferenceEditing").editRange();
@@ -585,6 +616,7 @@ export default function EditableText({
                     editor.setData(contentRef.current);
                     if (contentNoteIdRef.current) {
                         onContentShown?.();
+                        refreshCounts();
                     }
                     parentComponent?.triggerEvent("textEditorRefreshed", { ntxId, editor });
 
@@ -604,6 +636,12 @@ export default function EditableText({
             )}
         </>
     );
+}
+
+/** Returns `getLinkText` for the links in `editor`, which has the blocks that they can point at. */
+function readLinksIn(editor: CKTextEditor, getLinkText: GetLinkText) {
+    const content = editor.editing.view.getDomRoot();
+    return (href: string, savedTitle: string) => getLinkText(href, savedTitle, content);
 }
 
 /** What the edit link dialog opens on, besides the editor. */

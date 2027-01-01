@@ -470,9 +470,6 @@
       "fulltext-after-expression": "Ní abairt bhailí í \"{{- token}}\". Chun téacs a chuardach, cuir é roimh scagairí tréithe (m.sh., \"{{- token}} #label\" in ionad \"#label {{- token}}\").",
       "unrecognized-expression": "Sloinneadh neamhaitheanta \"{{- token}}\"",
       "regex-not-allowed": "Níl an t-oibreoir slonn rialta \"%=\" ar fáil anseo.",
-      "reminder-operator": "Ní féidir \"note.reminder\" a chur i gcomparáid ach le \"=\". Sampla: note.reminder = TODAY",
-      "reminder-date-missing": "Cuir dáta nó raon dátaí i ndiaidh \"note.reminder =\". Sampla: note.reminder = TODAY",
-      "reminder-range": "Ní dáta ná raon dátaí é \"{{- value}}\". Sampla: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "Críochnaíonn an raon \"{{- value}}\" sula dtosaíonn sé.",
       "reminder-not-available": "Ní féidir cuardach a dhéanamh ar mheabhrúcháin anseo.",
       "not-empty": "Teastaíonn coinníoll taobh istigh de na lúibíní ag \"not()\". Sampla: #book and not(#read)"

@@ -504,8 +504,7 @@ const SLIDE_RENDER_OPTIONS = {
  *
  * Unlike the other slide types, a text slide is not sanitized after rendering:
  * `renderTextContent()` sanitizes the note's HTML before rendering it, and a second pass over the
- * output removes what the renderer adds, such as the `<foreignObject>` labels and the `<style>` of
- * Mermaid diagrams.
+ * output removes what the renderer adds, such as the `<style>` of Mermaid diagrams.
  */
 export async function renderSlideContent(
     note: FNote,

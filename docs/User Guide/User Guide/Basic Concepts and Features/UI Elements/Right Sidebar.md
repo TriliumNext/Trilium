@@ -17,6 +17,10 @@ There are two ways to toggle the right sidebar:
 *   Via the <span class="tn-icon bx bx-sidebar bx-flip-horizontal"></span> icon near the title bar, which toggles whether the sidebar is docked.
 *   Via the _Toggle right pane_ [keyboard shortcut](../Keyboard%20Shortcuts.md), which is not assigned by default.
 
+## Resizing the sidebar
+
+Drag the inner edge of the sidebar to resize it. The sidebar keeps its width when the window is resized. If there is not enough room for the open notes, the sidebar gets narrower, and it returns to its width once there is room again. The <a class="reference-link" href="Note%20Tree.md">Note Tree</a> works the same way.
+
 ## Peeking the sidebar
 
 There is a small strip near the right edge of the app which shows an arrow icon.

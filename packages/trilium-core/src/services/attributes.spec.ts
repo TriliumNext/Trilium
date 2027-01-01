@@ -194,6 +194,13 @@ describe("attributes service", () => {
     });
 
     describe("completeAttributeNames", () => {
+        it("lists prefix matches first whatever the order of the names found", () => {
+            const sorted = [ "zzq1", "zzq2", "azzq" ];
+            for (const found of [ [ "azzq", "zzq2", "zzq1" ], [ "zzq1", "zzq2", "azzq" ] ]) {
+                expect(attributeService.completeAttributeNames(found, "label", "ZZQ")).toEqual(sorted);
+            }
+        });
+
         it("adds the matching built-in names, drops the internal links and lists prefix matches first", () => {
             expect(attributeService.completeAttributeNames([ "myShareNote", "shareAlias" ], "label", "SHARE"))
                 .toEqual(expect.arrayContaining([ "shareAlias", "shareRoot", "myShareNote" ]));
@@ -213,6 +220,15 @@ describe("attributes service", () => {
                     "reminder:notifyInAdvance", "reminder:priority", "reminder:snooze",
                     "reminder:trackOngoingProgress", "reminderNote"
                 ]);
+        });
+
+        it("leaves out the translations of labels", () => {
+            expect(attributeService.completeAttributeNames(
+                [ "locale:ro:greeting", "greeting" ], "label", "greeting")).toEqual([ "greeting" ]);
+            // A color cannot have translations, so this is a label like any other.
+            expect(attributeService.completeAttributeNames(
+                [ "locale:ro:color", "locale:ro:greeting" ], "label", "locale:"))
+                .toEqual([ "locale:ro:color" ]);
         });
     });
 
@@ -239,6 +255,14 @@ describe("attributes service", () => {
             // Upper-cased query still finds the lower-cased stored name.
             const names = getAttributeNames("label", "ZZCUSTOMNAMED");
             expect(names).toContain("zzCustomNamedLabel");
+        });
+
+        it("offers a legacy label only to a document that has it", () => {
+            expect(getAttributeNames("label", "workspaceIcon")).toEqual([]);
+
+            const noteId = makeNote("old workspace");
+            clsInit(() => createLabel(noteId, "workspaceIconClass", "bx bx-star"));
+            expect(getAttributeNames("label", "workspaceIcon")).toEqual([ "workspaceIconClass" ]);
         });
 
         it("filters out internal link-style relation names", () => {

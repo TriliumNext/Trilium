@@ -140,16 +140,11 @@
     "duplicate-launcher": "Дублікат програми запуску <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "color-scheme": "Схема кольорів",
-    "title": "Блоки коду",
-    "description": "Керує підсвічуванням синтаксису для блоків коду всередині текстових нотаток, на нотатки з кодом це не вплине."
+    "title": "Блоки коду"
   },
   "code_block": {
     "copy_title": "Скопіювати в буфер обміну",
-    "word_wrapping": "Перенос слів",
-    "theme_none": "Без підсвічування синтаксису",
-    "theme_group_light": "Світлі теми",
-    "theme_group_dark": "Темні теми"
+    "word_wrapping": "Перенос слів"
   },
   "editor": {
     "title": "Редактор"
@@ -673,9 +668,6 @@
     "advanced": "Розширені",
     "note_map": "Карта нотатки"
   },
-  "onclick_button": {
-    "no_click_handler": "Віджет кнопки '{{componentId}}' не має визначеного обробника кліків"
-  },
   "protected_session_status": {
     "active": "Захищений сеанс активний. Натисніть, щоб вийти з захищеного сеансу.",
     "inactive": "Натисніть, щоб увійти до захищеного сеансу"
@@ -905,7 +897,6 @@
   },
   "editable_text": {
     "placeholder": "Введіть тут вміст вашої нотатки...",
-    "auto-detect-language": "Автовизначено",
     "editor_crashed_details_button": "Переглянути більше деталей...",
     "editor_crashed_details_intro": "Якщо ви стикаєтеся з цією помилкою кілька разів, подумайте про те, щоб повідомити про неї на GitHub, вставивши наведену нижче інформацію.",
     "editor_crashed_details_title": "Технічна інформація"
@@ -923,7 +914,6 @@
     "enter_password_instruction": "Для відображення захищеної нотатки потрібно ввести пароль:",
     "start_session_button": "Розпочати захищений сеанс",
     "started": "Захищений сеанс розпочато.",
-    "wrong_password": "Неправильний пароль.",
     "protecting-finished-successfully": "Захист успішно завершено.",
     "unprotecting-finished-successfully": "Зняття захисту успішно завершено.",
     "protecting-in-progress": "Триває захист: {{count}}",
@@ -1117,9 +1107,7 @@
   },
   "code_mime_types": {
     "title": "Доступні типи MIME у спадаючому списку",
-    "tooltip_syntax_highlighting": "Підсвічування синтаксису",
-    "tooltip_code_note_syntax": "Нотатки з кодом",
-    "tooltip_code_block_syntax": "Блоки коду в Текстових нотатках"
+    "tooltip_syntax_highlighting": "Підсвічування синтаксису"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Комбінації клавіш Vim",

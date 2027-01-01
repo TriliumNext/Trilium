@@ -161,7 +161,8 @@ describe("MobileToolbarItems", () => {
             run("Numbered List");
             run("Code block");
             expect(model()).toBe("<contentEmbed boxSize=\"full\" editable=\"true\""
-                + " hideTitle=\"true\" language=\"text-plain\" source=\"foo\"></contentEmbed>");
+                + " hideTitle=\"true\" source=\"foo\" sourceLanguage=\"text-plain\">"
+                + "</contentEmbed>");
             setModelData(menuEditor.model, "<heading2>foo[]</heading2>");
 
             // The wrappers wrap the block, and unwrap it when picked again.

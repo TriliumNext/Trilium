@@ -7,7 +7,7 @@ import { getContext } from "./context.js";
 import eventService from "./events.js";
 import { enterSetupMode, leaveSetupMode } from "./setup_mode.js";
 import { getSql } from "./sql/index.js";
-import sqlInit, { applySetupLanguage, initDemoArchive } from "./sql_init.js";
+import sqlInit, { applySetupLanguage, initDatabaseOpenHook, initDemoArchive } from "./sql_init.js";
 
 describe("sql_init (real DB)", () => {
     beforeAll(() => {
@@ -165,6 +165,22 @@ describe("sql_init startup", () => {
             leaveSetupMode();
         }
         expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("waits for the database open hook, which runs once", async () => {
+        let finishHook = () => {};
+        const hook = vi.fn(() => new Promise<void>((resolve) => { finishHook = resolve; }));
+        initDatabaseOpenHook(hook);
+        const connected = vi.fn();
+        const connections = [ 1, 2 ].map(() =>
+            getContext().init(() => sqlInit.initDbConnection()).then(connected));
+
+        await vi.waitFor(() => expect(hook).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(connected).not.toHaveBeenCalled();
+        finishHook();
+        await Promise.all(connections);
+        expect(hook).toHaveBeenCalledOnce();
     });
 
     it("schedules backups and optimizes the database periodically unless it is read-only", async () => {

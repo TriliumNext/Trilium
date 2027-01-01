@@ -31,7 +31,7 @@ export function useCommandTrigger(command: CommandNames | undefined) {
 
 /**
  * Finds the note context held by the closest legacy ancestor component (e.g. the note split's
- * `NoteWrapperWidget`). Used to initialize `useNoteContext()` for components that mount after
+ * `NoteSplitPane`). Used to initialize `useNoteContext()` for components that mount after
  * the initial `setNoteContext` event has been dispatched (e.g. components rendered via
  * `LazyComponent`), which would otherwise not know their context until the next note switch.
  */

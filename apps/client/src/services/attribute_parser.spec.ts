@@ -177,6 +177,68 @@ describe("Parser", () => {
     });
 });
 
+describe("translations", () => {
+    const parse = (text: string) => attributeParser.lexAndParse(text)
+        .map(({ name, value, isInheritable }) => [ name, value, isInheritable ]);
+
+    it("reads the language in front of a value into the stored name of the label", () => {
+        expect(parse('#dialog:title="New diagram" #dialog:title=<ro>"Diagramă nouă"')).toEqual([
+            [ "dialog:title", "New diagram", false ],
+            [ "locale:ro:dialog:title", "Diagramă nouă", false ]
+        ]);
+        expect(parse("#a(inheritable) = <pt-BR> b #c")).toEqual([
+            [ "locale:pt_br:a", "b", true ], [ "c", undefined, false ]
+        ]);
+        expect(parse("#executeTitle=<RO>Start")).toEqual([
+            [ "locale:ro:executeTitle", "Start", false ]
+        ]);
+    });
+
+    it("takes a value that is quoted or escaped as it is written", () => {
+        expect(parse('#a="<ro>b" #b="<" #c=\'<ro>\'')).toEqual([
+            [ "a", "<ro>b", false ], [ "b", "<", false ], [ "c", "<ro>", false ]
+        ]);
+        for (const value of [ '"#archived"', "'#archived'", " \\#archived" ]) {
+            expect(parse(`#a=<ro>${value} #b`), value).toEqual([
+                [ "locale:ro:a", "#archived", false ], [ "b", undefined, false ]
+            ]);
+        }
+    });
+
+    it("reads brackets as before where there is no language", () => {
+        expect(attributeParser.lex("#a<b>c").map(({ text }) => text))
+            .toEqual([ "#a", "<", "b", ">", "c" ]);
+        expect(() => parse("#a=<b")).toThrow('Invalid attribute "=<"');
+        expect(() => parse("#a=<ro b")).toThrow('Invalid attribute "=<"');
+    });
+
+    it("gives the range of the whole attribute, the language included", () => {
+        const [ first, second ] = attributeParser.lexAndParse("#a=<ro>bc #d");
+        expect([ first.startIndex, first.endIndex ]).toEqual([ 0, 8 ]);
+        expect([ second.startIndex, second.endIndex ]).toEqual([ 10, 11 ]);
+    });
+
+    it("refuses an unknown language, a missing value, and what cannot have translations", () => {
+        const refused: [ RegExp, string[] ][] = [
+            [ /Unknown language/, [ "#a=<xx>b", "#a=<zh>b", "#a=<he>b", "#a=<>b" ] ],
+            // The next attribute is not the value.
+            [ /Missing value/, [
+                "#a=<ro>", "#a=<ro> #archived", "#a=<ro>#archived", "#a=<ro> ~b=#root/c",
+                "#a=<ro>\"\" #archived"
+            ] ],
+            [ /cannot have translations/, [
+                "#label:status=<ro>Open", "#color=<ro>red", "#child:a=<ro>b", "#locale:ro:a=<ro>b"
+            ] ],
+            [ /cannot have a language/, [ "~a=<ro>#root/b" ] ]
+        ];
+        for (const [ message, texts ] of refused) {
+            for (const text of texts) {
+                expect(() => parse(text), text).toThrow(message);
+            }
+        }
+    });
+});
+
 describe("error cases", () => {
     it("error cases", () => {
         expect(() => attributeParser.lexAndParse("~token")).toThrow('Relation "~token" in "~token" should point to a note.');

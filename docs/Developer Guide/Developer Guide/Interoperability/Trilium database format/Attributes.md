@@ -30,12 +30,13 @@ A name consists of one or more letters, digits, `_` and `:`. Letters and digits 
 
 Names are case-sensitive: `iconclass` isn't `iconClass`. However, a search ignores the case, and so does Trilium when it looks through the whole document for a label such as `run`, `widget`, `appCss` or `inbox`. The case of the value doesn't matter there either, so a script with `#RUN=FRONTENDSTARTUP` runs. A writer uses each name with the case that the [Attribute reference](Attribute%20reference.md) shows.
 
-The colon has no meaning of its own. By convention, it separates a prefix, as in `board:groupBy`. Four prefixes change what an attribute does:
+The colon has no meaning of its own. By convention, it separates a prefix, as in `board:groupBy`. Five prefixes change what an attribute does:
 
 | Prefix | Meaning |
 | --- | --- |
 | `label:`, `relation:` | [Defines](#definitions) another attribute |
 | `child:` | Applies to [new children](#attributes-for-new-children) |
+| `locale:<language>:` | Is the [translation](#translations) of another label |
 | `disabled:` | Turns off an [attribute that runs code or loads content](#disabled-attributes) |
 
 Prefixes can be combined. For example, `#child:label:rating` gives each new child a definition. Trilium writes `disabled:` before all other prefixes, as in `#disabled:child:run`.
@@ -142,6 +143,38 @@ An attribute whose name starts with `child:` is meant for the children of the no
 
 This happens once, when the child is created. Existing children don't change, and a note that is moved, cloned or duplicated into the parent gets nothing. The parent can also inherit an attribute that starts with `child:`, which then applies to its new children too. Trilium removes only one prefix: `#child:child:status` gives the child `#child:status`, which applies to the child's own new children.
 
+## Translations
+
+A label can have a translation of its value for each language in which Trilium can be displayed. A translation is a label of its own. Its name consists of `locale:`, the language, a colon and the name of the translated label. For example, a note can have these labels:
+
+| Label | Meaning |
+| --- | --- |
+| `#greeting=Hello` | The default, for every language without a translation |
+| `#locale:ro:greeting=Salut` | The Romanian translation |
+| `#locale:en_GB:greeting=Hiya` | The translation for British English |
+
+The language is one of the [language IDs](Option%20reference.md?bookmark=language-ids) that the option `locale` can have. A name can't contain a hyphen, so `en-GB` is written `en_GB`. The case matters.
+
+Only labels can have translations, and only those with one of these names:
+
+*   A name that belongs to the user, unless it starts with one of the five [prefixes](#names).
+*   A name with the mark _can be translated_ in the [Attribute reference](Attribute%20reference.md).
+
+If a name starts with `locale:` but the language or the rest of the name doesn't follow these rules, the label is an ordinary one, as in `#locale:xx:greeting` or `#locale:ro:color`.
+
+A program finds the text for a language in these steps:
+
+1.  Take the label with the name of the default that [counts](#several-attributes-with-the-same-name) for the note, which can be an [inherited](#inheritance) one. Without this label, there is no text. If its value is empty, the text is empty in every language.
+2.  Take the own labels of the note **that has this label**. Among them, look for a translation into the language with a value that isn't empty.
+3.  If there is none, look in the same way for a translation into the base language. This is the part of the language ID before the `-` or the `_`, such as `pt` for `pt_br`.
+4.  If there is none either, take the value of the label.
+
+An inherited label therefore keeps its translations, even if they aren't inheritable themselves.
+
+Trilium uses the translations in the interface and in the scripts of the user. Everything that must be the same in every language uses the default: searches, the [order of children](Sorted%20children.md), [collections](Note%20types/Collections.md), [fields](#fields), titles from template text and shared pages.
+
+When a program renames or deletes a label, it should also rename or delete the translations of the label on the same note. Otherwise, they apply again as soon as the note gets a label with the old name. To give new children a translation, write the prefix `child:` before the whole name, as in `#child:locale:ro:greeting=Salut`.
+
 ## Definitions
 
 A label whose name starts with `label:` or `relation:` defines another attribute: its type, how many values it has, and whether the note shows it as a field. The rest of the name is the name of the defined attribute. For example, `#label:rating="promoted,single,number,precision=1"` defines the label `rating`. Definitions are usually inheritable, so that one definition serves all the notes below.
@@ -203,6 +236,8 @@ When the user adds `~author` to _The Odyssey_, Trilium finds the first definitio
 ## Disabled attributes
 
 Some attributes run code, load content from elsewhere or raise notifications, for example `#run`, `#webViewSrc` or `#reminder`. To turn one off without losing its value, Trilium deletes the row and [adds another one](#the-attributes-table) with the prefix `disabled:` before the name. For example, `#disabled:run=frontendStartup` does nothing, and removing the prefix turns the attribute on again. An import with [_Safe import_](../Trilium%20ZIP%20export%20format/Importing%20an%20archive.md?bookmark=safe-import) adds the prefix to all such attributes, except for `#map:style` and `~map:image`. The [Attribute reference](Attribute%20reference.md) marks these names with _can be disabled_. In _Options_ → _Content Manager_, the user can also turn off five attributes that don't have this mark: `#template`, `#snippet`, `#textSnippet`, `#appTheme` and `#appCss`.
+
+The label `#disabled:canvasLibrary` has no form without the prefix. It turns off an [Excalidraw library](Note%20types/Canvas.md?bookmark=library-files), which Trilium recognizes by its MIME type or its name, and not by an attribute. Trilium adds the label when the user turns the library off, and deletes it when the user turns the library on again.
 
 > [!WARNING]
 > Nothing disables the attributes that are already in a database. [Frontend scripts](Note%20types/Code%20notes.md?bookmark=mime-types-of-scripts), for example with `#run=frontendStartup` or `#widget`, run at the next start, without a question to the user. Only backend scripts need a permission, which the user gives in the [configuration of the installation](Database%20file.md?bookmark=the-data-directory). A program that converts data from an untrusted source must write these attributes with the prefix `disabled:` before the whole name, as in `#disabled:child:run`. It must compare the names without regard to upper and lower case, and without any `child:` at the start: `#child:child:run` needs the prefix too.

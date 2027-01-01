@@ -1,4 +1,5 @@
 import {
+	_WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE,
 	ButtonView,
 	Command,
 	ContextualBalloon,
@@ -58,7 +59,7 @@ import ContentEmbedMedia, {
 	getMediaPreview, getMediaShapeAttributes, getVideoDefaultWidth, isAudioEmbed, isMediaEmbed
 } from './media_embed.js';
 import './nested_editor_events.js';
-import UnknownContentEmbed from './unknown_embed.js';
+import UnknownContentEmbed, { isUnknownContentEmbed } from './unknown_embed.js';
 
 export const COMMAND_NAME = 'insertContentEmbed';
 export const BOX_SIZE_COMMAND_NAME = 'contentEmbedBoxSize';
@@ -778,7 +779,7 @@ class ContentEmbedEditing extends Plugin {
 			// block `data-language`.
 			const markedAttributes = [
 				...FLAG_ATTRIBUTES, DISPLAY_MODE_ATTRIBUTE, ...CODE_VIEW_ATTRIBUTES,
-				[ 'language', 'data-language' ] as const
+				[ 'sourceLanguage', 'data-language' ] as const
 			];
 			for ( const [ attribute, dataAttribute ] of markedAttributes ) {
 				dispatcher.on( `attribute:${ attribute }:contentEmbed`, ( _evt, data, api ) => {
@@ -1264,8 +1265,8 @@ export class ContentEmbedDisplayModeCommand extends Command {
 }
 
 /**
- * The model attribute to set for `language`, a MIME type: `language` for an extended code block,
- * which always has one, otherwise `codeLanguage`, the language that a code file shows in.
+ * The model attribute to set for `language`, a MIME type: `sourceLanguage` for an extended code
+ * block, which always has one, otherwise `codeLanguage`, the language that a code file shows in.
  */
 function getLanguageAttribute(
 	editor: Editor, embed: ModelElement, language: string | null | undefined
@@ -1274,7 +1275,7 @@ function getLanguageAttribute(
 		return { codeLanguage: language };
 	}
 
-	return language ? { language: normalizeMimeTypeForCKEditor( language ) } : {};
+	return language ? { sourceLanguage: normalizeMimeTypeForCKEditor( language ) } : {};
 }
 
 /** Sets the flag of the selected embed when it is off, and removes it when it is on. */
@@ -1453,6 +1454,17 @@ export function isContentEmbed(
 }
 
 /**
+ * The selected embed, which a command that inserts would replace, or `null`. The commands insert
+ * beside it while the selection has the fake caret of `WidgetTypeAround`.
+ */
+export function getEmbedToReplace( editor: Editor ) {
+	const { selection } = editor.model.document;
+	const selected = selection.getSelectedElement();
+	const isEmbed = isContentEmbed( selected ) || isUnknownContentEmbed( selected );
+	return isEmbed && !selection.hasAttribute( TYPE_AROUND_ATTRIBUTE ) ? selected : null;
+}
+
+/**
  * Whether the title of `embed` can be hidden: an Expandable embed, and a Compact one that shows
  * a title only, always show it.
  */
@@ -1538,6 +1550,20 @@ function isEmbedEditableToggleable( editor: Editor, embed: ModelElement ) {
 	return !!getEmbedTools( editor, embed )?.hasEditableFlag;
 }
 
+/** Whether the content of `embed` is edited: it has an editable mode, which is on. */
+function isEmbedEditing( editor: Editor, embed: ModelElement ) {
+	return !!embed.getAttribute( 'editable' ) && isEmbedEditableToggleable( editor, embed );
+}
+
+/**
+ * Whether the content of `embed` shows an editor that takes inserted text, which its content type
+ * opts in to.
+ */
+export function isEmbedAcceptingText( editor: Editor, embed: ModelElement ) {
+	return !!getEmbedTools( editor, embed )?.acceptsText && isEmbedEditing( editor, embed )
+		&& getEmbedDisplayMode( editor, embed ) !== 'preview';
+}
+
 /** The box sizes that `embed` can take, or all of them without an embed. */
 export function getEmbedBoxSizes( embed: ModelElement | null ): readonly BoxSize[] {
 	if ( !embed ) {
@@ -1560,10 +1586,8 @@ function hasEmbedDisplayModes( editor: Editor, embed: ModelElement ) {
  * Content that cannot be edited has no Editable toggle, and shows the preview.
  */
 function getEmbedDisplayMode( editor: Editor, embed: ModelElement ): DisplayModeValue {
-	const isEditing = !!embed.getAttribute( 'editable' )
-		&& isEmbedEditableToggleable( editor, embed );
 	return toDisplayMode( embed.getAttribute( 'displayMode' ) )
-		?? ( isEditing ? 'split' : 'preview' );
+		?? ( isEmbedEditing( editor, embed ) ? 'split' : 'preview' );
 }
 
 /** `value` when it names a display mode, otherwise `null`. */
@@ -1690,7 +1714,7 @@ function addContentEmbeds(
  * it. An embed whose upload has not ended names nothing.
  */
 function getEmbeddedEntityAttributes( element: ModelElement ): Record<string, string> {
-	const language = element.getAttribute( 'language' ) as string | undefined;
+	const language = element.getAttribute( 'sourceLanguage' ) as string | undefined;
 	if ( language ) {
 		return { 'data-language': language };
 	}

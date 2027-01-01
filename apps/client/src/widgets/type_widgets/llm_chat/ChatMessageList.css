@@ -22,6 +22,21 @@
     /* Soften the clip edge above the composer island (see `.scroll-edge-fade` in style.css
        for why a mask). Kept short so the newest streaming line doesn't sit in the fade. */
     --scroll-fade-bottom: 20px;
+
+    body:not(.eink) & > .page-buttons-host {
+        display: none;
+    }
+
+    /* Room for the page buttons of `page_buttons.css`, before they load: a chat opens at its end. */
+    body.eink &:has(> .llm-chat-message-wrapper) {
+        > .page-buttons-host {
+            height: 120px;
+        }
+
+        > .chat-messages-end {
+            scroll-margin-bottom: 140px;
+        }
+    }
 }
 
 /* Content-end sentinel watched by the jump-to-latest IntersectionObserver. A 1px

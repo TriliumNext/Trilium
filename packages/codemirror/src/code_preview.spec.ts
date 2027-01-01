@@ -94,6 +94,42 @@ describe("renderCodePreview", () => {
         expect(failed.querySelectorAll(".code-preview-line span").length).toBe(0);
     });
 
+    it("parses a line separator as a space, as some languages never end at one", async () => {
+        const language = StreamLanguage.define({
+            token: (stream) => {
+                // The languages repeat this until they are at the end of the line.
+                if (!stream.match(/^./)) throw new Error("This does not end.");
+                return "string";
+            }
+        });
+        const code = "a\u2028b\u2029c";
+        const pre = parse(renderCodePreview(code, {
+            themes: await loadSlots(), language, isWrapped: true
+        }));
+
+        expect(pre.textContent).toBe(code);
+        expect(pre.querySelector(".code-preview-line span")?.textContent).toBe(code);
+    });
+
+    it("keeps an emoji in one piece when a token ends inside it", async () => {
+        const language = StreamLanguage.define({
+            token: (stream) => {
+                stream.next();
+                return [ null, "string", "keyword" ][stream.pos % 3];
+            }
+        });
+        const code = "a\u{1F600}b\n\u{1F600}\u{1F680}";
+        const pre = parse(renderCodePreview(code, {
+            themes: await loadSlots(), language, isWrapped: true
+        }));
+
+        expect(pre.textContent).toBe(code);
+        const pieces = [ ...pre.querySelectorAll(".code-preview-line span") ]
+            .map((piece) => piece.textContent);
+        expect(pieces.filter(Boolean))
+            .toEqual([ "a", "b", "\u{1F600}", "\u{1F680}" ]);
+    });
+
     it("gives no element to a token that every theme shows as plain text", async () => {
         const slot = (key: string, styles: TagStyle[]): PreviewThemeSlot =>
             ({ key, theme: { id: key, styles, colors: { foreground: "#000" } } });

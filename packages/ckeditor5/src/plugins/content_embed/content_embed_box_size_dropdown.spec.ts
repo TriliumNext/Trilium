@@ -95,7 +95,9 @@ describe("ContentEmbedBoxSizeDropdown", () => {
         expect(getRow(dropdown, "Full").role).toBe("menuitemradio");
 
         // A source embed has no title for Compact or Expandable to show.
-        insertEmbed({ language: "mermaid", source: "graph TD", boxSize: "resizable" });
+        insertEmbed({
+            sourceLanguage: "mermaid", source: "graph TD", boxSize: "resizable"
+        });
         const rows = [ ...dropdown.listView?.items ?? [] ]
             .map((item) => (item instanceof ListItemView ? item.children.first : null))
             .filter((view): view is ButtonView => view instanceof ButtonView);

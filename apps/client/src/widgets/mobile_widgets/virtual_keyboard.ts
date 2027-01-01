@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "preact/compat";
+
 import { isIOS, isMobileApp } from "../../services/utils.js";
 
 /** How much shorter than the window the visual viewport must be for the keyboard to count as open. */
@@ -70,5 +72,50 @@ export function trackVirtualKeyboard(root: HTMLElement) {
         for (const dispose of disposers) {
             dispose();
         }
+    };
+}
+
+let focusedBar: HTMLElement | null = null;
+const focusedBarListeners = new Set<() => void>();
+
+/**
+ * The `ref` of a bar with a text field that sits just above the keyboard, such as the input of a
+ * chat. While the focus is in the bar, `HideKeyboardButton` stands above it instead of over the
+ * buttons at its end.
+ */
+export function keyboardBarRef(bar: HTMLElement | null) {
+    if (!bar) return;
+
+    const onFocusIn = () => setFocusedBar(bar);
+    const release = () => {
+        if (focusedBar === bar) setFocusedBar(null);
+    };
+    const onFocusOut = (e: FocusEvent) => {
+        if (!(e.relatedTarget instanceof Node && bar.contains(e.relatedTarget))) release();
+    };
+    if (bar.contains(document.activeElement)) onFocusIn();
+    bar.addEventListener("focusin", onFocusIn);
+    bar.addEventListener("focusout", onFocusOut);
+    return () => {
+        bar.removeEventListener("focusin", onFocusIn);
+        bar.removeEventListener("focusout", onFocusOut);
+        release();
+    };
+}
+
+/** The bar with {@link keyboardBarRef} that holds the focus, or `null` without one. */
+export function useFocusedKeyboardBar() {
+    return useSyncExternalStore(subscribeToFocusedBar, () => focusedBar);
+}
+
+function setFocusedBar(bar: HTMLElement | null) {
+    focusedBar = bar;
+    for (const listener of focusedBarListeners) listener();
+}
+
+function subscribeToFocusedBar(listener: () => void) {
+    focusedBarListeners.add(listener);
+    return () => {
+        focusedBarListeners.delete(listener);
     };
 }

@@ -303,7 +303,7 @@ Trilium applies each pulled or pushed change by these rules:
 6.  For every other change, [the later change wins](#the-later-change-wins).
 7.  The row is stored together with its entity change, under the instance ID of the device that sent it. An erased row is deleted.
 
-A row with a column that the table doesn't have is skipped. A blob without its content never replaces a local blob that has its content.
+A row with a column that the table doesn't have is skipped. A blob without its content never replaces the content of a local blob. Its other columns, such as `textRepresentation`, and its hash are taken as usual.
 
 `note_reordering` isn't a table. Its entity change records a new order of the children of a note: `entityId` is the parent note, and `entity` maps the IDs of the branches under this note that aren't deleted to their `notePosition`. The receiver writes each position into `branches`, whatever the dates, and stores the entity change. Its `hash` is `N/A`, and the content check leaves it out. ETAPI's `POST /etapi/refresh-note-ordering/root` wrote this change:
 
@@ -353,7 +353,7 @@ For each sector that differs, the client and the server first check their entity
 
 When a device receives a change of a row that it changed too, it compares the `utcDateChanged` of the two entity changes:
 
-*   The received change wins if its date is later than the local one, or equal to it.
+*   The received change wins if its date is later than the local one, or equal to it. A blob without `textRepresentation` doesn't win over a local one of the same date that has it.
 *   A received change dated after the current time counts as dated now, and its entity change is stored with the current time.
 *   A local change dated after the current time loses, whatever the date of the received change.
 *   When the local change wins and differs, the device queues it again, so that its next push sends it to the other devices.

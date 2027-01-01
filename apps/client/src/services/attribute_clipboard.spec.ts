@@ -60,6 +60,31 @@ describe("serializeAttributes", () => {
     });
 });
 
+describe("translations of labels", () => {
+    it("round-trip through both flavours of the clipboard, whatever the value", () => {
+        for (const value of [ "Salut", "b c", "<ro>", "#x", '"', "\\", "a'b\"c`d", "" ]) {
+            const attributes = [
+                label("greeting", "Hello"),
+                { ...label("locale:pt_br:greeting", value), isInheritable: true },
+                label("locale:ro:color", "red")
+            ];
+            const text = serializeAttributes(attributes);
+            if (value) {
+                expect(text).toContain("#greeting(inheritable)=<pt_br>");
+            }
+            const html = getPreprocessedData(serializeAttributesAsHtml(attributes));
+            for (const written of [ text, html ]) {
+                expect(attribute_parser.lexAndParse(written)).toMatchObject([
+                    { name: "greeting", value: "Hello", isInheritable: false },
+                    { name: "locale:pt_br:greeting", isInheritable: true,
+                        ...(value && { value }) },
+                    { name: "locale:ro:color", value: "red", isInheritable: false }
+                ]);
+            }
+        }
+    });
+});
+
 describe("serializeAttributesAsHtml", () => {
     it("writes the relations as the reference links the editor holds, the title standing for the path", () => {
         expect(serializeAttributesAsHtml([ label("author", "Elian"), relation("parent", "abc123") ]))

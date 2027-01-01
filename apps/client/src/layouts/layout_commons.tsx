@@ -6,26 +6,24 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState }
 import type { CommandNames, EventData, EventNames } from "../components/app_context.js";
 import Component from "../components/component.js";
 import { applyAppearance, applyReloadedAppearance } from "../services/appearance.js";
-import type BasicWidget from "../widgets/basic_widget.js";
 import NoteList from "../widgets/collections/NoteList.js";
 import FlexContainer from "../widgets/containers/flex_container.js";
+import NoteSplitPanes from "../widgets/containers/NoteSplitPanes.js";
 import ScrollingContainer from "../widgets/containers/scrolling_container.js";
-import SplitNoteContainer from "../widgets/containers/split_note_container.js";
 import FindWidget from "../widgets/find.js";
 import InlineTitle from "../widgets/layout/InlineTitle.js";
 import NoteBadges from "../widgets/layout/NoteBadges.js";
 import NoteTitleActions from "../widgets/layout/NoteTitleActions.js";
 import NoteIcon from "../widgets/note_icon.js";
 import NoteTitleWidget, { NoteTypeSwitcherBar } from "../widgets/note_title.js";
-import NoteWrapperWidget from "../widgets/note_wrapper.js";
+import type { NoteSplitPart } from "../widgets/note_wrapper.js";
 import NoteDetail from "../widgets/NoteDetail.js";
 import { useTriliumEvent, useTriliumEvents } from "../widgets/react/hooks/events.js";
-import { useLegacyWidget } from "../widgets/react/hooks/legacy.js";
 import { useNoteProperty } from "../widgets/react/hooks/note.js";
 import { useNoteContext } from "../widgets/react/hooks/note_context.js";
 import { WithLazyModule } from "../widgets/react/LazyComponent.js";
 import { ParentComponent, POPUP_EDITOR_NTX_ID } from "../widgets/react/react_utils.jsx";
-import ScrollPadding from "../widgets/scroll_padding.js";
+import ScrollPadding, { EInkPageButtons } from "../widgets/scroll_padding.js";
 import ToastContainer from "../widgets/Toast.jsx";
 
 /**
@@ -230,42 +228,40 @@ export function triggerLegacyCommand(e: MouseEvent) {
     void component?.triggerCommand(target.dataset.triggerCommand as CommandNames, { $el: $(target) });
 }
 
-type SplitPart = BasicWidget | VNode;
-
 /** What a layout adds to the parts every note split has, each built anew for every split. */
 export interface NoteSplitParts {
     /** Before the note's icon in the title row. */
-    titleRowStart?: () => SplitPart[];
+    titleRowStart?: () => NoteSplitPart[];
     /** After the note's badges in the title row. */
-    titleRowEnd?: () => SplitPart[];
+    titleRowEnd?: () => NoteSplitPart[];
     /** First in the scroller, before the inline title. */
-    scrollerStart?: () => SplitPart[];
+    scrollerStart?: () => NoteSplitPart[];
     /** Between the bar that picks the type of an empty note and the find bar. */
-    beforeFind?: () => SplitPart[];
+    beforeFind?: () => NoteSplitPart[];
     /** After the find bar. */
-    afterFind?: () => SplitPart[];
+    afterFind?: () => NoteSplitPart[];
     /**
      * What goes in each gap around the split's children: the title row, the scroller, the bar that
      * picks the type of an empty note, the find bar and the parts around it, from the gap before the
      * first child to the one after the last. `split` is the same object for every gap of a split.
      */
-    between?: (gap: number, builtInCount: number, split: object) => SplitPart[];
+    between?: (gap: number, builtInCount: number, split: object) => NoteSplitPart[];
 }
 
 /**
  * One note split per note context of the active tab. Each has a title row (the note's icon, title
  * and badges) above a scroller with the note's inline title, title actions, content, list of child
- * notes, search results and scroll padding, then the bar that picks the type of an empty note and the
- * find bar, with the layout's own `parts` around them. `SplitNoteContainer` is a legacy widget, so
- * the splits are attached to a host element named by `containerId` and `containerClassName`.
+ * notes, search results, scroll padding and, in E-ink mode, page buttons, then the bar that picks the
+ * type of an empty note and the find bar, with the layout's own `parts` around them.
+ * `containerId` and `containerClassName` name the element around the splits.
  */
 export function NoteSplits({ parts, containerId, containerClassName }: {
     parts: NoteSplitParts;
     containerId?: string;
     containerClassName?: string;
 }) {
-    const [ splits ] = useLegacyWidget(() => new SplitNoteContainer(() => {
-        const children: SplitPart[] = [
+    const createParts = () => {
+        const children: NoteSplitPart[] = [
             new FlexContainer("row")
                 .class("title-row note-split-title")
                 .child(...parts.titleRowStart?.() ?? [])
@@ -281,18 +277,27 @@ export function NoteSplits({ parts, containerId, containerClassName }: {
                 .child(<NoteDetail />)
                 .child(<NoteList media="screen" />)
                 .child(<SearchResults />)
-                .child(<ScrollPadding />),
+                .child(<ScrollPadding />)
+                .child(<EInkPageButtons hasPageKeys />),
             <NoteTypeSwitcherBar />,
             ...parts.beforeFind?.() ?? [],
             new FindWidget(),
             ...parts.afterFind?.() ?? []
         ];
-        const wrapper = new NoteWrapperWidget();
         const split = {};
-        for (const [ gap, child ] of children.entries()) {
-            wrapper.child(...parts.between?.(gap, children.length, split) ?? [], child);
-        }
-        return wrapper.child(...parts.between?.(children.length, children.length, split) ?? []);
-    }), { containerId, containerClassName });
-    return splits;
+        return [
+            ...children.flatMap((child, gap) => [
+                ...parts.between?.(gap, children.length, split) ?? [], child
+            ]),
+            ...parts.between?.(children.length, children.length, split) ?? []
+        ];
+    };
+
+    return (
+        <NoteSplitPanes
+            createParts={createParts}
+            containerId={containerId}
+            containerClassName={containerClassName}
+        />
+    );
 }

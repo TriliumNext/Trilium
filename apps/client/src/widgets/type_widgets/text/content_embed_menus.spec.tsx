@@ -192,12 +192,15 @@ describe("useContentEmbedMenus", () => {
     it("offers its commands, under the title that the mobile toolbar shows", () => {
         const { figure, root } = buildEmbed();
         const show = (commands?: ContentEmbedCommand[]) => act(() => render(
-            <Harness menus={[]} root={root} options={{ commands, toolbarTitle: "Code" }} />, root
+            <Harness
+                menus={[]} root={root}
+                options={{ commands, toolbarTitle: "Code", acceptsText: true }}
+            />, root
         ));
 
         show([ buildCommand() ]);
         const tools = getContentEmbedTools(figure);
-        expect(tools?.toolbarTitle).toBe("Code");
+        expect([ tools?.toolbarTitle, tools?.acceptsText ]).toEqual([ "Code", true ]);
         expect(tools?.getTools().map((tool) => tool.id)).toEqual([ "indent" ]);
 
         show();

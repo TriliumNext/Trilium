@@ -1,3 +1,4 @@
+import { dayjs, getWeekString } from "@triliumnext/commons";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type BNote from "../becca/entities/bnote.js";
@@ -150,6 +151,65 @@ describe("date_notes (real DB)", () => {
             }
         });
     });
+
+    describe("isValidWeekStr", () => {
+        it("accepts the weeks of the year and rejects week 0 and weeks past the last one", () => {
+            useWeekOptions({ firstDayOfWeek: "1", firstWeekOfYear: "0" });
+            // Week 1 contains 1 January: 2026 has 52 weeks, its "week 53" is 2027-W01.
+            expect(dateNotesService.isValidWeekStr("2026-W01")).toBe(true);
+            expect(dateNotesService.isValidWeekStr("2026-W52")).toBe(true);
+            expect(dateNotesService.isValidWeekStr("2026-W00")).toBe(false);
+            expect(dateNotesService.isValidWeekStr("2026-W53")).toBe(false);
+            expect(dateNotesService.isValidWeekStr("2026-W54")).toBe(false);
+            expect(dateNotesService.isValidWeekStr("2026-W99")).toBe(false);
+        });
+
+        it.each([ "2026-W1", "2026-w01", "2026W01", "2026-W01x", " 2026-W01", "202-W01", "" ])(
+            "rejects the malformed week string %j", (weekStr) => {
+                expect(dateNotesService.isValidWeekStr(weekStr)).toBe(false);
+            });
+
+        it("follows ISO weeks (firstWeekOfYear = 1)", () => {
+            useWeekOptions({ firstDayOfWeek: "1", firstWeekOfYear: "1" });
+            expect(dateNotesService.isValidWeekStr("2026-W53")).toBe(true);
+            expect(dateNotesService.isValidWeekStr("2020-W53")).toBe(true);
+            expect(dateNotesService.isValidWeekStr("2025-W53")).toBe(false);
+        });
+
+        it("follows a Sunday week start with a full first week (firstWeekOfYear = 2)", () => {
+            useWeekOptions({ firstDayOfWeek: "7", firstWeekOfYear: "2", minDaysInFirstWeek: "7" });
+            // Week 1 of 2023 starts on Sunday 1 January and week 1 of 2024 on Sunday 7 January.
+            expect(dateNotesService.isValidWeekStr("2023-W53")).toBe(true);
+            expect(dateNotesService.isValidWeekStr("2026-W53")).toBe(false);
+        });
+
+        it.each([
+            { firstDayOfWeek: "1", firstWeekOfYear: "0", minDaysInFirstWeek: "4" },
+            { firstDayOfWeek: "1", firstWeekOfYear: "1", minDaysInFirstWeek: "4" },
+            { firstDayOfWeek: "7", firstWeekOfYear: "0", minDaysInFirstWeek: "4" },
+            { firstDayOfWeek: "7", firstWeekOfYear: "2", minDaysInFirstWeek: "7" },
+            { firstDayOfWeek: "3", firstWeekOfYear: "2", minDaysInFirstWeek: "1" }
+        ])("accepts exactly the weeks that days fall in with %o", (settings) => {
+            useWeekOptions(settings);
+            const weekSettings = {
+                firstDayOfWeek: parseInt(settings.firstDayOfWeek, 10),
+                firstWeekOfYear: parseInt(settings.firstWeekOfYear, 10),
+                minDaysInFirstWeek: parseInt(settings.minDaysInFirstWeek, 10)
+            };
+
+            const weeksOfDays = new Set<string>();
+            for (let day = dayjs.utc("2019-12-01"); day.isBefore(dayjs.utc("2028-02-01")); day = day.add(1, "day")) {
+                weeksOfDays.add(getWeekString(day, weekSettings));
+            }
+
+            for (let year = 2020; year <= 2027; year++) {
+                for (let week = 0; week <= 54; week++) {
+                    const weekStr = `${year}-W${week.toString().padStart(2, "0")}`;
+                    expect(dateNotesService.isValidWeekStr(weekStr), weekStr).toBe(weeksOfDays.has(weekStr));
+                }
+            }
+        });
+    });
 });
 
 /** Runs the specs of the enclosing `describe` with the local time zone set to `timeZone`. */
@@ -181,4 +241,9 @@ function getMonthLabels(weekNote: BNote | null) {
     return (weekNote?.getParentNotes() ?? [])
         .map((note) => note.getLabelValue("monthNote"))
         .sort();
+}
+
+/** Sets the week options to the given values, leaving the others unset. */
+function useWeekOptions(weekOptions: Record<string, string>) {
+    vi.spyOn(optionService, "getOptionOrNull").mockImplementation((name) => weekOptions[name] ?? null);
 }

@@ -476,6 +476,11 @@ describe("#removeDiacritic", () => {
         [ "w/ 'Fête' it should replace the 'ê'", [ "Fête" ], "Fete" ],
         [ "w/ 'Αλφαβήτα' it should replace the 'ή'", [ "Αλφαβήτα" ], "Αλφαβητα" ],
         [ "w/ '그래픽' it should keep the Hangul syllables composed", [ "그래픽" ], "그래픽" ],
+        [ "w/ 'Kasım' it should replace the dotless 'ı'", [ "Kasım" ], "Kasim" ],
+        [ "w/ 'أحمد' it should remove the hamza of the 'أ'", [ "أحمد" ], "احمد" ],
+        [ "w/ 'إسلام' it should remove the hamza of the 'إ'", [ "إسلام" ], "اسلام" ],
+        [ "w/ 'قرآن' it should remove the madda of the 'آ'", [ "قرآن" ], "قران" ],
+        [ "w/ 'مُوسٰى' it should remove the vowel marks and the small alef", [ "مُوسٰى" ], "موسى" ],
         [ "w/ '' (empty string) it should return empty string", [ "" ], "" ]
     ];
 
@@ -494,6 +499,7 @@ describe("#normalize", () => {
         [ "w/ 'Été' it should replace the 'É' and 'é' and return lowercased", [ "Été" ], "ete" ],
         [ "w/ 'FêTe' it should replace the 'ê' and return lowercased", [ "FêTe" ], "fete" ],
         [ "w/ 'ΑλΦαβήΤα' it should replace the 'ή' and return lowercased", [ "ΑλΦαβήΤα" ], "αλφαβητα" ],
+        [ "w/ 'IŞIK' it should return the same as for 'ışık'", [ "IŞIK" ], utils.normalize("ışık") ],
         [ "w/ '' (empty string) it should return empty string", [ "" ], "" ]
     ];
 

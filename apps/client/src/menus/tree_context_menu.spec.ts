@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type Component from "../components/component";
 import type NoteContext from "../components/note_context";
@@ -11,6 +11,7 @@ import { copyNoteLinkWithToast, copyTextWithToast } from "../services/clipboard_
 import dialogService from "../services/dialog";
 import froca from "../services/froca";
 import noteCreateService from "../services/note_create";
+import { createShortcutOnDesktop } from "../services/note_shortcuts";
 import noteTypesService from "../services/note_types";
 import server from "../services/server";
 import toastService from "../services/toast";
@@ -37,6 +38,7 @@ vi.mock("../services/clipboard", () => ({ default: { getContents: vi.fn(() => nu
 vi.mock("../components/app_context", () => ({ default: appContextMock }));
 vi.mock("../services/bulk_action", () => ({ executeBulkActions: vi.fn() }));
 vi.mock("../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn(), copyNoteLinkWithToast: vi.fn() }));
+vi.mock("../services/note_shortcuts", () => ({ createShortcutOnDesktop: vi.fn() }));
 vi.mock("../widgets/dialogs/image_compression/image_compression_dialog", () => ({ showImageCompressionDialog: vi.fn() }));
 vi.mock("./custom-items/NoteColorPicker", () => ({ default: vi.fn(() => null) }));
 vi.mock("../services/i18n", () => ({
@@ -452,6 +454,42 @@ describe("buildTreeContextMenuItems by note state", () => {
         expect(compress.enabled).toBe(true);
         compress.handler?.(compress, fakeEvent);
         expect(showImageCompressionDialog).toHaveBeenCalledWith({ type: "note", noteId: child.noteId });
+    });
+
+    it("ends the first group of Advanced with a desktop shortcut, if available", async () => {
+        stubNoteTypes();
+        const getIconSizes = vi.fn((): number[] => [ 256 ]);
+        window.electronApi = { noteShortcuts: { getIconSizes } } as never;
+        onTestFinished(() => {
+            delete window.electronApi;
+        });
+        const { child, branch, notePath } = family();
+        const firstGroup = async (selectedOrActiveNoteIds?: string[]) => {
+            const items = await buildTreeContextMenuItems({
+                note: child, branch, notePath, component: {} as Component, selectedOrActiveNoteIds
+            });
+            const advanced = rowWith(items, byIcon("bx bxs-wrench")).items ?? [];
+            const end = advanced.findIndex((item) => "kind" in item && item.kind === "separator");
+            return advanced.slice(0, end) as CommandRow[];
+        };
+        const icons = (rows: CommandRow[]) => rows.map((row) => row.uiIcon);
+        const others = [ "bx bx-list-plus", "bx bx-collapse-alt" ];
+
+        const rows = await firstGroup();
+        expect(icons(rows)).toStrictEqual([ ...others, "bx bx-desktop" ]);
+        const shortcut = rows[2];
+        expect(shortcut).toMatchObject({
+            title: "note_actions.create_desktop_shortcut", enabled: true
+        });
+        shortcut?.handler?.(shortcut, fakeEvent);
+        await vi.waitFor(() =>
+            expect(createShortcutOnDesktop).toHaveBeenCalledExactlyOnceWith(child, notePath));
+
+        expect((await firstGroup([ child.noteId, "other" ]))[2]?.enabled).toBe(false);
+        getIconSizes.mockReturnValue([]);
+        expect(icons(await firstGroup())).toStrictEqual(others);
+        delete window.electronApi;
+        expect(icons(await firstGroup())).toStrictEqual(others);
     });
 
     it("shows a hidden subtree back, and hides a shown one, without expand or collapse while hidden", async () => {

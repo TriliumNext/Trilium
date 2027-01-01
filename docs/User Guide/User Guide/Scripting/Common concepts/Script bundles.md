@@ -27,6 +27,10 @@ When _Script with dependency_ is run, it will detect _MyMath_ as a submodule and
 
 > [!NOTE]
 > If the note contains spaces or special characters, they will be stripped. For example `My Nice Note!` becomes `MyNiceNote`.
+> 
+> Letters other than `a` to `z` are stripped too, unless the rest is not a valid variable name or is the same for several modules. For example `Дата 1` becomes `Дата1`.
+> 
+> If a title still gives no valid name, such as `2024 report`, or the same name as an earlier module, use `require` with the full title: `require("2024 report")`.
 
 ## Alternative syntax
 

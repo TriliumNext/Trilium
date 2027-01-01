@@ -1,3 +1,4 @@
+import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { capacitorHttpHandler, resetNativeProxyProbeForTests } from "./capacitor_http_handler.js";
@@ -148,14 +149,41 @@ describe("capacitorHttpHandler", () => {
         it("keeps POSTs and binary requests on the plugin transport", async () => {
             const capacitorHttp = vi.fn().mockResolvedValue({ status: 200, headers: {}, data: "ok" });
             installCapacitor({ capacitorHttp, platform: "android" });
-            const fetchMock = vi.fn();
+            // An APK older than this bundle does not know the check, which changes nothing.
+            const fetchMock = vi.fn()
+                .mockResolvedValueOnce(fakeResponse({ headers: { "x-trilium-native-http": "1" }, body: "pong" }))
+                .mockResolvedValueOnce(fakeResponse({
+                    status: 502, headers: { "x-trilium-proxy-error": "Unknown proxy action: check" }
+                }))
+                .mockRejectedValueOnce(new Error("offline"));
             vi.stubGlobal("fetch", fetchMock);
 
             await capacitorHttpHandler({ method: "POST", url: "https://x", headers: {}, body: "{}" });
             await capacitorHttpHandler({ method: "GET", url: "https://x/image", headers: {}, responseType: "arraybuffer" });
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(fetchMock.mock.calls.map(([ url ]) => url)).toEqual([
+                "/_trilium_native_http/ping",
+                "/_trilium_native_http/check?url=https%3A%2F%2Fx",
+                "/_trilium_native_http/check?url=https%3A%2F%2Fx%2Fimage"
+            ]);
             expect(capacitorHttp).toHaveBeenCalledTimes(2);
+        });
+
+        it("fails at once when Android blocks the server, without a try over the plugin", async () => {
+            const capacitorHttp = vi.fn();
+            installCapacitor({ capacitorHttp, platform: "android" });
+            const blocked = fakeResponse({
+                status: 502, headers: { "x-trilium-proxy-error": "blocked", "x-trilium-network-blocked": "1" }
+            });
+            vi.stubGlobal("fetch", vi.fn()
+                .mockResolvedValueOnce(fakeResponse({ headers: { "x-trilium-native-http": "1" }, body: "pong" }))
+                .mockResolvedValue(blocked));
+
+            await expect(capacitorHttpHandler({ method: "get", url: "http://10.0.2.2:8080/a", headers: {} }))
+                .rejects.toThrow(LOCAL_NETWORK_BLOCKED_ERROR);
+            await expect(capacitorHttpHandler({ method: "POST", url: "http://10.0.2.2:8080/b", headers: {}, body: "{}" }))
+                .rejects.toThrow(LOCAL_NETWORK_BLOCKED_ERROR);
+            expect(capacitorHttp).not.toHaveBeenCalled();
         });
 
         it("does not probe the proxy off Android", async () => {

@@ -1,74 +1,56 @@
-import appContext, { type CommandData, type CommandListenerData, type EventData, type EventNames, type NoteSwitchedContext } from "../../components/app_context.js";
+import clsx from "clsx";
+
+import appContext, { type CommandListenerData, type EventData, type EventNames, type NoteSwitchedContext } from "../../components/app_context.js";
 import Component from "../../components/component.js";
 import NoteContext from "../../components/note_context.js";
-import splitService from "../../services/resizer.js";
 import { isMobile } from "../../services/utils.js";
-import type BasicWidget from "../basic_widget.js";
-import NoteContextAwareWidget from "../note_context_aware_widget.js";
-import { createCaretStop, markVisibleSplits } from "../note_wrapper.js";
-import FlexContainer from "./flex_container.js";
+import NoteSplitPane, { type NoteSplitPart } from "../note_wrapper.js";
 
-interface SplitNoteWidget extends BasicWidget {
-    hasBeenAlreadyShown?: boolean;
-    /** Whether the widget has received `setNoteContext`. */
-    hasNoteContext?: boolean;
-    ntxId?: string;
+/** What `NoteSplitPanes` renders for a pane. */
+export interface NoteSplitView {
+    pane: NoteSplitPane;
+    className: string;
+    isShown: boolean;
+    /** Whether the window background shows through the pane. */
+    isTranslucent: boolean;
 }
-
-type WidgetFactory = () => SplitNoteWidget;
 
 /** How long, in ms, the panes of the next tab to render wait on mobile after a tab is shown or rendered. */
 const NEIGHBOUR_RENDER_DELAY = 1000;
 
-export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
+/**
+ * Opens, closes and moves the panes of all tabs, and passes events on to them. `NoteSplitPanes`
+ * renders them from `views`.
+ */
+export default class SplitNoteContainer extends Component {
 
-    private widgetFactory: WidgetFactory;
-    private widgets: Record<string, SplitNoteWidget>;
+    private createParts: () => NoteSplitPart[];
+    /** The panes of all tabs, in the order of their elements. */
+    private panes: NoteSplitPane[] = [];
     private neighbourRenderTimer?: ReturnType<typeof setTimeout>;
+    /** What to render, replaced by a new array on each change. */
+    views: readonly NoteSplitView[] = [];
+    /** Called after each change of `views`. Must render them before it returns. */
+    onViewsChanged?: () => void;
 
-    constructor(widgetFactory: WidgetFactory) {
-        super("row");
-
-        this.widgetFactory = widgetFactory;
-        this.widgets = {};
-
-        this.class("split-note-container-widget");
-        this.css("flex-grow", "1");
-        this.collapsible();
-    }
-
-    doRender() {
-        super.doRender();
-        this.$widget.append(createCaretStop(), createCaretStop());
+    /** @param createParts builds the parts of each new pane. */
+    constructor(createParts: () => NoteSplitPart[]) {
+        super();
+        this.createParts = createParts;
     }
 
     async newNoteContextCreatedEvent({ noteContext }: EventData<"newNoteContextCreated">) {
-        const widget = this.widgetFactory();
+        const pane = new NoteSplitPane(noteContext, this.createParts(), () => this.updateViews());
+        this.panes = [ ...this.panes, pane ];
+        this.updateViews();
 
-        const $renderedWidget = widget.render();
-
-        $renderedWidget.attr("data-ntx-id", noteContext.ntxId);
-        $renderedWidget.on("click", () => appContext.tabManager.activateNoteContext(noteContext.ntxId));
-
-        this.$widget.children(".caret-stop").last().before($renderedWidget);
-
-        widget.handleEvent("initialRenderComplete", {});
-
-        widget.toggleExt(false);
-
-        if (noteContext.ntxId) {
-            this.widgets[noteContext.ntxId] = widget;
-        }
+        void pane.handleEvent("initialRenderComplete", {});
 
         if (appContext.tabManager.getActiveMainContext() === noteContext.getMainContext()) {
-            await this.provideNoteContext(widget, noteContext);
+            await this.provideNoteContext(pane, noteContext);
         }
 
-        this.child(widget);
-
-        if (noteContext.mainNtxId && noteContext.ntxId && !isMobile()) {
-            splitService.setupNoteSplitResizer([noteContext.mainNtxId,noteContext.ntxId]);
-        }
+        this.child(pane);
     }
 
     async openNewNoteSplitEvent({ ntxId, notePath, hoistedNoteId, viewScope }: EventData<"openNewNoteSplit">) {
@@ -107,8 +89,7 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
 
             this.triggerCommand("noteContextReorder", { ntxIdsInOrder: ntxIds });
 
-            // move the note context rendered widget after the originating widget
-            this.$widget.find(`[data-ntx-id="${noteContext.ntxId}"]`).insertAfter(this.$widget.find(`[data-ntx-id="${ntxId}"]`));
+            this.movePane(noteContext.ntxId, "after", ntxId);
 
             this.refresh();
         }
@@ -193,8 +174,7 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
             newMainNtxId: isChangingMainContext ? ntxIds[leftIndex + 1] : null
         });
 
-        // reorder the note context widgets
-        this.$widget.find(`[data-ntx-id="${ntxIds[leftIndex]}"]`).insertAfter(this.$widget.find(`[data-ntx-id="${ntxIds[leftIndex + 1]}"]`));
+        this.movePane(ntxIds[leftIndex], "after", ntxIds[leftIndex + 1]);
 
         // the reorder changes which split is last; the activation below may be a no-op (the moved
         // context can already be active), so it can't be relied on to refresh.
@@ -202,8 +182,6 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
 
         // activate context that now contains the original note
         await appContext.tabManager.activateNoteContext(isMovingLeft ? ntxIds[leftIndex + 1] : ntxIds[leftIndex]);
-
-        splitService.moveNoteSplitResizer(ntxIds[leftIndex]);
     }
 
     /*
@@ -234,67 +212,81 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
     }
 
     noteContextRemovedEvent({ ntxIds }: EventData<"noteContextRemoved">) {
-        for (const ntxId of ntxIds) {
-            this.$widget.find(`[data-ntx-id="${ntxId}"]`).remove();
-
-            const widget = this.widgets[ntxId];
-            if (!widget) {
-                continue;
-            }
-
-            // Detach through this map, not through a `widget.ntxId` lookup: the widgets are whatever
-            // the factory builds (a NoteWrapperWidget on both layouts), and none of them carries an
-            // ntxId -- only the DOM node gets one, as `data-ntx-id`. A filter over `children` reading
-            // `c.ntxId` therefore matches nothing, leaving the closed split in the tree and its
-            // widgets handling events for a pane the user cannot see.
-            this.removeChild(widget);
-            recursiveCleanup(widget);
-            delete this.widgets[ntxId];
-        }
-
-        splitService.delNoteSplitResizer(ntxIds);
-
-        // closing a non-active split fires no activation, so nothing else would refresh here
+        const removedPanes = this.panes.filter((pane) => pane.ntxId && ntxIds.includes(pane.ntxId));
+        this.panes = this.panes.filter((pane) => !removedPanes.includes(pane));
+        // Closing a pane that is not active activates none, so nothing else refreshes here.
         this.refresh();
+        for (const pane of removedPanes) {
+            this.removeChild(pane);
+            recursiveCleanup(pane);
+        }
     }
 
     contextsReopenedEvent({ ntxId, mainNtxId, afterNtxId }: EventData<"contextsReopened">) {
         if (ntxId !== undefined && afterNtxId !== undefined) {
-            this.$widget.find(`[data-ntx-id="${ntxId}"]`).insertAfter(this.$widget.find(`[data-ntx-id="${afterNtxId}"]`));
+            this.movePane(ntxId, "after", afterNtxId);
         } else if (mainNtxId) {
             const contexts = appContext.tabManager.noteContexts;
             const nextIndex = contexts.findIndex(c => c.ntxId === mainNtxId);
             const beforeNtxId = (nextIndex !== -1 && nextIndex + 1 < contexts.length) ? contexts[nextIndex + 1].ntxId : null;
 
-            this.$widget.find(`[data-ntx-id="${mainNtxId}"]`).insertBefore(this.$widget.find(`[data-ntx-id="${beforeNtxId}"]`));
+            this.movePane(mainNtxId, "before", beforeNtxId);
         }
 
         this.refresh();
     }
 
-    async refresh() {
-        this.toggleExt(true);
-
-        // Mark the active note context.
-        for (const child of this.children as NoteContextAwareWidget[]) {
-            child.$widget.toggleClass("active", !!child.noteContext?.isActive());
+    /** Reads again which panes the active tab shows, and which of them is active. */
+    refresh() {
+        const activeNtxId = appContext.tabManager.getActiveMainContext()?.ntxId;
+        for (const pane of this.panes) {
+            const { ntxId, mainNtxId } = pane.ownContext;
+            pane.isShown = !!activeNtxId && [ ntxId, mainNtxId ].includes(activeNtxId);
+            pane.isActive = !!pane.noteContext?.isActive();
         }
-
-        markVisibleSplits(this.$widget[0]);
+        this.updateViews();
     }
 
-    toggleInt(show: boolean) {} // not needed
+    /** Builds `views` again, and has them rendered if any of them differs. */
+    private updateViews() {
+        const lastShown = this.panes.findLast((pane) => pane.isShown);
+        const views = this.panes.map((pane): NoteSplitView => ({
+            pane,
+            className: clsx(
+                "note-split component",
+                pane.isShown ? "visible" : "hidden-ext",
+                pane.isActive && "active",
+                pane === lastShown && "last-visible",
+                ...pane.noteClasses
+            ),
+            isShown: pane.isShown,
+            isTranslucent: pane.noteClasses.has("bgfx")
+        }));
+        const isUnchanged = views.length === this.views.length
+            && views.every(({ pane, className }, index) =>
+                pane === this.views[index].pane && className === this.views[index].className);
+        if (isUnchanged) return;
 
-    toggleExt(show: boolean) {
-        const activeMainContext = appContext.tabManager.getActiveMainContext();
-        const activeNtxId = activeMainContext ? activeMainContext.ntxId : null;
+        this.views = views;
+        this.onViewsChanged?.();
+    }
 
-        for (const ntxId in this.widgets) {
-            const noteContext = appContext.tabManager.getNoteContextById(ntxId);
+    private findPane(ntxId: string | null | undefined) {
+        return ntxId ? this.panes.find((pane) => pane.ntxId === ntxId) : undefined;
+    }
 
-            const widget = this.widgets[ntxId];
-            widget.toggleExt(show && activeNtxId && [noteContext.ntxId, noteContext.mainNtxId].includes(activeNtxId));
-        }
+    /**
+     * Moves a pane next to another one, for the next `refresh()` to render. Does nothing if either
+     * is not open.
+     */
+    private movePane(ntxId: string, side: "before" | "after", targetNtxId: string | null) {
+        const pane = this.findPane(ntxId);
+        const target = this.findPane(targetNtxId);
+        if (!pane || !target || pane === target) return;
+
+        const panes = this.panes.filter((other) => other !== pane);
+        panes.splice(panes.indexOf(target) + (side === "after" ? 1 : 0), 0, pane);
+        this.panes = panes;
     }
 
     /**
@@ -310,19 +302,19 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
             if (!noteSwitchedContext?.noteContext.ntxId) {
                 return Promise.resolve();
             }
-            const widget = this.widgets[noteSwitchedContext.noteContext.ntxId];
+            const pane = this.findPane(noteSwitchedContext.noteContext.ntxId);
 
-            if (!widget) {
+            if (!pane) {
                 return Promise.resolve();
             }
 
-            if (widget.hasBeenAlreadyShown || name === "noteSwitchedAndActivated" || appContext.tabManager.getActiveMainContext() === noteSwitchedContext.noteContext.getMainContext()) {
-                widget.hasBeenAlreadyShown = true;
-                await this.provideNoteContext(widget, noteSwitchedContext.noteContext);
+            if (pane.hasBeenAlreadyShown || name === "noteSwitchedAndActivated" || appContext.tabManager.getActiveMainContext() === noteSwitchedContext.noteContext.getMainContext()) {
+                pane.hasBeenAlreadyShown = true;
+                await this.provideNoteContext(pane, noteSwitchedContext.noteContext);
 
                 // Promise.all (not a bare array) so that awaiting triggerEvent("noteSwitched")
                 // genuinely waits for the tab's widgets to process the switch.
-                return Promise.all([ widget.handleEvent("noteSwitched", noteSwitchedContext), this.refreshNotShown(noteSwitchedContext) ]);
+                return Promise.all([ pane.handleEvent("noteSwitched", noteSwitchedContext), this.refreshNotShown(noteSwitchedContext) ]);
             }
             return Promise.resolve();
 
@@ -339,16 +331,12 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
         const promises: (Promise<unknown> | null | undefined)[] = [];
 
         for (const subContext of data.noteContext.getMainContext().getSubContexts()) {
-            if (!subContext.ntxId) {
-                continue;
-            }
-            const widget = this.widgets[subContext.ntxId];
+            const pane = this.findPane(subContext.ntxId);
+            if (pane && !pane.hasBeenAlreadyShown) {
+                pane.hasBeenAlreadyShown = true;
 
-            if (!widget.hasBeenAlreadyShown) {
-                widget.hasBeenAlreadyShown = true;
-
-                promises.push(this.provideNoteContext(widget, subContext)
-                    .then(() => widget.handleEvent("activeContextChanged", { noteContext: subContext })));
+                promises.push(this.provideNoteContext(pane, subContext)
+                    .then(() => pane.handleEvent("activeContextChanged", { noteContext: subContext })));
             }
         }
 
@@ -371,7 +359,7 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
             if (this.neighbourRenderTimer !== timer) return;
 
             const tab = neighbourTabs.find((neighbour) => neighbour.getSubContexts()
-                .some((subContext) => subContext.ntxId && !this.widgets[subContext.ntxId]?.hasBeenAlreadyShown));
+                .some((subContext) => subContext.ntxId && !this.findPane(subContext.ntxId)?.hasBeenAlreadyShown));
             if (!tab) return;
 
             void this.refreshNotShown({ noteContext: tab }).then(() => {
@@ -383,14 +371,14 @@ export default class SplitNoteContainer extends FlexContainer<SplitNoteWidget> {
         this.neighbourRenderTimer = setTimeout(() => void renderNext(), NEIGHBOUR_RENDER_DELAY);
     }
 
-    /** Sends `setNoteContext` to the widget, unless the widget has already received it. */
-    private async provideNoteContext(widget: SplitNoteWidget, noteContext: NoteContext) {
-        if (widget.hasNoteContext) {
+    /** Sends `setNoteContext` to the pane, unless the pane has already received it. */
+    private async provideNoteContext(pane: NoteSplitPane, noteContext: NoteContext) {
+        if (pane.hasNoteContext) {
             return;
         }
 
-        widget.hasNoteContext = true;
-        await widget.handleEvent("setNoteContext", { noteContext });
+        pane.hasNoteContext = true;
+        await pane.handleEvent("setNoteContext", { noteContext });
     }
 }
 

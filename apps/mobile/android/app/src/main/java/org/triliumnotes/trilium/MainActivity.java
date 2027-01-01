@@ -4,6 +4,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -16,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.PluginHandle;
 
 import org.triliumnotes.trilium.boox.BooxInkPlugin;
 import org.triliumnotes.trilium.boox.OnyxDevice;
@@ -23,11 +25,16 @@ import org.triliumnotes.trilium.boox.OnyxDevice;
 public class MainActivity extends BridgeActivity {
 
     private final boolean isOnyx = OnyxDevice.isOnyx();
+    private StylusButtonPlugin stylusButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         BooxInkPlugin.register(this);
+        registerPlugin(StylusButtonPlugin.class);
+        registerPlugin(LocalNetworkPlugin.class);
         super.onCreate(savedInstanceState);
+        PluginHandle stylusButtonHandle = getBridge().getPlugin("StylusButton");
+        if (stylusButtonHandle != null) stylusButton = (StylusButtonPlugin) stylusButtonHandle.getInstance();
         // Local API requests answered by the page's SQLite worker (see TriliumRequestBridge),
         // and the streaming HTTP proxy for the sync worker (see TriliumWebViewClient).
         TriliumRequestBridge requestBridge = TriliumRequestBridge.install(getBridge());
@@ -44,6 +51,32 @@ public class MainActivity extends BridgeActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         return super.dispatchKeyEvent(isOnyx ? OnyxDevice.toPageKey(event) : event);
+    }
+
+    /** The side button of a pen erases in handwriting notes (see StylusButtonPlugin). */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        MotionEvent passedOn = stylusButton == null ? event : stylusButton.toEraser(event);
+        try {
+            return super.dispatchTouchEvent(passedOn);
+        } finally {
+            if (passedOn != event) passedOn.recycle();
+        }
+    }
+
+    /** The page shows the eraser while the pen hovers with its side button held. */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        MotionEvent passedOn = stylusButton == null ? event : stylusButton.toHoveringEraser(event);
+        if (passedOn == event) return super.dispatchGenericMotionEvent(event);
+        try {
+            boolean handled = super.dispatchGenericMotionEvent(passedOn);
+            // The move that ends a hover comes before the exit, which the views still need.
+            return passedOn.getActionMasked() == event.getActionMasked()
+                    ? handled : super.dispatchGenericMotionEvent(event);
+        } finally {
+            passedOn.recycle();
+        }
     }
 
     @Override
@@ -139,6 +172,9 @@ public class MainActivity extends BridgeActivity {
         boolean isNightMode = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
 
+        if (isOnyx) {
+            OnyxDevice.keepSystemBarsAppearance(window.getDecorView(), !isNightMode);
+        }
         controller.setAppearanceLightStatusBars(!isNightMode);
         controller.setAppearanceLightNavigationBars(!isNightMode);
     }

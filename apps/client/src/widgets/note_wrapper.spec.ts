@@ -1,7 +1,7 @@
 import type { AttachmentRow } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type NoteContext from "../components/note_context";
+import NoteContext from "../components/note_context";
 import type FAttachment from "../entities/fattachment";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
@@ -9,71 +9,27 @@ import LoadResults from "../services/load_results";
 import { loadPlugins } from "../plugins/plugins";
 import server from "../services/server";
 import { buildNote } from "../test/easy-froca";
-import NoteWrapperWidget, {
-    hasBackgroundEffects, isAlwaysFullWidthByType, isFullWidthNote, markVisibleSplits
+import NoteSplitPane, {
+    hasBackgroundEffects, isAlwaysFullWidthByType, isFullWidthNote
 } from "./note_wrapper";
 
-describe("NoteWrapperWidget", () => {
-    it("preserves the classes owned by SplitNoteContainer in refresh()", () => {
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        widget.$widget.addClass("active last-visible");
-        widget.toggleExt(false);
+describe("NoteSplitPane", () => {
+    it("takes the classes of its note, in place of those of the previous one", () => {
+        const pane = createPane();
+        showNote(pane, buildNote({ title: "Styled", type: "text", "#cssClass": "first second" }));
 
-        widget.refresh();
+        showNote(pane, buildNote({ title: "Plain", type: "code" }));
 
-        expect(widget.$widget.hasClass("active")).toBe(true);
-        expect(widget.$widget.hasClass("last-visible")).toBe(true);
-        expect(widget.$widget.hasClass("hidden-ext")).toBe(true);
-        // Without a note context, the split renders as empty — the note-derived classes still apply.
-        expect(widget.$widget.hasClass("note-split")).toBe(true);
-        expect(widget.$widget.hasClass("empty-note")).toBe(true);
-    });
-
-    it("changes no class when a refresh produces the same classes", () => {
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        showNote(widget, buildNote({ title: "Styled", type: "text", "#cssClass": "first second" }));
-        widget.$widget.addClass("active");
-
-        const observer = new MutationObserver(() => {});
-        observer.observe(widget.$widget[0], { attributes: true, attributeFilter: [ "class" ] });
-        widget.refresh();
-        const records = observer.takeRecords();
-        observer.disconnect();
-
-        expect(records).toHaveLength(0);
-        for (const cls of [ "active", "visible", "note-split", "type-text", "first", "second" ]) {
-            expect(widget.$widget.hasClass(cls)).toBe(true);
-        }
-    });
-
-    it("drops the classes of the previous note and keeps those of SplitNoteContainer", () => {
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        showNote(widget, buildNote({ title: "Styled", type: "text", "#cssClass": "first second" }));
-        widget.$widget.addClass("active last-visible");
-
-        showNote(widget, buildNote({ title: "Plain", type: "code" }));
-
-        expect(widget.$widget.hasClass("first")).toBe(false);
-        expect(widget.$widget.hasClass("type-text")).toBe(false);
-        expect(widget.$widget.hasClass("type-code")).toBe(true);
-        expect(widget.$widget.hasClass("active")).toBe(true);
-        expect(widget.$widget.hasClass("last-visible")).toBe(true);
+        expect(pane.noteClasses.has("first")).toBe(false);
+        expect(pane.noteClasses.has("type-text")).toBe(false);
+        expect(pane.noteClasses.has("type-code")).toBe(true);
     });
 
     it("adds the classes of a note split at any whitespace", () => {
-        // A browser refuses a class with whitespace in `classList.add()`; happy-dom accepts it.
-        const add = vi.spyOn(Object.getPrototypeOf(document.body.classList) as DOMTokenList, "add");
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        showNote(widget, buildNote({ title: "Styled", type: "text", "#cssClass": "a\tb\nc\r\nd" }));
-        const added = add.mock.calls.flat();
-        add.mockRestore();
-
-        expect(added).toEqual(expect.arrayContaining([ "a", "b", "c", "d", "type-text" ]));
-        expect(added.filter((cls) => /\s/.test(cls))).toEqual([]);
+        const pane = createPane();
+        showNote(pane, buildNote({ title: "Styled", type: "text", "#cssClass": "a\tb\nc\r\nd" }));
+        expect([ ...pane.noteClasses ]).toEqual(expect.arrayContaining([ "a", "b", "c", "d", "type-text" ]));
+        expect([ ...pane.noteClasses ].filter((cls) => /\s/.test(cls))).toEqual([]);
     });
 
     it("marks the split as translucent (bgfx) for the note types that render on a bare background", () => {
@@ -102,12 +58,11 @@ describe("NoteWrapperWidget", () => {
     });
 
     it("marks the settings, protected notes and notes written from right to left", () => {
-        const widget = new NoteWrapperWidget();
-        widget.render();
+        const pane = createPane();
         const marks = (note: FNote) => {
-            showNote(widget, note);
+            showNote(pane, note);
             return [ "options", "protected", "rtl", "bgfx", "full-content-width" ]
-                .filter((cls) => widget.$widget.hasClass(cls));
+                .filter((cls) => pane.noteClasses.has(cls));
         };
 
         expect(marks(buildNote({ title: "Plain", type: "text" }))).toEqual([]);
@@ -122,10 +77,9 @@ describe("NoteWrapperWidget", () => {
 
     it("follows the labels that style its note, and no others", async () => {
         const note = buildNote({ title: "Styled", type: "text" });
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        showNote(widget, note);
-        const refresh = vi.spyOn(widget, "refresh");
+        const pane = createPane();
+        showNote(pane, note);
+        const refresh = vi.spyOn(pane, "refresh");
         const reload = async (
             name: string, noteId: string, type: "label" | "relation" = "label"
         ) => {
@@ -135,7 +89,7 @@ describe("NoteWrapperWidget", () => {
                 isInheritable: false, componentId: "other"
             };
             vi.spyOn(loadResults, "getAttributeRows").mockReturnValue([ row ]);
-            await widget.entitiesReloadedEvent({ loadResults });
+            await pane.entitiesReloadedEvent({ loadResults });
         };
 
         await reload("archived", note.noteId);
@@ -153,99 +107,9 @@ describe("NoteWrapperWidget", () => {
         for (const [ name, calls ] of changes) {
             const loadResults = new LoadResults([]);
             loadResults.addOption(name);
-            await widget.entitiesReloadedEvent({ loadResults });
+            await pane.entitiesReloadedEvent({ loadResults });
             expect(refresh, name).toHaveBeenCalledTimes(calls);
         }
-    });
-
-    it("places a caret stop at both ends of the split", () => {
-        const widget = new NoteWrapperWidget();
-        widget.render();
-
-        const split = widget.$widget[0];
-        for (const stop of [ split.firstElementChild, split.lastElementChild ]) {
-            expect(stop?.classList.contains("caret-stop")).toBe(true);
-            expect(stop?.getAttribute("aria-hidden")).toBe("true");
-            expect(stop?.textContent).toBe("\u200B");
-        }
-    });
-
-    it("releases the focus and the selection inside the split it hides, and no others", () => {
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        const inside = document.createElement("input");
-        const insideText = document.createTextNode("Inside");
-        widget.$widget.append(inside, insideText);
-        const outside = document.createElement("input");
-        const outsideText = document.createTextNode("Outside");
-        document.body.append(widget.$widget[0], outside, outsideText);
-        const selection = document.getSelection();
-
-        outside.focus();
-        selection?.collapse(outsideText, 1);
-        widget.toggleExt(false);
-        expect(document.activeElement).toBe(outside);
-        expect(selection?.anchorNode).toBe(outsideText);
-
-        widget.toggleExt(true);
-        inside.focus();
-        selection?.collapse(insideText, 1);
-        expect(document.activeElement).toBe(inside);
-        widget.toggleExt(false);
-        expect(document.activeElement).toBe(document.body);
-        expect(selection?.rangeCount).toBe(0);
-
-        document.body.replaceChildren();
-    });
-
-    it("updates the body classes of the outer splits when its note changes translucency", () => {
-        const container = document.createElement("div");
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        container.append(widget.$widget[0]);
-
-        showNote(widget, buildNote({ title: "Photo", type: "image" }));
-        expect(document.body.classList.contains("first-split-bgfx")).toBe(true);
-        expect(document.body.classList.contains("last-split-bgfx")).toBe(true);
-
-        showNote(widget, buildNote({ title: "Plain", type: "text" }));
-        expect(document.body.classList.contains("first-split-bgfx")).toBe(false);
-        expect(document.body.classList.contains("last-split-bgfx")).toBe(false);
-    });
-});
-
-describe("markVisibleSplits", () => {
-    afterEach(() => {
-        document.body.classList.remove("first-split-bgfx", "last-split-bgfx");
-    });
-
-    function buildContainer(...splitClasses: string[]) {
-        const container = document.createElement("div");
-        for (const classes of splitClasses) {
-            const split = document.createElement("div");
-            split.className = `note-split ${classes}`;
-            container.append(split);
-        }
-        return container;
-    }
-
-    it("marks the last visible split, multiple splits and the translucent outer splits", () => {
-        const container = buildContainer("bgfx", "", "bgfx hidden-ext last-visible");
-        const [ first, second, hidden ] = container.children;
-
-        markVisibleSplits(container);
-        expect(first.classList.contains("last-visible")).toBe(false);
-        expect(second.classList.contains("last-visible")).toBe(true);
-        expect(hidden.classList.contains("last-visible")).toBe(false);
-        expect(container.classList.contains("multiple-splits")).toBe(true);
-        expect(document.body.classList.contains("first-split-bgfx")).toBe(true);
-        expect(document.body.classList.contains("last-split-bgfx")).toBe(false);
-
-        second.classList.add("hidden-ext");
-        markVisibleSplits(container);
-        expect(first.classList.contains("last-visible")).toBe(true);
-        expect(container.classList.contains("multiple-splits")).toBe(false);
-        expect(document.body.classList.contains("last-split-bgfx")).toBe(true);
     });
 });
 
@@ -301,7 +165,7 @@ describe("isAlwaysFullWidthByType for plugin notes", () => {
     });
 });
 
-describe("NoteWrapperWidget attachment width", () => {
+describe("NoteSplitPane attachment width", () => {
     afterEach(() => {
         delete froca.attachments.pdfAttachment;
         delete froca.attachments.zipAttachment;
@@ -312,29 +176,27 @@ describe("NoteWrapperWidget attachment width", () => {
         const note = buildNote({ title: "Owner", type: "text" });
         froca.attachments.pdfAttachment = { attachmentId: "pdfAttachment", role: "file", mime: "application/pdf" } as FAttachment;
         froca.attachments.zipAttachment = { attachmentId: "zipAttachment", role: "file", mime: "application/zip" } as FAttachment;
-        const widget = new NoteWrapperWidget();
-        widget.render();
+        const pane = createPane();
 
         // The first attachment opened waits for `attachment_roles.js`, which loads on demand.
-        showAttachment(widget, note, "pdfAttachment");
-        await vi.waitFor(() => expect(widget.$widget.hasClass("full-content-width")).toBe(true));
-        showAttachment(widget, note, "zipAttachment");
-        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
-        showNote(widget, note);
-        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+        showAttachment(pane, note, "pdfAttachment");
+        await vi.waitFor(() => expect(pane.noteClasses.has("full-content-width")).toBe(true));
+        showAttachment(pane, note, "zipAttachment");
+        expect(pane.noteClasses.has("full-content-width")).toBe(false);
+        showNote(pane, note);
+        expect(pane.noteClasses.has("full-content-width")).toBe(false);
     });
 
     it("widens the split for the note map of a note, not for the note", () => {
         const note = buildNote({ title: "Text", type: "text" });
-        const widget = new NoteWrapperWidget();
-        widget.render();
+        const pane = createPane();
 
-        widget.setNoteContextEvent({
+        pane.setNoteContextEvent({
             noteContext: { note, viewScope: { viewMode: "note-map" } } as unknown as NoteContext
         });
-        expect(widget.$widget.hasClass("full-content-width")).toBe(true);
-        showNote(widget, note);
-        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+        expect(pane.noteClasses.has("full-content-width")).toBe(true);
+        showNote(pane, note);
+        expect(pane.noteClasses.has("full-content-width")).toBe(false);
     });
 
     it("widens the split once an attachment it does not hold yet has loaded", async () => {
@@ -344,12 +206,11 @@ describe("NoteWrapperWidget attachment width", () => {
             froca.attachments[attachmentId] = loaded;
             return loaded;
         });
-        const widget = new NoteWrapperWidget();
-        widget.render();
+        const pane = createPane();
 
-        showAttachment(widget, note, "pdfAttachment");
-        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
-        await vi.waitFor(() => expect(widget.$widget.hasClass("full-content-width")).toBe(true));
+        showAttachment(pane, note, "pdfAttachment");
+        expect(pane.noteClasses.has("full-content-width")).toBe(false);
+        await vi.waitFor(() => expect(pane.noteClasses.has("full-content-width")).toBe(true));
         expect(froca.getAttachment).toHaveBeenCalledOnce();
     });
 
@@ -360,12 +221,11 @@ describe("NoteWrapperWidget attachment width", () => {
             arrive = () => resolve({ attachmentId: "pdfAttachment" } as FAttachment);
         });
         vi.spyOn(froca, "getAttachment").mockReturnValue(loading);
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        showAttachment(widget, note, "pdfAttachment");
-        showNote(widget, note);
+        const pane = createPane();
+        showAttachment(pane, note, "pdfAttachment");
+        showNote(pane, note);
 
-        const refresh = vi.spyOn(widget, "refresh");
+        const refresh = vi.spyOn(pane, "refresh");
         arrive();
         await loading;
         expect(refresh).not.toHaveBeenCalled();
@@ -378,24 +238,23 @@ describe("NoteWrapperWidget attachment width", () => {
             mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         } as FAttachment;
         froca.attachments.zipAttachment = attachment;
-        const widget = new NoteWrapperWidget();
-        widget.render();
-        showAttachment(widget, note, "zipAttachment");
-        await vi.waitFor(() => expect(widget.$widget.hasClass("full-content-width")).toBe(true));
+        const pane = createPane();
+        showAttachment(pane, note, "zipAttachment");
+        await vi.waitFor(() => expect(pane.noteClasses.has("full-content-width")).toBe(true));
 
         const reload = async (attachmentId: string) => {
             const loadResults = new LoadResults([]);
             loadResults.addAttachmentRow({ attachmentId, ownerId: note.noteId, role: "file", mime: attachment.mime, title: "" } as AttachmentRow);
-            await widget.entitiesReloadedEvent({ loadResults });
+            await pane.entitiesReloadedEvent({ loadResults });
         };
 
         attachment.mime = "application/zip";
-        const refresh = vi.spyOn(widget, "refresh");
+        const refresh = vi.spyOn(pane, "refresh");
         await reload("otherAttachment");
         expect(refresh).not.toHaveBeenCalled();
-        expect(widget.$widget.hasClass("full-content-width")).toBe(true);
+        expect(pane.noteClasses.has("full-content-width")).toBe(true);
         await reload("zipAttachment");
-        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+        expect(pane.noteClasses.has("full-content-width")).toBe(false);
     });
 });
 
@@ -441,12 +300,16 @@ describe("isFullWidthNote", () => {
     });
 });
 
-function showAttachment(widget: NoteWrapperWidget, note: FNote, attachmentId: string) {
-    const noteContext = { note, viewScope: { viewMode: "attachments", attachmentId } } as unknown as NoteContext;
-    widget.setNoteContextEvent({ noteContext });
+function createPane() {
+    return new NoteSplitPane(new NoteContext("pane"), []);
 }
 
-function showNote(widget: NoteWrapperWidget, note: FNote) {
+function showAttachment(pane: NoteSplitPane, note: FNote, attachmentId: string) {
+    const noteContext = { note, viewScope: { viewMode: "attachments", attachmentId } } as unknown as NoteContext;
+    pane.setNoteContextEvent({ noteContext });
+}
+
+function showNote(pane: NoteSplitPane, note: FNote) {
     const noteContext = { note, viewScope: { viewMode: "default" } } as unknown as NoteContext;
-    widget.setNoteContextEvent({ noteContext });
+    pane.setNoteContextEvent({ noteContext });
 }

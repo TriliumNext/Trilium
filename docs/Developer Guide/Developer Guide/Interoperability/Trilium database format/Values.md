@@ -25,6 +25,7 @@ The values of [options](Options.md?bookmark=values) and of [labels](Attributes.m
 | --- | --- | --- |
 | `noteId`, `attributeId`, `attachmentId`, `revisionId`, `etapiTokenId` | 12 random characters from `0-9`, `A-Z` and `a-z` | `VIpLOZji7LsJ` |
 | `noteId` of a [built-in note](Built-in%20notes.md) | A fixed name. All of them start with `_`, except `root`. | `_hidden` |
+| `noteId` of a [library from the public list of Excalidraw](Built-in%20notes.md?bookmark=excalidraw-libraries) | `canvasLibrary_`, the path of the library, `_` and a digest of the path | `canvasLibrary_childishgirl_aws_architecture_icons_10xl97r` |
 | `attributeId` of an attribute that Trilium gives to a built-in note | Usually the note ID, `_`, `l` for a label or `r` for a relation, and the name of the attribute | `_lbToday_liconClass` |
 | `branchId` | `parentNoteId`, `_` and `noteId` | `root_VIpLOZji7LsJ` |
 | `blobId` | 20 characters, computed from the content: see [Blob IDs](Content%20storage.md?bookmark=blob-ids) | `z4PhNX7vuL3xVChQ1m2A` |

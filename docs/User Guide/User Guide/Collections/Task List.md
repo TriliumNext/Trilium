@@ -10,6 +10,8 @@ The Task List is a collection that shows its child notes as a list of tasks, eac
 
 Right-click an existing note in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, select _Insert child note_ → _Collection_ → _Task List_.
 
+The tasks are not shown in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> by default, since the collection already lists them (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree/Hiding%20the%20subtree.md">Hiding the subtree</a>). To show them, open the collection's <span class="tn-icon bx bx-cog"></span> settings and turn off _Hide child notes in tree_.
+
 Each child note of the collection is a task. Only the direct children are shown: the children of a task are not tasks of the list. A task is a regular note, so its content can hold any notes, links or attachments that go with it.
 
 ## Adding tasks
@@ -42,7 +44,7 @@ To hide the completed tasks, click the _Completed_ heading. The group folds unde
 
 The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading acts on all the tasks of the group at once, including the canceled ones:
 
-*   _Archive completed tasks_ marks them as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a>. They leave the list but stay in the tree and in search results; removing the `#archived` label brings a task back. With `#includeArchived` on the collection, archived tasks stay in the list, and the item is unavailable once all of them are archived.
+*   _Archive completed tasks_ marks them as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a>. They leave the list but stay under the collection and in search results; removing the `#archived` label brings a task back. With `#includeArchived` on the collection, archived tasks stay in the list, and the item is unavailable once all of them are archived.
 *   _Delete completed tasks..._ opens the usual confirmation for deleting notes, listing the tasks. It can also delete their clones elsewhere in the tree, or erase the tasks so that they cannot be recovered.
 
 The button is not shown in a read-only collection or in a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
@@ -57,7 +59,7 @@ Within each group, the open tasks are sorted in the order picked under <span cla
 | _Priority_ | By priority, from _High_ to _Low_ and then the tasks without one, and then by due date and time. When the tasks are grouped by priority, this is the same as _Due date_. |
 | _Title_ | Alphabetically, with numbers in their natural order, so that "Task 2" comes before "Task 10". |
 | _Creation date & time_ | The most recently created first. |
-| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed by moving them there or with _Move up_ and _Move down_ in the menu of a task. |
+| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed with _Move up_ and _Move down_ in the menu of a task, or by moving them in the tree if it shows them. |
 
 Tasks that tie keep the order of the notes in the tree. In a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>, the order of the search results takes the place of the tree's.
 
@@ -87,12 +89,13 @@ Tasks use the same states as the to-do lists of text notes. By default they are:
 
 The states, their icons and colors, and which of them count as completed can be changed; see <a class="reference-link" href="../Advanced%20Usage/Customizing%20to-do%20task%20states.md">Customizing to-do task states</a>.
 
-To change the state of a task:
+To change the state of a task, use its checkbox or the shaded area around it, which covers the whole start of the row:
 
-*   Click its checkbox to mark it as done, or to open it again.
-*   Middle-click its checkbox to move it to the next state, in the order of the states, coming back to _None_ after the last one. A state hidden from the toolbar is skipped, and so is a state that would move a repeating task to its next date (see _Repeating tasks_ below), such as _Done_ or _Cancelled_.
-*   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
-*   Pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
+*   Click the area to mark it as done, or to open it again.
+*   Middle-click the area to move it to the next state, in the order of the states, coming back to _None_ after the last one. A state hidden from the toolbar is skipped, and so is a state that would move a repeating task to its next date (see _Repeating tasks_ below), such as _Done_ or _Cancelled_.
+*   Right-click the area to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
+
+Without the checkbox, pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
 
 A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. So does a task in the _Cancelled_ state, whether or not that state counts as completed.
 
@@ -124,6 +127,7 @@ To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <k
 
 Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
 
+*   <span class="tn-icon bx bx-rename"></span>_Rename_, which edits the title of the task in its row. Press <kbd>Enter</kbd> or click elsewhere to save the title, or <kbd>Esc</kbd> to keep the old one.
 *   <span class="tn-icon bx bx-checkbox-checked"></span>_Status_, which picks the state of the task, as the menu of its checkbox does.
 *   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
 *   <span class="tn-icon bx bx-sort"></span>_Priority_, which picks the priority of the task.
@@ -215,13 +219,14 @@ A task's color tints its icon and title in the list. Its due date and reminder k
 | <kbd>Ctrl</kbd>+Click | The title of a task | Opens the note, as a link does. |
 | Right-click | A task | Opens the task menu. |
 | <kbd>Ctrl</kbd>+Right-click | A task | Opens the note in a popup. |
-| Click | A checkbox | Marks the task as done, or open again. |
-| Middle-click | A checkbox | Moves the task to the next state. |
-| Right-click | A checkbox | Opens the menu of states. |
+| Click | A checkbox or its shaded area | Marks the task as done, or open again. |
+| Middle-click | A checkbox or its shaded area | Moves the task to the next state. |
+| Right-click | A checkbox or its shaded area | Opens the menu of states. |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | A task | Moves to the previous or next task. <kbd>↓</kbd> on the last task moves to the _Add a task_ field. |
 | <kbd>Home</kbd> / <kbd>End</kbd> | A task | Moves to the first or last task. |
 | <kbd>Enter</kbd> | A task | Selects the task and shows its details. |
 | <kbd>Space</kbd> | A task | Marks the task as done, or open again. |
+| <kbd>F2</kbd> | A task | Renames the task in its row. |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | An open task | Moves the task up or down in its group, where the task menu offers _Move up_ and _Move down_. |
 | <kbd>Delete</kbd> | A task | Deletes the task after a confirmation. |
 | <kbd>Enter</kbd> | The _Add a task_ field | Adds the task. |
@@ -241,7 +246,7 @@ In a read-only collection, the keys that change a task do nothing.
 
 On a narrow screen, the due date, the reminder and the labels of a task are shown on a second line, under its title.
 
-On a phone or a tablet, the details of a task open in a dialog instead of a pane beside the list. The due date and the reminder fields open their pickers as a sheet from the bottom of the screen, with the day and the time on separate pages.
+On a phone or a tablet, the details of a task open in a dialog instead of a pane beside the list. On a phone, the pickers of the due date and the reminder open as a sheet from the bottom of the screen, whether from a task's row, its details or the _Add a task_ field, with the day and the time on separate pages.
 
 ## Under the hood
 

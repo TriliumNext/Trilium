@@ -15,6 +15,8 @@ sanity-check ──┬──> make-electron  (matrix: 6 builds)  ──┐
 
 `make-electron`, `build_server` and `build_docker` all `needs: sanity-check`. `publish_docker` needs all three, and `publish_release` needs `publish_docker`, so a failed desktop, server or Docker build publishes nothing: no Docker tag moves and no GitHub release is created. Docker is published before the GitHub release because the release triggers the downstream workflows (winget, Flathub).
 
+`release_freebsd` runs after `publish_release` and calls `freebsd-server.yml` once per architecture, which builds the FreeBSD server, starts it on FreeBSD 14 and 15, and adds the archive to the release. When it fails, the run is red but the release is complete except for that archive: rerun the failed jobs.
+
 ## Job 1 — `sanity-check` (the version gate)
 
 - Installs `--frozen-lockfile --ignore-scripts` (line 28), then runs `pnpm tsx scripts/check-version-consistency.ts ${{ github.ref_name }}` (line 31). `github.ref_name` is the tag (e.g. `v0.103.0`); the script strips the leading `v` (`check-version-consistency.ts:20-22`).

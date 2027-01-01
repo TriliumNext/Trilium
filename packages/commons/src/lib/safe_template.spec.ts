@@ -34,6 +34,14 @@ describe("safe_template - evaluateTemplate", () => {
         );
     });
 
+    it("reads the stored value of a label from a note, not its translation", () => {
+        const labels: Record<string, { value: string }> = { greeting: { value: "Hello" } };
+        const note = fakeNote({ getLabel: (name: string) => labels[name] });
+        const greet = "${note.getLabelValue('greeting')}, ${note.getLabelValue('missing')}";
+        expect(evaluateTemplate(greet, { note })).toBe("Hello, ");
+        expect(evaluateTemplate("${note.getLabelValue()}", { note })).toBe("");
+    });
+
     it("resolves a multi-level property chain (both segments whitelisted)", () => {
         // `content` and `title` are both whitelisted, so a two-hop chain resolves.
         const note = fakeNote({ content: { title: "inner" } });

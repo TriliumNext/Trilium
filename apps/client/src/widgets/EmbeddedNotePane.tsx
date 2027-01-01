@@ -451,6 +451,7 @@ function EmbeddedNoteSheet({ note, sheetClassName, bodyClassName, onClose, onFol
     return (
         <Modal
             className={clsx("tn-embedded-note-sheet", sheetClassName, colorClass)}
+            portal
             size="lg"
             title={<TitleRow />}
             modalRef={modalRef}

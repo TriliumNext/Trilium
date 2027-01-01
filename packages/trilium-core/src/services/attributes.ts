@@ -1,5 +1,5 @@
 import {
-    type AttributeRow, BUILTIN_ATTRIBUTES, isReminderServiceLabel
+    type AttributeRow, BUILTIN_ATTRIBUTES, isReminderServiceLabel, parseTranslationName
 } from "@triliumnext/commons";
 
 import searchService from "./search/services/search.js";
@@ -76,14 +76,15 @@ function getAttributeNames(type: string, nameLike: string) {
 
 /**
  * Adds to `names`, the attribute names of `type` matching `nameLike` found in notes, the built-in
- * ones that match, leaves out the names of the links Trilium keeps itself, and lists the names
- * starting with `nameLike` first.
+ * ones that match, leaves out the names of translations and of the links Trilium keeps itself, and
+ * lists the names starting with `nameLike` first.
  */
 function completeAttributeNames(foundNames: string[], type: string, nameLike: string) {
     nameLike = nameLike.toLowerCase();
     let names = [ ...foundNames ];
 
     for (const attr of BUILTIN_ATTRIBUTES) {
+        if (attr.type === "label" && attr.isLegacy) continue;
         if (attr.type === type && attr.name.toLowerCase().includes(nameLike) && !names.includes(attr.name)) {
             names.push(attr.name);
         }
@@ -92,7 +93,8 @@ function completeAttributeNames(foundNames: string[], type: string, nameLike: st
     const linkNames = [
         "internalLink", "imageLink", "includeNoteLink", "relationMapLink", "internalBookmark"
     ];
-    names = names.filter((name) => !linkNames.includes(name) && !isReminderServiceLabel(name));
+    names = names.filter((name) => !linkNames.includes(name) && !isReminderServiceLabel(name)
+        && !parseTranslationName(name));
 
     names.sort((a, b) => {
         const aPrefix = a.toLowerCase().startsWith(nameLike);

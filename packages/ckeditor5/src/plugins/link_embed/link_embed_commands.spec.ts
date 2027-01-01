@@ -1,6 +1,7 @@
 import type { LinkEmbedMetadata } from "@triliumnext/commons";
 import {
-    _getModelData as getModelData, _setModelData as setModelData, type ClassicEditor,
+    _getModelData as getModelData, _setModelData as setModelData,
+    _WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE, type ClassicEditor,
     FontBackgroundColor, FontColor
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -199,6 +200,23 @@ describe("LinkEmbed commands", () => {
         editor.enableReadOnlyMode("test");
         expect(command?.isEnabled).toBe(false);
         editor.disableReadOnlyMode("test");
+    });
+
+    it("is disabled where it would replace an embed that shows no link", () => {
+        const isEnabled = () => editor.commands.get(LINK_EMBED_COMMAND)?.isEnabled;
+        setModelData(editor.model, '[<contentEmbed noteId="n1"></contentEmbed>]');
+        expect(isEnabled()).toBe(false);
+
+        // The fake caret, beside which it inserts.
+        editor.model.change((writer) => {
+            writer.setSelectionAttribute(TYPE_AROUND_ATTRIBUTE, "after");
+        });
+        expect(isEnabled()).toBe(true);
+
+        // A player, whose link it changes.
+        setModelData(editor.model, '[<contentEmbed url="https://youtube.com/watch?v=abc12345678"'
+            + ' embedType="youtube"></contentEmbed>]');
+        expect(isEnabled()).toBe(true);
     });
 
     // -----------------------------------------------------------------------

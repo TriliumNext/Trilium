@@ -1,5 +1,5 @@
 import { getMermaidConfig, type MermaidTheme, parseMermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
-import type { Mermaid } from "mermaid";
+import type { Mermaid } from "@mermaid-js/mermaid-max";
 
 /**
  * Draws the Mermaid diagrams on the page: code blocks in a text note, and Mermaid notes. A code
@@ -95,9 +95,14 @@ async function renderDiagrams(mermaid: Mermaid, diagrams: Diagram[], theme: Merm
     }
 }
 
-/** Loads Mermaid, which only a page with a diagram needs. */
+/**
+ * Loads Mermaid, which only a page with a diagram needs, with the Font Awesome icons that labels
+ * name, as in `fa:fa-car`.
+ */
 export async function loadMermaid() {
-    const { default: mermaid } = await import("mermaid");
+    const { default: mermaid } = await import("@mermaid-js/mermaid-max");
+    const loader = async () => (await import("@iconify-json/fa-solid/icons.json")).default;
+    mermaid.registerIconPacks([ { name: "fa", loader }, { name: "fas", loader } ]);
     return mermaid;
 }
 

@@ -182,9 +182,39 @@ describe("script note diagnostics", () => {
             "if (glob.isElectron && glob.isDesktop()) {\n"
             + "    const note = glob.getActiveContextNote();\n"
             + "    api.showMessage(note?.title ?? glob.triliumVersion);\n"
+            + "    api.showMessage(glob.currentLocale.id + glob.currentLocale.name);\n"
             + "}"
         );
         expect(codes).toEqual([]);
+    }, TIMEOUT);
+
+    it("types the translations of a script", async () => {
+        const list = `{ en: "en.json", "pt-BR": "rel:texts", de: { dialog: { title: "Titel" } } }`;
+        for (const mime of [ SCRIPT_MIME_FRONTEND, SCRIPT_MIME_BACKEND ]) {
+            const lint = (code: string) => getScriptDiagnosticCodes(mime, code);
+            expect(await lint(`
+                const t = api.useCustomTranslations(${list}, "en");
+                const text = t("items", { count: 3, name: "Ada" }).toUpperCase();
+                const save = api.getAppTranslation("common.save", { defaultValue: t("save") });
+                api.log(text, save, new Date().toLocaleString(api.getCurrentLanguage()));`
+            )).toEqual([]);
+            expect(await lint(`api.useCustomTranslations({ en: 5 });`))
+                .toEqual([ TS_TYPE_NOT_ASSIGNABLE ]);
+            expect(await lint(`api.useCustomTranslations({})("items", { count: "three" });`))
+                .toEqual([ TS_TYPE_NOT_ASSIGNABLE ]);
+        }
+
+        expect(await getScriptDiagnosticCodes(SCRIPT_MIME_JSX, `
+            import {
+                getAppTranslation, getCurrentLanguage, useCustomTranslations
+            } from "trilium:api";
+            import { Trans } from "trilium:preact";
+            const t = useCustomTranslations(${list});
+            const title = getAppTranslation("about.title");
+            export default () => <p lang={getCurrentLanguage()} title={title}>
+                <Trans t={t} i18nKey="hint" values={{ a: 1 }} components={{ Key: <kbd /> }} />
+                <Trans i18nKey="about.title" />
+            </p>;`)).toEqual([]);
     }, TIMEOUT);
 
     it("does not provide glob to backend scripts (browser-only global)", async () => {

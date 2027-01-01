@@ -3054,7 +3054,7 @@ Returns the day note for the first day of the week containing the given date, ho
 
 `GET /calendar/weeks/{week}` · `getWeekNote`
 
-Returns a week note for a given ISO week (format YYYY-Www, e.g., 2025-W01). The note is created if it doesn't exist.
+Returns a week note for a given week (format YYYY-Www, e.g., 2025-W01). The note is created if it doesn't exist. Weeks are numbered according to the user's first day of week and first week of year settings, so by default the numbers can differ from ISO 8601. A week that doesn't exist under these settings is rejected with the error code WEEK\_INVALID.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -3062,7 +3062,7 @@ Returns a week note for a given ISO week (format YYYY-Www, e.g., 2025-W01). The 
 
 | Name | Description |
 | --- | --- |
-| `week`  <br>_required_ | `string`  <br>The ISO 8601 week identifier (YYYY-Www). Matches `[0-9]{4}-W[0-9]{2}`. |
+| `week`  <br>_required_ | `string`  <br>The week identifier (YYYY-Www), numbered according to the user's week settings. Matches `[0-9]{4}-W[0-9]{2}`. |
 
 **Responses**
 

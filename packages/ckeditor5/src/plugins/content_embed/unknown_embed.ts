@@ -90,6 +90,11 @@ export default class UnknownContentEmbed extends Plugin {
 
 }
 
+/** Whether `element` is an embed of a kind that this version does not know. */
+export function isUnknownContentEmbed(element: ModelElement | null) {
+    return !!element?.is("element", MODEL_NAME);
+}
+
 /** The `class` and `data-*` attributes of the section. Others, such as `style`, are dropped. */
 function getKeptAttributes(viewElement: ViewElement) {
     const attributes: Record<string, string> = {};

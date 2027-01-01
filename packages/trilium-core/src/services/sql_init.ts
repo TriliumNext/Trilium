@@ -26,6 +26,14 @@ export function initSchema(schemaStr: string) {
     schema = schemaStr;
 }
 
+let onDatabaseOpen: (() => Promise<void>) | null = null;
+let databaseOpened: Promise<void> | null = null;
+
+/** Sets what runs once, after the database is open and migrated and before Becca loads from it. */
+export function initDatabaseOpenHook(fn: () => Promise<void>) {
+    onDatabaseOpen = fn;
+}
+
 export function initDemoArchive(fn: () => Promise<Uint8Array | null>) {
     getDemoArchive = fn;
 }
@@ -80,6 +88,11 @@ async function initDbConnection() {
         UNIQUE (tmpID),
         PRIMARY KEY (tmpID)
     );`);
+
+    if (onDatabaseOpen) {
+        databaseOpened ??= onDatabaseOpen();
+        await databaseOpened;
+    }
 
     dbReady.resolve();
 }

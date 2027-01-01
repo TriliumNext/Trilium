@@ -2,15 +2,18 @@ import "./code.css";
 
 import { default as VanillaCodeMirror, getThemeById } from "@triliumnext/codemirror";
 import { NoteType } from "@triliumnext/commons";
+import { MERMAID_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
+import { countText } from "@triliumnext/commons/src/lib/text_statistics.js";
 import { Ref } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { CommandListenerData } from "../../../components/app_context";
-import type NoteContext from "../../../components/note_context";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { PLAIN_TEXT_MIME } from "../../../services/mime_types";
 import type { CurrentVersion } from "../../../services/note_save";
 import { consumeSearchTerms } from "../../../services/search_jump";
+import { hasSelection, NO_TEXT } from "../../../services/text_counter";
 import utils from "../../../services/utils";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useSyncedRef } from "../../react/hooks/dom";
@@ -21,7 +24,8 @@ import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../re
 import { useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useKeyboardShortcuts } from "../../react/hooks/shortcuts";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
-import { useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedContextData, useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
 import { refToJQuerySelector } from "../../react/react_utils";
 import {
     CODE_NOTE_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions
@@ -69,7 +73,7 @@ export function ReadOnlyCode({
         if (typeof editorRef === "function") editorRef(view);
         else if (editorRef) editorRef.current = view;
     }, [ editorRef ]);
-    usePublishedEditor(noteContext, note, isVisible, editor);
+    usePublishedContextData({ note, noteContext, isVisible }, "codeEditor", editor);
     const blob = useNoteBlob(note);
     // Read reactively so switching the language from the dropdown re-highlights live, rather than
     // only after the note is reloaded (unlike the editable view, read-only has no edits to trigger it).
@@ -77,9 +81,20 @@ export function ReadOnlyCode({
     const [ noteTabWidth ] = useNoteLabelInt(note, "tabWidth");
     const [ noteUseTabs ] = useNoteLabelOptionalBool(note, "indentWithTabs");
     const [ noteWrapLines ] = useNoteLabelOptionalBool(note, "wrapLines");
+    const loadedNoteIdRef = useRef<string | undefined>(undefined);
+    const isLoaded = () => loadedNoteIdRef.current === note.noteId;
+    const { refreshCounts } = usePublishedTextCounters(
+        { note, noteContext, isVisible: isVisible && mime === PLAIN_TEXT_MIME },
+        {
+            countText: () => (blob && isLoaded() ? countText(blob.content) : null),
+            countSelection: () => (editor && isLoaded() ? countSelection(editor) : null)
+        }
+    );
 
     useEffect(() => {
         if (!blob) return;
+        loadedNoteIdRef.current = note.noteId;
+        refreshCounts();
 
         let newContent = blob.content;
         if (viewScope?.viewMode === "source") {
@@ -100,7 +115,7 @@ export function ReadOnlyCode({
                 editorRef={combinedEditorRef}
                 className="note-detail-readonly-code-content"
                 content={content}
-                mime={getReadOnlyMime(note, mime)}
+                mime={getHighlightMime(note, mime)}
                 readOnly
                 {...(noteTabWidth != null && { indentSize: noteTabWidth })}
                 {...(noteUseTabs != null && { useTabs: noteUseTabs })}
@@ -112,11 +127,13 @@ export function ReadOnlyCode({
 }
 
 /**
- * The media type that highlights the content of `note` in the read-only view, given its `mime`.
- * The source of a handwriting note is JSON, which its own media type names to no highlighter.
+ * The media type that highlights the content of `note`, given its `mime`. The source of a
+ * handwriting note is JSON, which its own media type names to no highlighter. A Mermaid note can
+ * have any media type, such as `text/plain` after an import.
  */
-export function getReadOnlyMime(note: FNote, mime: string | null | undefined) {
+export function getHighlightMime(note: FNote, mime: string | null | undefined) {
     if (note.isHandwriting()) return "application/json";
+    if (note.type === "mermaid") return MERMAID_ATTACHMENT_MIME;
     return mime ?? "text/plain";
 }
 
@@ -181,13 +198,22 @@ export function EditableCode({
         if (typeof externalEditorRef === "function") externalEditorRef(view);
         else if (externalEditorRef) externalEditorRef.current = view;
     }, [externalEditorRef]);
-    usePublishedEditor(noteContext, note, isVisible, editor);
+    usePublishedContextData({ note, noteContext, isVisible }, "codeEditor", editor);
     const [ vimKeymapEnabled ] = useTriliumOptionBool("vimKeymapEnabled");
     const [ noteTabWidth ] = useNoteLabelInt(note, "tabWidth");
     const [ noteUseTabs ] = useNoteLabelOptionalBool(note, "indentWithTabs");
     const [ noteWrapLines ] = useNoteLabelOptionalBool(note, "wrapLines");
     const [ customRequestHandler ] = useNoteLabel(note, "customRequestHandler");
     const mime = useNoteProperty(note, "mime");
+    const loadedNoteIdRef = useRef<string | undefined>(undefined);
+    const isLoaded = () => loadedNoteIdRef.current === note.noteId;
+    const { refreshCounts } = usePublishedTextCounters(
+        { note, noteContext, isVisible: isVisible && mime === PLAIN_TEXT_MIME },
+        {
+            countText: () => (editor && isLoaded() ? editor.getTextStatistics() : null),
+            countSelection: () => (editor && isLoaded() ? countSelection(editor) : null)
+        }
+    );
     const spacedUpdate = useEditorSpacedUpdate({
         note,
         noteType,
@@ -200,13 +226,15 @@ export function EditableCode({
         onContentChange: (content) => {
             const codeEditor = editorRef.current;
             if (!codeEditor) return;
+            loadedNoteIdRef.current = note.noteId;
             codeEditor.setText(content ?? "");
             // `setText()` loads a hidden editor without an update, so its listener reports nothing.
             if (!codeEditor.dom.checkVisibility()) {
                 onContentChanged?.(content ?? "");
             }
-            codeEditor.setMimeType(note.mime);
+            codeEditor.setMimeType(getHighlightMime(note, note.mime));
             codeEditor.clearHistory();
+            refreshCounts();
 
             // Jump to the first search match when navigated from search results.
             consumeSearchTerms(noteContext, ntxId);
@@ -236,7 +264,7 @@ export function EditableCode({
             <CodeEditor
                 ntxId={ntxId}
                 editorRef={combinedEditorRef} containerRef={containerRef}
-                mime={mime ?? "text/plain"}
+                mime={getHighlightMime(note, mime)}
                 completions={{ note, getNotePath: () => noteContext?.notePath }}
                 customRequestHandler={customRequestHandler != null}
                 className="note-detail-code-editor"
@@ -244,12 +272,14 @@ export function EditableCode({
                 vimKeybindings={vimKeymapEnabled}
                 tabIndex={300}
                 onContentChanged={() => {
+                    refreshCounts();
                     if (debounceUpdate) {
                         spacedUpdate.resetUpdateTimer();
                     }
                     spacedUpdate.scheduleUpdate();
-                    if (editorRef.current && onContentChanged) {
-                        onContentChanged(editorRef.current.getText());
+                    // Until the text of this note loads, the editor has that of the last one.
+                    if (editorRef.current && isLoaded()) {
+                        onContentChanged?.(editorRef.current.getText());
                     }
                 }}
                 {...editorProps}
@@ -362,26 +392,9 @@ export function CodeEditor({
     />;
 }
 
-/**
- * Publishes `editor` as the `codeEditor` context data while the type widget is displayed for the
- * note of `noteContext`. A note switch clears the context data, and a displayed widget publishes
- * it again. A hidden widget clears it, unless another widget has published its editor since.
- */
-function usePublishedEditor(
-    noteContext: NoteContext | undefined,
-    note: FNote,
-    isVisible: boolean | undefined,
-    editor: VanillaCodeMirror | null
-) {
-    useEffect(() => {
-        if (!noteContext || !editor || !isVisible || noteContext.noteId !== note.noteId) return;
-        noteContext.setContextData("codeEditor", editor);
-        return () => {
-            if (noteContext.getContextData("codeEditor") === editor) {
-                noteContext.clearContextData("codeEditor");
-            }
-        };
-    }, [ noteContext, note.noteId, isVisible, editor ]);
+/** Counts the text that is selected in `editor`. */
+function countSelection(editor: VanillaCodeMirror) {
+    return hasSelection(editor.dom) ? editor.getSelectionStatistics() : NO_TEXT;
 }
 
 function applyTheme(editor: VanillaCodeMirror, effectiveTheme: string | undefined) {

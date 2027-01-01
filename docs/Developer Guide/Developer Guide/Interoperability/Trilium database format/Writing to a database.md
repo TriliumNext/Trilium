@@ -5,7 +5,7 @@ Trilium accepts rows that another program wrote, as long as they follow the same
 
 *   **Close Trilium.** Trilium reads the notes, the tree, the attributes and the options into memory when it starts, and normally doesn't read them again. It doesn't see what another program writes in the meantime, and it can overwrite these changes. For a server, stop the server. Close your own connection to the database before you start Trilium again.
 *   **Copy the database.** Make a [backup](Database%20file.md?bookmark=backups-and-copies) before the first change.
-*   **Check the version.** The option `dbVersion` must be `249`, and the [setup](Database%20file.md?bookmark=recognizing-a-trilium-database) must be finished. Don't write to a database of another version.
+*   **Check the version.** The option `dbVersion` must be `250`, and the [setup](Database%20file.md?bookmark=recognizing-a-trilium-database) must be finished. Don't write to a database of another version.
 *   **Check that it is complete.** When the option `syncIncomplete` is `true`, this device doesn't have all the rows of its server yet. Let Trilium finish its synchronization first. Even with all the rows, the content of a note, an attachment or a revision can be missing on this device. The [statement for missing content](Reading%20a%20database.md?bookmark=preserving-a-document) finds it, and a program must not change such content.
 
 A database that synchronizes needs no special treatment. The changes reach the other devices at the next synchronization, through the [entity changes](Entity%20changes.md) that the program writes.
@@ -117,7 +117,7 @@ A program can create a document that Trilium opens. Trilium completes it at the 
 
 ```sql
 INSERT INTO options (name, value, isSynced, utcDateModified) VALUES
-    ('dbVersion', '249', 0, :utcNow),
+    ('dbVersion', '250', 0, :utcNow),
     ('initialized', 'true', 0, :utcNow),
     ('documentId', :documentId, 0, :utcNow),
     ('documentSecret', :documentSecret, 0, :utcNow),

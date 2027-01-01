@@ -9,6 +9,7 @@ import {
     CONTENT_PLACEHOLDER, DEFAULT_TEXT_WIDTH, getDocxTemplate, prepareDocxTemplate,
     readDocxBodyFontSize
 } from "./docx_template.js";
+import { highlightCodeBlocks } from "./highlight_code_blocks.js";
 import { stripListItemIds } from "./strip_list_item_ids.js";
 
 /** The size of body text in the document, in points. */
@@ -48,17 +49,18 @@ export async function renderTextNoteToDocx(note: BNote, html: string): Promise<U
     const template = getDocxTemplate(note);
     const shell = template ? prepareDocxTemplate(template) : undefined;
     const textWidth = shell?.textWidth ?? DEFAULT_TEXT_WIDTH;
-    const [ docx, { htmlToContent } ] = await Promise.all([
+    const [ docx, { htmlToContent }, content ] = await Promise.all([
         import("docx"),
-        import("docx/html")
+        import("docx/html"),
+        highlightCodeBlocks(prepareHtml(html, textWidth))
     ]);
     const { Document, Packer, patchDocument, PatchType } = docx;
 
     const bodyFontSize = shell?.contentFontSize
         ?? ((template && readDocxBodyFontSize(template)) || BODY_FONT_SIZE);
     const warnings: string[] = [];
-    const children = htmlToContent(prepareHtml(html, textWidth), {
-        stylesheet: buildContentStylesheet(bodyFontSize),
+    const children = htmlToContent(content.html, {
+        stylesheet: buildContentStylesheet(bodyFontSize) + content.css,
         styleMap: buildStyleMap(shell?.contentStyle),
         images: resolveImage,
         maxImageWidth: Math.floor(textWidth / TWIPS_PER_PIXEL),
@@ -94,10 +96,12 @@ export async function renderTextNoteToDocx(note: BNote, html: string): Promise<U
 
 /**
  * The table borders and font sizes that note content gets from the app's stylesheets rather than
- * its markup. The `text-*` sizes follow `--ck-content-font-size-*`.
+ * its markup. The `text-*` sizes follow `--ck-content-font-size-*`. Code is set in Consolas, which
+ * comes with Word, as the Calibri of the body text does.
  */
 function buildContentStylesheet(bodyFontSize: number) {
     return `
+        code, kbd, pre, samp { font-family: Consolas; }
         figure.table table { border-collapse: collapse; border: 1px solid #bfbfbf; }
         figure.table td, figure.table th { border: 1px solid #bfbfbf; padding: 4px 6px; }
         figure.table th { background-color: #f2f2f2; font-weight: bold; }

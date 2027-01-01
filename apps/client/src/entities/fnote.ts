@@ -1,5 +1,7 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
+import { findTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
 import { getNoteIcon, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
+import i18next from "i18next";
 
 import cssClassManager from "../services/css_class_manager.js";
 import type { Froca } from "../services/froca-interface.js";
@@ -648,15 +650,11 @@ export default class FNote {
     }
 
     getOwnedAttributeValue(type: AttributeType, name: string) {
-        const attr = this.getOwnedAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getOwnedAttribute(type, name));
     }
 
     getAttributeValue(type: AttributeType, name: string) {
-        const attr = this.getAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getAttribute(type, name));
     }
 
     hasOwnedLabel(name: string) {
@@ -709,6 +707,10 @@ export default class FNote {
         return this.getOwnedAttributeValue(LABEL, name);
     }
 
+    /**
+     * The value of a label, or its translation for the display language. A value that is compared,
+     * sorted or saved must not depend on the language: use `getLabel(name)?.value` for it.
+     */
     getLabelValue(name: string) {
         return this.getAttributeValue(LABEL, name);
     }
@@ -783,9 +785,9 @@ export default class FNote {
         }
 
         for (const template of this.__getTemplatesForNewChild(childType)) {
-            const value = template.getAttributeValue(type, name);
-            if (value !== null) {
-                return value;
+            const attribute = template.getAttribute(type, name);
+            if (attribute) {
+                return attribute.value;
             }
         }
 
@@ -1061,4 +1063,17 @@ export default class FNote {
     async getMetadata() {
         return await server.get<NoteMetaData>(`notes/${this.noteId}/metadata`);
     }
+}
+
+/**
+ * The value of an attribute in the display language. The translation comes from the note that owns
+ * the attribute, so that a value of a note is not replaced by a translation it inherits.
+ */
+function getDisplayValue(attribute: FAttribute | undefined) {
+    if (!attribute) {
+        return null;
+    }
+    // `getAttributes()` is cached, and `getOwnedAttributes()` collects the attributes on each call.
+    const ownerAttributes = attribute.getNote()?.getAttributes() ?? [];
+    return (findTranslation(attribute, ownerAttributes, i18next.language) ?? attribute).value;
 }
