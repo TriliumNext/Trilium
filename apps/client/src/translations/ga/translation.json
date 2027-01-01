@@ -5344,5 +5344,8 @@
     "untitled": "Nóta cosanta",
     "password": "Focal faire",
     "password_description": "An focal faire a úsáideann tú le haghaidh nótaí cosanta."
+  },
+  "reminders": {
+    "snooze": "Codladh beag"
   }
 }
