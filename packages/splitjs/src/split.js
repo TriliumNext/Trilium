@@ -715,11 +715,14 @@ const Split = (idsOption, options = {}) => {
                 const a = elements[pair.a]
                 const b = elements[pair.b]
 
-                a.size = trimmed[i - 1]
-                b.size = newSize
+                // `pair.a` and `pair.b` are swapped in a reversed layout, so each takes its own index
+                // and the gutter size worked out for its place.
+                const reversed = pair.a > pair.b
+                a.size = trimmed[pair.a]
+                b.size = trimmed[pair.b]
 
-                setElementSize(a.element, a.size, pair[aGutterSize], a.i)
-                setElementSize(b.element, b.size, pair[bGutterSize], b.i)
+                setElementSize(a.element, a.size, pair[reversed ? bGutterSize : aGutterSize], a.i)
+                setElementSize(b.element, b.size, pair[reversed ? aGutterSize : bGutterSize], b.i)
             }
         })
     }

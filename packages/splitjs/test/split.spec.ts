@@ -143,6 +143,19 @@ describe("Split", () => {
         expect(b.style.width).toContain("calc(30% - 5px)");
     });
 
+    it("gives each element its own size in setSizes, right to left too", () => {
+        const split = Split(["#a", "#b", "#c"], { rtl: true, sizes: [ 60, 30, 10 ] });
+        expect(a.style.width).toContain("calc(60% - 5px)");
+        expect(c.style.width).toContain("calc(10% - 5px)");
+
+        split.setSizes([ 70, 20, 10 ]);
+
+        expect(a.style.width).toContain("calc(70% - 5px)");
+        expect(b.style.width).toContain("calc(20% - 10px)");
+        expect(c.style.width).toContain("calc(10% - 5px)");
+        expect(split.getSizes()).toEqual([ 70, 20, 10 ]);
+    });
+
     it("returns sizes", () => {
         const split = Split(["#a", "#b"]);
         let sizes = split.getSizes();
