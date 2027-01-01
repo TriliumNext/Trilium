@@ -122,7 +122,8 @@ describe("accessibility lines", () => {
         "treeView-beta\n  src", "wardley-beta\n  anchor A [0.5, 0.5]",
         "cynefin-beta\n  complex", "railroad-beta\n  a = terminal(\"x\");",
         "railroad-ebnf-beta\n  a = \"x\";", "railroad-abnf-beta\n  a = \"x\";",
-        "railroad-peg-beta\n  a <- \"x\";", "usecase-beta\n  actor User"
+        "railroad-peg-beta\n  a <- \"x\";", "usecase-beta\n  actor User",
+        "c4-beta\n  person a \"A\"", "zenuml\n  A->B: hi", "json\n  { \"a\": 1 }", "yaml\n  a: 1"
     ];
     const lines = [
         "  accTitle: My title", "  accDescr: My description", "  accDescr {\n    Line one\n  }"
@@ -201,6 +202,31 @@ describe("shape metadata", () => {
     it("reads unclosed kanban metadata to the end as a block mapping", () => {
         expect(styles("kanban\n  todo\n    A[Task]@{ priority: high")).toContain(`priority ${key}`);
         expect(styles("kanban\n  todo\n    A[Task]@{").at(-1)).toBe("@{ tok-meta");
+    });
+});
+
+describe("JSON and YAML diagrams", () => {
+    it("highlights the document with its own language between the statements", () => {
+        expect(styles("json\ndirection TB\n{ \"a\": true }\nclass a hot")).toEqual([
+            "json tok-typeName", "direction tok-keyword", "TB tok-keyword", "{ tok-punctuation",
+            "\"a\" tok-propertyName", ": tok-punctuation", "true tok-bool", "} tok-punctuation",
+            "class tok-keyword", "a tok-variableName", "hot tok-className"
+        ]);
+        expect(styles("yaml\nstyle a fill:red\n# comment\na: 1")).toEqual([
+            "yaml tok-typeName", "style tok-keyword", "a tok-variableName", "fill:red tok-string",
+            "# comment tok-comment", "a tok-propertyName tok-definition", ": tok-punctuation",
+            "1 tok-number"
+        ]);
+    });
+
+    it("toggles # comments in the YAML document", () => {
+        const doc = "yaml\na: 1";
+        const view = new EditorView({ state: EditorState.create({
+            doc, extensions: [ mermaid() ], selection: { anchor: doc.length }
+        }) });
+        toggleComment(view);
+        expect(view.state.doc.toString()).toBe("yaml\n# a: 1");
+        view.destroy();
     });
 });
 

@@ -518,3 +518,62 @@ flowchart TB
 ==>
 
 MermaidDiagram(FlowchartDiagram(DiagramName,Orientation,NodeId,Link,NodeId))
+
+# C4 beta
+
+c4-beta
+  person a "A"
+
+==>
+
+MermaidDiagram(C4BetaDiagram(DiagramName,Element(Keyword,Name,String)))
+
+# ZenUML
+
+zenuml
+  A->B: hi
+
+==>
+
+MermaidDiagram(ZenUMLDiagram(DiagramName,Name,Arrow,Name,Message(":",MessageText)))
+
+# JSON
+
+json
+{ "a": [1, true] }
+direction TB
+
+==>
+
+MermaidDiagram(DataDiagram(DiagramName,JsonText(Object("{",Property(PropertyName,":",Array("[",Number,",",True,"]")),"}")),Direction(Keyword,Orientation)))
+
+# JSON beta
+
+json-beta
+1
+
+==>
+
+MermaidDiagram(DataDiagram(DiagramName,JsonText(Number)))
+
+# YAML
+
+---
+title: T
+---
+yaml
+a:
+  - 1
+
+==>
+
+MermaidDiagram(FrontMatter(DashLine,Stream(Document(BlockMapping(Pair(Key(Literal),":",Literal)))),DashLine),DataDiagram(DiagramName,Stream(Document(BlockMapping(Pair(Key(Literal),":",BlockSequence("-",Item(IntLiteral))))))))
+
+# YAML beta
+
+yaml-beta
+a: 1
+
+==>
+
+MermaidDiagram(DataDiagram(DiagramName,Stream(Document(BlockMapping(Pair(Key(Literal),":",IntLiteral))))))

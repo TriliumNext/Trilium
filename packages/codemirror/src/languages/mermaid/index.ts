@@ -3,6 +3,7 @@
 // Mermaid's own parsers. MIT, see LICENSE.
 // After editing a `.grammar` file, regenerate its parser with
 // `pnpm --filter @triliumnext/codemirror build:mermaid-grammars`.
+import { jsonLanguage } from "@codemirror/lang-json";
 import { yamlLanguage } from "@codemirror/lang-yaml";
 import { languageDataProp, LanguageSupport, LRLanguage } from "@codemirror/language";
 import { type Input, parseMixed, type SyntaxNode, type SyntaxNodeRef } from "@lezer/common";
@@ -11,8 +12,10 @@ import type { LRParser } from "@lezer/lr";
 import { parser as architectureParser } from "./parsers/architecture/parser.js";
 import { parser as blockParser } from "./parsers/block/parser.js";
 import { parser as c4Parser } from "./parsers/c4/parser.js";
+import { parser as c4BetaParser } from "./parsers/c4beta/parser.js";
 import { parser as classParser } from "./parsers/class/parser.js";
 import { parser as cynefinParser } from "./parsers/cynefin/parser.js";
+import { parser as dataParser } from "./parsers/data/parser.js";
 import { parser as erParser } from "./parsers/er/parser.js";
 import { parser as eventModelingParser } from "./parsers/eventmodeling/parser.js";
 import { parser as flowchartParser } from "./parsers/flowchart/parser.js";
@@ -42,6 +45,7 @@ import { parser as usecaseParser } from "./parsers/usecase/parser.js";
 import { parser as vennParser } from "./parsers/venn/parser.js";
 import { parser as wardleyParser } from "./parsers/wardley/parser.js";
 import { parser as xychartParser } from "./parsers/xychart/parser.js";
+import { parser as zenumlParser } from "./parsers/zenuml/parser.js";
 
 export { foldByIndent } from "./extensions/index.js";
 
@@ -54,6 +58,7 @@ export const DIAGRAM_PARSERS: Record<string, LRParser> = {
     AgentflowDiagram: flowchartParser.configure({ dialect: "agentflow" }),
     ArchitectureDiagram: architectureParser,
     BlockDiagram: blockParser,
+    C4BetaDiagram: c4BetaParser,
     C4Diagram: c4Parser,
     ClassDiagram: classParser,
     CynefinDiagram: cynefinParser,
@@ -64,6 +69,7 @@ export const DIAGRAM_PARSERS: Record<string, LRParser> = {
     GitDiagram: gitParser,
     IshikawaDiagram: ishikawaParser,
     JourneyDiagram: journeyParser,
+    JsonDiagram: dataParser,
     KanbanDiagram: kanbanParser,
     MindmapDiagram: mindmapParser,
     PacketDiagram: packetParser,
@@ -84,7 +90,9 @@ export const DIAGRAM_PARSERS: Record<string, LRParser> = {
     UsecaseDiagram: usecaseParser,
     VennDiagram: vennParser,
     WardleyDiagram: wardleyParser,
-    XYChartDiagram: xychartParser
+    XYChartDiagram: xychartParser,
+    YamlDiagram: dataParser,
+    ZenUMLDiagram: zenumlParser
 };
 
 export const mermaidLanguage = LRLanguage.define({
@@ -109,7 +117,7 @@ const nestedParsers = Object.fromEntries(Object.entries(DIAGRAM_PARSERS).map(([ 
     name,
     parser.configure({
         props: [ languageDataProp.add((type) => type.isTop ? mermaidLanguage.data : undefined) ],
-        wrap: parseMixed(metadataYaml)
+        wrap: parseMixed(embeddedLanguage)
     })
 ]));
 
@@ -119,13 +127,19 @@ export function mermaid() {
     return new LanguageSupport(mermaidLanguage);
 }
 
+/** Mounts the language of a `json` or `yaml` diagram's document, or of shape metadata. */
+function embeddedLanguage(node: SyntaxNodeRef, input: Input) {
+    if (node.name === "JsonBody") return { parser: jsonLanguage.parser };
+    if (node.name === "YamlBody") return { parser: yamlLanguage.parser };
+    return node.name === "Metadata" ? metadataYaml(node, input) : null;
+}
+
 /**
  * Mounts YAML on the text of a `@{ … }` shape metadata node, split as Mermaid's `addVertex()`
  * reads it: text on one line is a flow mapping, so the braces join it, and text over several lines
  * is a block mapping without them.
  */
 function metadataYaml(node: SyntaxNodeRef, input: Input) {
-    if (node.name !== "Metadata") return null;
     const end = input.read(node.to - 1, node.to) === "}" ? node.to - 1 : node.to;
     const multiline = input.read(node.from + 2, end).includes("\n");
     const overlay = multiline || end === node.to

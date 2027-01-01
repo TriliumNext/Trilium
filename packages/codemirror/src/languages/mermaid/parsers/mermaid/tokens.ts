@@ -44,6 +44,10 @@ import {
     erText,
     gitText,
     c4Text,
+    c4BetaText,
+    zenumlText,
+    jsonText,
+    yamlText,
     LineComment
 } from "./parser.terms.js";
 
@@ -101,7 +105,13 @@ const diagramMap: Record<string, number> = {
     "C4Container": c4Text,
     "C4Component": c4Text,
     "C4Dynamic": c4Text,
-    "C4Deployment": c4Text
+    "C4Deployment": c4Text,
+    "c4-beta": c4BetaText,
+    "zenuml": zenumlText,
+    "json-beta": jsonText,
+    "json": jsonText,
+    "yaml-beta": yamlText,
+    "yaml": yamlText
 };
 
 const diagrams = Object.keys(diagramMap);
@@ -112,7 +122,8 @@ const accessibleDiagrams = new Set([
     pieText, flowchartText, sequenceText, journeyText, requirementText, ganttText, quadrantText,
     radarText, treemapText, treeViewText, xyChartText, packetText, architectureText, classText,
     stateText, erText, gitText, c4Text, wardleyText, cynefinText, railroadText, railroadEbnfText,
-    railroadAbnfText, railroadPegText, usecaseText, agentflowText
+    railroadAbnfText, railroadPegText, usecaseText, agentflowText, c4BetaText, zenumlText,
+    jsonText, yamlText
 ]);
 
 /**

@@ -1,6 +1,6 @@
 ---
 name: developing-mermaid-highlighting
-description: Use when changing how Mermaid diagram source is highlighted in Trilium's code editor — the Lezer grammars vendored in `packages/codemirror/src/languages/mermaid/` (`parsers/<diagram>/<diagram>.grammar`, `tokens.ts`, `highlight.ts`, `tags/`, the `mermaid` dispatcher grammar, `index.ts`), adding highlighting for a diagram type a newer Mermaid adds (from its Langium, Jison or Chevrotain parser), fixing a diagram that highlights wrongly, the `test/<diagram>.txt` fixtures, `scripts/build_mermaid_grammars.mts`, or the `text/vnd.mermaid` entry and the Markdown code-block wiring (`buildMarkdown()`) in `syntax_highlighting.ts`. Covers regenerating the committed parsers, the checklist for a new diagram type, the Lezer traps already hit (precedence beats length, external-tokenizer order, CRLF), and how to prove a grammar change (fixtures first, real Mermaid as the referee, tree comparison over a generated corpus). Includes tree.mts, fixtures.mts, compare.mts and langium.mts — don't write new parse-tree probes.
+description: Use when changing how Mermaid diagram source is highlighted in Trilium's code editor — the Lezer grammars vendored in `packages/codemirror/src/languages/mermaid/` (`parsers/<diagram>/<diagram>.grammar`, `tokens.ts`, `highlight.ts`, `tags/`, the `mermaid` dispatcher grammar, `index.ts`), adding highlighting for a diagram type a newer Mermaid adds (from its EBNF grammar), fixing a diagram that highlights wrongly, the `test/<diagram>.txt` fixtures, `scripts/build_mermaid_grammars.mts`, or the `text/vnd.mermaid` entry and the Markdown code-block wiring (`buildMarkdown()`) in `syntax_highlighting.ts`. Covers regenerating the committed parsers, the checklist for a new diagram type, the Lezer traps already hit (precedence beats length, external-tokenizer order, CRLF), and how to prove a grammar change (fixtures first, real Mermaid as the referee, tree comparison over a generated corpus). Includes tree.mts, fixtures.mts and compare.mts — don't write new parse-tree probes.
 ---
 
 # Developing Mermaid syntax highlighting
@@ -46,12 +46,14 @@ the preamble is `Directive`s (`%%{…}%%`, which can span lines), `LineComment`s
 `diagramMap` and emits one node for the rest of the document, such as `FlowchartDiagram`.
 `parseMixed()` looks that node's name up in `DIAGRAM_PARSERS` and mounts the diagram's own parser
 over it. A diagram with no entry there, or a keyword missing from `diagramMap`, gets no highlighting
-at all. Every diagram parser is in turn wrapped by `metadataYaml()`, which mounts YAML on a
+at all. Every diagram parser is in turn wrapped by `embeddedLanguage()`, which mounts YAML on a
 `Metadata` node (`@{ shape: tool }` in flowchart and kanban), split as Mermaid's `addVertex()`
-reads it: on one line with its braces, as a flow mapping; over several lines without them.
+reads it: on one line with its braces, as a flow mapping; over several lines without them. The same
+wrapper mounts JSON and YAML on the document of a `json` or `yaml` diagram
+(`JsonBody` and `YamlBody` in `data.grammar`, which both diagrams share).
 
 Accessibility lines (`accTitle:`, `accDescr:`, `accDescr { … }`) are handled once, here, not in
-each grammar. In the 15 diagrams whose Mermaid parser stores them (`accessibleDiagrams` in
+each grammar. In the diagrams whose Mermaid parser stores them (`accessibleDiagrams` in
 `parsers/mermaid/tokens.ts`), the diagram node is a rule: an anonymous `…Text` token, then
 `AccTitle`/`AccDescr` nodes and `diagramRest` chunks. `textAroundAccessibility()` in `index.ts`
 mounts the diagram's parser as an **overlay** on the text around those nodes, so the diagram grammar
@@ -84,7 +86,7 @@ reject them.
 
 ## Adding a diagram type
 
-Every type Mermaid 12.2.0 registers has a grammar, and the client's `mermaid_highlighting.spec.ts`
+Every type Mermaid 13.0.0 registers has a grammar, and the client's `mermaid_highlighting.spec.ts`
 (next to `sample_diagrams.ts`) keeps it so: it fails when `mermaid.getRegisteredDiagramsMetadata()`
 lists an id missing from its `HIGHLIGHTED_AS` table, and when a sample of a listed type does not
 parse as that node with a parser in `DIAGRAM_PARSERS`. A Mermaid upgrade that adds a type therefore
@@ -94,11 +96,10 @@ dialect (`DIAGRAM_PARSERS` configures it), which adds its `flow`, `connector` an
 keywords without taking those names away from flowchart node ids. Use case follows Mermaid's
 lexer token for token, without statement structure: its Chevrotain parser has about fifty rules.
 
-**Write a new grammar from Mermaid's own parser, not from its docs.** `langium.mts` prints the
-Langium grammars of `@mermaid-js/parser` (radar, treemap, tree view, Wardley, Cynefin, event
-modeling, railroad, …); the others are Jison or Chevrotain inside Mermaid's chunks, and the tool's
-header says where to look. The grammar can still differ from what Mermaid accepts (event modeling
-declares `title` but rejects it), so check each construct with the probe below. The VS Code
+**Write a new grammar from Mermaid's own grammar, not from its user docs.** Mermaid 13 publishes one
+EBNF grammar and token table per diagram, in `v13/docs/syntax/<diagram>.md` of mermaid-js/mermaid;
+the npm packages do not hold them. ZenUML is the exception: its lexer is in `@zenuml/core`. The
+grammar can still differ from what Mermaid accepts, so check each construct with the probe below. The VS Code
 extension (Mermaid-Chart/vscode-mermaid-chart, `syntaxes/`) only lists keywords.
 
 1. **`parsers/<diagram>/<diagram>.grammar`.** Its `@top` node is named `<Something>Diagram`. Start
@@ -116,8 +117,8 @@ extension (Mermaid-Chart/vscode-mermaid-chart, `syntaxes/`) only lists keywords.
    alternatives and the `@external tokens diagramText` list; in `parsers/mermaid/tokens.ts` add each
    keyword the diagram starts with to `diagramMap` (`radar-beta`, …). `diagramMap` matches with
    `startsWith` and takes the first hit, so list a longer key before a shorter key it starts with.
-   If Mermaid stores `accTitle` for the new type (ask `mermaid.mermaidAPI.getDiagramFromText()`
-   after a `mermaid.parse()`, then `db.getAccTitle()`), make the node a rule like the others,
+   If Mermaid stores `accTitle` for the new type (the SVG of `mermaid.render()` has a `<title>` with
+   its text), make the node a rule like the others,
    `<Name>Diagram { <name>Text accessible* }`, and add its token to `accessibleDiagrams`.
 5. **Wire it** into `DIAGRAM_PARSERS` in `index.ts`, keyed by the node name. The spec fails if a
    parser directory is missing from the map.
@@ -126,8 +127,7 @@ extension (Mermaid-Chart/vscode-mermaid-chart, `syntaxes/`) only lists keywords.
    case per construct. Add a detection case to `test/mermaid.txt`.
 7. **Map Mermaid's id** to the node in `HIGHLIGHTED_AS` (`mermaid_highlighting.spec.ts`), and run
    it: `cd apps/client && pnpm exec vitest run src/widgets/type_widgets/mermaid`.
-8. **Credit the source** in `LICENSE`: add the diagram to the section of the parser it follows
-   (`@mermaid-js/parser` for Langium, Mermaid for Jison and Chevrotain).
+8. **Credit the source** in `LICENSE`: add the diagram to the section of the parser it follows.
 9. Regenerate, run the suite, measure coverage.
 
 ## Lezer traps already hit
@@ -188,7 +188,7 @@ Mermaid, from a throwaway client spec (delete it afterwards):
 
 ```ts
 // apps/client/src/zz_probe.spec.ts
-import mermaid from "mermaid";
+import mermaid from "@mermaid-js/mermaid-max";
 import { it } from "vitest";
 it("probe", async () => {
     for (const code of [ "kanban\n  todo\n    id1 [Task]", "mindmap root" ]) {
@@ -229,7 +229,6 @@ any document Mermaid accepts reaches it, remove it, and say how you know in the 
 | `tree.mts <diagram> '<input>' [--spans]` | prints the parse tree; `--spans` adds each node's range and text. `mermaid` parses with the top-level language |
 | `fixtures.mts <cases.json> [--append]` | `[diagram, name, input][]` → fixture blocks from the current parser; `--append` writes them to `test/<diagram>.txt` |
 | `compare.mts record\|check <diagram> <file>` | before/after tree comparison over a generated corpus |
-| `langium.mts [<Module>]` | prints a Langium grammar of `@mermaid-js/parser`; without an argument, lists them |
 
 All run with `npx tsx .claude/skills/developing-mermaid-highlighting/<script>` from the repository
 root; `\n`, `\r` and `\t` in an input are unescaped.
@@ -245,6 +244,8 @@ root; `\n`, `\r` and `\t` in an input are unescaped.
 - Dotted edge labels (`A -. text .-> B`) parse as two links.
 - `flowchart` or `graph` without a direction (valid Mermaid, top to bottom) parses with errors.
 - Block has no `style` statement: `style B fill:#969` parses with errors (Trilium's own sample).
+- An `accTitle:` or `accDescr:` key at the start of a line in a `yaml` diagram's document highlights as
+  an accessibility line; Mermaid reads it as YAML.
 - Diagram detection is case-sensitive; Mermaid accepts `ISHIKAWA-BETA` and `SET` in a Venn
   diagram.
 - Radar, treemap, Wardley and the railroad dialects skip newlines, so they accept a few layouts

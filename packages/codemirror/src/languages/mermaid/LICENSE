@@ -62,7 +62,8 @@ SOFTWARE.
 ================================================================================
 Mermaid
 https://github.com/mermaid-js/mermaid. The Ishikawa and Venn grammars follow its
-Jison grammars, and the use case grammar follows its Chevrotain lexer.
+Jison grammars, the use case and ZenUML grammars follow its Chevrotain and ANTLR
+lexers, and the C4 beta, JSON and YAML grammars follow its EBNF grammars.
 ================================================================================
 
 The MIT License (MIT)

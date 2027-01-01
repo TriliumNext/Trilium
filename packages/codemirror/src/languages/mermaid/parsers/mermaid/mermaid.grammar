@@ -38,7 +38,11 @@
     StateDiagram |
     ERDiagram |
     GitDiagram |
-    C4Diagram
+    C4Diagram |
+    C4BetaDiagram |
+    ZenUMLDiagram |
+    JsonDiagram |
+    YamlDiagram
   )
 }
 
@@ -68,6 +72,10 @@ StateDiagram { stateText accessible* }
 ERDiagram { erText accessible* }
 GitDiagram { gitText accessible* }
 C4Diagram { c4Text accessible* }
+C4BetaDiagram { c4BetaText accessible* }
+ZenUMLDiagram { zenumlText accessible* }
+JsonDiagram { jsonText accessible* }
+YamlDiagram { yamlText accessible* }
 
 accessible { AccTitle | AccDescr | diagramRest }
 
@@ -131,7 +139,11 @@ AccDescr { accDescrKeyword (":" AccText? | "{" accBlockText? "}") }
   stateText,
   erText,
   gitText,
-  c4Text
+  c4Text,
+  c4BetaText,
+  zenumlText,
+  jsonText,
+  yamlText
 }
 
 @external tokens accessibility from "./tokens.js" {
