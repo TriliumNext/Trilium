@@ -82,6 +82,8 @@ When `P` connects again, it sends its cursor, for example 330. The relay sends t
 
 ## A conflict on the title that merges
 
+This is an edit conflict, resolved with a merge.
+
 The desktop is offline on a train. Both devices start from the title _Groceries for Saturday_, at 342.
 
 *   On the phone, Alice writes _Groceries for Saturday (market)_. The relay accepts it as 343.
@@ -105,6 +107,8 @@ When the desktop connects again:
 Nobody is asked anything, and nothing is lost.
 
 ## A conflict on the title that doesn't merge
+
+This is an edit conflict too, but the edits overlap, so the accepted version stays.
 
 Both devices start from _Groceries_, at 118.
 
@@ -149,6 +153,8 @@ If both devices had changed the same line, the merge would keep the accepted con
 
 ## Deleted while edited
 
+This is a dependency conflict: the edit depends on a note that no longer exists.
+
 The phone deletes the note. The desktop, offline, edits its content.
 
 The deletion writes the `existence` register, and the edit writes `content`. Different registers don't conflict, so the heads alone would accept both, and the edit would go to a deleted note. For this reason, a change also has the `existence` register of every entity it writes in its base, even when it doesn't write that register. The same applies to the notes that the entity depends on, such as the parent of a new note. See <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
@@ -159,6 +165,8 @@ The deletion writes the `existence` register, and the edit writes `content`. Dif
 4.  _Restore_ pushes a change that writes `existence` and `content`, based on 610, and `tree`, as the note returns to its place in the tree. _Discard my changes_ keeps the note deleted, and saves the edit in a revision of the deleted note, which can still be restored from _Recent changes_.
 
 ## Edited while deleted
+
+This is the same dependency conflict, found from the other side.
 
 The same two changes, in the other order: the phone edits the content of the note, and the desktop, offline, deletes it. Both devices start from 605, and `existence` is at 7.
 
@@ -192,6 +200,8 @@ When the desktop connects:
 
 ## Two moves that would form a cycle
 
+This is a tree conflict.
+
 The notes _Projects_ and _Archive_ are both children of the root. At the same time, the phone moves _Archive_ under _Projects_, and the desktop moves _Projects_ under _Archive_.
 
 Each move deletes the branch under the root, creates one under the new parent, and writes the `tree` register of the document. Creating a note or changing its position doesn't write `tree`, so only moves, clones and restored notes wait for each other.
@@ -202,6 +212,8 @@ Each move deletes the branch under the root, creates one under the new parent, a
 4.  The desktop drops its move, and shows: _"Projects" wasn't moved, as "Archive" was moved under it on another device._
 
 ## Two moves of the same note
+
+This is a tree conflict, and also an edit conflict on the branch that both moves delete.
 
 _Groceries_ is under _Inbox_. The phone moves it to _Home_, and the desktop, offline, moves it to _Shopping_. Both devices start from 800.
 

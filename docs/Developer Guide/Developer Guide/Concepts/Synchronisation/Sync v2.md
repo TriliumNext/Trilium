@@ -38,7 +38,7 @@ sequenceDiagram
 
 *   <a class="reference-link" href="Sync%20v2/Replicas%20and%20relays.md">Replicas and relays</a>: the two roles, and the trusted and blind modes of a relay.
 *   <a class="reference-link" href="Sync%20v2/Changes%20and%20registers.md">Changes and registers</a>: what a change contains, and how an entity is split into fields.
-*   <a class="reference-link" href="Sync%20v2/Conflicts%20and%20merges.md">Conflicts and merges</a>: accepting and rejecting changes, merges for each note type, and the note tree.
+*   <a class="reference-link" href="Sync%20v2/Conflicts%20and%20merges.md">Conflicts and merges</a>: accepting and rejecting changes, the types of conflicts and how each is resolved, and the note tree.
 *   <a class="reference-link" href="Sync%20v2/Examples.md">Examples</a>: a single change and several conflicts, step by step, with the values that each part sees.
 *   <a class="reference-link" href="Sync%20v2/Transport.md">Transport</a>: the WebSocket, the HTTP fallback and blobs.
 *   <a class="reference-link" href="Sync%20v2/Encryption%20and%20devices.md">Encryption and devices</a>: keys, pairing and revocation.
@@ -66,6 +66,13 @@ sequenceDiagram
 *   **Sequence number (`seq`)**: the position of an accepted change in the order of the relay.
 *   **Head**: the sequence number of the last accepted write of a register.
 *   **Last read**: the sequence number of the last accepted change that depends on a register without writing it.
+*   **Base**: what a change depends on: for each register it writes or reads, the last write that the device knew.
+*   **Conflict**: a change that the relay rejects, because another device changed something that it depends on, or depends on something that it changes. There are three types, described in <a class="reference-link" href="Sync%20v2/Conflicts%20and%20merges.md">Conflicts and merges</a>:
+    *   **Edit conflict**: two devices wrote the same register, such as the title of a note.
+    *   **Dependency conflict**: one device removed or changed what the change of the other depends on, such as a note that was deleted on one device and edited on the other.
+    *   **Tree conflict**: two devices rearranged the note tree, and both changes together could form a cycle.
+*   **Resolution**: how the device settles a conflict. It merges both versions, keeps one of them, pushes its change again, drops it, or asks the user.
+*   **Merge**: a resolution that combines both edits into one value. Not every conflict can be merged.
 *   **Scope**: a subtree with its own key, which a device can hold or leave out.
 *   **Trusted mode**: a relay that is also a replica, and can read and check the notes.
 *   **Blind mode**: a relay that only sees encrypted changes.

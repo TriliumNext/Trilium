@@ -1,5 +1,5 @@
 # Conflicts and merges
-A conflict in Sync v2 is found by the relay and settled by the device that caused it, before its change is accepted. What was accepted is never undone.
+A conflict in Sync v2 is found by the relay and resolved by the device whose change was rejected. What was accepted is never undone. A merge, which combines both edits, is one way to resolve a conflict, but not the only one.
 
 ## Accepting and rejecting
 
@@ -12,11 +12,11 @@ The reads of the device itself don't count in the second check, as a device know
 
 If both hold, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
 
-After a rejection, the device fetches the changes it missed. For each register in conflict it has three versions: the one its change was based on, the accepted one and its own. It merges them, and pushes the result based on the new heads.
+After a rejection, the device receives the changes it missed, finds out which [type of conflict](#types-of-conflicts) it has, and [resolves](#resolving-a-conflict) it. If there is something left to push, it pushes it based on the new heads.
 
 ### Finding a conflict without reading it
 
-The relay compares register keys and sequence numbers only. It finds a conflict without reading any value, so the same rules work in blind mode. Only the merge needs the values, and it runs on a device that holds the keys.
+The relay compares register keys and sequence numbers only. It finds a conflict without reading any value, so the same rules work in blind mode. Only the resolution needs the values, and it runs on a device that holds the keys.
 
 For example, two devices rename the same note, both based on the title at 41:
 
@@ -32,39 +32,109 @@ Device B then:
 3.  Merges them, as described below.
 4.  Encrypts the result with a new change key, and pushes it based on 42, if it differs from the accepted value.
 
+## Types of conflicts
+
+A conflict always involves two changes: one that is already accepted, and one that the relay rejects. The type depends on how the two are related.
+
+| Type | What happened | Example | Found by |
+| --- | --- | --- | --- |
+| **Edit conflict** | Both changes write the same register. | Two devices rename the same note. | The first check, on that register |
+| **Dependency conflict** | One change writes a register that the other only reads. | One device deletes a note, the other edits it. | The first check if the write was accepted first, and the second check if the read was |
+| **Tree conflict** | Both changes write `tree`, as either could close a cycle with the other. | One device moves _A_ under _B_, the other moves _B_ under _A_. | The first check, on `tree` |
+
+*   **An edit conflict is about a value.** Both devices hold a version of the same thing, so the versions can be compared, and often merged.
+*   **A dependency conflict is about whether a change still makes sense.** There are no two versions to compare: one device edited a note that no longer exists for the other. Nothing can be merged, so one of the two changes gives way, or the user decides.
+*   **A tree conflict is about a possible danger.** Most moves have nothing to do with each other, and the relay can't tell, as it doesn't know the tree. The device checks, and usually pushes its move again.
+
+A change can have several conflicts at once. Two moves of the same note, for example, are a tree conflict, and also an edit conflict on the `existence` of the branch that both delete. As a change is accepted or rejected as a whole, the device resolves all of its conflicts before it pushes the change again.
+
+### What isn't a conflict
+
+*   **Changes of different registers**, such as the title and the content of the same note. Both are accepted.
+*   **Two new notes under the same parent**, as each writes its own branch.
+*   **A change that is rejected with an earlier one.** A change that names a rejected change in its base is rejected too, but has no conflict of its own. See [Changes while offline](#changes-while-offline).
+*   **Other reasons for a rejection**, such as a missing blob, an invalid signature, a scope that the device can't write to, or a stale device. Nobody else changed anything, so there is nothing to resolve.
+
+## Resolving a conflict
+
+A device resolves a conflict in one of these ways:
+
+| Resolution | When | Example |
+| --- | --- | --- |
+| **Merge** both edits | Edit conflict, if the edits don't overlap | A word added at the end of a title, and another at the start |
+| **Keep the accepted version** | Edit conflict, if a merge isn't possible | Two different titles. The rejected one becomes a revision. |
+| **Push again** | The conflict has no effect on the change | A move that forms no cycle |
+| **Drop the change** | The change no longer makes sense, or would undo an edit | A move that forms a cycle, or the deletion of a note that was edited |
+| **Ask the user** | Only the user can know | An edit of a note that was deleted |
+
+If both devices made the same change, such as deleting the same note, nothing is left to push, and nobody is told.
+
+### How a merge works
+
+A merge compares three versions of a register:
+
+*   **The base**: the value from which both devices started. It comes from the outbox.
+*   **The accepted version**: the value that the other device wrote.
+*   **The local version**: the value that this device wrote.
+
+The base is what makes a merge possible. With only the two new versions, a word that is in one of them and not in the other could have been added on one device or deleted on the other. Compared with the base, each device's own edit is visible, and both can be applied. This is called a three-way merge.
+
+Two edits **overlap** if they change the same part of the base. They can't both be applied then, so a merge isn't possible for that part.
+
 ## Consequences
 
-*   **One device runs each merge.** The merge doesn't have to give the same result on every device or version of Trilium, so merge code can change freely.
+*   **One device resolves each conflict.** The resolution doesn't have to give the same result on every device or version of Trilium, so its code can change freely.
 *   **Applying stays trivial.** A device writes accepted changes in their order.
 *   **The clock doesn't decide.** Dates are only shown.
 *   **A hash of the log checks for corruption.** The relay keeps a running hash of the accepted changes, and a device can compare the state it built at any point. A difference is a bug or damaged data, not something to repair in a loop.
 
-## Merges for each kind of register
+## Edit conflicts
 
-| Register | Merge |
+Two devices wrote the same register. The resolution depends on the register:
+
+| Register | Resolution |
 | --- | --- |
-| `title` | A three-way merge by characters when the two edits don't overlap, such as a typo fixed at the end and a prefix added at the start. Otherwise the accepted title stays, the other one becomes a revision marked as a conflict, and the user is told. |
-| Other simple values, such as a label value | The accepted value wins. The device can tell the user. |
-| An edit of a deleted entity | The device that made the edit asks the user whether to restore the entity or drop the edit. |
-| A deletion of an entity that was edited | The edit wins: the device that deleted the entity restores it, and tells the user, who can delete it again. See [Deletions](#deletions) below. |
+| `title` | A three-way merge by characters if the two edits don't overlap, such as a typo fixed at the end and a prefix added at the start. Otherwise, the accepted title stays, the other one becomes a revision marked as a conflict, and the user is told. |
 | `content` | By note type, in the next table |
+| Other simple values, such as a label value | The accepted value stays. The device can tell the user. |
 
 ### Content
 
-Blobs are identified by a hash of their content, so a content write names the exact version it is based on. This gives three-way merges:
+Blobs are identified by a hash of their content, so a content write names the exact version it is based on. This makes three-way merges possible:
 
 | Note type | Merge |
 | --- | --- |
-| Code, Markdown and other plain text | diff3 by lines, then by characters inside conflicting lines |
+| Code, Markdown and other plain text | A three-way merge by lines (diff3), then by characters inside the lines that both devices changed |
 | Text | A three-way merge of blocks, on the model of CKEditor or on the HTML tree. This is the hardest case. |
 | Canvas, mind map, handwriting and other notes with JSON content | By the ID of each element. The elements of Excalidraw already have an ID and a version. |
 | File, image | No merge: both versions are kept. |
 
-When a merge can't settle a conflict, nothing is lost. The accepted version stays in the note, the other one becomes a revision marked as a conflict, and the user gets a notification to compare them.
+If a merge isn't possible, nothing is lost. The accepted version stays in the note, the other one becomes a revision marked as a conflict, and the user gets a notification to compare them.
 
-### Deletions
+### Protected notes
 
-Deleting a note writes only `existence` registers: those of the note, its branches, attributes and attachments, and of the notes below it. An edit writes other registers, and only reads `existence`. The heads alone would therefore accept a deletion after an edit that the deleting device never saw, and the edit would disappear with the note. The last read of `existence` prevents this, also for a new child, attribute or attachment, whose register keys the deleting device can't know.
+A protected note can only be merged while the protected session is open. A device edits a protected note only in that session, but the session can end between the edit and the rejection. The change then stays in the outbox, marked as needing a merge, until the session opens again. Later changes to the same registers wait with it, and the others are pushed. A private note needs the key of its scope in the same way.
+
+## Dependency conflicts
+
+One change writes a register that the other one reads. In practice, this register is nearly always `existence`: one device deletes a note, and the other changes something in it. The result depends on which of the two was accepted first, as the device that comes second resolves the conflict:
+
+| Accepted first | Rejected | Resolution |
+| --- | --- | --- |
+| The deletion of a note | An edit of the note, a move of it, or something new in it, such as a child, an attribute or an attachment | The device asks the user whether to restore the note or discard the change. |
+| An edit of a note, a move of it, or something new in it | The deletion of the note | The edit wins. The device drops the deletion and tells the user, who can delete the note again. |
+| A change that the user wouldn't miss, such as a new position | The deletion of the note | The device pushes the deletion again, without asking. |
+| A new scope for a note | Something new in the note | The device adds the scope to its change, and pushes it again, without asking. |
+
+In both orders, the edit isn't lost without the user knowing.
+
+### An edit of a deleted note
+
+The edit has the `existence` of the note in its base, and the deletion wrote that register. The base is therefore old, and the first check rejects the edit. _Restore_ brings the note back together with the edit, and _Discard my changes_ keeps the note deleted, and saves the edit in a revision of it.
+
+### A deletion of an edited note
+
+Deleting a note writes only `existence` registers: those of the note, its branches, attributes and attachments, and of the notes below it. An edit writes other registers, and only reads `existence`. The first check would therefore accept a deletion after an edit that the deleting device never saw, and the edit would disappear with the note. The second check prevents this, also for a new child, attribute or attachment, whose register keys the deleting device can't know.
 
 After such a rejection, the device applies the changes it missed, and looks at what changed after `seen` in the notes that it wanted to delete:
 
@@ -74,10 +144,6 @@ After such a rejection, the device applies the changes it missed, and looks at w
 The edit wins because a deletion can be repeated with one click, and because a server or a script that deletes notes has nobody to ask.
 
 `seen` is recorded when the change enters the outbox, not when it is pushed. A device that was offline receives the missed changes before it pushes, so a `seen` from the time of the push would claim that the user knew about them.
-
-### Protected notes
-
-A protected note can only be merged while the protected session is open. A device edits a protected note only in that session, but the session can end between the edit and the rejection. The change then stays in the outbox, marked as needing a merge, until the session opens again. Later changes to the same registers wait with it, and the others are pushed. A private note needs the key of its scope in the same way.
 
 ## The note tree
 
@@ -89,7 +155,7 @@ Two devices that insert at the same place can choose the same position. Branches
 
 ### Moves
 
-A move deletes one branch and creates another, as described in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. A move that meets another change of the same note is settled as follows:
+A move deletes one branch and creates another, as described in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. A move is part of a tree conflict if the other change also writes `tree`, and can have an edit or a dependency conflict as well. A move that meets another change of the same note is resolved as follows:
 
 | The other change | Result |
 | --- | --- |
@@ -99,7 +165,7 @@ A move deletes one branch and creates another, as described in <a class="referen
 | A new prefix of the old branch | The note moves, and the new branch gets the new prefix. |
 | A new position of the old branch | The note moves, and the position is dropped, as it only had a meaning under the old parent. |
 | The deletion of the old branch of a note with several parents | The note is removed from the old parent, and placed under the new one. |
-| The deletion of the note | The same as for an edit. If the deletion was accepted first, the user is asked whether to restore the note. If the move was accepted first, the note stays, and the user is told. |
+| The deletion of the note | A dependency conflict, as for an edit. If the deletion was accepted first, the user is asked whether to restore the note. If the move was accepted first, the note stays, and the user is told. |
 
 Only two of these depend on the order: for two moves to different parents, the first one stays, and for the deletion of the note, the second device is the one that asks or tells its user.
 
@@ -107,7 +173,7 @@ If the second of two moves only created its new branch, the note would end up un
 
 ### Cycles
 
-Moving a note under another and moving the other under the first write different registers, so the heads alone would accept both and create a cycle. A change that could close a cycle therefore also writes one register for the whole document, `tree`, so that these changes take turns:
+Moving a note under another and moving the other under the first write different registers, so the heads alone would accept both and create a cycle. A change that could close a cycle therefore also writes one register for the whole document, `tree`, so that these changes take turns. If two devices write it at the same time, the second has a tree conflict:
 
 | Change | Writes `tree` | Reason |
 | --- | --- | --- |
@@ -119,7 +185,7 @@ Moving a note under another and moving the other under the first write different
 
 A change that creates a whole subtree, such as an import, doesn't write `tree` either, unless it also places a note that already exists.
 
-A device whose change is rejected because of `tree` applies the changes it missed, and checks its own change for a cycle again. Without a cycle, which is the common case, it pushes the change again without asking. With a cycle, it drops the change and tells the user.
+A device with a tree conflict applies the changes it missed, and checks its own change for a cycle again. Without a cycle, which is the common case, it pushes the change again without asking. With a cycle, it drops the change and tells the user.
 
 Creating and reordering notes are the most common changes of the tree, also because `sortNotesIfNeeded()` changes positions when a title or a label changes. If they wrote `tree`, any two devices that add notes at the same time would conflict, and every note created offline would be rejected once.
 
@@ -134,7 +200,7 @@ A device that was offline for a long time can have hundreds of changes in its ou
 1.  The device first receives the changes it missed. This also confirms its own changes whose acceptance was lost, so that it doesn't push them again.
 2.  It pushes the changes of its outbox in order, several at a time, without waiting for each answer.
 3.  The relay checks each change by itself. If it rejects one, it also rejects the later ones that name it in their base, and still accepts those that don't depend on it.
-4.  The device merges the rejected changes, and pushes them again in the same order.
+4.  The device resolves the conflicts of the rejected changes, and pushes what is left of them again in the same order.
 
 The result doesn't depend on how many changes the device sends at a time, as the base of each change names everything it depends on.
 
