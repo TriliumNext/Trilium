@@ -137,6 +137,8 @@ The <span class="tn-icon cke cke-paper-clip"></span> button opens _Image_, _Came
 
 The mobile view can be set up as a PWA. While this does not offer any offline capabilities, it will display the application in full-screen and makes it easy to access via your mobile phone's home screen.
 
+If an existing shortcut opens the site root, open the full address of your Trilium instance (for example, `https://example.org/trilium/`) and install the web app again from there.
+
 > [!TIP]
 > On Android, consider the [Android app](#android-app) instead, which also works offline.
 
