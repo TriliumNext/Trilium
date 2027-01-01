@@ -16,7 +16,7 @@ export const zenumlHighlighting = styleTags({
     "Name": zenumlTags.name,
     "Number": zenumlTags.number,
     "Stereotype": zenumlTags.stereotype,
-    "String TitleText": zenumlTags.string,
+    "String TitleText AccText": zenumlTags.string,
     "( ) { }": zenumlTags.bracket,
     "Symbol :": zenumlTags.punctuation
 });

@@ -76,3 +76,18 @@ person a 'A'
 ==>
 
 C4BetaDiagram(DiagramName,Title(Keyword),Element(Keyword,Name,String))
+
+# Accessibility lines
+
+c4-beta
+accTitle: My title
+accDescr: One line
+accDescr {
+  Two
+  lines
+}
+person a "A"
+
+==>
+
+C4BetaDiagram(DiagramName,AccTitle(Keyword,":",AccText),AccDescr(Keyword,":",AccText),AccDescr(Keyword,"{",AccText,"}"),Element(Keyword,Name,String))

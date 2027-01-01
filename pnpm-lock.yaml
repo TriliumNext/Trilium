@@ -1253,6 +1253,15 @@ importers:
       '@lezer/lr':
         specifier: 1.4.14
         version: 1.4.14
+      '@mermaid-js/core':
+        specifier: 13.0.0
+        version: 13.0.0
+      '@mermaid-js/language-service':
+        specifier: 13.0.0
+        version: 13.0.0(65c522e0eee7448d46919b2107d3aabd)
+      '@mermaid-js/language-service-codemirror':
+        specifier: 13.0.0
+        version: 13.0.0(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/common@1.5.7)(@lezer/highlight@1.2.5)(@lezer/lr@1.4.14)(@mermaid-js/core@13.0.0)(@mermaid-js/language-service@13.0.0(65c522e0eee7448d46919b2107d3aabd))
       '@replit/codemirror-indentation-markers':
         specifier: 6.5.3
         version: 6.5.3(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)
@@ -3707,6 +3716,127 @@ packages:
     peerDependencies:
       '@mermaid-js/core': 13.0.0
       '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/language-service-codemirror@13.0.0':
+    resolution: {integrity: sha512-bx3WnALlJ1XxboCPn0me82MO2Mz4x6O9S6tnYWfug58N4kgTP/RKxoCl8UgSev4DnlvxKdoCwVcBvWVlamIsbw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@codemirror/autocomplete': 6.20.4
+      '@codemirror/language': 6.13.1
+      '@codemirror/lint': 6.9.8
+      '@codemirror/state': 6.7.6
+      '@codemirror/view': 6.44.3
+      '@lezer/common': 1.5.7
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.14
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/language-service': 13.0.0
+
+  '@mermaid-js/language-service@13.0.0':
+    resolution: {integrity: sha512-TVkrU3reCw63O82xaYTSdW8L55yj4ro7G7r2miX4W+zK9okNh+2RmFL4zUg4nGpjUtwsya3jMwiZy9lBRgQfkQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/diagram-agentflow': 13.0.0
+      '@mermaid-js/diagram-architecture': 13.0.0
+      '@mermaid-js/diagram-block': 13.0.0
+      '@mermaid-js/diagram-c4': 13.0.0
+      '@mermaid-js/diagram-class': 13.0.0
+      '@mermaid-js/diagram-cynefin': 13.0.0
+      '@mermaid-js/diagram-er': 13.0.0
+      '@mermaid-js/diagram-eventmodeling': 13.0.0
+      '@mermaid-js/diagram-flowchart': 13.0.0
+      '@mermaid-js/diagram-gantt': 13.0.0
+      '@mermaid-js/diagram-gitgraph': 13.0.0
+      '@mermaid-js/diagram-info': 13.0.0
+      '@mermaid-js/diagram-ishikawa': 13.0.0
+      '@mermaid-js/diagram-journey': 13.0.0
+      '@mermaid-js/diagram-json': 13.0.0
+      '@mermaid-js/diagram-kanban': 13.0.0
+      '@mermaid-js/diagram-mindmap': 13.0.0
+      '@mermaid-js/diagram-packet': 13.0.0
+      '@mermaid-js/diagram-pie': 13.0.0
+      '@mermaid-js/diagram-quadrant': 13.0.0
+      '@mermaid-js/diagram-radar': 13.0.0
+      '@mermaid-js/diagram-railroad': 13.0.0
+      '@mermaid-js/diagram-requirement': 13.0.0
+      '@mermaid-js/diagram-sankey': 13.0.0
+      '@mermaid-js/diagram-sequence': 13.0.0
+      '@mermaid-js/diagram-state': 13.0.0
+      '@mermaid-js/diagram-timeline': 13.0.0
+      '@mermaid-js/diagram-treemap': 13.0.0
+      '@mermaid-js/diagram-treeview': 13.0.0
+      '@mermaid-js/diagram-usecase': 13.0.0
+      '@mermaid-js/diagram-venn': 13.0.0
+      '@mermaid-js/diagram-wardley': 13.0.0
+      '@mermaid-js/diagram-xychart': 13.0.0
+    peerDependenciesMeta:
+      '@mermaid-js/diagram-agentflow':
+        optional: true
+      '@mermaid-js/diagram-architecture':
+        optional: true
+      '@mermaid-js/diagram-block':
+        optional: true
+      '@mermaid-js/diagram-c4':
+        optional: true
+      '@mermaid-js/diagram-class':
+        optional: true
+      '@mermaid-js/diagram-cynefin':
+        optional: true
+      '@mermaid-js/diagram-er':
+        optional: true
+      '@mermaid-js/diagram-eventmodeling':
+        optional: true
+      '@mermaid-js/diagram-flowchart':
+        optional: true
+      '@mermaid-js/diagram-gantt':
+        optional: true
+      '@mermaid-js/diagram-gitgraph':
+        optional: true
+      '@mermaid-js/diagram-info':
+        optional: true
+      '@mermaid-js/diagram-ishikawa':
+        optional: true
+      '@mermaid-js/diagram-journey':
+        optional: true
+      '@mermaid-js/diagram-json':
+        optional: true
+      '@mermaid-js/diagram-kanban':
+        optional: true
+      '@mermaid-js/diagram-mindmap':
+        optional: true
+      '@mermaid-js/diagram-packet':
+        optional: true
+      '@mermaid-js/diagram-pie':
+        optional: true
+      '@mermaid-js/diagram-quadrant':
+        optional: true
+      '@mermaid-js/diagram-radar':
+        optional: true
+      '@mermaid-js/diagram-railroad':
+        optional: true
+      '@mermaid-js/diagram-requirement':
+        optional: true
+      '@mermaid-js/diagram-sankey':
+        optional: true
+      '@mermaid-js/diagram-sequence':
+        optional: true
+      '@mermaid-js/diagram-state':
+        optional: true
+      '@mermaid-js/diagram-timeline':
+        optional: true
+      '@mermaid-js/diagram-treemap':
+        optional: true
+      '@mermaid-js/diagram-treeview':
+        optional: true
+      '@mermaid-js/diagram-usecase':
+        optional: true
+      '@mermaid-js/diagram-venn':
+        optional: true
+      '@mermaid-js/diagram-wardley':
+        optional: true
+      '@mermaid-js/diagram-xychart':
+        optional: true
 
   '@mermaid-js/layout-elk@13.0.0':
     resolution: {integrity: sha512-Lf3/uJ6U989ygPYG4QA0kjald1vNONrsEXBCtdBU6sz8Nsek7t+oX3DnrnDOoJnSl2yj5w4dppDIDCmKL2sveQ==}
@@ -14382,6 +14512,57 @@ snapshots:
     dependencies:
       '@mermaid-js/core': 13.0.0
       '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/language-service-codemirror@13.0.0(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/common@1.5.7)(@lezer/highlight@1.2.5)(@lezer/lr@1.4.14)(@mermaid-js/core@13.0.0)(@mermaid-js/language-service@13.0.0(65c522e0eee7448d46919b2107d3aabd))':
+    dependencies:
+      '@codemirror/autocomplete': 6.20.4
+      '@codemirror/language': 6.13.1
+      '@codemirror/lint': 6.9.8
+      '@codemirror/state': 6.7.6
+      '@codemirror/view': 6.44.3
+      '@lezer/common': 1.5.7
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.14
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/language-service': 13.0.0(65c522e0eee7448d46919b2107d3aabd)
+
+  '@mermaid-js/language-service@13.0.0(65c522e0eee7448d46919b2107d3aabd)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+    optionalDependencies:
+      '@mermaid-js/diagram-agentflow': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-architecture': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-block': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-c4': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-class': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-cynefin': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-er': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-eventmodeling': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-flowchart': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-gantt': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-gitgraph': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-info': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-ishikawa': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-journey': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-json': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-kanban': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-mindmap': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-packet': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-pie': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-quadrant': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-radar': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-railroad': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-requirement': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-sankey': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-sequence': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-state': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-timeline': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-treemap': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-treeview': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-usecase': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-venn': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-wardley': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-xychart': 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
 
   '@mermaid-js/layout-elk@13.0.0(@mermaid-js/core@13.0.0)':
     dependencies:

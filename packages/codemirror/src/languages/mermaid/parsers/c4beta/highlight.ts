@@ -15,7 +15,7 @@ export const c4BetaHighlighting = styleTags({
     "Step": c4BetaTags.number,
     "String": c4BetaTags.string,
     "Tag": c4BetaTags.tag,
-    "TitleText": c4BetaTags.titleText,
+    "TitleText AccText": c4BetaTags.titleText,
     "Value": c4BetaTags.value,
     "{ }": c4BetaTags.brace,
     ": ,": c4BetaTags.punctuation

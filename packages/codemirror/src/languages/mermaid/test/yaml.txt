@@ -1,0 +1,79 @@
+
+# Sample
+
+yaml
+name: Trilium
+tags:
+  - notes
+
+==>
+
+YamlDiagram(DiagramName,YamlBody)
+
+# Statements before the document
+
+yaml-beta
+direction RL
+class services.web hot
+---
+style: bold
+direction: up
+
+==>
+
+YamlDiagram(DiagramName,Direction(Keyword,Orientation),Class(Keyword,Paths,ClassNames),YamlBody)
+
+# Keys named like statements
+
+yaml
+style: bold
+class: first
+
+==>
+
+YamlDiagram(DiagramName,YamlBody)
+
+# Header only
+
+yaml
+
+==>
+
+YamlDiagram(DiagramName)
+
+# Fold, style and classDef
+
+yaml
+classDef hot,cold fill:#fff %% comment
+style $ stroke:red
+a[0].b@{ view: collapsed }
+- 1
+
+==>
+
+YamlDiagram(DiagramName,ClassDef(Keyword,ClassNames,Styles),LineComment,Style(Keyword,Paths,Styles),Fold(Paths,Metadata),YamlBody)
+
+# Accessibility lines
+
+yaml
+accTitle: My title
+accDescr: One line
+accDescr {
+  Two
+  lines
+}
+accTitleOf: key
+
+==>
+
+YamlDiagram(DiagramName,AccTitle(Keyword,":",AccText),AccDescr(Keyword,":",AccText),AccDescr(Keyword,"{",AccText,"}"),YamlBody)
+
+# Empty description
+
+yaml
+accDescr {}
+a: 1
+
+==>
+
+YamlDiagram(DiagramName,AccDescr(Keyword,"{","}"),YamlBody)

@@ -5,7 +5,7 @@ import { join } from 'path';
 import { defineConfig } from 'vite';
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 
-import { startupChunkGroup } from './startup-chunks.mjs';
+import { MERMAID_HIGHLIGHTING_GROUP, startupChunkGroup } from './startup-chunks.mjs';
 import { translationCatalogues } from './translation-catalogues.mjs';
 import {
     bundleStylesheet, narrowThirdPartySelectors, pluginFrame, SHARE_THEME_APP_LOADERS, shareTheme,
@@ -141,7 +141,10 @@ export default defineConfig(() => ({
                 // own, which made a start of the app request about 300 scripts.
                 codeSplitting: {
                     includeDependenciesRecursively: false,
-                    groups: [ startupChunkGroup(import.meta.dirname, { appLoaders: SHARE_THEME_APP_LOADERS }) ]
+                    groups: [
+                        startupChunkGroup(import.meta.dirname, { appLoaders: SHARE_THEME_APP_LOADERS }),
+                        MERMAID_HIGHLIGHTING_GROUP
+                    ]
                 }
             },
             onwarn(warning, rollupWarn) {

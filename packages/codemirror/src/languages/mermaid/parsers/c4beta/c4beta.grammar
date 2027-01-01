@@ -3,9 +3,13 @@
 // Mermaid needs them between statements.
 @top C4BetaDiagram { DiagramName DiagramKind? statement* }
 
-statement { Title | Direction | Legend | Style | Element | Relation }
+statement { Title | AccTitle | AccDescr | Direction | Legend | Style | Element | Relation }
 
 Title { kw<"title"> TitleText? }
+
+AccTitle { kw<"accTitle"> ":" AccText? }
+
+AccDescr { kw<"accDescr"> (":" AccText? | "{" accBlockText? "}") }
 
 Direction { kw<"direction"> Orientation }
 
@@ -49,6 +53,10 @@ word<term> { @extend<identifier, term> }
 @skip { space | LineComment }
 
 @external tokens titleText from "./tokens.js" { TitleText }
+
+@external tokens accText from "./tokens.js" { AccText }
+
+@external tokens accBlock from "./tokens.js" { accBlockText[@name=AccText] }
 
 @external tokens diagramKind from "./tokens.js" { DiagramKind[@name=Keyword] }
 

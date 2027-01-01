@@ -3,11 +3,15 @@
 @top ZenUMLDiagram { DiagramName item* }
 
 item {
-  Title | Message | Keyword | Boolean | Annotation | Stereotype | Divider | Name | Number | Color |
+  Title | AccTitle | AccDescr | Message | Keyword | Boolean | Annotation | Stereotype | Divider | Name | Number | Color |
   String | Arrow | Symbol | "(" | ")" | "{" | "}"
 }
 
 Title { titleKeyword TitleText? }
+
+AccTitle { accTitleKeyword ":" AccText? }
+
+AccDescr { accDescrKeyword (":" AccText? | "{" accBlockText? "}") }
 
 Message { ":" MessageText? }
 
@@ -20,6 +24,10 @@ Keyword {
 
 titleKeyword { @specialize[@name=Keyword]<Name, "title"> }
 
+accTitleKeyword { @specialize[@name=Keyword]<Name, "accTitle"> }
+
+accDescrKeyword { @specialize[@name=Keyword]<Name, "accDescr"> }
+
 Boolean { kw<"true"> | kw<"false"> }
 
 DiagramName { kw<"zenuml"> }
@@ -31,6 +39,10 @@ kw<term> { @specialize<Name, term> }
 @external tokens lineTexts from "./tokens.js" { TitleText }
 
 @external tokens messageTexts from "./tokens.js" { MessageText }
+
+@external tokens accText from "./tokens.js" { AccText }
+
+@external tokens accBlock from "./tokens.js" { accBlockText[@name=AccText] }
 
 @tokens {
   space { $[ \t\r\n]+ }

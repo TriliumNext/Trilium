@@ -69,3 +69,18 @@ zenuml
 ==>
 
 ZenUMLDiagram(DiagramName,Title(Keyword),Name,Arrow,Name,Message(":"),Name,Arrow,Name,Message(":",MessageText))
+
+# Accessibility lines
+
+zenuml
+accTitle: My title
+accDescr: One line
+accDescr {
+  Two
+  lines
+}
+A->B: hi
+
+==>
+
+ZenUMLDiagram(DiagramName,AccTitle(Keyword,":",AccText),AccDescr(Keyword,":",AccText),AccDescr(Keyword,"{",AccText,"}"),Name,Arrow,Name,Message(":",MessageText))
