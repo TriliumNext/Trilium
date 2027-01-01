@@ -156,7 +156,7 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
         const escapeText = instance.escape.bind(instance);
-        instance.escape = (text: string) => unescapeUnderscoresInBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+        instance.escape = (text: string) => unescapeBareUrls(EXTRA_TEXT_ESCAPES.reduce(
             (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
         instances.set(headerlessTables, instance);
     }
@@ -177,9 +177,14 @@ const headingFilter: Rule = {
 /** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
 const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
 
-/** GFM keeps backslashes in bare URLs; an underscore between letters or digits cannot form emphasis. */
-function unescapeUnderscoresInBareUrls(markdown: string) {
-    return markdown.replace(BARE_URL_PATTERN, (url) => url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_"));
+/**
+ * GFM keeps backslashes in bare URLs, so the escapes that cannot form emphasis or strikethrough there
+ * are removed: an underscore between letters or digits, and a tilde, which the URL link takes first.
+ */
+function unescapeBareUrls(markdown: string) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => url
+        .replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_")
+        .replace(/(?<!\\)\\~/g, "~"));
 }
 
 /**

@@ -87,6 +87,9 @@ describe("Markdown export", () => {
             .toBe("a \\~\\~x\\~\\~ b and ~/path");
         expect(markdownExportService.toMarkdown("<p><s>a</s>~~</p>")).toBe("~~a~~\\~\\~");
         expect(markdownExportService.toMarkdown("<p>~~~ not a fence</p>")).toBe("\\~\\~\\~ not a fence");
+        // GFM keeps a backslash in a bare URL, where it would change the address.
+        expect(markdownExportService.toMarkdown("<p>see https://example.com/a~~b and ~~</p>"))
+            .toBe("see https://example.com/a~~b and \\~\\~");
     });
 
     it("escapes a run of hashes at the end of a heading", () => {

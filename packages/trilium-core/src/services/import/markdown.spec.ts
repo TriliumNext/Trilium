@@ -69,6 +69,9 @@ describe("markdown", () => {
             const exported = markdownExportService.toMarkdown(html);
             expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
         }
+        const url = "https://example.com/a~~b~~c";
+        expect(markdownService.renderToHtml(markdownExportService.toMarkdown(`<p>see ${url}</p>`), "Title"))
+            .toBe(`<p>see <a href="${url}">${url}</a></p>`);
     });
 
     it("keeps a hash at the end of a heading through a round trip", () => {
