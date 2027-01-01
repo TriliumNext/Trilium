@@ -510,8 +510,8 @@ describe("SplitNoteContainer", () => {
         expect(order()).toEqual([ "split-a", "|", "split-b", "|", "split-c" ]);
 
         const pane = (ntxId: string) => container.$widget.find(`[data-ntx-id=${ntxId}]`)[0];
-        const weights = () => [ "split-a", "split-b", "split-c" ]
-            .map((ntxId) => Number(pane(ntxId).style.getPropertyValue("--split-weight")));
+        const weights = () => container.$widget.children(".visible").toArray()
+            .map((el) => Number(el.style.getPropertyValue("--split-weight")));
         const [ first, second ] = container.$widget.children(".gutter").toArray();
         placeAt(pane("split-a"), 0, 400);
         placeAt(first, 400, 5);
@@ -524,14 +524,17 @@ describe("SplitNoteContainer", () => {
         dragGutter(first, -390);
         expect(weights()).toEqual([ 0.375, 1.625, 1 ]);
 
-        // A closed pane leaves the weights of the others, and its gutter goes with it.
+        // The others keep their proportions when a pane closes, and its gutter goes with it. Their
+        // average is 1 again, which is the weight of a pane opened later.
         container.noteContextRemovedEvent({ ntxIds: [ "split-b" ] });
         expect(order()).toEqual([ "split-a", "|", "split-c" ]);
-        expect(pane("split-a").style.getPropertyValue("--split-weight")).toBe("0.3750");
+        expect(weights()).toEqual([ 0.5455, 1.4545 ]);
+        container.noteContextRemovedEvent({ ntxIds: [ "split-c" ] });
+        expect(weights()).toEqual([ 1 ]);
 
         appContext.tabManager.getActiveMainContext = () => null;
         container.refresh();
-        expect(order()).toEqual([ "split-a", "split-c" ]);
+        expect(order()).toEqual([ "split-a" ]);
     });
 
     it("keeps the elements and the widgets of a split whose tab changes its main one", async () => {

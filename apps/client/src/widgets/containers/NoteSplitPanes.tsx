@@ -49,6 +49,13 @@ export default function NoteSplitPanes({ createParts, containerId, containerClas
         }
     }, [ visibleViews.length ]);
 
+    const visibleIds = visibleViews.map(({ pane }) => pane.componentId).join();
+    useLayoutEffect(() => {
+        if (ref.current) {
+            normalizeWeights(getVisiblePanes(ref.current));
+        }
+    }, [ visibleIds ]);
+
     return (
         <div id={containerId} className={containerClassName}>
             <div
@@ -73,12 +80,12 @@ export default function NoteSplitPanes({ createParts, containerId, containerClas
     );
 }
 
-function getVisiblePanes(gutter: HTMLElement) {
-    return [ ...gutter.parentElement?.querySelectorAll<HTMLElement>(":scope > .note-split.visible") ?? [] ];
+function getVisiblePanes(container: HTMLElement | null) {
+    return [ ...container?.querySelectorAll<HTMLElement>(":scope > .note-split.visible") ?? [] ];
 }
 
 function getPaneBefore(gutter: HTMLElement) {
-    const panes = getVisiblePanes(gutter);
+    const panes = getVisiblePanes(gutter.parentElement);
     return panes.at(panes.findIndex((pane) => pane === gutter.nextElementSibling) - 1);
 }
 
@@ -88,7 +95,7 @@ function getPaneBefore(gutter: HTMLElement) {
  * in the same proportions, and a pane opened later gets an average share.
  */
 function resizeSplits(width: number, gutter: HTMLElement) {
-    const panes = getVisiblePanes(gutter);
+    const panes = getVisiblePanes(gutter.parentElement);
     const after = panes.findIndex((pane) => pane === gutter.nextElementSibling);
     if (after < 1) return;
 
@@ -98,9 +105,25 @@ function resizeSplits(width: number, gutter: HTMLElement) {
     widths[after - 1] = Math.min(Math.max(width, minWidth), pairWidth - minWidth);
     widths[after] = pairWidth - widths[after - 1];
 
-    const average = widths.reduce((sum, paneWidth) => sum + paneWidth, 0) / widths.length;
+    setWeights(panes, widths);
+}
+
+/**
+ * Scales the weights of the panes on show to an average of `1`, which a closed pane changes. Panes
+ * that were never resized have no weight of their own and count as `1`.
+ */
+function normalizeWeights(panes: HTMLElement[]) {
+    const weights = panes.map((pane) => pane.style.getPropertyValue("--split-weight"));
+    if (weights.some(Boolean)) {
+        setWeights(panes, weights.map((weight) => Number(weight || 1)));
+    }
+}
+
+/** Gives the panes weights in the proportions of `shares`. */
+function setWeights(panes: HTMLElement[], shares: number[]) {
+    const average = shares.reduce((sum, share) => sum + share, 0) / shares.length;
     for (const [ index, pane ] of panes.entries()) {
-        pane.style.setProperty("--split-weight", (widths[index] / average).toFixed(4));
+        pane.style.setProperty("--split-weight", (shares[index] / average).toFixed(4));
     }
 }
 
