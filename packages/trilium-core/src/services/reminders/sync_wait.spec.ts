@@ -7,11 +7,14 @@ import type { SyncInstance } from "../../test/sync_instances.js";
 import * as cls from "../context.js";
 import eraseService from "../erase.js";
 import events from "../events.js";
+import hiddenSubtreeService from "../hidden_subtree.js";
 import { getLog } from "../log.js";
 import notes from "../notes.js";
 import { getSql } from "../sql/index.js";
 import sqlInit from "../sql_init.js";
 import syncUpdateService from "../sync_update.js";
+import { createTaskStateNote } from "../task_states.js";
+import treeService from "../tree.js";
 import reminderHooks, { NO_REMINDER_RULES } from "./hooks.js";
 import { PULL_HOLDS_RECORD, PUSH_HOLDS_RECORD, readPushHolds } from "./local_records.js";
 import {
@@ -44,10 +47,12 @@ describe("the rows that make a note wait", () => {
     it("are the labels that the service reads, template relations and branches", () => {
         for (const name of [ "reminder", "reminder:description", "notificationGroup",
             "reminder:state", "reminder:activated", "archived", "template", "startDate",
-            "recurrence", "calendar:startDate", "calendar:recurrence" ]) {
+            "recurrence", "calendar:startDate", "calendar:recurrence", "due",
+            "due:notifyBeforeStart", "dueDate", "dueTime", "taskRecurrence", "taskSeries",
+            "taskState" ]) {
             expect(isReminderReadRow("attributes", { type: "label", name }), name).toBe(true);
         }
-        for (const name of [ "color", "disabled:reminder", "child:reminder", "due" ]) {
+        for (const name of [ "color", "disabled:reminder", "child:reminder", "deadline" ]) {
             expect(isReminderReadRow("attributes", { type: "label", name }), name).toBe(false);
         }
         expect([ "template", "inherit", "author" ].map((name) =>
@@ -61,13 +66,14 @@ describe("the rows that make a note wait", () => {
 
     it("include a label that a `calendar:` label names as a date of an event", () => {
         const calendar = createNote(instances.server);
-        const labelId = addLabel(instances.server, calendar, "calendar:startDate", "due", true);
+        const labelId = addLabel(instances.server, calendar, "calendar:startDate", "deadline",
+            true);
         expect(instances.run(instances.server, () =>
-            isReminderReadRow("attributes", { type: "label", name: "due" }))).toBe(true);
+            isReminderReadRow("attributes", { type: "label", name: "deadline" }))).toBe(true);
 
         instances.run(instances.server, () => becca.getAttributeOrThrow(labelId).markAsDeleted());
         expect(instances.run(instances.server, () =>
-            isReminderReadRow("attributes", { type: "label", name: "due" }))).toBe(false);
+            isReminderReadRow("attributes", { type: "label", name: "deadline" }))).toBe(false);
     });
 
     it("name the owners of both rows of an attribute and the children of both rows of a branch",
@@ -224,6 +230,74 @@ describe("the wait of a client", () => {
         instances.run(client, () => syncUpdateService.applyPullBatch(
             [ labelRecord(second, "secondLabel1") ], "server"));
         expect(waiting(client, [ first, second, below ])).toEqual([ true, true, true ]);
+    });
+});
+
+describe("the wait for a change of the task states", () => {
+    /** A definition, a note from which it takes a label, and notes with a state and without. */
+    function createStates(client: SyncInstance) {
+        const { server } = instances;
+        // As the hidden subtree has them.
+        instances.run(server, () => hiddenSubtreeService.checkHiddenSubtree());
+        const definition = instances.run(server, () => createTaskStateNote({
+            name: "paid", title: "Paid", markdownSymbol: "", isCompleted: false, color: "",
+            icon: "bx bx-check"
+        }).noteId);
+        const source = createNote(server);
+        addRelation(server, definition, "inherit", source);
+        const project = createNote(server);
+        const [ own, inherited, plain ] = [ createNote(server), createNote(server, project),
+            createNote(server) ];
+        addLabel(server, own, "taskState", "paid");
+        addLabel(server, project, "taskState", "doing", true);
+        instances.converge(client);
+        const notes = [ own, inherited, plain ];
+        expect(waiting(client, notes)).toEqual([ false, false, false ]);
+        return { definition, source, notes };
+    }
+
+    it("holds the tasks with a state on a client, until a run converges", () => {
+        const client = instances.create("client");
+        const { server } = instances;
+        const { definition, source, notes } = createStates(client);
+        const changes: (() => void)[] = [
+            () => addLabel(server, definition, "isCompleted", "true"),
+            () => addLabel(server, source, "isCompleted", "true"),
+            () => addRelation(server, definition, "template", source),
+            () => instances.run(server, () => treeService.sortNotes("_taskStates", "title", true))
+        ];
+        for (const [ index, change ] of changes.entries()) {
+            change();
+            instances.pull(client);
+            expect(waiting(client, notes), String(index)).toEqual([ true, true, false ]);
+            instances.restart(client);
+            expect(waiting(client, notes), String(index)).toEqual([ true, true, false ]);
+            instances.converge(client);
+            expect(waiting(client, notes), String(index)).toEqual([ false, false, false ]);
+        }
+
+        addLabel(server, definition, "color", "red");
+        instances.pull(client);
+        expect(waiting(client, notes)).toEqual([ false, false, false ]);
+    });
+
+    it("holds them on the server and on another client, whose list names the parent alone", () => {
+        const [ client, other ] = [ instances.create("client"), instances.create("other") ];
+        const { definition, source, notes } = createStates(client);
+        instances.converge(other);
+
+        addLabel(client, source, "isCompleted", "true");
+        instances.push(client);
+        expect(waiting(instances.server, notes)).toEqual([ true, true, false ]);
+        expect(heldList("other").notes?.map(([ noteId ]) => noteId)).toEqual([ "_taskStates" ]);
+        instances.pull(other);
+        expect(waiting(other, notes)).toEqual([ true, true, false ]);
+        expect(waiting(other, [ definition ])).toEqual([ true ]);
+
+        release(client, client.lastSyncedPush);
+        expect(waiting(instances.server, notes)).toEqual([ false, false, false ]);
+        instances.converge(other);
+        expect(waiting(other, notes)).toEqual([ false, false, false ]);
     });
 });
 

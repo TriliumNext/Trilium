@@ -95,6 +95,23 @@ describe("Search API (core)", () => {
         expect(withoutArchived.body).not.toContain(archived.noteId);
     });
 
+    it("finds the notes of the hidden subtree in a full search only when asked to", async () => {
+        const token = "ZzHiddenSearchQwerty";
+        const visible = await createTextNote(api, { title: `${token} visible` });
+        const hidden = await createTextNote(api, {
+            parentNoteId: "_lbBookmarks", title: `${token} hidden`
+        });
+        const searchString = `# note.title *=* ${token} orderBy note.title`;
+        const search = async (includeHiddenNotes?: string) =>
+            (await api.get<string[]>("/api/search", {
+                query: { searchString, includeHiddenNotes }
+            })).body;
+
+        expect(await search()).toEqual([ visible.noteId ]);
+        expect(await search("false")).toEqual([ visible.noteId ]);
+        expect(await search("true")).toEqual([ hidden.noteId, visible.noteId ]);
+    });
+
     it("returns note ids with token infos and the error when includeTokens is set", async () => {
         const withTokens = await api.get<SearchWithTokensResponse>("/api/search", {
             query: { searchString: UNIQUE_TOKEN, includeTokens: "true" }
@@ -288,6 +305,18 @@ describe("Search API (core)", () => {
         // so executing over the results is a safe no-op.
         const exec = await api.post(`/api/search-and-execute-note/${searchNoteId}`);
         expect(exec.status).toBe(204);
+    });
+
+    it("runs a debug saved search with ordering", async () => {
+        const searchNoteId = await createSearchNote(`note.title = ${UNIQUE_TOKEN} orderBy note.title`);
+        await api.post(`/api/notes/${searchNoteId}/attributes`, {
+            body: { type: "label", name: "debug", value: "" }
+        });
+
+        const res = await api.get<{ searchResultNoteIds: string[] }>(`/api/search-note/${searchNoteId}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.searchResultNoteIds).toContain(createdNoteId);
     });
 
     it("400s when executing a note that is not a search note", async () => {

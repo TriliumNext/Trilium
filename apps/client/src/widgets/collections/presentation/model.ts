@@ -13,6 +13,7 @@ import note_create from "../../../services/note_create";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import server from "../../../services/server";
 import ws from "../../../services/ws";
+import { getWebPageUrl, isAppOriginUrl } from "../../../utils/url";
 import { ProgressChangedFn } from "../interface";
 
 type DangerouslySetInnerHTML = { __html: string; };
@@ -454,19 +455,12 @@ export function isCollectionSlide(note: FNote) {
 }
 
 /**
- * Returns the `#webViewSrc` of a web view note if it is an `http:` or `https:` URL. Reveal.js frames the page
- * without a `sandbox`, so another protocol such as `javascript:` would run in the app's origin.
+ * Returns the `#webViewSrc` of a web view note if it is a web page of another site. Reveal.js frames
+ * the page without a `sandbox`, so one of the app's own origin could act as the user.
  */
 function getWebViewSrc(note: FNote) {
-    const src = note.getLabelValue("webViewSrc")?.trim();
-    if (!src) return;
-
-    try {
-        const { protocol } = new URL(src);
-        return protocol === "http:" || protocol === "https:" ? src : undefined;
-    } catch {
-        return undefined;
-    }
+    const src = getWebPageUrl(note.getLabelValue("webViewSrc"));
+    return src && !isAppOriginUrl(src) ? src : undefined;
 }
 
 async function processContent(
@@ -494,6 +488,8 @@ function snapshotSlide($renderedContent: JQuery<HTMLElement>) {
     for (const element of $renderedContent.find(".ck-content").addBack(".ck-content")) {
         element.classList.replace("ck-content", SLIDE_TEXT_CLASS);
     }
+    // The HTML of a slide keeps no listeners, so the buttons would copy nothing.
+    $renderedContent.find("pre > button.copy-button").remove();
     return snapshotAndDispose($renderedContent);
 }
 

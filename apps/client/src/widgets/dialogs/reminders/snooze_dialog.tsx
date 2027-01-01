@@ -14,6 +14,7 @@ import { useRef, useState } from "preact/hooks";
 import { t } from "../../../services/i18n";
 import options from "../../../services/options";
 import { isMobile } from "../../../services/utils";
+import { UNIT_MINUTES as EXACT_UNIT_MINUTES } from "../../collections/reminder_model";
 import Button from "../../react/Button";
 import DurationInput from "../../react/DurationInput";
 import DurationPicker, {
@@ -36,9 +37,7 @@ const DEFAULT_DURATION: PickedDuration = { amount: 10, unit: "minutes" };
 
 /** The length of each unit in minutes, a month at its mean length. */
 const UNIT_MINUTES: Record<DurationUnit, number> = {
-    minutes: 1,
-    hours: 60,
-    days: MINUTES_PER_DAY,
+    ...EXACT_UNIT_MINUTES,
     months: (365.2425 / 12) * MINUTES_PER_DAY
 };
 

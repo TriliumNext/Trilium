@@ -5,7 +5,8 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 
 import { buildNote } from "../../../test/easy-froca";
-import { groupTasks, parseTaskGrouping, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
+import { useTimeZone } from "../../../test/time_zone";
+import { groupTasks, parseTaskGrouping, parseTaskSortOrder, TASK_GROUPINGS, type TaskSortOrder } from "./grouping";
 
 /** The default states, with one more that counts as completed. */
 const STATES = [
@@ -14,6 +15,8 @@ const STATES = [
 ];
 
 describe("groupTasks", () => {
+    useTimeZone("Europe/Bucharest");
+
     it("groups open tasks by due day and the completed ones apart, in a fixed order without empty groups", () => {
         const tasks = [
             buildNote({ id: "gUndated", title: "Undated" }),
@@ -40,6 +43,17 @@ describe("groupTasks", () => {
         expect(groupTasks([], "2026-12-21", "2026-12-22", STATES)).toEqual([]);
     });
 
+    it("puts a cancelled task with the completed ones, under every grouping and without its definition", () => {
+        const cancelled = buildNote({ id: "gCancelled", title: "Cancelled", "#dueDate": "2026-12-01",
+            "#taskPriority": "high", "#taskState": "cancelled" });
+        for (const groupBy of TASK_GROUPINGS) {
+            for (const states of [ STATES, STATES.filter(({ name }) => name !== "cancelled") ]) {
+                const groups = groupTasks([ cancelled ], "2026-12-21", "2026-12-22", states, { groupBy });
+                expect(groups.map(({ id }) => id), groupBy).toEqual([ "completed" ]);
+            }
+        }
+    });
+
     it("sorts the completed tasks by when they were completed, the latest first, then those without a date", () => {
         const tasks = [
             buildNote({ id: "cUndated", title: "No date", "#taskState": "done", "#dueDate": "2026-11-01" }),
@@ -53,6 +67,23 @@ describe("groupTasks", () => {
 
         expect(completed.tasks.map((task) => task.noteId))
             .toEqual([ "cRecent", "cMorning", "cOld", "cUndated", "cInvalid" ]);
+    });
+
+    it("sorts the completed tasks by the moment, across zones and within a minute", () => {
+        const done = (id: string, date: string) =>
+            buildNote({ id, title: id, "#taskState": "done", "#taskCompletedDate": date });
+        const tasks = [
+            done("zBucharest", "2026-12-21T18:00:05+02:00"),
+            done("zBucharestLater", "2026-12-21T18:00:40+02:00"),
+            // 19:00 in Bucharest, without an offset.
+            done("zLocal", "2026-12-21T19:00"),
+            done("zNewYork", "2026-12-21T13:00:00-05:00")
+        ];
+
+        const [ completed ] = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
+
+        expect(completed.tasks.map((task) => task.noteId))
+            .toEqual([ "zNewYork", "zLocal", "zBucharestLater", "zBucharest" ]);
     });
 
     it("sorts a group by due date, the timed tasks of a day first, and otherwise keeps the order", () => {

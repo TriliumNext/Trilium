@@ -2,6 +2,8 @@ import { _setModelData as setModelData, ClassicEditor, Essentials, Paragraph, Un
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestEditor } from "../../test/editor-kit.js";
+import ContentEmbed from "./content_embed/content_embed.js";
+import EmbedHistory from "./content_embed/embed_history.js";
 import ScrollOnUndoRedoPlugin from "./scroll_on_undo_redo.js";
 
 describe("ScrollOnUndoRedoPlugin", () => {
@@ -117,5 +119,50 @@ describe("ScrollOnUndoRedoPlugin", () => {
 
         expect(() => vi.runAllTimers()).not.toThrow();
         expect(scrollSpy).not.toHaveBeenCalled();
+    });
+});
+
+describe("ScrollOnUndoRedoPlugin with an embed taller than the view", () => {
+    let editor: ClassicEditor;
+    let field: HTMLTextAreaElement;
+    let scroller: HTMLElement;
+
+    beforeEach(async () => {
+        field = document.createElement("textarea");
+        // Far from both ends of the embed.
+        field.style.cssText = "display: block; margin: 900px 0";
+        editor = await createTestEditor(
+            [ Essentials, Paragraph, ContentEmbed, ScrollOnUndoRedoPlugin ],
+            { contentEmbed: { loadNote: (_noteId, wrapper) => wrapper.append(field) } }
+        );
+        setModelData(editor.model, "<paragraph>[]a</paragraph>"
+            + "<contentEmbed boxSize=\"full\" noteId=\"n1\"></contentEmbed>");
+
+        scroller = document.createElement("div");
+        scroller.style.cssText = "height: 200px; overflow: auto";
+        document.body.append(scroller);
+        scroller.append(editor.ui.element as HTMLElement);
+        field.focus();
+        editor.plugins.get(EmbedHistory).push({ undo: () => true, redo: () => true });
+        scroller.scrollTop = 850;
+    });
+
+    afterEach(() => scroller.remove());
+
+    /** Runs `command`, and returns how far the scroller is scrolled after the next frame. */
+    async function scrollAfter(command: "undo" | "redo") {
+        editor.execute(command);
+        await new Promise(requestAnimationFrame);
+        return scroller.scrollTop;
+    }
+
+    it("leaves the scroll to the content of the selected embed that has the focus", async () => {
+        expect(await scrollAfter("undo")).toBe(850);
+        expect(await scrollAfter("redo")).toBe(850);
+    });
+
+    it("scrolls to the selected embed while the focus is elsewhere", async () => {
+        field.blur();
+        expect(await scrollAfter("undo")).toBeLessThan(200);
     });
 });

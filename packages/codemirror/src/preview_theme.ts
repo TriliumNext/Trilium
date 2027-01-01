@@ -119,6 +119,7 @@ function readDeclarations(rules: string[], pattern: RegExp) {
     return declarations;
 }
 
+/** Returns the CSS declarations of a token style. */
 function toDeclarations(style: TagStyle) {
     return Object.entries(style)
         .filter(([ name ]) => name !== "tag" && name !== "class")

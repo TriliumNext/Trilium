@@ -44,7 +44,8 @@ Afterwards the application will refresh itself with the new theme:
 
 ![](Creating%20a%20custom%20theme_4_Creating%20a%20custom%20theme_im.jpg)
 
-Do note that the theme will be based off of the legacy theme. To override that and base the theme on the Modern theme, see <a class="reference-link" href="Customize%20the%20Next%20theme.md">Customize the Next theme</a>.
+> [!IMPORTANT]
+> By default, the new theme is based on the legacy theme, which is deprecated and no longer maintained. To base it on the _Modern_ theme instead, see <a class="reference-link" href="Customize%20the%20Next%20theme.md">Customize the Next theme</a>.
 
 ## Step 5. Making changes
 

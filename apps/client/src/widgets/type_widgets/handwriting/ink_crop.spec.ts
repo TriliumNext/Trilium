@@ -1,9 +1,63 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { applyCropFrame, getCropFrame, MIN_CROP_SIZE, moveCropEdges, slideCrop } from "./ink_crop";
+import CropLayer, {
+    applyCropFrame, getCropFrame, MIN_CROP_SIZE, moveCropEdges, slideCrop
+} from "./ink_crop";
 import { createImage, getUncroppedRect, turnPoint } from "./ink_document";
 
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+
 const url = "api/attachments/abc/image/a.png";
+
+describe("CropLayer", () => {
+    it("shows the whole picture again from its bar, and is done only when asked", () => {
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+            { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+        onTestFinished(() => void vi.restoreAllMocks());
+        const container = document.createElement("div");
+        const image = createImage({
+            id: "i", order: 0, url, x: 30, y: 0, width: 40, height: 50,
+            crop: { x: 0.3, y: 0, width: 0.4, height: 1 }
+        });
+        const onDone = vi.fn();
+        const layer = new CropLayer(container, image, document.createElement("canvas"), {
+            getView: () => ({ zoom: 1, x: 0, y: 0 }), onDone
+        });
+        const press = (icon: string) => container.querySelector(`button.${icon}`)
+            ?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+        expect([ layer.isChanged(), layer.getImage().width ]).toEqual([ false, 40 ]);
+        press("bx-reset");
+        expect(layer.isChanged()).toBe(true);
+        expect(layer.getImage()).toMatchObject({ id: "i", x: 0, y: 0, width: 100, height: 50 });
+        expect(layer.getImage()).not.toHaveProperty("crop");
+        expect(onDone).not.toHaveBeenCalled();
+        press("bx-check");
+        expect(onDone).toHaveBeenCalledOnce();
+        layer.destroy();
+        expect(container.childElementCount).toBe(0);
+    });
+});
+
+describe("CropLayer of a turned image", () => {
+    it("turns the picture and its frame around the middle of the image, at the zoom", () => {
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+            { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+        onTestFinished(() => void vi.restoreAllMocks());
+        const container = document.createElement("div");
+        const image = createImage({
+            id: "i", order: 0, url, x: 30, y: 10, width: 40, height: 50, rotation: Math.PI / 2
+        });
+        const layer = new CropLayer(container, image, document.createElement("canvas"), {
+            getView: () => ({ zoom: 2, x: 0, y: 0 }), onDone: vi.fn()
+        });
+        const shown = container.querySelector<HTMLElement>(".handwriting-crop-shown");
+        expect(shown?.style).toMatchObject({
+            left: "60px", top: "20px", width: "80px", height: "100px",
+            transform: `rotate(${Math.PI / 2}rad)`, transformOrigin: "40px 50px"
+        });
+        layer.destroy();
+    });
+});
 
 describe("crop geometry", () => {
     it("moves the edges that a handle names, inside the whole picture", () => {

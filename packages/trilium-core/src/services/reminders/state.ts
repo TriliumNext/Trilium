@@ -19,12 +19,12 @@
 
 import { compareText } from "@triliumnext/commons";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import type { ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
 import becca from "../../becca/becca.js";
 import BAttribute, { REMINDER_WRITE } from "../../becca/entities/battribute.js";
 import dateUtils from "../utils/date.js";
 import { getStateAttributeId } from "./identity.js";
-import type { ReminderTag } from "./tags.js";
 
 export const STATE_LABEL = "reminder:state";
 
@@ -82,6 +82,11 @@ export function parseReminderState(value: string): ReminderState | null {
     }
     const state: ReminderState = { key, occurrence, kind: "snoozed", answeredMs, untilMs, atMs };
     return isWithinBounds(state) ? state : null;
+}
+
+/** Whether the text of a state label names a snooze. A value that does can still not count. */
+export function isSnoozeText(value: string) {
+    return value.includes(" snoozed ");
 }
 
 export function formatReminderState(state: ReminderState): string {

@@ -2,6 +2,7 @@ import type { UserFont } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
+import attributeService from "../../services/attributes";
 import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
@@ -242,6 +243,30 @@ describe("Options API (core)", () => {
 
         await createCodeNote("Backend script", "application/javascript;env=backend");
         expect((await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts).toBe("true");
+    });
+
+    it("flags backend scripts before the notes load, when Becca is still empty", async () => {
+        const hasScripts = async () =>
+            (await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts;
+        const noteId = await createCodeNote("Early script", "application/javascript;env=backend");
+        vi.spyOn(attributeService, "getNotesWithLabel").mockReturnValue([]);
+        const sql = getSql();
+        const others = sql.getColumn<string>(
+            "SELECT noteId FROM notes WHERE mime = 'application/javascript;env=backend' AND isDeleted = 0 AND noteId != ?",
+            [ noteId ]);
+
+        becca.loaded = false;
+        try {
+            expect(await hasScripts()).toBe("true");
+            sql.executeMany("UPDATE notes SET mime = 'text/plain' WHERE noteId IN (???)", others);
+            sql.execute("UPDATE notes SET mime = 'text/plain' WHERE noteId = ?", [ noteId ]);
+            expect(await hasScripts()).toBe("false");
+        } finally {
+            sql.executeMany(
+                "UPDATE notes SET mime = 'application/javascript;env=backend' WHERE noteId IN (???)",
+                [ ...others, noteId ]);
+            becca.loaded = true;
+        }
     });
 
     it("accepts write-only secrets but reports them only as a boolean flag", async () => {

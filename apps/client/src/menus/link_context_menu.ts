@@ -100,14 +100,16 @@ let lastMenuRequest = 0;
 
 /**
  * Opens the menu of a link to `notePath`. `extraItems` follow the note's own items, for a view that
- * offers actions of its own on the note, such as setting a task's due date.
+ * offers actions of its own on the note, such as setting a task's due date. `onSelect` runs when
+ * any item is picked, for a host that then closes, such as the launch bar's calendar.
  */
 async function openContextMenu(
     notePath: string,
     e: LinkMenuOrigin,
     viewScope: ViewScope = {},
     hoistedNoteId: string | null = null,
-    extraItems: MenuItem<CommandNames>[] = []
+    extraItems: MenuItem<CommandNames>[] = [],
+    onSelect?: () => void
 ) {
     const request = ++lastMenuRequest;
     const noteId = getNoteId(notePath);
@@ -129,7 +131,10 @@ async function openContextMenu(
             ...getItems(e), ...getReminderItems(noteId, viewScope), ...getCopyItems(notePath, viewScope),
             ...ownItems, ...extraItems
         ],
-        selectMenuItemHandler: ({ command }) => handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId),
+        selectMenuItemHandler: ({ command }) => {
+            onSelect?.();
+            handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId);
+        },
         ...(editor ? keepEditorFocused(editor) : {})
     });
 }

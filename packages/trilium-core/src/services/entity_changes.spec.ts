@@ -1,4 +1,4 @@
-import type { EntityChange } from "@triliumnext/commons";
+import type { BlobRow, EntityChange } from "@triliumnext/commons";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -347,6 +347,27 @@ describe("entity_changes service (real DB)", () => {
             expect(after?.changeId).not.toBe(before?.changeId);
             expect(readRow("blobs", "noSuchBlob")).toBeNull();
             expect(entityChangesService.getMaxEntityChangeId()).toBe(max + 1);
+        });
+
+        it("dates the extracted text of a blob, so that it wins over the copies without it", () => {
+            const blobId = createNote().blobId ?? "";
+            const past = "2020-01-01 00:00:00.000Z";
+            getContext().init(() => {
+                getSql().execute("UPDATE blobs SET utcDateModified = ? WHERE blobId = ?", [ past, blobId ]);
+                entityChangesService.putBlobEntityChange(blobId);
+            });
+            const before = readRow("blobs", blobId);
+            expect(before?.utcDateChanged).toBe(past);
+
+            getContext().init(() => entityChangesService.putBlobTextRepresentation(blobId, "text of the picture"));
+
+            const after = readRow("blobs", blobId);
+            const blob = getSql().getRow<BlobRow>("SELECT * FROM blobs WHERE blobId = ?", [ blobId ]);
+            expect(blob.textRepresentation).toBe("text of the picture");
+            expect(after?.hash).not.toBe(before?.hash);
+            expect((after?.utcDateChanged ?? "") > past).toBe(true);
+            // Recording the blob again later keeps the date.
+            expect(blob.utcDateModified).toBe(after?.utcDateChanged);
         });
 
         it("re-queues the notes using the blobs of a re-queued blob sector", () => {

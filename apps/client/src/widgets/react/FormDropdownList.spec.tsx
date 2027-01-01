@@ -81,7 +81,11 @@ describe("FormDropdownList", () => {
 
         const items = [ ...document.querySelectorAll(".dropdown-item") ];
         expect(items.map((item) => item.textContent?.replace(/\s+/g, " ").trim()))
-            .toEqual([ "Text abcAny text", "Number", "Relation" ]);
+            .toEqual([ "TextAny textabc", "Number", "Relation" ]);
+        // In a row, the suffix is the trailing text at its end, apart from the title.
+        expect(items.map((item) => item.querySelector(".menu-trailing-text")?.textContent ?? null))
+            .toEqual([ "abc", null, null ]);
+        expect(items[0].querySelector("small")).toBeNull();
         // A check mark would take the icon's slot, so the current item is highlighted instead.
         expect(items[0].className).toContain("active");
         expect(items[0].querySelector(".bx-check")).toBeNull();

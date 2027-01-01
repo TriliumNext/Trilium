@@ -97,6 +97,7 @@ export async function initNotSyncedOptions(initialized: boolean, opts: NotSynced
     createNotSyncedOption("reminderPullHolds", "");
     createNotSyncedOption("reminderServerHolds", "");
     createNotSyncedOption("reminderPushHolds", "");
+    createNotSyncedOption("reminderPushers", "[]");
     createNotSyncedOption("reminderAnnounced", "[]");
 }
 
@@ -214,7 +215,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeNoteIndentWithTabs", value: "false", isSynced: true },
     {
         name: "codeNotesMimeTypes",
-        value: '["text/x-csrc","text/x-c++src","text/x-csharp","text/css","text/x-dockerfile","text/x-go","text/html","text/x-java","text/javascript","application/javascript;env=frontend","application/javascript;env=backend","application/json","text/jsx","text/x-kotlin","text/x-markdown","text/x-php","application/x-powershell","text/x-python","text/x-ruby","text/x-rustsrc",null,"text/x-sql","text/x-sqlite;schema=trilium","text/x-swift","text/xml","text/x-yaml","text/x-sh","application/typescript","text/typescript-jsx"]',
+        value: '["text/x-csrc","text/x-c++src","text/x-csharp","text/css","text/x-dockerfile","text/x-go","text/html","text/x-ini","text/x-java","text/javascript","application/javascript;env=frontend","application/javascript;env=backend","application/json","text/jsx","text/x-kotlin","text/x-markdown","text/x-php","application/x-powershell","text/x-python","text/x-regex","text/x-ruby","text/x-rustsrc",null,"text/x-sql","text/x-sqlite;schema=trilium","text/x-swift","text/xml","text/x-yaml","text/x-sh","application/typescript","text/typescript-jsx"]',
         isSynced: true
     },
     { name: "codeNotesMimeTypesSortAlphabetically", value: "true", isSynced: true },
@@ -223,13 +224,16 @@ const defaultOptions: DefaultOption[] = [
     { name: "recentChangesGrouping", value: "day", isSynced: true },
     { name: "reminderListGrouping", value: "month", isSynced: true },
     { name: "leftPaneWidth", value: "25", isSynced: false },
+    { name: "leftPaneWidthInPixels", value: "0", isSynced: false },
     { name: "mobileLeftPaneWidth", value: "0", isSynced: false },
     { name: "leftPaneVisible", value: "true", isSynced: false },
     { name: "rightPaneWidth", value: "25", isSynced: false },
+    { name: "rightPaneWidthInPixels", value: "0", isSynced: false },
     { name: "rightPaneVisible", value: "true", isSynced: false },
     { name: "rightPaneCollapsedItems", value: "[]", isSynced: false },
     { name: "rightPaneSelectedTab", value: "outline", isSynced: false },
     { name: "presentationSidebarVisible", value: "true", isSynced: false },
+    { name: "canvasPropertiesVisible", value: "true", isSynced: false },
     // Synced, unlike the rest of the pane's state: which map to read connections as is a preference
     // rather than where a window happens to be left standing.
     { name: "nativeTitleBarVisible", value: "false", isSynced: false },
@@ -291,21 +295,7 @@ const defaultOptions: DefaultOption[] = [
 
     // Appearance
     { name: "splitEditorOrientation", value: "horizontal", isSynced: true },
-    {
-        name: "codeNoteTheme",
-        value: (optionsMap) => {
-            switch (optionsMap.theme) {
-                case "light":
-                case "next-light":
-                    return "default:vs-code-light";
-                case "dark":
-                case "next-dark":
-                default:
-                    return "default:vs-code-dark";
-            }
-        },
-        isSynced: false
-    },
+    { name: "codeNoteTheme", value: getDefaultCodeTheme, isSynced: false },
     { name: "codeNoteThemeMatchesApp", value: "true", isSynced: false },
     { name: "codeNoteThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeNoteThemeDark", value: "default:vs-code-dark", isSynced: false },
@@ -329,24 +319,17 @@ const defaultOptions: DefaultOption[] = [
     { name: "firstDayOfWeek", value: "1", isSynced: true },
     { name: "firstWeekOfYear", value: "0", isSynced: true },
     { name: "minDaysInFirstWeek", value: "4", isSynced: true },
+    { name: "timePickerMinuteStep", value: "5", isSynced: false },
+    { name: "mobileTimePickerMinuteStep", value: "1", isSynced: false },
     { name: "languages", value: "[]", isSynced: true },
 
     // Code block configuration
-    {
-        name: "codeBlockTheme",
-        value: (optionsMap) => {
-            if (optionsMap.theme === "light") {
-                return "default:stackoverflow-light";
-            }
-            return "default:stackoverflow-dark";
-
-        },
-        isSynced: false
-    },
+    { name: "codeBlockTheme", value: getDefaultCodeTheme, isSynced: false },
     { name: "codeBlockThemeMatchesApp", value: "true", isSynced: false },
-    { name: "codeBlockThemeLight", value: "default:stackoverflow-light", isSynced: false },
-    { name: "codeBlockThemeDark", value: "default:stackoverflow-dark", isSynced: false },
+    { name: "codeBlockThemeLight", value: "default:vs-code-light", isSynced: false },
+    { name: "codeBlockThemeDark", value: "default:vs-code-dark", isSynced: false },
     { name: "codeBlockWordWrap", value: "false", isSynced: true },
+    { name: "codeBlockLineNumbers", value: "false", isSynced: true },
     { name: "codeBlockTabWidth", value: "4", isSynced: true },
 
     // Text note configuration
@@ -376,6 +359,8 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteLinkTitleRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteLinkDetailsRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteStickyTableHeadersEnabled", value: "true", isSynced: false },
+    { name: "textNoteWordCountEnabled", value: "false", isSynced: true },
+    { name: "textNoteWordCountUnit", value: "words", isSynced: true },
     // Off: the tags this carries are the ones the editor has no feature for, and GHS's handling of
     // them is worse than their absence. See `textNoteHtmlSupportEnabled` for what turning it off costs.
     { name: "textNoteHtmlSupportEnabled", value: "false", isSynced: true },
@@ -444,6 +429,7 @@ const defaultOptions: DefaultOption[] = [
     },
     { name: "reminderServerHolds", value: "", isSynced: false },
     { name: "reminderPushHolds", value: "", isSynced: false },
+    { name: "reminderPushers", value: "[]", isSynced: false },
     { name: "reminderAnnounced", value: "[]", isSynced: false },
 
     // AI / LLM
@@ -477,9 +463,11 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "treeFontFamily", "treeFontSize", "detailFontFamily", "detailFontSize", "monospaceFontFamily",
     "monospaceFontSize", "monospaceLigaturesEnabled", "spellCheckEnabled", "spellCheckLanguageCode",
     "autoFixConsistencyIssues", "vimKeymapEnabled", "codeLineWrapEnabled", "codeLineNumbersEnabled",
-    "transcriptionModel", "transcriptionKeepRecordings", "leftPaneWidth", "mobileLeftPaneWidth",
-    "leftPaneVisible", "rightPaneWidth", "rightPaneVisible", "rightPaneCollapsedItems",
-    "rightPaneSelectedTab", "presentationSidebarVisible", "nativeTitleBarVisible",
+    "transcriptionModel", "transcriptionKeepRecordings", "leftPaneWidth", "leftPaneWidthInPixels",
+    "mobileLeftPaneWidth", "leftPaneVisible", "rightPaneWidth", "rightPaneWidthInPixels",
+    "rightPaneVisible", "rightPaneCollapsedItems",
+    "rightPaneSelectedTab", "presentationSidebarVisible", "canvasPropertiesVisible",
+    "nativeTitleBarVisible",
     "hideArchivedNotes_main", "debugModeEnabled", "treeDensity", "autoReadonlySizeText",
     "autoReadonlySizeCode", "dailyBackupEnabled", "weeklyBackupEnabled", "monthlyBackupEnabled",
     "customDbBackupDir", "backupEnableCompression", "backupEnableEncryption", "maxContentWidth",
@@ -494,7 +482,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications"
+    "reminderPushers", "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
+    "mobileTimePickerMinuteStep"
 ] as const satisfies readonly OptionNames[];
 
 /**
@@ -604,6 +593,12 @@ export function initStartupOptions() {
             ])
         );
     }
+}
+
+/** Whether the database has every option, so that {@link initStartupOptions} has none to create. */
+export function hasAllDefaultOptions() {
+    const options = optionService.getOptionMap();
+    return defaultOptions.concat(getKeyboardDefaultOptions()).every(({ name }) => name in options);
 }
 
 /** The epoch as a UTC date time, older than every value a user writes. */
@@ -740,6 +735,13 @@ function queueUnsyncedEntityChanges(repaired: string[]) {
         getLog().info(`Queued ${entityChanges.length} entity changes for sync: `
             + "a peer had stored them as not synced.");
     }
+}
+
+/** The code theme of a new database, by its light or dark app theme. */
+function getDefaultCodeTheme({ theme }: OptionMap) {
+    return theme === "light" || theme === "next-light"
+        ? "default:vs-code-light"
+        : "default:vs-code-dark";
 }
 
 function getKeyboardDefaultOptions() {

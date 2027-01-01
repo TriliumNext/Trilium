@@ -25,6 +25,7 @@ import recentChangesApiRoute from "./api/recent_changes";
 import deletedNotesApiRoute from "./api/deleted_notes";
 import boardRoute from "./api/board";
 import calendarRoute from "./api/calendar";
+import canvasLibrariesRoute from "./api/canvas_libraries";
 import bulkActionRoute from "./api/bulk_action";
 import searchRoute from "./api/search";
 import specialNotesRoute from "./api/special_notes";
@@ -155,6 +156,8 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/reminders/notification/:id", remindersApiRoute.getPrompt);
     apiRoute(PST, "/api/reminders/snooze", remindersApiRoute.snooze);
     apiRoute(PST, "/api/reminders/dismiss", remindersApiRoute.dismiss);
+    apiRoute(PST, "/api/reminders/mark", remindersApiRoute.mark);
+    apiRoute(PST, "/api/reminders/mark/undo", remindersApiRoute.undoMark);
     apiRoute(PST, "/api/reminders/summary", remindersApiRoute.summary);
     apiRoute(PST, "/api/reminders/create", remindersApiRoute.create);
     apiRoute(PST, "/api/reminders/search", remindersApiRoute.search);
@@ -240,6 +243,7 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/notes/:noteId/attributes", attributesRoute.getEffectiveNoteAttributes);
     apiRoute(PST, "/api/notes/:noteId/attributes", attributesRoute.addNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/attributes", attributesRoute.updateNoteAttributes);
+    apiRoute(PATCH, "/api/notes/:noteId/attributes", attributesRoute.patchNoteAttributes);
     apiRoute(PUT, "/api/notes/:noteId/attribute", attributesRoute.updateNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/set-attribute", attributesRoute.setNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/relations/:name/to/:targetNoteId", attributesRoute.createRelation);
@@ -373,6 +377,7 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/search/note-mimes", searchRoute.getNoteMimes);
     apiRoute(GET, "/api/search", searchRoute.search);
     apiRoute(GET, "/api/search-templates", searchRoute.searchTemplates);
+    apiRoute(GET, "/api/canvas-libraries", canvasLibrariesRoute.getLibraryFiles);
 
     // Streaming a chat is not here — it has no single form every runtime can serve.
     // The server and the desktop app answer `/api/llm-chat/stream` with Server-Sent
@@ -512,10 +517,10 @@ export function buildSharedApiRoutes({
     //#endregion
 
     //#region Password and protected session
-    asyncApiRoute(PST, "/api/password/change", passwordApiRoute.changePassword);
+    asyncRoute(PST, "/api/password/change", [checkApiAuth, csrfMiddleware, loginRateLimiter], passwordApiRoute.changePassword, apiResultHandler);
     apiRoute(PST, "/api/password/reset", passwordApiRoute.resetPassword);
 
-    asyncApiRoute(PST, "/api/login/protected", loginApiRoute.loginToProtectedSession);
+    asyncRoute(PST, "/api/login/protected", [checkApiAuth, csrfMiddleware, loginRateLimiter], loginApiRoute.loginToProtectedSession, apiResultHandler);
     apiRoute(PST, "/api/login/protected/touch", loginApiRoute.touchProtectedSession);
     apiRoute(PST, "/api/logout/protected", loginApiRoute.logoutFromProtectedSession);
     //#endregion
@@ -526,11 +531,8 @@ export function convertEntitiesToPojo(result: unknown) {
     if (result instanceof AbstractBeccaEntity) {
         result = result.getPojo();
     } else if (Array.isArray(result)) {
-        for (const idx in result) {
-            if (result[idx] instanceof AbstractBeccaEntity) {
-                result[idx] = result[idx].getPojo();
-            }
-        }
+        // The array can be one that the Becca keeps, such as the cached attributes of a note.
+        result = result.map((item) => (item instanceof AbstractBeccaEntity ? item.getPojo() : item));
     } else if (result && typeof result === "object") {
         if ("note" in result && result.note instanceof AbstractBeccaEntity) {
             result.note = result.note.getPojo();

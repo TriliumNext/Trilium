@@ -12,6 +12,7 @@ import {
     type ReminderApiErrorCode,
     type ReminderErrorCode
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     formatReminderDuration,
     minutesToReminderDuration,
@@ -24,6 +25,7 @@ import {
     MINUTES_PER_DAY
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { SHORTHAND_MAX_LENGTH } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { z } from "zod";
 
 import config from "../../config.js";
@@ -53,9 +55,8 @@ import {
     removeReminder,
     sharesNotification
 } from "../../reminders/api.js";
-import { readAllDayTime, readStoredOption } from "../../reminders/definitions.js";
+import { isSameSource, readAllDayTime, readStoredOption } from "../../reminders/definitions.js";
 import { isReminderCategoryOff } from "../../reminders/index.js";
-import { getReminderZone, ReminderZone } from "../../reminders/zone.js";
 import { getStackFrames } from "../../utils/index.js";
 import { getLlmNote } from "./helpers.js";
 import { defineTools } from "./tool_registry.js";
@@ -74,10 +75,13 @@ const WEEKDAYS = [ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satu
     "Sunday" ];
 const SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 200;
+const CLASS = z.enum(REMINDER_CLASSES.map(({ name }) => name));
 
 const SENTENCES: Record<RefusalCode, string> = {
     "invalid-input": "A value has the wrong form: dates are YYYY-MM-DD, times HH:mm, durations "
-        + "whole minutes, and a definition is copied as a tool returned it.",
+        + "whole minutes, and a definition is copied as a tool returned it. A due date (class "
+        + "\"due\") takes no end and no notification about one, and updates names a reminder of "
+        + "the class of the call.",
     "invalid-date": "startDate or endDate is no date in the form YYYY-MM-DD, or a date that does "
         + "not exist.",
     "invalid-time": "startTime or endTime is no time in the form HH:mm.",
@@ -158,6 +162,23 @@ const EVENT_SENTENCES: Partial<Record<RefusalCode, string>> = {
         + "remove that reminder first."
 };
 
+/** The sentences of `create_event_reminder` for the due date of a task. */
+const DUE_SENTENCES: Partial<Record<RefusalCode, string>> = {
+    "invalid-input": "A value has the wrong form, or the call names the end: a due date has no "
+        + "end, so notifyBefore is start or absent.",
+    "no-start-date": "The note has no due date. A task has one in its #dueDate label. For a "
+        + "note that is no task, use create_reminder with class \"due\" and the date.",
+    "unsupported-rule": "The task repeats by a rule that reminders do not support, so its due "
+        + "date cannot remind.",
+    "event-unreadable": "The labels of the due date cannot be read. Tell the user to check "
+        + "#dueDate, #dueTime and #due:snooze.",
+    "reminder-off": "#due=off, or #due:notifyBeforeStart=off, on a parent or template of the note "
+        + "switches the notification off for this task. Tell the user to change it there.",
+    "already-defined": "A separate due date of the note comes at the time of the one that this "
+        + "call would turn on, and would lose its place to it. Tell the user, or remove that one "
+        + "first."
+};
+
 const DELETE_SENTENCES: Partial<Record<RefusalCode, string>> = {
     "not-found": "No reminder of the note has this definition. Read the note's reminders again "
         + "and copy the definition exactly."
@@ -165,6 +186,13 @@ const DELETE_SENTENCES: Partial<Record<RefusalCode, string>> = {
 
 const DISMISS_SENTENCES: Partial<Record<RefusalCode, string>> = {
     "date-passed": "The new date has passed."
+};
+
+/** The sentence for the card of a task's due date, in place of the one for an event. */
+const DUE_DISMISS_SENTENCES: Partial<Record<RefusalCode, string>> = {
+    "moves-event": "This is the due date of a task, which a new date here would move. Dismiss it "
+        + "without a date. Change the task's #dueDate only when the user asks to move the due "
+        + "date: the reminder moves with it."
 };
 
 const BOTH_CONDITIONS = "onlyIfNew is for another date or time, updates for a change of the "
@@ -195,7 +223,11 @@ export const reminderTools = defineTools({
             + "its event. With includeAdvanceNotification it is also found by the time of its "
             + "notification, so a result can be a reminder whose event is in the range and whose "
             + "notification comes before it. Each notification is found once, at its earliest "
-            + "date that matches. leadTime gives the time before the start or the end as days "
+            + "date that matches. A result with class \"due\" is a due date that notifies, and one "
+            + "without a class a reminder: class keeps one of them. isSuppressed marks one of a "
+            + "task that is done or cancelled, which does not show until the task is open again. "
+            + "Tasks whose due date does not notify are not found here, but by search_notes with "
+            + "note.isDueOn(...). leadTime gives the time before the start or the end as days "
             + "on the calendar and minutes of elapsed time. Write dates from "
             + "get_reminder_settings: TODAY and NOW follow the server's clock, which can be in "
             + "another time zone.",
@@ -209,6 +241,8 @@ export const reminderTools = defineTools({
                 + "day. Default false"),
             includeDismissed: z.boolean().optional().describe("Also return a date that the user "
                 + "dismissed already. Default false"),
+            class: CLASS.optional().describe("Only the due dates (\"due\") or only the other "
+                + "reminders (\"reminder\"). Both without it"),
             startsAfter: z.string().optional().describe("Only dates that start after this date "
                 + "or minute, such as '2026-12-06 14:05'. With the current minute it gives the "
                 + "next date of each reminder"),
@@ -235,9 +269,13 @@ export const reminderTools = defineTools({
         description: "Get every reminder of a note, one result per notification: notifyBefore "
             + "says whether it is about the start or the end. On a calendar event its own "
             + "reminders come first (followsEvent true, definition 'reminder:<noteId>'), one per "
-            + "time of a notification: they use the event's dates and move with it. Then the "
-            + "reminders with a date of their own (definition 'reminder:<noteId>@<value>'), whose "
-            + "two notifications share one definition. Pass a definition to delete_reminder to "
+            + "time of a notification: they use the event's dates and move with it. A task's own "
+            + "due date is the same with class \"due\" (definition 'due:<noteId>'). Then the "
+            + "reminders with a date of their own (definition 'reminder:<noteId>@<value>', or "
+            + "'due:<noteId>@<value>' for a due date), whose "
+            + "two notifications share one definition. isSuppressed marks a reminder of a task "
+            + "that is done or cancelled, which does not show until the task is open again. Pass "
+            + "a definition to delete_reminder to "
             + "remove that reminder. leadTime gives the time before the start or the end as days "
             + "on the calendar and minutes of elapsed time: 1d and 24h both have "
             + "notifyBeforeStartMinutes 1440, and come an hour apart when the clock changes in "
@@ -264,8 +302,11 @@ export const reminderTools = defineTools({
             + "panel, each with notifyBefore, start or end, and the snoozed ones with the time "
             + "they come back (until). A repeating "
             + "reminder comes back with its next date instead, when that date comes first. "
-            + "Answer a waiting one with snooze_reminder or dismiss_reminder, passing its id and "
-            + "raisedAt exactly as given. A snoozed one takes no answer until it comes back.",
+            + "class says what each one is: \"due\" for a due date, \"reminder\" for another "
+            + "reminder, and null for one that changed or was removed since it showed, which can "
+            + "still be dismissed. Answer a waiting one with snooze_reminder or "
+            + "dismiss_reminder, passing its id and raisedAt exactly as given. A snoozed one "
+            + "takes no answer until it comes back.",
         inputSchema: z.object({}),
         execute: () => runTool("get_pending_reminders", {}, () => {
             const nowMs = Date.now();
@@ -278,6 +319,7 @@ export const reminderTools = defineTools({
                     return note ? [ {
                         noteId: snooze.noteId,
                         title: note.getTitleOrProtected(),
+                        class: snooze.reminderClass,
                         description: snooze.description,
                         ...splitOccurrence(snooze.occurrence),
                         until: formatInZone(snooze.untilMs)
@@ -309,11 +351,18 @@ export const reminderTools = defineTools({
             + "\"scheduled\" when it will; \"waiting\" when it waits in the panel already; "
             + "\"dismissed\" when the user dismissed this date of it already; \"past\" when its "
             + "time has gone; \"reminders-off\" when the Reminders notifications are turned off; "
+            + "\"suppressed\" when the note is a task that is done or cancelled, so the reminder "
+            + "shows only once the task is open again; "
             + "\"no-time-zone\" when no time zone of reminders is set. When one of them is not "
             + "\"scheduled\", tell the user why after the time of that notification, or offer "
             + "another time. Only when the user asks for a reminder.",
         inputSchema: z.object({
             noteId: z.string().describe("The note that the reminder is about"),
+            class: CLASS.optional().describe("\"due\" when the date is a deadline of the note, "
+                + "such as \"the report is due on Friday\": the notification then says that it is "
+                + "due on that date. For a task with a #dueDate use create_event_reminder "
+                + "instead. A due date takes no end and no notification about one. Default "
+                + "\"reminder\". For a change, the class that the reminder has"),
             startDate: z.string().describe("YYYY-MM-DD in the time zone of reminders. For a "
                 + "repeating reminder, its first date"),
             startTime: z.string().optional().describe("HH:mm, 24-hour. Without it, the reminder "
@@ -395,10 +444,13 @@ export const reminderTools = defineTools({
             + "off, it is refused with their times: ask the user before you turn them on with "
             + "alsoTurnOn. The priority is one for every reminder of the event, and this tool "
             + "does not set it. The result's outlook says whether the reminder will show, as "
-            + "for create_reminder: when it is not \"scheduled\", tell the user. Only when the "
-            + "user asks for a reminder.",
+            + "for create_reminder: when it is not \"scheduled\", tell the user. With class "
+            + "\"due\" it does the same for a task: it reminds at the task's due date (#dueDate, "
+            + "#dueTime), or a set time before it. Only when the user asks for a reminder.",
         inputSchema: z.object({
-            noteId: z.string().describe("The calendar event's note"),
+            noteId: z.string().describe("The calendar event's note, or the task's"),
+            class: CLASS.optional().describe("\"due\" for the due date of a task. Default "
+                + "\"reminder\", for a calendar event"),
             notifyBefore: z.enum([ "start", "end" ]).optional().describe("What the notification "
                 + "is about: the start of the event, the default, or its end"),
             minutes: z.number().optional().describe("How long before the start or the end, in "
@@ -414,7 +466,8 @@ export const reminderTools = defineTools({
                 + "now, come on with this one")
         }),
         mutates: true,
-        execute: ({ noteId, ...input }) => runTool("create_event_reminder", EVENT_SENTENCES, () => {
+        execute: ({ noteId, ...input }) => runTool("create_event_reminder",
+            input.class === "due" ? DUE_SENTENCES : EVENT_SENTENCES, () => {
             const note = getLlmNote(noteId);
             if (!note) {
                 return refuse("note-not-found");
@@ -430,7 +483,7 @@ export const reminderTools = defineTools({
                 ...toToolReminder(entry, title),
                 outlook: readRaiseOutlook(entry.definition, { nowMs }),
                 eventReminders: listReminderEntries(noteId)
-                    .filter(({ definition }) => definition.shorthandAttributeId === null)
+                    .filter(({ definition }) => isSameSource(definition, entry.definition))
                     .map((own) => toToolReminder(own, title))
             };
         })
@@ -439,8 +492,10 @@ export const reminderTools = defineTools({
     delete_reminder: {
         description: "Remove a reminder by its definition, copied exactly from get_note_reminders, "
             + "search_reminders or a creating tool. It removes the reminder alone, never the "
-            + "note. A definition without '@' names a calendar event's own reminders: all of "
-            + "them go, and the event stays in the calendar without reminding. When the user "
+            + "note. A definition without '@' names a calendar event's own reminders, or with "
+            + "'due:' the notifications of a task's due date: all of "
+            + "them go, and the event stays in the calendar without reminding, as the task keeps "
+            + "its due date. When the user "
             + "asks to remove one of them and the event has more, ask first. The result lists the "
             + "reminders that the note still has. A definition with '@' names a label, and both "
             + "of its notifications go. To give a reminder another date or time, create the new "
@@ -540,7 +595,8 @@ export const reminderTools = defineTools({
                     return refuse("note-protected");
                 }
                 if (newStartDate !== undefined && card.isEntryDate) {
-                    return refuse("moves-event");
+                    return refuse("moves-event",
+                        card.class === "due" ? DUE_DISMISS_SENTENCES : {});
                 }
                 const start = newStartDate === undefined
                     ? undefined
@@ -681,8 +737,7 @@ function findEndOf({ definition }: ReminderEntry) {
         return undefined;
     }
     return listReminderEntries(definition.noteId).find((entry) =>
-        entry.definition.shorthandAttributeId === definition.shorthandAttributeId
-        && entry.definition.edge === "end");
+        isSameSource(entry.definition, definition) && entry.definition.edge === "end");
 }
 
 /** The cards of reminders that wait for an answer, of the notes that the model can see. */
@@ -700,6 +755,7 @@ function readWaitingCards(nowMs: number) {
             raisedAt: card.raisedAt,
             noteId: card.noteId,
             title: note.getTitleOrProtected(),
+            class: card.class,
             description: notification.description,
             ...splitOccurrence(card.occurrence),
             notifyBefore: card.notifyBefore,
@@ -723,7 +779,10 @@ function findPendingCard(id: string, nowMs: number) {
     if (!card || !note) {
         return refuse("not-found");
     }
-    return { noteId: card.noteId, isEntryDate: card.isEntryDate, isProtected: note.isProtected };
+    return {
+        noteId: card.noteId, class: card.class, isEntryDate: card.isEntryDate,
+        isProtected: note.isProtected
+    };
 }
 
 /** The result of an answer: what was answered, in the reminder zone. */

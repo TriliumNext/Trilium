@@ -112,6 +112,19 @@ describe("RecurrenceCardSection", () => {
         expect(rowTitled(container, ENDS).querySelectorAll("input")).toHaveLength(0);
     });
 
+    it("writes nothing for the choice already made, and one for a number that is none",
+        async () => {
+        const { container, onChange } = await renderSection("RRULE:FREQ=DAILY;INTERVAL=3;COUNT=5");
+        await choose(listOf(container, REPEATS), "DAILY");
+        await choose(listOf(container, ENDS), "count");
+        expect(onChange).not.toHaveBeenCalled();
+
+        await choose(boxOf(container, ENDS), "");
+        expect(onChange).toHaveBeenLastCalledWith("RRULE:FREQ=DAILY;INTERVAL=3;COUNT=1");
+        await choose(boxOf(container, REPEAT_EVERY), "0");
+        expect(onChange).toHaveBeenLastCalledWith("RRULE:FREQ=DAILY;COUNT=1");
+    });
+
     it("shows a custom rule as its text, which an edit can bring back to the fields", async () => {
         const { container, onChange } = await renderSection("RRULE:FREQ=MONTHLY;BYMONTHDAY=15");
         expect(optionsOf(listOf(container, REPEATS))).toEqual([ ...FREQUENCIES, "custom" ]);

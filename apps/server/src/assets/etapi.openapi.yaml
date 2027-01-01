@@ -372,7 +372,8 @@ paths:
             description: >
                 Imports ZIP file into a given note. For a token without `notifications:write`, the
                 labels that define a reminder, which raises notifications, are saved disabled with
-                the prefix `disabled:`: `reminder`, the `reminder:` labels and `notificationGroup`.
+                the prefix `disabled:`: `reminder`, the `reminder:` labels, `due`, the `due:` labels
+                and `notificationGroup`.
                 The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium
                 keeps for reminders, are never imported.
             tags: [Notes]
@@ -856,7 +857,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Error"
                 "403":
-                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -923,7 +924,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Error"
                 "403":
-                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -949,7 +950,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Error"
                 "403":
-                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -1603,8 +1604,8 @@ paths:
             description: |
                 Dismisses the notification of a reminder, as its Dismiss button does, on every
                 device. With `start`, the reminder also moves to that date, for a reminder that
-                asks for a new date, does not repeat, and is no calendar entry whose dates other
-                notes read; a date that the reminder cannot take is refused before anything is
+                asks for a new date, does not repeat, and is no calendar entry or task whose dates
+                other notes read; a date that the reminder cannot take is refused before anything is
                 written, and the date that the reminder already has moves nothing. The request
                 names the notification that it answers by its `raisedAt`. The notification is
                 replaced by a read entry where the list can keep one; while the category of
@@ -1728,8 +1729,9 @@ paths:
             description: |
                 Returns the reminders that have an occurrence in a range of dates, each with the
                 note that reminds and the occurrence that was found: the earliest one that is not
-                dismissed, which can be one that is still going on. A program creates and removes
-                a reminder by writing its `#reminder` label through the attribute routes.
+                dismissed, which can be one that is still going on. The due dates that notify are
+                among them, with the class `due`. A program creates and removes a reminder by
+                writing its `#reminder` or `#due` label through the attribute routes.
             tags: [Reminders]
             operationId: searchReminders
             parameters:
@@ -1743,6 +1745,15 @@ paths:
                   schema:
                       type: string
                   example: TODAY -> TODAY+6
+                - name: class
+                  in: query
+                  required: false
+                  description: |
+                      only the reminders of one class: `due` for the due dates that notify, or
+                      `reminder` for the others; without it, both
+                  schema:
+                      type: string
+                      enum: [reminder, due]
                 - name: includeDismissed
                   in: query
                   required: false
@@ -2753,7 +2764,7 @@ components:
                     example: 4Zb1yNqJf0TtQk2mXw8s
         NotificationReminder:
             type: object
-            required: [id, raisedAt, noteId, occurrence, isWaiting, isHeld, snooze, asksForReschedule, isEntryDate, zone]
+            required: [id, raisedAt, noteId, class, occurrence, isWaiting, isHeld, snooze, asksForReschedule, isEntryDate, zone]
             properties:
                 id:
                     $ref: "#/components/schemas/NotificationId"
@@ -2761,6 +2772,11 @@ components:
                     $ref: "#/components/schemas/UtcDateTime"
                 noteId:
                     $ref: "#/components/schemas/EntityId"
+                class:
+                    type: string
+                    nullable: true
+                    enum: [reminder, due, null]
+                    description: "`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed"
                 occurrence:
                     type: string
                     description: the occurrence of the notification, in the zone of the reminders
@@ -2768,7 +2784,7 @@ components:
                     example: 2026-12-14T09:00
                 isWaiting:
                     type: boolean
-                    description: whether a program can answer the notification, which an answer that the instance knows covers no longer
+                    description: whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException`
                 answer:
                     type: string
                     enum: [snoozed, dismissed]
@@ -2787,7 +2803,7 @@ components:
                     description: whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one
                 isEntryDate:
                     type: boolean
-                    description: whether the date is the one of a calendar entry, which a new start moves with all of its reminders
+                    description: whether the date is the one of a calendar entry or of a task, which a new start moves with all of its reminders
                 start:
                     type: string
                     description: the start of the reminder, left out while the instance does not have the reminder
@@ -2816,9 +2832,13 @@ components:
             properties:
                 noteId:
                     $ref: "#/components/schemas/EntityId"
+                class:
+                    type: string
+                    enum: [due]
+                    description: "`due` for a due date that notifies, left out for another reminder"
                 definition:
                     type: string
-                    description: "the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value"
+                    description: "the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value; `due:<noteId>` for the due date of a task, and `due:<noteId>@<value>` for a `#due` label"
                     example: "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyBeforeStart=30m | Dentist"
                 notifyBefore:
                     type: string
@@ -2865,13 +2885,16 @@ components:
                     description: the attention level of the notifications, left out for medium
                 snoozeMinutes:
                     type: integer
-                    description: how many minutes the Snooze button suggests
+                    description: how many minutes Custom starts from, in the list that the Snooze button opens
                 askForReschedule:
                     type: boolean
                     description: whether Dismiss asks for a new date
                 trackOngoingProgress:
                     type: boolean
-                    description: whether the reminder shows the progress of an ongoing event, which has no effect yet
+                    description: whether the reminder shows the progress of an ongoing event, an upcoming feature which has no effect yet
+                isSuppressed:
+                    type: boolean
+                    description: true for a reminder of a task that is done or canceled, while no date of it is left that notifies; left out otherwise
                 occurrence:
                     $ref: "#/components/schemas/ReminderOccurrence"
         ReminderOccurrence:
@@ -2906,7 +2929,7 @@ components:
                     $ref: "#/components/schemas/UtcDateTime"
                 duration:
                     type: string
-                    description: from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests
+                    description: from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes
                     example: 1h30m
         DismissReminder:
             type: object

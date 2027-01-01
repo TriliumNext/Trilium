@@ -3,6 +3,7 @@ import {
     type NotificationChannelConfig,
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -12,6 +13,7 @@ import syncApiRoute from "../../routes/api/sync.js";
 import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures.js";
 import * as cls from "../context.js";
 import events from "../events.js";
+import hiddenSubtreeService from "../hidden_subtree.js";
 import { hashTemplate } from "../notifications/channels/body_template.js";
 import { getBuiltInRevision } from "../notifications/channels/catalog.js";
 import { DeliveryRecord, MemoryRecordPort } from "../notifications/channels/delivery_record.js";
@@ -33,6 +35,7 @@ import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
+import { createTaskStateNote } from "../task_states.js";
 import { randomString } from "../utils/index.js";
 import { dismissCard, snoozeCard, toCardRef } from "./answers.js";
 import reminderHooks, { type ReminderHolds, type StoredAttributeRow } from "./hooks.js";
@@ -48,7 +51,6 @@ import {
 } from "./local_records.js";
 import ReminderService from "./service.js";
 import { getSyncWait, setSyncWait, SyncWait } from "./sync_wait.js";
-import { parseReminderTag } from "./tags.js";
 
 const ZONE = "Europe/Bucharest";
 const SECOND = 1000;
@@ -505,6 +507,99 @@ describe("a card that the user acts on within the grace time", () => {
             expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "erased" });
             expect(parseReminderTag(cardOf(entry).tag ?? "")?.form).toBe("withdrawn");
         });
+});
+
+describe("a card of a task that is closed within the grace time", () => {
+    /** A task due on 14 December, whose card comes at 09:00. */
+    const createTask = (state: string, noteLabels: Record<string, string> = {}) =>
+        createNote("Invoice", (note) => {
+            for (const [ name, value ] of Object.entries({
+                due: "", dueDate: "2026-12-14", taskState: state, ...noteLabels
+            })) {
+                note.setLabel(name, value);
+            }
+        });
+
+    /** A state of the user that is not completed yet, which takes labels from another note. */
+    const createState = () => cls.init(() => {
+        hiddenSubtreeService.checkHiddenSubtree();
+        const name = `state${randomString(6)}`;
+        const definition = createTaskStateNote({ name, title: name, markdownSymbol: "",
+            isCompleted: false, color: "", icon: "bx bx-check" });
+        definition.getOwnedLabel("isCompleted")?.markAsDeleted();
+        const { note: source } = notes.createNewNote({
+            parentNoteId: "root", title: "Source", content: "", type: "text" });
+        definition.addRelation("inherit", source.noteId);
+        return { name, definition: definition.noteId, source: source.noteId };
+    });
+
+    it("is not sent once its state is set, and goes without an entry", async () => {
+        const task = createTask("doing");
+        await startWithChannel();
+        await moveTo(DUE);
+        const card = cardOf(task);
+        await moveTo(DUE + MINUTE);
+        cls.init(() => becca.getNoteOrThrow(task).setLabel("taskState", "done"));
+        expect(isHeld(card)).toBe(true);
+        await moveTo(DUE + GRACE + MINUTE);
+        expect(sends).toEqual([]);
+        expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "erased" });
+        expect(() => cardOf(task)).toThrow("no card");
+    });
+
+    it.each([
+        [ "the definition itself", (definition: string) =>
+            becca.getNoteOrThrow(definition).setLabel("isCompleted", "true") ],
+        [ "the note from which it inherits", (_definition: string, source: string) =>
+            becca.getNoteOrThrow(source).setLabel("isCompleted", "true") ],
+        [ "another note that it takes", (definition: string) => {
+            const { note } = notes.createNewNote({
+                parentNoteId: "root", title: "Completed", content: "", type: "text" });
+            note.setLabel("isCompleted", "true");
+            const relation = becca.getNoteOrThrow(definition).getOwnedRelation("inherit");
+            if (relation) {
+                relation.value = note.noteId;
+                relation.save();
+            }
+        } ]
+    ])("is not sent once its state counts as completed by %s", async (_way, complete) => {
+        const { name, definition, source } = createState();
+        const task = createTask(name);
+        const other = createTask("doing");
+        await startWithChannel();
+        await moveTo(DUE);
+        const [ card, otherCard ] = [ cardOf(task), cardOf(other) ];
+        await moveTo(DUE + MINUTE);
+        expect(isHeld(card)).toBe(false);
+        cls.init(() => complete(definition, source));
+        expect(isHeld(card)).toBe(true);
+        await moveTo(DUE + GRACE + MINUTE);
+        expect(sentKeys()).toEqual([ keyOf(otherCard) ]);
+        expect(() => cardOf(task)).toThrow("no card");
+    });
+
+    it("is held by the first of two batches of a sync that completes its state", async () => {
+        const { name, definition, source } = createState();
+        const task = createTask(name);
+        await startWithChannel();
+        await moveTo(DUE);
+        const card = cardOf(task);
+        await moveTo(DUE + MINUTE);
+        await commitPage([ peerLabel(source, "isCompleted", "true") ]);
+        expect(isWaiting(task)).toBe(true);
+        expect(isHeld(card)).toBe(true);
+        await moveTo(DUE + GRACE + MINUTE);
+        expectNoAttempt(card);
+
+        // The second one brings the label of the definition itself, which comes first.
+        await commitPage([ peerLabel(definition, "isCompleted", "false") ]);
+        await moveTo(Date.now() + MINUTE);
+        expectNoAttempt(card);
+        converge();
+        await moveTo(Date.now() + MINUTE);
+        expect(isWaiting(task)).toBe(false);
+        expect(sentKeys()).toEqual([ keyOf(card) ]);
+    });
 });
 
 describe("a card that comes back after a withdrawal", () => {

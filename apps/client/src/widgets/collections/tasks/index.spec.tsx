@@ -23,10 +23,11 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // The pane has a spec of its own; the stand-in shows which task it holds and can close itself.
 vi.mock("./TaskDetailPane", () => ({
     default: ({ task, onSelect }: { task?: FNote; onSelect(noteId: string | undefined): void }) => task
-        ? <button type="button" className="task-pane-stub" onClick={() => onSelect(undefined)}>{task.noteId}</button>
+        ? <button type="button" className="task-pane-stub task-detail-pane" onClick={() => onSelect(undefined)}>{task.noteId}</button>
         : null
 }));
 
+import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
 import FBranch from "../../../entities/fbranch";
 import type FNote from "../../../entities/fnote";
@@ -36,15 +37,20 @@ import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import { executeBulkActions } from "../../../services/bulk_action";
 import froca from "../../../services/froca";
+import link from "../../../services/link";
 import LoadResults from "../../../services/load_results";
+import options from "../../../services/options";
 import server from "../../../services/server";
+import { collectShortcutHints } from "../../../services/shortcut_hints";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { formatWeekdayName } from "../../../utils/formatters";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
 import type { ViewModeProps } from "../interface";
 import TasksView, { type TasksViewConfig } from "./index";
+import { findRowToFocus } from "./keyboard";
 
 beforeAll(() => preloadDropdownPopups());
 
@@ -67,16 +73,17 @@ describe("TasksView", () => {
         });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
-        const items = [ ...container.querySelectorAll<HTMLElement>(".task-item") ].map((item) => ({
+        const readItems = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ].map((item) => ({
             title: item.querySelector(".note-book-title")?.textContent,
             hasIcon: !!item.querySelector(".note-icon"),
             hasMenu: !!item.querySelector(".note-book-item-menu")
         }));
-        expect(items).toEqual([
+        // The titles of the links load after the rows are drawn.
+        await vi.waitFor(() => expect(readItems()).toEqual([
             { title: "Buy milk", hasIcon: true, hasMenu: true },
             { title: "Call the plumber", hasIcon: false, hasMenu: true }
-        ]);
+        ]));
+        expect(container.querySelector(".note-book-title")?.classList).toContain("no-tooltip-preview");
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.querySelector(".task-input-bar")).not.toBeNull();
@@ -98,16 +105,16 @@ describe("TasksView", () => {
         });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(3));
-        const groups = [ ...container.querySelectorAll(".task-group") ].map((group) => [
+        const readGroups = () => [ ...container.querySelectorAll(".task-group") ].map((group) => [
             group.querySelector(".tn-card-heading")?.textContent,
             [ ...group.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent)
         ]);
-        expect(groups).toEqual([
+        // The titles of the links load after the groups are drawn.
+        await vi.waitFor(() => expect(readGroups()).toEqual([
             [ "tasks_view.group-today", [ "Due today" ] ],
             [ "tasks_view.group-undated", [ "Undated" ] ],
             [ "tasks_view.group-completed1", [ "Done" ] ]
-        ]);
+        ]));
     });
 
     it("sorts the open tasks by the collection's #tasks:sortBy, re-sorting on a rename", async () => {
@@ -267,7 +274,7 @@ describe("TasksView", () => {
         const container = renderView(collection, parent);
         const order = () => [ ...container.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent);
         await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
-        expect(order()).toEqual([ "High", "Other" ]);
+        await vi.waitFor(() => expect(order()).toEqual([ "High", "Other" ]));
         const [ high, other ] = container.querySelectorAll(".task-item");
         expect(high?.querySelector(".task-priority-icon.bxs-up-arrow")).not.toBeNull();
         expect(high?.querySelector(".attribute-badge")).toBeNull();
@@ -286,6 +293,63 @@ describe("TasksView", () => {
         await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
 
         expect(order()).toEqual([ "Other", "High" ]);
+    });
+
+    it("marks a repeating task by an icon instead of a badge, and keeps the badge of a rule it cannot follow", async () => {
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "repeatsWeekly", title: "Weekly", "#taskRecurrence": "RRULE:FREQ=WEEKLY" },
+                { id: "repeatsOddly", title: "Oddly", "#taskRecurrence": "second Tuesday" }
+            ]
+        }));
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
+        const [ weekly, oddly ] = container.querySelectorAll(".task-item");
+        expect(weekly?.querySelector(".task-recurrence-icon")).not.toBeNull();
+        expect(weekly?.querySelector(".attribute-badge")).toBeNull();
+        expect(oddly?.querySelector(".task-recurrence-icon")).toBeNull();
+        expect(oddly?.querySelector(".attribute-badge-name")?.textContent).toBe("taskRecurrence");
+    });
+
+    it("reads the clock of the reminder time zone for reminders, not for due dates", async () => {
+        // 09:01 on December 26 in Tokyo, and 19:01 on December 25 in New York.
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date("2026-12-26T00:01:00Z"));
+        const deviceZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        process.env.TZ = "America/New_York";
+        options.set("reminderAllDayTime", "09:00");
+        options.set("reminderTimeZone", "Asia/Tokyo");
+        onTestFinished(() => {
+            process.env.TZ = deviceZone;
+            options.set("reminderTimeZone", "");
+        });
+
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                {
+                    id: "zoneRepeats", title: "Every second day",
+                    "#reminder": "2026-12-24 RRULE:FREQ=DAILY;INTERVAL=2"
+                },
+                { id: "zoneOnce", title: "Once", "#reminder": "2026-12-26" },
+                { id: "zoneDue", title: "Due", "#dueDate": "2026-12-25" }
+            ]
+        }));
+        const chip = (noteId: string, name: string) => {
+            const found = container.querySelector(`.task-item:has([href$="/${noteId}"]) .${name}`);
+            return found && [ found.textContent, found.classList.contains("past") ];
+        };
+        await vi.waitFor(() =>
+            expect(container.querySelectorAll(".task-item [href]")).toHaveLength(3));
+
+        expect(chip("zoneRepeats", "task-reminder"))
+            .toEqual([ formatWeekdayName("2026-12-28"), false ]);
+        expect(chip("zoneOnce", "task-reminder")).toEqual([ "tasks_view.due-today", true ]);
+        expect(chip("zoneDue", "task-due-date")).toEqual([ "tasks_view.due-today", false ]);
     });
 
     it("regroups the tasks and marks them overdue as the clock passes their time, and on waking", async () => {
@@ -376,7 +440,7 @@ describe("TasksView", () => {
     });
 
     it("selects a task with a plain click on its row, and leaves its controls and modified clicks alone", async () => {
-        vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const collection = buildNote({
             title: "Tasks",
             type: "book",
@@ -384,7 +448,7 @@ describe("TasksView", () => {
             children: [ { id: "selectOne", title: "One" }, { id: "selectTwo", title: "Two" } ]
         });
         const container = renderView(collection);
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .note-book-title")).toHaveLength(2));
         const rows = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ];
         const selected = () => rows().map((row) => row.classList.contains("selected"));
         const pane = () => container.querySelector(".task-pane-stub")?.textContent;
@@ -423,6 +487,42 @@ describe("TasksView", () => {
         expect(selected()).toEqual([ false, false ]);
     });
 
+    it("keeps the app from opening a task whose title is clicked, but not its split from the click", async () => {
+        const setNote = vi.fn(async () => undefined);
+        const openTab = vi.fn();
+        vi.spyOn(appContext, "tabManager", "get").mockReturnValue({
+            getActiveContext: () => ({ ntxId: "main", setNote }),
+            activateNoteContext: vi.fn(),
+            openTabWithNoteWithHoisting: openTab
+        } as unknown as typeof appContext.tabManager);
+        $(document).on("click", "a", link.goToLink as never);
+        onTestFinished(() => { $(document).off("click", "a", link.goToLink as never); });
+
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "titleClicked", title: "Clicked" } ]
+        }));
+        await vi.waitFor(() => expect(container.querySelector(".task-item a")).not.toBeNull());
+        const onSplitClick = vi.fn();
+        container.addEventListener("click", onSplitClick);
+        const click = (init: MouseEventInit = {}) => act(async () => {
+            const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+            // happy-dom leaves out `which`, which the link handler reads.
+            Object.defineProperty(event, "which", { value: 1 });
+            container.querySelector(".task-item a")?.dispatchEvent(event);
+        });
+
+        await click();
+        expect(container.querySelector(".task-pane-stub")?.textContent).toBe("titleClicked");
+        expect(onSplitClick).toHaveBeenCalledOnce();
+        expect(setNote).not.toHaveBeenCalled();
+
+        await click({ ctrlKey: true });
+        expect(openTab).toHaveBeenCalledOnce();
+    });
+
     it("closes the pane once its task leaves the collection", async () => {
         const collection = buildNote({
             title: "Tasks",
@@ -458,8 +558,7 @@ describe("TasksView", () => {
     it("checks a task with its state and completion date, and unchecks it by removing both", async () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
-        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const collection = buildNote({
             title: "Tasks",
             type: "book",
@@ -467,7 +566,8 @@ describe("TasksView", () => {
             children: [
                 { id: "taskOpen", title: "Open task" },
                 { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#dueDate": "2026-12-19", "#context": "home",
-                    "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work" }
+                    "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work",
+                    "#due": "", "#due:notifyBeforeStart": "1d", "#due:priority": "low", "#taskSeries": "x" }
             ]
         });
         const container = renderView(collection);
@@ -481,17 +581,35 @@ describe("TasksView", () => {
         expect(rows[1].querySelector(".attribute-badge-name")?.textContent).toBe("context");
 
         await act(async () => boxes[0]?.click());
-        expect(setLabel.mock.calls).toEqual([
-            [ "taskOpen", "taskState", "done" ],
-            [ "taskOpen", "taskCompletedDate", "2026-12-21T09:30" ]
-        ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "taskOpen", [
+            { type: "label", name: "taskCompletedDate", value: expect.stringMatching(/^2026-12-21T09:30:00[+-]\d{2}:\d{2}$/) },
+            { type: "label", name: "taskState", value: "done" }
+        ] ] ]);
 
+        setAttributes.mockClear();
         await act(async () => boxes[1]?.click());
-        const doneTask = froca.getNoteFromCache("taskDone");
-        expect(removeLabel.mock.calls).toEqual([
-            [ doneTask, "taskState" ],
-            [ doneTask, "taskCompletedDate" ]
-        ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "taskDone", [
+            { type: "label", name: "taskCompletedDate", value: null },
+            { type: "label", name: "taskState", value: null }
+        ] ] ]);
+    });
+
+    it("strikes a cancelled task through, with no overdue date, and marks it as done with a click", async () => {
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "rowCancelled", title: "Cancelled task", "#taskState": "cancelled", "#dueDate": "2020-01-01" } ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(container.querySelector(".task-group-completed .task-item.done")).not.toBeNull());
+        expect(container.querySelector(".task-item .task-due-date")).not.toBeNull();
+        expect(container.querySelector(".task-item .overdue")).toBeNull();
+
+        await act(async () => container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.click());
+        expect(setAttributes.mock.lastCall?.[1].at(-1)).toEqual({ type: "label", name: "taskState", value: "done" });
     });
 
     it("folds the completed tasks under their heading, stored in the view's config", async () => {
@@ -544,7 +662,7 @@ describe("TasksView", () => {
         const branchIdOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()
             .find((branch) => branch.parentNoteId === collection.noteId)?.branchId;
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith(
-            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo") ], false, false);
+            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo"), branchIdOf("purgeCancelled") ], false, false);
         expect(deleteNotes.mock.calls[0]?.[0]).not.toContain(undefined);
     });
 
@@ -665,6 +783,20 @@ describe("TasksView", () => {
         expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
     });
 
+    it("is read-only where its host shows it so, though the collection can be edited", async () => {
+        const collection = buildNote({
+            title: "Boxed",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { title: "Boxed task" } ]
+        });
+        const container = renderView(collection, undefined, { isReadOnly: true });
+
+        await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
+        expect(container.querySelector(".task-input-bar")).toBeNull();
+        expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
+    });
+
     it("adds the due date and the color to a task's menu, from ⋮ or a right-click, except when read-only", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
         const editable = renderView(buildNote({
@@ -675,6 +807,7 @@ describe("TasksView", () => {
         }));
         await vi.waitFor(() => expect(editable.querySelector(".note-book-item-menu")).not.toBeNull());
         await vi.waitFor(() => expect(locked.querySelector(".note-book-item-menu")).not.toBeNull());
+        await vi.waitFor(() => expect(editable.querySelector(".task-item-title a")).not.toBeNull());
 
         editable.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
         locked.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
@@ -684,6 +817,7 @@ describe("TasksView", () => {
         expect(editableCall[0]).toBe("menuTasks/menuTask");
         const taskItems = [
             { kind: "separator" },
+            expect.objectContaining({ title: "tasks_view.rename", shortcut: "F2", enabled: true }),
             expect.objectContaining({ title: "tasks_view.status" }),
             expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" }),
             expect.objectContaining({ uiIcon: "bx bx-sort", title: "tasks_view.priority" }),
@@ -756,7 +890,7 @@ describe("TasksView", () => {
 
     it("sets the state, duplicates, archives and deletes a task from its menu", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
         const post = vi.spyOn(server, "post").mockResolvedValue({ note: { noteId: "actCopy" }, branch: { branchId: "actCopyBranch" } });
         vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
@@ -787,7 +921,9 @@ describe("TasksView", () => {
         expect(states.at(-1)).toMatchObject({ title: "tasks_view.edit-task-states" });
         const done = states.find((state) => "title" in state && state.title?.includes(">Done<"));
         await act(async () => { if (done && "handler" in done) done.handler?.(done, new MouseEvent("click") as never); });
-        expect(setLabel).toHaveBeenCalledWith("actTask", "taskState", "done");
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("actTask", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "done" }
+        ]));
 
         // The copy stays in the collection, beside the task, without opening it.
         await act(async () => { item("tasks_view.duplicate").handler?.(item("tasks_view.duplicate"), new MouseEvent("click") as never); });
@@ -799,6 +935,200 @@ describe("TasksView", () => {
 
         await act(async () => { item("tasks_view.delete").handler?.(item("tasks_view.delete"), new MouseEvent("click") as never); });
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ branchId ], false, false);
+    });
+
+    it("walks the tasks of every group with the arrows, Home and End, and on to the input bar", async () => {
+        const container = await renderKeyboardTasks("walk");
+        const rows = container.querySelectorAll<HTMLElement>(".task-item");
+        const input = container.querySelector<HTMLInputElement>(".task-input");
+        expect([ ...rows ].every((row) => row.tabIndex === 0)).toBe(true);
+
+        rows[0].focus();
+        const visited = [ "ArrowUp", "ArrowDown", "End", "ArrowDown" ].map((key) => {
+            press(key);
+            return document.activeElement === input ? "input" : focusedTask();
+        });
+        expect(visited).toEqual([ "walkA", "walkB", "walkDone", "input" ]);
+        press("ArrowUp");
+        expect(focusedTask()).toBe("walkDone");
+        press("Home");
+        expect(focusedTask()).toBe("walkA");
+
+        // The keys of a control stay its own, except those that walk the list.
+        const checkbox = rows[0].querySelector<HTMLInputElement>("input[type=checkbox]");
+        checkbox?.focus();
+        expect(press("Enter").defaultPrevented).toBe(false);
+        expect(press(" ").defaultPrevented).toBe(false);
+        press("ArrowDown");
+        expect(focusedTask()).toBe("walkB");
+        expect(press("ArrowDown", { altKey: true }).defaultPrevented).toBe(false);
+        expect(focusedTask()).toBe("walkB");
+    });
+
+    it("opens, checks off and moves the focused task by its keys", async () => {
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
+        const moveBefore = vi.spyOn(branches, "moveBeforeBranch").mockResolvedValue(true);
+        const moveAfter = vi.spyOn(branches, "moveAfterBranch").mockResolvedValue(true);
+        const container = await renderKeyboardTasks("act");
+        const rows = container.querySelectorAll<HTMLElement>(".task-item");
+        const branchOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()[0]?.branchId;
+
+        rows[1].focus();
+        await act(async () => { press("Enter"); });
+        expect(container.querySelector(".task-pane-stub")?.textContent).toBe("actB");
+
+        await act(async () => { press(" "); });
+        await act(async () => { press(" ", { repeat: true }); });
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("actB", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "done" }
+        ]));
+
+        press("ArrowUp", { ctrlKey: true });
+        expect(moveBefore).toHaveBeenCalledExactlyOnceWith([ branchOf("actB") ], branchOf("actA"));
+        press("ArrowDown", { ctrlKey: true });
+        expect(moveAfter).toHaveBeenCalledExactlyOnceWith([ branchOf("actB") ], branchOf("actC"));
+
+        // The ends of a group and the completed tasks have nowhere to go.
+        rows[0].focus();
+        press("ArrowUp", { ctrlKey: true });
+        rows[3].focus();
+        press("ArrowUp", { ctrlKey: true });
+        expect(moveBefore).toHaveBeenCalledOnce();
+    });
+
+    it("renames a task in its row by F2 or its menu, saving on Enter or blur and canceling on Escape", async () => {
+        const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const container = await renderKeyboardTasks("ren");
+        const row = container.querySelectorAll<HTMLElement>(".task-item")[1];
+        const editor = () => {
+            const input = row.querySelector<HTMLInputElement>(".task-title-editor");
+            if (!input) throw new Error("the title is not being edited");
+            return input;
+        };
+        const type = (value: string) => act(async () => {
+            editor().value = value;
+            editor().dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const startByKey = async () => {
+            row.focus();
+            await act(async () => { press("F2"); });
+        };
+
+        await startByKey();
+        expect(document.activeElement).toBe(editor());
+        expect(editor().value).toBe("B");
+        // The keys of the list and a click in the field stay with the field.
+        await act(async () => {
+            for (const key of [ "ArrowDown", "Home", " ", "Delete" ]) {
+                expect(press(key).defaultPrevented).toBe(false);
+            }
+            editor().click();
+        });
+        expect(document.activeElement).toBe(editor());
+        expect(container.querySelector(".task-pane-stub")).toBeNull();
+
+        await type("  Renamed ");
+        await act(async () => { press("Enter"); });
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/renB/title", { title: "Renamed" });
+        await vi.waitFor(() => expect(row.querySelector(".task-title-editor")).toBeNull());
+        expect(focusedTask()).toBe("renB");
+
+        put.mockClear();
+        await startByKey();
+        await type("Dropped");
+        await act(async () => { expect(press("Escape").defaultPrevented).toBe(true); });
+        expect(focusedTask()).toBe("renB");
+        await startByKey();
+        await type("   ");
+        await act(async () => { press("Enter"); });
+        expect(put).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(row.querySelector(".task-title-editor")).toBeNull());
+
+        row.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+        const items = (openMenu.mock.calls[0]?.[4] ?? []) as MenuCommandItem<string>[];
+        const rename = items.find((item) => "title" in item && item.title === "tasks_view.rename");
+        await act(async () => { rename?.handler?.(rename, new MouseEvent("click") as never); });
+        await type("From the menu");
+        await act(async () => { editor().blur(); });
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/renB/title", { title: "From the menu" });
+        await vi.waitFor(() => expect(row.querySelector(".task-title-editor")).toBeNull());
+    });
+
+    it("deletes the focused task by Delete, moving the focus on only if it was deleted", async () => {
+        const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(false);
+        const container = await renderKeyboardTasks("del");
+        container.querySelectorAll<HTMLElement>(".task-item")[1].focus();
+
+        await act(async () => { press("Delete"); });
+        expect(deleteNotes).toHaveBeenCalledExactlyOnceWith(
+            [ froca.getNoteFromCache("delB")?.getParentBranches()[0]?.branchId ], false, false);
+        expect(focusedTask()).toBe("delB");
+
+        deleteNotes.mockResolvedValue(true);
+        await act(async () => { press("Delete"); });
+        expect(focusedTask()).toBe("delC");
+    });
+
+    it("focuses the next task once the focused one is completed, and the task again once its pane closes", async () => {
+        const parent = new Component();
+        const container = await renderKeyboardTasks("keep", {}, parent);
+        container.querySelectorAll<HTMLElement>(".task-item")[1].focus();
+
+        const task = froca.getNoteFromCache("keepB");
+        const state = task?.getOwnedAttribute("label", "taskState");
+        if (!state) throw new Error("taskState fixture missing");
+        state.value = "done";
+        const loadResults = new LoadResults([ {
+            entityName: "attributes",
+            entityId: state.attributeId,
+            entity: { attributeId: state.attributeId, noteId: "keepB", type: "label", name: "taskState" }
+        } as never ]);
+        loadResults.addAttribute(state.attributeId, "other");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+        await vi.waitFor(() => expect(taskOrder(container, "completed")).toContain("keepB"));
+        expect(focusedTask()).toBe("keepC");
+
+        await act(async () => { press("Enter"); });
+        const pane = container.querySelector<HTMLElement>(".task-pane-stub");
+        pane?.focus();
+        expect(document.activeElement).toBe(pane);
+        await act(async () => { pane?.click(); });
+        expect(container.querySelector(".task-pane-stub")).toBeNull();
+        expect(focusedTask()).toBe("keepC");
+    });
+
+    it("leaves a read-only collection unchanged by its keys", async () => {
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
+        const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(false);
+        const moveAfter = vi.spyOn(branches, "moveAfterBranch").mockResolvedValue(true);
+        const host = new Component();
+        const container = await renderKeyboardTasks("ro", { "#readOnly": "" }, host);
+        container.querySelector<HTMLElement>(".task-item")?.focus();
+
+        await act(async () => {
+            press(" ");
+            press("F2");
+            press("Delete");
+            press("ArrowDown", { ctrlKey: true });
+        });
+        expect(setAttributes).not.toHaveBeenCalled();
+        expect(deleteNotes).not.toHaveBeenCalled();
+        expect(moveAfter).not.toHaveBeenCalled();
+        expect(container.querySelector(".task-title-editor")).toBeNull();
+        press("ArrowDown");
+        expect(focusedTask()).toBe("roB");
+        await act(async () => { press("Enter"); });
+        expect(container.querySelector(".task-pane-stub")?.textContent).toBe("roB");
+
+        const hintKeys = (component: Component) => collectShortcutHints(component)
+            .flatMap((section) => section.hints).flatMap((hint) => "keys" in hint ? hint.keys : []);
+        expect(hintKeys(host)).toEqual([ "Up", "Down", "Home", "End", "Enter" ]);
+        const editableHost = new Component();
+        await renderKeyboardTasks("rw", {}, editableHost);
+        expect(hintKeys(editableHost)).toEqual(
+            [ "Up", "Down", "Home", "End", "Enter", "Space", "F2", "Ctrl+Up", "Ctrl+Down", "Delete" ]);
     });
 
     it("duplicates and deletes a saved search's task in its real parent, not in the search", async () => {
@@ -834,6 +1164,49 @@ describe("TasksView", () => {
 
         await act(async () => { remove?.handler?.(remove, new MouseEvent("click") as never); });
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ "srchFolder_srchTask" ], false, false);
+    });
+});
+
+/** Shows three open tasks (A, B, C) sorted by hand and a completed one (Done), their IDs starting with `prefix`. */
+async function renderKeyboardTasks(prefix: string, labels: Record<`#${string}`, string> = {}, parent?: Component) {
+    const container = renderView(buildNote({
+        id: `${prefix}Tasks`, title: "Tasks", type: "book", "#viewType": "tasks", "#tasks:sortBy": "manual", ...labels,
+        children: [
+            { id: `${prefix}A`, title: "A" },
+            { id: `${prefix}B`, title: "B", "#taskState": "doing" },
+            { id: `${prefix}C`, title: "C" },
+            { id: `${prefix}Done`, title: "Done", "#taskState": "done" }
+        ]
+    }), parent);
+    await vi.waitFor(() => expect(container.querySelectorAll(".task-item .note-book-title")).toHaveLength(4));
+    return container;
+}
+
+/** Presses `key` on the focused element, and gives the event. */
+function press(key: string, init: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    document.activeElement?.dispatchEvent(event);
+    return event;
+}
+
+/** The ID of the task whose row has the focus. */
+function focusedTask() {
+    const row = document.activeElement?.matches(".task-item") ? document.activeElement : null;
+    return row?.querySelector(".note-book-title")?.getAttribute("href")?.split("/").pop();
+}
+
+describe("findRowToFocus", () => {
+    const rows = (groups: Record<string, string[]>) => Object.entries(groups)
+        .flatMap(([ groupId, noteIds ]) => noteIds.map((noteId) => ({ task: { noteId } as FNote, groupId })));
+
+    it("follows a task within its group, and otherwise goes to the next task left, or the previous one", () => {
+        const before = rows({ today: [ "a", "b" ], undated: [ "c" ] });
+        expect(findRowToFocus("a", before, rows({ today: [ "b", "a" ], undated: [ "c" ] }))).toBe(1);
+        expect(findRowToFocus("a", before, rows({ today: [ "b" ], undated: [ "c", "a" ] }))).toBe(0);
+        expect(findRowToFocus("b", before, rows({ today: [ "a" ], undated: [ "c" ] }))).toBe(1);
+        expect(findRowToFocus("c", before, rows({ today: [ "a", "b" ] }))).toBe(1);
+        expect(findRowToFocus("a", rows({ today: [ "a" ] }), rows({ undated: [ "a" ] }))).toBe(0);
+        expect(findRowToFocus("a", rows({ today: [ "a" ] }), [])).toBe(-1);
     });
 });
 

@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { ReminderListRequest } from "@triliumnext/commons/src/lib/reminders/api.js";
-import type { VNode } from "preact";
+import { render, type VNode } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +14,15 @@ const mocks = vi.hoisted(() => ({
         reject(error: unknown): void;
     }[],
     timeline: null as null | Record<string, unknown>,
-    scrollToItem: vi.fn()
+    /** Whether the timeline draws its items, in place of a stub without content. */
+    drawsItems: false,
+    scrollToItem: vi.fn(),
+    isMobile: false
+}));
+
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/utils")>()),
+    isMobile: () => mocks.isMobile
 }));
 
 vi.mock("../../../services/i18n", () => ({
@@ -43,7 +54,13 @@ vi.mock("../../react/Timeline", async (importOriginal) => {
             mocks.timeline = props;
             useImperativeHandle(props.timelineRef as { current: unknown },
                 () => ({ scrollToItem: mocks.scrollToItem }));
-            return <div className="timeline-stub" />;
+            const { groups, renderItem } = props as unknown as TimelineProps<unknown>;
+            return (
+                <div className="timeline-stub">
+                    {mocks.drawsItems && groups.flatMap(({ items }) => items).map((item) =>
+                        <div key={item.key} data-key={item.key}>{renderItem(item)}</div>)}
+                </div>
+            );
         }
     };
 });
@@ -51,15 +68,19 @@ vi.mock("../../react/Timeline", async (importOriginal) => {
 import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
 import type NoteContext from "../../../components/note_context";
+import contextMenu, { type MenuCommandItem } from "../../../menus/context_menu";
 import link_context_menu from "../../../menus/link_context_menu";
 import options from "../../../services/options";
 import type { ReminderListItem, ReminderListPageInfo } from "../../../services/reminder_list";
+import toast from "../../../services/toast";
 import { buildNote } from "../../../test/easy-froca";
-import { listItem, listPage } from "../../../test/reminder_list_fixtures";
+import { listItem, listPage, reminderId } from "../../../test/reminder_list_fixtures";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import type { TimelineGroup, TimelineItem, TimelineRange } from "../../react/Timeline";
-import ReminderListPage, { NOW_ALIGN, SEARCH_DELAY_MS } from "./index";
+import type {
+    TimelineGroup, TimelineItem, TimelineProps, TimelineRange
+} from "../../react/Timeline";
+import ReminderListPage, { NOW_ALIGN, SEARCH_DELAY_MS, TARGET_FLASH_MS } from "./index";
 import { NOW_KEY, type ReminderRow } from "./timeline_model";
 
 const NOW = "2027-03-16T09:00";
@@ -71,6 +92,8 @@ beforeEach(() => {
     mocks.calls = [];
     mocks.timeline = null;
     mocks.scrollToItem.mockReset();
+    mocks.isMobile = false;
+    mocks.drawsItems = false;
     options.set("reminderListGrouping", "month");
 });
 
@@ -150,12 +173,19 @@ describe("ReminderListPage", () => {
         await act(async () => row?.click());
         expect(save).toHaveBeenCalledWith("reminderListGrouping", "year");
         expect(mocks.timeline?.grouping).toBe("year");
+
+        // A grouping of another version of the app reads as the default.
+        act(() => options.set("reminderListGrouping", "decade"));
+        await mount();
+        await answer([ listItem("a", "2027-03-16T08:00") ], []);
+        expect(mocks.timeline?.grouping).toBe("month");
     });
 
-    it("names the subtree in a notice, whose chip's removal lists every reminder", async () => {
+    it("links the subtree's note in a notice, whose button lists every reminder", async () => {
         const note = buildNote({ title: "Projects" });
         const setNote = vi.fn(async () => undefined);
         const page = await mount({ ancestorNoteId: note.noteId }, { setNote });
+        await act(flush);
         expect(requests().map(({ ancestorNoteId }) => ancestorNoteId))
             .toEqual([ note.noteId, note.noteId ]);
         const header = page.querySelector(".reminder-list-header");
@@ -164,9 +194,15 @@ describe("ReminderListPage", () => {
         expect(header?.firstElementChild?.classList).toContain("settings-search");
         expect(notice?.querySelector("[data-i18n-key]")?.getAttribute("data-i18n-key"))
             .toBe("reminder_list.subtree_notice");
-        const chip = notice?.querySelector(".tn-chip");
-        expect(chip).not.toBeNull();
-        await act(async () => chip?.querySelector<HTMLButtonElement>("button")?.click());
+        const link = notice?.querySelector<HTMLAnchorElement>("a.tn-link");
+        expect(link?.getAttribute("href")).toBe(`#${note.noteId}`);
+        expect(link?.textContent).toBe("Projects");
+        expect(link?.querySelector(".note-link-icon")).not.toBeNull();
+        const buttons = [ ...notice?.querySelectorAll("button") ?? [] ];
+        expect(buttons.map(({ textContent }) => textContent?.trim()))
+            .toEqual([ "reminder_list.show_all" ]);
+        expect(notice?.lastElementChild).toBe(buttons[0]);
+        await act(async () => buttons[0]?.click());
         expect(setNote).toHaveBeenCalledWith("_hidden/_reminderList", { viewScope: {} });
 
         // Without a subtree, the list reads the hoisted note of its own tab, as it changes.
@@ -228,15 +264,29 @@ describe("ReminderListPage", () => {
             expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
             expect(keysOf()).toEqual([ "a", NOW_KEY, "b" ]);
 
-            // Now in view hides the button; out of view shows it.
+            // Now in view hides the button; out of view shows it, pointing toward Now.
+            const button = () => page.querySelector<HTMLButtonElement>(
+                ".reminder-list-now-row button");
             await range({ firstItem: 0, lastItem: 2, itemCount: 3, reachableCount: 3 });
-            expect(page.querySelector(".reminder-list-now-row button")).toBeNull();
+            expect(button()).toBeNull();
+            // Collapsed, the header of Now's group in view does not show Now.
+            const toggleCollapse = () => act(async () => page.querySelector<HTMLButtonElement>(
+                ".reminder-list-collapse button")?.click());
+            await toggleCollapse();
+            expect(mocks.timeline?.isCollapsed).toBe(true);
+            expect(button()).not.toBeNull();
+            await toggleCollapse();
+            expect(button()).toBeNull();
             await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
-            const button = page.querySelector<HTMLButtonElement>(".reminder-list-now-row button");
-            expect(button?.classList.contains("bx-chevron-up")).toBe(true);
+            expect(button()?.classList.contains("bx-chevron-up")).toBe(true);
+            expect(button()?.classList.contains("bx-chevron-down")).toBe(false);
             mocks.scrollToItem.mockClear();
-            await act(async () => button?.click());
-            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+            await act(async () => button()?.click());
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY,
+                { align: NOW_ALIGN, behavior: "smooth" });
+            await range({ firstItem: 0, lastItem: 0, itemCount: 3, reachableCount: 3 });
+            expect(button()?.classList.contains("bx-chevron-down")).toBe(true);
+            expect(button()?.classList.contains("bx-chevron-up")).toBe(false);
 
             mocks.scrollToItem.mockClear();
             await type(page, "dentist");
@@ -244,6 +294,94 @@ describe("ReminderListPage", () => {
             await answer([ listItem("a", "2027-03-16T08:00") ], []);
             expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
         });
+
+    it("opens at the first reminder from a period on, or at the end of the list", async () => {
+        const a = listItem("a", "2027-03-20T08:00");
+        const b = listItem("b", "2027-04-02T10:00");
+        const page = await mount({ period: "2027-04" });
+        expect(requests().map(({ anchor }) => anchor)).toEqual([ "2027-04", "2027-04" ]);
+        await answer([ a ], [ b ]);
+        expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(b.id, { align: "start" });
+
+        // A filter lists its reminders from Now, as without a period.
+        await act(async () => page.querySelectorAll<HTMLButtonElement>(
+            ".tn-segmented-choice.reminder-list-statuses button")[1]?.click());
+        expect(requests().at(-1)?.anchor).not.toBe("2027-04");
+
+        mocks.scrollToItem.mockClear();
+        await mount({ period: "2028" });
+        await answer([ a, b ], []);
+        expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(b.id, { align: "start" });
+
+        // Without a reminder to show, there is nowhere to go.
+        mocks.scrollToItem.mockClear();
+        const empty = await mount({ period: "2029" });
+        await answer([], []);
+        expect(mocks.scrollToItem).not.toHaveBeenCalled();
+        expect(empty.querySelector(".no-items")).not.toBeNull();
+    });
+
+    it("goes to the period of a later link to the list in the same tab", async () => {
+        const container = await mount({ period: "2027-04" });
+        await answer([], [ listItem("b", "2027-04-02T10:00") ]);
+        await mount({ period: "2027-05" }, {}, undefined, container);
+        expect(mocks.calls).toHaveLength(4);
+        expect(requests().slice(2).map(({ anchor }) => anchor)).toEqual([ "2027-05", "2027-05" ]);
+        // Without a period, the list stays where it is.
+        await answer([], [ listItem("c", "2027-05-02T10:00") ]);
+        await mount({}, {}, undefined, container);
+        expect(mocks.calls).toHaveLength(4);
+    });
+
+    it("collapses and expands the groups with a button over the scroller, left out on mobile",
+        async () => {
+            const page = await mount();
+            await answer([ listItem("a", "2027-03-16T08:00") ],
+                [ listItem("b", "2027-03-16T10:00") ]);
+            const group = page.querySelector(".reminder-list-page > .reminder-list-collapse");
+            expect(group?.getAttribute("data-placement")).toBe("bottom-end");
+            expect(page.querySelector(".reminder-list-scroller .reminder-list-collapse"))
+                .toBeNull();
+            const toggle = () => page.querySelector<HTMLButtonElement>(
+                ".reminder-list-collapse button");
+            const look = () => [ mocks.timeline?.isCollapsed, toggle()?.getAttribute("aria-label"),
+                toggle()?.classList.contains("bx-collapse-alt"),
+                toggle()?.classList.contains("bx-expand-alt") ];
+            expect(look()).toEqual([ false, "timeline.collapse_groups", true, false ]);
+            await act(async () => toggle()?.click());
+            expect(look()).toEqual([ true, "timeline.expand_groups", false, true ]);
+            // A click on a header expands the groups.
+            await act(async () =>
+                (mocks.timeline?.onCollapsedChange as (isCollapsed: boolean) => void)(false));
+            expect(look()).toEqual([ false, "timeline.collapse_groups", true, false ]);
+
+            mocks.isMobile = true;
+            const mobile = await mount();
+            await answer([ listItem("a", "2027-03-16T08:00") ], []);
+            expect(mobile.querySelector(".timeline-stub")).not.toBeNull();
+            expect(mobile.querySelector(".reminder-list-collapse")).toBeNull();
+        });
+
+    it("puts the button to go to Now on a fade on mobile, shown only with the button", async () => {
+        mocks.isMobile = true;
+        const page = await mount();
+        await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T10:00") ]);
+        const row = () => page.querySelector(".reminder-list-now-row");
+        await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
+        expect([ ...row()?.children ?? [] ].map(({ className }) => className))
+            .toEqual([ "reminder-list-now-fade" ]);
+        expect(row()?.querySelector(".reminder-list-now-fade > .tn-overlay-control-group button")
+            ?.getAttribute("aria-label")).toBe("reminder_list.go_to_now");
+        await range({ firstItem: 0, lastItem: 2, itemCount: 3, reachableCount: 3 });
+        expect(row()?.childElementCount).toBe(0);
+
+        mocks.isMobile = false;
+        const desktop = await mount();
+        await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T10:00") ]);
+        await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
+        expect([ ...desktop.querySelector(".reminder-list-now-row")?.children ?? [] ]
+            .map(({ className }) => className)).toEqual([ "tn-overlay-control-group" ]);
+    });
 
     it("opens an entry in quick edit on activation, and nothing for Now", async () => {
         const note = buildNote({ title: "Dentist" });
@@ -262,6 +400,251 @@ describe("ReminderListPage", () => {
             expect.stringContaining(note.noteId));
     });
 
+    it("opens the menu of an entry on a right click, and leaves Now to the browser", async () => {
+        const note = buildNote({ title: "Dentist" });
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        vi.spyOn(link_context_menu, "getItems").mockReturnValue([]);
+        await mount();
+        await answer([ listItem("a", "2027-03-16T08:00", { noteId: note.noteId }) ], []);
+        const onItemContextMenu = mocks.timeline?.onItemContextMenu as
+            (item: TimelineItem<ReminderRow>, e: MouseEvent) => void;
+        const rightClick = async (item: TimelineItem<ReminderRow>) => {
+            const e = new MouseEvent("contextmenu", { cancelable: true });
+            await act(async () => onItemContextMenu(item, e));
+            return e.defaultPrevented;
+        };
+        const [ entry, now ] = itemsOf();
+        expect(await rightClick(now)).toBe(false);
+        expect(show).not.toHaveBeenCalled();
+        expect(await rightClick(entry)).toBe(true);
+        expect(show).toHaveBeenCalledOnce();
+    });
+
+    describe("jumps from an entry to the other end of its reminder", () => {
+        const END = "2027-03-16T10:00";
+        const start = (status: "upcoming" | "overdue" = "upcoming") => {
+            buildNote({ id: "note1", title: "Trip" });
+            return listItem("a", "2027-03-16T08:00", {
+                status: "overdue", hasBothNotifications: true,
+                otherEdge: { id: reminderId("b"), timeMs: at(END), status }
+            });
+        };
+        const jump = (page: HTMLElement) => act(async () => page.querySelector<HTMLElement>(
+            ".reminder-list-entry-other-edge")?.click());
+        const highlighted = () => itemsOf()
+            .filter(({ className }) => className?.includes("reminder-list-entry-target"))
+            .map(({ key }) => key);
+
+        beforeEach(() => {
+            mocks.drawsItems = true;
+        });
+
+        it("scrolls to it when it is loaded, and marks it for a moment", async () => {
+            const page = await mount();
+            await answer([ start() ], [ listItem("b", END) ]);
+            expect(page.querySelector(`[data-key="${NOW_KEY}"]`)?.textContent)
+                .toBe("reminder_list.now");
+            mocks.scrollToItem.mockClear();
+            await jump(page);
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(reminderId("b"),
+                { align: "center", focus: true });
+            expect(mocks.calls).toHaveLength(2);
+            expect(highlighted()).toEqual([ reminderId("b") ]);
+            await advance(TARGET_FLASH_MS);
+            expect(highlighted()).toEqual([]);
+        });
+
+        it("marks the target of the later of two jumps for as long", async () => {
+            const page = await mount();
+            const second = listItem("c", "2027-03-16T08:30", {
+                hasBothNotifications: true,
+                otherEdge: {
+                    id: reminderId("d"), timeMs: at("2027-03-16T11:00"), status: "upcoming"
+                }
+            });
+            await answer([ start(), second ],
+                [ listItem("b", END), listItem("d", "2027-03-16T11:00") ]);
+            await jump(page);
+            await advance(TARGET_FLASH_MS - 500);
+            await act(async () => page.querySelectorAll<HTMLElement>(
+                ".reminder-list-entry-other-edge")[1]?.click());
+            await advance(500);
+            expect(highlighted()).toEqual([ reminderId("d") ]);
+            await advance(TARGET_FLASH_MS - 500);
+            expect(highlighted()).toEqual([]);
+        });
+
+        it("loads around it when it is not, and then scrolls to it", async () => {
+            const page = await mount();
+            await answer([ start() ], []);
+            mocks.scrollToItem.mockClear();
+            await jump(page);
+            expect(mocks.scrollToItem).not.toHaveBeenCalled();
+            expect(requests().slice(2).map(({ anchorId }) => anchorId))
+                .toEqual([ reminderId("b"), reminderId("b") ]);
+            await answer([], [ listItem("b", END) ]);
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(reminderId("b"),
+                { align: "center", focus: true });
+            expect(highlighted()).toEqual([ reminderId("b") ]);
+        });
+
+        it("says so when it is gone by then, and shows what is there instead", async () => {
+            const showMessage = vi.spyOn(toast, "showMessage").mockReturnValue(undefined);
+            const page = await mount();
+            await answer([ start() ], []);
+            await jump(page);
+            mocks.scrollToItem.mockClear();
+            await answer([], [ listItem("c", "2027-03-16T11:00") ]);
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(reminderId("c"),
+                { align: "center" });
+            expect(showMessage).toHaveBeenCalledExactlyOnceWith("reminder_list.target_changed");
+            expect(highlighted()).toEqual([]);
+
+            // With nothing after it either, the list stays where it is.
+            const last = await mount();
+            await answer([ start() ], []);
+            await jump(last);
+            mocks.scrollToItem.mockClear();
+            await answer([ start() ], []);
+            expect(mocks.scrollToItem).not.toHaveBeenCalled();
+            expect(showMessage).toHaveBeenCalledTimes(2);
+        });
+
+        it("lists every status when the filter hides it", async () => {
+            const page = await mount();
+            await answer([ start() ], []);
+            const statuses = () => page.querySelectorAll<HTMLButtonElement>(
+                ".tn-segmented-choice.reminder-list-statuses button");
+            await act(async () => statuses()[2].click());
+            await answer([ start() ], []);
+            expect(requests().at(-1)?.statuses).toEqual([ "overdue" ]);
+            const chosen = () => page.querySelector(
+                ".reminder-list-header .tn-segmented-choice-collapsed")?.textContent;
+            expect(chosen()).toContain("reminder_list.status_overdue");
+
+            await jump(page);
+            expect(chosen()).toContain("reminder_list.status_all");
+            expect(mocks.calls).toHaveLength(6);
+            expect(requests().slice(4).map(({ statuses: sent, anchorId }) => [ sent, anchorId ]))
+                .toEqual([ [ undefined, reminderId("b") ], [ undefined, reminderId("b") ] ]);
+        });
+
+        it("keeps the search and the subtree, and the filter that shows the target", async () => {
+            buildNote({ id: "trips", title: "Trips" });
+            const page = await mount({ ancestorNoteId: "trips" });
+            await answer([ start() ], []);
+            await type(page, " trip ");
+            await advance(SEARCH_DELAY_MS);
+            await answer([ start() ], []);
+            const statuses = () => page.querySelectorAll<HTMLButtonElement>(
+                ".tn-segmented-choice.reminder-list-statuses button");
+            await act(async () => statuses()[2].click());
+            await answer([ start("overdue") ], []);
+            const request = { search: "trip", ancestorNoteId: "trips" };
+
+            await jump(page);
+            expect(requests().at(-1)).toMatchObject({
+                ...request, statuses: [ "overdue" ], anchorId: reminderId("b")
+            });
+
+            await answer([ start() ], []);
+            await jump(page);
+            expect(requests().at(-1)).toMatchObject({ ...request, anchorId: reminderId("b") });
+            expect(requests().at(-1)?.statuses).toBeUndefined();
+            expect(mocks.calls).toHaveLength(10);
+        });
+    });
+
+    it("loads around the clock again to go back to Now from a far period", async () => {
+        const page = await mount({ period: "2027-06" });
+        await answer([], [ listItem("b", "2027-06-02T10:00") ], { hasMore: true });
+        expect(keysOf()).toEqual([ "b" ]);
+        const button = page.querySelector<HTMLButtonElement>(".reminder-list-now-row button");
+        // Every entry is later than the clock, so Now is above them.
+        expect(button?.classList.contains("bx-chevron-up")).toBe(true);
+        mocks.scrollToItem.mockClear();
+        await act(async () => button?.click());
+        expect(mocks.scrollToItem).not.toHaveBeenCalled();
+        expect(mocks.calls).toHaveLength(4);
+        expect(requests().at(-1)?.anchor).toContain("2027-03-16 09:00");
+        await answer([ listItem("a", "2027-03-16T08:00") ], []);
+        expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+    });
+
+    it("keeps the longhand of each class apart for the menus of one note", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        vi.spyOn(link_context_menu, "getItems").mockReturnValue([]);
+        const { noteId } = buildNote({
+            title: "Collect the parcel", "#startDate": "2027-03-16", "#reminder": "",
+            "#dueDate": "2027-03-17", "#due": ""
+        });
+        const longhand = (reminderClass: "reminder" | "due", time: string) =>
+            listItem(reminderClass, time, { noteId, reminder: {
+                noteId, notifyBefore: "start", definition: `${reminderClass}:${noteId}`,
+                startDate: time.substring(0, 10), class: reminderClass
+            } });
+        await mount();
+        await answer([ longhand("reminder", "2027-03-16T07:00") ],
+            [ longhand("due", "2027-03-17T07:00") ]);
+
+        const enabled: unknown[] = [];
+        const { onItemContextMenu } = mocks.timeline as unknown as {
+            onItemContextMenu(item: TimelineItem<ReminderRow>, e: MouseEvent): void;
+        };
+        for (const item of itemsOf().filter(({ key }) => key !== NOW_KEY)) {
+            onItemContextMenu(item, new MouseEvent("contextmenu"));
+            const items = show.mock.lastCall?.[0].items as MenuCommandItem<string>[];
+            enabled.push(items.filter(({ title }) => title === "reminder_list.edit"
+                || title === "reminder_list.delete").map((entry) => entry.enabled));
+        }
+        expect(enabled).toEqual([ [ true, true ], [ true, true ] ]);
+    });
+
+    it("takes the colors of the dots from the stylesheet that every layout loads", () => {
+        const [ list, shared ] = [ "index.css", "../../../stylesheets/style.css" ]
+            .map((path) => readFileSync(join(__dirname, path), "utf8"));
+        const names = [ ...list.matchAll(/var\((--tree-reminder-[a-z]+-color)\)/g) ]
+            .map(([ , name ]) => name);
+        expect(names).toHaveLength(4);
+        expect(names.filter((name) => !shared.includes(`${name}: `))).toEqual([]);
+    });
+
+    it("reads a change once its tab shows, and none that its answer has", async () => {
+        const observers: (() => void)[] = [];
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: () => void) {
+                observers.push(callback);
+            }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        });
+        try {
+            const host = new Component();
+            const page = await mount(undefined, {}, host);
+            await answer([ listItem("a", "2027-03-16T08:00") ], [], { revision: "5" });
+            const change = (revision: string) => act(async () => {
+                await host.handleEventInChildren("reminderListChanged", { revision });
+            });
+            await change("5");
+            expect(mocks.calls).toHaveLength(2);
+
+            page.style.display = "none";
+            await change("6");
+            await change("7");
+            expect(mocks.calls).toHaveLength(2);
+            page.style.display = "";
+            await act(async () => {
+                for (const callback of observers) {
+                    callback();
+                }
+            });
+            expect(mocks.calls).toHaveLength(4);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it("places Now on the backend's clock when the browser's is ahead", async () => {
         vi.setSystemTime(at(NOW) + 300_000);
         await mount();
@@ -278,9 +661,10 @@ describe("ReminderListPage", () => {
 });
 
 async function mount(
-    viewScope?: { ancestorNoteId?: string },
+    viewScope?: { ancestorNoteId?: string; period?: string },
     context: Partial<Pick<NoteContext, "setNote" | "hoistedNoteId">> = {},
-    host?: Component
+    host?: Component,
+    mountedIn?: HTMLElement
 ) {
     const note = buildNote({ id: "_reminderList", title: "Reminders" });
     const noteContext = {
@@ -289,8 +673,12 @@ async function mount(
     } as unknown as NoteContext;
     const page = <ReminderListPage note={note} noteContext={noteContext}
         viewScope={viewScope} ntxId="ntx1" parentComponent={undefined} />;
-    let container: HTMLElement | undefined;
+    let container = mountedIn;
     await act(async () => {
+        if (container) {
+            render(page, container);
+            return;
+        }
         container = renderInto(host
             ? <ParentComponent.Provider value={host}>{page}</ParentComponent.Provider>
             : page);

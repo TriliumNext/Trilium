@@ -2,6 +2,9 @@
 > [!TIP]
 > This widget is also present in new installations in the <a class="reference-link" href="../../../Advanced%20Usage/Database/Demo%20Notes.md">Demo Notes</a>.
 
+> [!NOTE]
+> Trilium can also display the number of words and characters without a script. For more information, see <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Status%20bar.md">Status bar</a>.
+
 Create a <a class="reference-link" href="../../../Note%20Types/Code.md">Code</a> note of type JavaScript (Trilium frontend) and **give it a** `#widget` **label**.
 
 ```

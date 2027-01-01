@@ -141,6 +141,7 @@ export const ATTR_HELP: AttrHelpMap = {
         docUrl: t("attribute_detail.doc_url"),
         language: t("attribute_detail.language"),
         originalFileName: t("attribute_detail.original_file_name"),
+        annotatedAttachment: t("attribute_detail.annotated_attachment"),
         pageUrl: t("attribute_detail.page_url"),
         pageDescription: t("attribute_detail.page_description"),
         pageAuthor: t("attribute_detail.page_author"),
@@ -176,6 +177,10 @@ export const ATTR_HELP: AttrHelpMap = {
         taskCompletedDate: { description: t("attribute_detail.task_completed_date"), helpPage: TASK_LIST_HELP_PAGE },
         dueDate: { description: t("attribute_detail.due_date"), helpPage: TASK_LIST_HELP_PAGE },
         dueTime: { description: t("attribute_detail.due_time"), helpPage: TASK_LIST_HELP_PAGE },
+        taskRecurrence: { description: t("attribute_detail.task_recurrence"), helpPage: TASK_LIST_HELP_PAGE },
+        taskSeries: {
+            description: t("attribute_detail.task_series"), helpPage: TASK_LIST_HELP_PAGE
+        },
         taskPriority: { description: t("attribute_detail.task_priority"), helpPage: TASK_LIST_HELP_PAGE },
         "tasks:groupBy": { description: t("attribute_detail.tasks_group_by"), helpPage: TASK_LIST_HELP_PAGE },
         "tasks:sortBy": { description: t("attribute_detail.tasks_sort_by"), helpPage: TASK_LIST_HELP_PAGE },
@@ -266,6 +271,24 @@ export const ATTR_HELP: AttrHelpMap = {
         },
         "reminder:mark": {
             description: t("attribute_detail.reminder_mark"), helpPage: REMINDERS_HELP_PAGE
+        },
+        due: { description: t("attribute_detail.due"), helpPage: REMINDERS_HELP_PAGE },
+        "due:notifyBeforeStart": {
+            description: t("attribute_detail.due_notify_before_start"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:priority": {
+            description: t("attribute_detail.reminder_priority"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:snooze": {
+            description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:askForReschedule": {
+            description: t("attribute_detail.reminder_ask_for_reschedule"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "due:description": {
+            description: t("attribute_detail.due_description"), helpPage: REMINDERS_HELP_PAGE
         },
         tabWidth: t("attribute_detail.tab_width"),
         indentWithTabs: t("attribute_detail.indent_with_tabs"),

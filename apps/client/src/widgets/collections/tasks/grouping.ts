@@ -1,5 +1,5 @@
 import type { TaskStateDef } from "@triliumnext/commons";
-import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.js";
+import { getClosedTaskStates } from "@triliumnext/commons/src/lib/task_states.js";
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
@@ -44,8 +44,8 @@ export interface TaskGroupingOptions {
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Groups the open tasks of `tasks` as `groupBy` says, with the tasks in a completed state of
- * `states` in a group of their own at the end:
+ * Groups the open tasks of `tasks` as `groupBy` says, with the tasks that a state of `states` closes
+ * (`getClosedTaskStates()`) in a group of their own at the end:
  *
  * - `dueDate`: overdue (due before today), today, tomorrow, upcoming and undated;
  * - `priority`: high, medium, low and no priority;
@@ -64,8 +64,9 @@ export function groupTasks(
     const ids: readonly TaskGroupId[] = GROUPS_OF[groupBy];
     const groups = new Map<TaskGroupId, FNote[]>(ids.map((id) => [ id, [] ]));
 
+    const closedStates = getClosedTaskStates(states);
     for (const task of tasks) {
-        const id = isCompletedTaskState(states, task.getLabelValue("taskState"))
+        const id = closedStates.has(task.getLabelValue("taskState") ?? "")
             ? "completed"
             : getOpenTaskGroup(task, groupBy, today, tomorrow);
         groups.get(id)?.push(task);
@@ -165,15 +166,10 @@ function getDueKey(task: FNote) {
  * sort, so tasks completed alike keep their order.
  */
 function sortByCompletedDate(tasks: FNote[]) {
-    const keys = new Map(tasks.map((task) => {
-        const completed = readCompletedDate(task.getLabelValue("taskCompletedDate"));
-        return [ task, completed ? `${completed.date}T${completed.time ?? "00:00"}` : "" ];
-    }));
-    return tasks.toSorted((a, b) => {
-        const keyA = keys.get(a) ?? "";
-        const keyB = keys.get(b) ?? "";
-        return keyA > keyB ? -1 : keyA < keyB ? 1 : 0;
-    });
+    const timestamps = new Map(tasks.map((task) =>
+        [ task, readCompletedDate(task.getLabelValue("taskCompletedDate"))?.timestamp ]));
+    return tasks.toSorted((a, b) =>
+        (timestamps.get(b) ?? -Infinity) - (timestamps.get(a) ?? -Infinity) || 0);
 }
 
 /** 0 for a high priority, up to 3 for none. */

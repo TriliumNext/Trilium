@@ -1,4 +1,5 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { formatReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -10,7 +11,9 @@ import {
     type Candidate,
     CandidateQueue,
     collectMarkedNotes,
+    collectPausableNotes,
     collectReminderNotes,
+    createSharedRowTest,
     IndexedWakeQueue,
     LabelReach,
     type MarkedRow,
@@ -18,7 +21,6 @@ import {
     readMarkRoot
 } from "./candidates.js";
 import { readNoteReminders } from "./definitions.js";
-import { formatReminderTag } from "./tags.js";
 
 const NOW = Date.UTC(2026, 11, 14, 7, 0, 0);
 const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };
@@ -164,10 +166,12 @@ describe("readCardEntry", () => {
     beforeEach(() => resetTree());
 
     it("takes a generation of the producer whose tag parses and that names a note", () => {
-        const tag = formatReminderTag({ form: "due", key: "aaaaaaaaaaaa",
-            occurrence: "2026-12-14T09:00" });
+        const base = { key: "aaaaaaaaaaaa", occurrence: "2026-12-14T09:00" };
+        const tag = formatReminderTag({ form: "due", ...base });
         expect(readCardEntry(generation({ tag }))).toEqual({ id: ID, notificationId: "row1",
-            noteId: "n1", key: "aaaaaaaaaaaa" });
+            noteId: "n1", key: "aaaaaaaaaaaa", isLive: true });
+        const answered = formatReminderTag({ form: "dismissed", ...base, atMs: NOW });
+        expect(readCardEntry(generation({ tag: answered }))).toMatchObject({ isLive: false });
         expect(readCardEntry(generation({ tag, producer: "script" }))).toBeNull();
         expect(readCardEntry(generation({ tag: "not a tag" }))).toBeNull();
         expect(readCardEntry(generation({ tag, noteId: null }))).toBeNull();
@@ -412,6 +416,135 @@ describe("the reach of a #reminder", () => {
         expect(reads.mock.calls.length).toBeGreaterThanOrEqual(100);
         expect(maxReadsPerNote(reads.mock.contexts)).toBeLessThanOrEqual(2);
         reads.mockRestore();
+    });
+});
+
+describe("the notes that a flag of the class due reaches", () => {
+    it("are candidates beside those of a #reminder, each note once", () => {
+        resetTree();
+        makeNote("tasks");
+        makeLabel("tasks", "due", "", NOW, { isInheritable: true });
+        makeNote("task", { parents: [ "tasks" ] });
+        makeNote("own");
+        makeLabel("own", "due", "2026-12-25", NOW);
+        makeNote("event");
+        makeLabel("event", "reminder", "2026-12-25", NOW);
+        makeLabel("event", "due", "2026-12-25", NOW);
+        makeNote("dated");
+        makeLabel("dated", "dueDate", "2026-12-25", NOW);
+        makeLabel("dated", "due:priority", "high", NOW);
+        expect(sorted(collectReminderNotes())).toEqual([ "event", "own", "task", "tasks" ]);
+    });
+
+    it("can be held back where a state reaches them too", () => {
+        resetTree();
+        makeNote("tasks");
+        makeLabel("tasks", "due", "", NOW, { isInheritable: true });
+        makeNote("project", { parents: [ "tasks" ] });
+        makeLabel("project", "taskState", "doing", NOW, { isInheritable: true });
+        makeNote("task", { parents: [ "project" ] });
+        makeNote("stateless", { parents: [ "tasks" ] });
+        makeNote("silent");
+        makeLabel("silent", "taskState", "done", NOW);
+        expect(collectPausableNotes().sort()).toEqual([ "project", "task" ]);
+    });
+});
+
+describe("the shared rows, on which every task depends", () => {
+    beforeEach(() => {
+        resetTree();
+        makeNote("_hidden");
+        makeNote("_taskStates", { parents: [ "_hidden" ] });
+        makeNote("states", { parents: [ "_hidden" ] });
+        makeNote("source");
+        makeNote("sourceParent");
+        makeNote("target", { parents: [ "sourceParent" ] });
+        makeNote("own", { parents: [ "_taskStates" ] });
+        makeNote("below", { parents: [ "_taskStates", "states" ] });
+        makeNote("taker", { parents: [ "_taskStates" ] });
+        makeRelation("taker", "inherit", "target", NOW);
+        makeRelation("own", "template", "missing", NOW);
+        makeNote("task");
+    });
+
+    const attribute = (noteId: string, name: string, type = "label"): MarkedRow =>
+        ({ noteId, name, type });
+    const NAMES = [ "stateId", "isCompleted", "markdownSymbol", "iconClass", "archived" ];
+
+    it("are the labels that decide a definition, on each note from which one can come", () => {
+        const isShared = createSharedRowTest();
+        for (const noteId of [ "own", "below", "taker", "_taskStates", "states", "target",
+            "sourceParent", "_hidden", "missing" ]) {
+            for (const name of NAMES) {
+                expect(isShared("attributes", attribute(noteId, name)), `${noteId} ${name}`)
+                    .toBe("_taskStates");
+            }
+        }
+        for (const [ noteId, name ] of [ [ "own", "color" ], [ "own", "title" ],
+            [ "own", "taskState" ], [ "task", "isCompleted" ], [ "source", "isCompleted" ],
+            [ "gone", "isCompleted" ] ]) {
+            expect(isShared("attributes", attribute(noteId, name)), `${noteId} ${name}`)
+                .toBeNull();
+        }
+        expect(isShared("attributes", null)).toBeNull();
+        expect(isShared("notes", { noteId: "own" })).toBeNull();
+        expect(isShared("options", {})).toBeNull();
+        // A row without a name or a note.
+        expect(isShared("attributes", {})).toBeNull();
+        expect(isShared("branches", {})).toBeNull();
+    });
+
+    it("are those of a definition whose note a sync deletes before its branch", () => {
+        delete becca.notes.own;
+        expect(createSharedRowTest()("attributes", attribute("own", "isCompleted")))
+            .toBe("_taskStates");
+    });
+
+    it("are the relations, the branches and the order that say where a definition reads", () => {
+        const isShared = createSharedRowTest();
+        const rows: [ string, MarkedRow, boolean ][] = [
+            [ "attributes", attribute("own", "inherit", "relation"), true ],
+            [ "attributes", attribute("target", "template", "relation"), true ],
+            [ "attributes", attribute("own", "author", "relation"), false ],
+            // A label with the name of a relation is none.
+            [ "attributes", attribute("own", "inherit"), false ],
+            [ "attributes", attribute("task", "inherit", "relation"), false ],
+            [ "branches", { noteId: "task", parentNoteId: "_taskStates" }, true ],
+            [ "branches", { noteId: "own", parentNoteId: "root" }, true ],
+            [ "branches", { noteId: "target", parentNoteId: "root" }, true ],
+            [ "branches", { noteId: "task", parentNoteId: "root" }, false ],
+            [ "branches", { noteId: "task", parentNoteId: "target" }, false ],
+            [ "note_reordering", { parentNoteId: "_taskStates" }, true ],
+            [ "note_reordering", { parentNoteId: "states" }, false ]
+        ];
+        for (const [ entityName, row, expected ] of rows) {
+            expect(isShared(entityName, row) !== null, `${entityName} ${JSON.stringify(row)}`)
+                .toBe(expected);
+        }
+    });
+
+    it("are found by one collection for a whole batch, and by none without a name", () => {
+        const reads = vi.spyOn(BNote.prototype, "getParentBranches");
+        const isShared = createSharedRowTest();
+        for (let index = 0; index < 1000; index++) {
+            isShared("attributes", attribute("own", "color"));
+            isShared("note_reordering", { parentNoteId: "root" });
+        }
+        expect(reads).not.toHaveBeenCalled();
+        for (let index = 0; index < 1000; index++) {
+            isShared("attributes", attribute("task", "archived"));
+            isShared("branches", { noteId: "task", parentNoteId: "root" });
+        }
+        const collected = new Set(reads.mock.contexts);
+        expect(reads.mock.calls.length).toBeLessThan(2 * collected.size + 1);
+        reads.mockRestore();
+
+        // A label that arrives before the relation that makes its note one of them.
+        const relation = makeRelation("own", "inherit", "source", NOW);
+        expect(isShared("attributes", attribute("source", "isCompleted"))).toBeNull();
+        expect(isShared("attributes", relation)).toBe("_taskStates");
+        expect(createSharedRowTest()("attributes", attribute("source", "isCompleted")))
+            .toBe("_taskStates");
     });
 });
 

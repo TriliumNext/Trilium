@@ -10,10 +10,11 @@ import { openDialog } from "../../services/dialog";
 import { t } from "../../services/i18n";
 import { RENDER_SCOPE_CLASS } from "../../services/render_css_scope";
 import { onSystemBack } from "../../services/system_back";
-import { isMobile, openInAppHelpFromUrl, STACKED_TREE_LAYOUT } from "../../services/utils";
+import { isIOS, isMobile, openInAppHelpFromUrl, STACKED_TREE_LAYOUT } from "../../services/utils";
 import ActionButton from "./ActionButton";
 import { useMediaQuery, useSyncedRef } from "./hooks/dom";
 import { setBootstrapModal, suspendModalFocusTraps } from "./modal_focustrap";
+import { isInsideOrOwned } from "./open_popups";
 import { ContainerVisibilityContext } from "./react_utils";
 
 // `openDialog()` then shows a dialog of this component without waiting for Bootstrap to load.
@@ -127,6 +128,8 @@ export interface ModalProps {
      * announced as nothing but "dialog".
      */
     ariaLabel?: string;
+    /** The IDs of the elements in the dialog that describe it to assistive technology. */
+    ariaDescribedBy?: string;
     /**
      * Renders the dialog on `document.body` rather than where it is used, for a dialog opened from
      * inside a note: the note's container (`#center-pane`, or `#detail-container` on a tablet) keeps
@@ -140,7 +143,7 @@ export default function Modal({
     footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex,
     scrollable, onHidden, modalRef: externalModalRef, formRef, bodyRef, bodyStyle, show, stackable,
     keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, hasMobileHeader, onBack,
-    ariaLabel, portal
+    ariaLabel, ariaDescribedBy, portal
 }: ModalProps) {
     const modalRef = useSyncedRef<HTMLDivElement>(externalModalRef);
     const modalInstanceRef = useRef<BootstrapModal | undefined>(undefined);
@@ -205,8 +208,11 @@ export default function Modal({
             onHidden();
             // A dialog opened while this one was closing keeps focus, or its focus-trap would
             // pull it to its first field.
-            const focusedModal = document.activeElement?.closest(".modal");
+            const focused = document.activeElement;
+            const focusedModal = focused?.closest(".modal");
             if (focusedModal && focusedModal !== modalElement) return;
+            // So does a popup opened from elsewhere, such as by a command of the command palette.
+            if (focused?.closest(".tn-popup") && !isInsideOrOwned(modalElement, focused)) return;
 
             if (elementToFocus.current && "focus" in elementToFocus.current) {
                 (elementToFocus.current as HTMLElement).focus();
@@ -230,6 +236,25 @@ export default function Modal({
             modalElement.removeEventListener("hidden.bs.modal", onModalHidden);
         };
     }, [ onShown, onHide, onHidden ]);
+
+    // Bootstrap adds `show` when the opening animation starts; `modal-shown` marks its end.
+    useEffect(() => {
+        const modalElement = modalRef.current;
+        if (!modalElement) return;
+
+        const markShown = (event: Event) => {
+            if (event.target === modalElement) {
+                modalElement.classList.toggle("modal-shown", event.type === "shown.bs.modal");
+            }
+        };
+
+        modalElement.addEventListener("shown.bs.modal", markShown);
+        modalElement.addEventListener("hidden.bs.modal", markShown);
+        return () => {
+            modalElement.removeEventListener("shown.bs.modal", markShown);
+            modalElement.removeEventListener("hidden.bs.modal", markShown);
+        };
+    }, []);
 
     // While this modal is shown, ensure it is the only modal trapping focus. Bootstrap has no stacked
     // modal support: every underlying modal keeps its own focus-trap active and steals focus from inputs
@@ -399,7 +424,15 @@ export default function Modal({
     );
 
     const dialog = (
-        <div className={renderedClassName.current} tabIndex={-1} style={dialogStyle} role="dialog" aria-label={ariaLabel} ref={modalRef}>
+        <div
+            className={renderedClassName.current}
+            tabIndex={-1}
+            style={dialogStyle}
+            role="dialog"
+            aria-label={ariaLabel}
+            aria-describedby={ariaDescribedBy}
+            ref={modalRef}
+        >
             {(show || keepInDom) && <ContainerVisibilityContext.Provider value={show}><div
                 className={clsx("modal-dialog", `modal-${size}`, {
                     "modal-dialog-scrollable": scrollable,
@@ -433,6 +466,8 @@ export default function Modal({
                     </ModalMain>
                 </div>
             </div></ContainerVisibilityContext.Provider>}
+            {show && !isFullPageOnMobile && !hasMobileHeader && isMobile() && isIOS()
+                && <div className="modal-status-bar-tint" />}
         </div>
     );
     return portal ? createPortal(dialog, document.body) : dialog;

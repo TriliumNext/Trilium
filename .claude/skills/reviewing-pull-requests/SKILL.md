@@ -124,6 +124,20 @@ State these plainly in a report when the author or a bot leans on them:
    (hand-edited HTML or unsynced Markdown is a gap); only the `en` catalogues are edited; a new
    option is whitelisted, defaulted and has a control (the seven-file recipe in accepted-shape).
    `verify` runs `docs.mjs impact` for the diff; run it with the feature's name too.
+   **The two format guides are a mandatory acceptance criterion.** A PR that changes the database format
+   or the format of the content stored in the database updates _Trilium database format_ in the
+   Developer Guide in the same PR, names the version since which the change applies, and lists the
+   change in the guide's _Version change log_, with links to all the sections that it updated. A PR that
+   changes the content of an exported ZIP updates _Trilium ZIP export format_ in the same way, with the
+   version and an item in the _Version change log_ of that guide.
+   Most notes are exported as they are stored, so one change often needs both. It counts without a
+   migration and without export code too: a new field in the JSON of a note type, a new attribute in the
+   HTML of the text editor, a new attachment role, label or option.
+   `impact` reads only the User Guide, so find the pages with the index of the
+   [database guide](../evolving-the-data-model/references/database-format-guide.md) and of the
+   [ZIP guide](../managing-exporters/references/zip-export-format-guide.md). A PR without the
+   update, without the version or without the item in the log is at best `MERGE AFTER FIXES`, and the
+   update is listed under *Fixes before merge*, never under *You finish*.
 8. **Conventions.** The mechanical checks at the end of accepted-shape (`!`, `forEach`, inline
    `style`, hand-rolled `<input>` where `FormTextBox` exists, `localStorage`, Node built-ins in
    core, comment style, ~10-SLOC modules). Each is a "you finish" gap. They change a verdict only
@@ -190,8 +204,9 @@ hour and most verdicts do not depend on the code running.
   links and closes it from the body, so leave it off the list. The dossier marks that case.
 - **MERGE AFTER FIXES** — the same, but something is not right yet and the fix is local: a crash on
   bad input, a missing validation, a test for a well-covered module, a riding change to drop, the
-  feature in the wrong menu. The shape stays. List each fix; the contributor or the maintainer does
-  them before it lands.
+  feature in the wrong menu, a change of the database format or of the ZIP export without its guide or
+  without a version there. The shape stays. List each fix; the contributor or the maintainer does them
+  before it lands.
 - **REWORK** — the goal is right (and, for a feature, agreed), the shape is wrong: too big for the
   bug, the wrong seam or layer, one surface of an app-wide behavior, a toggle where the default
   should change, a parallel mechanism, a workaround. Name the target shape concretely — the
@@ -222,6 +237,8 @@ maintainer answers.
 | "Now behaves like X" (a parser, syntax or default fix) | Red/green proves the PR does what the PR decided. Decide independently what the input should mean (issue, User Guide, other apps); a finding like "now matches its spaced form" is the design choice restated, not evidence for it. |
 | "Refactor, no behavior change" | Every call site of what moved; a capability quietly lost (folders-at-the-bottom in #11424). |
 | "Docs updated" | Both the Markdown and the generated help, produced by `edit-docs`/`docs.mjs sync`, not hand-edited HTML. |
+| "Only the internal format of a note changes" | Other programs read this format from the database and from ZIP exports, so both format guides need the change (dimension 7). |
+| "No migration needed" | A label, an option or a JSON field changes the database format without a migration. The database format guide needs the change, with the version of Trilium (dimension 7). |
 | "Will add docs/tests/UI in a follow-up" | It is a gap now; the PR is judged as it is. The maintainer sometimes allows "a separate PR if needed" — that is his call to make, not the author's. |
 | `fix(…)` in the title | Is it a feature? A new plugin, component or module under a `fix(` subject is judged as a feature (discussed? documented? agreed?). |
 | "Minimal", "simple" | New classes, wrappers, single-caller helpers, new modules, regexes where a parser exists. |

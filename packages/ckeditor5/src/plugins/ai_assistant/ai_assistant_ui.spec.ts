@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestEditor } from "../../../test/editor-kit.js";
 // Imported for their type augmentations alone (`config.math`, `config.contentEmbed`): the maths
 // pass calls `renderEquation` directly, and diagrams render through `contentEmbed.renderInlinePreview`.
+import CodeBlockSelection from "../content_embed/code_block_selection.js";
 import type {} from "../content_embed/inline_source.js";
 import type {} from "../math/math.js";
 import TriliumAiAssistant from "./ai_assistant.js";
@@ -261,6 +262,20 @@ describe("AiAssistantUI toolbar entry", () => {
             const plain = (await createEditor(undefined, createStreamStub().stream))
                 .ui.componentFactory.create("aiAssistant") as ButtonView;
             expect(plain.keystroke).toBe("Ctrl+Shift+K");
+        });
+
+        it("takes the code blocks of the selection whole", async () => {
+            const { stream } = createStreamStub();
+            const editor = await createTestEditor(
+                [ Essentials, Paragraph, CodeBlockSelection, TriliumAiAssistant ],
+                { aiAssistant: { stream, sanitizeHtml } });
+            setModelData(editor.model, "<paragraph>[foo]</paragraph>");
+            const clear = vi.spyOn(editor.plugins.get(CodeBlockSelection), "clear");
+            const getContext = vi.spyOn(editor.model, "getSelectedContent");
+
+            press(editor);
+            expect(clear).toHaveBeenCalledOnce();
+            expect(clear).toHaveBeenCalledBefore(getContext);
         });
 
         it("lets the key through when no LLM provider is configured", async () => {

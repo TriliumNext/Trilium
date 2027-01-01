@@ -3,7 +3,10 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getBuiltinLabelValueType } from "../../services/attributes";
-import LabelValueInput, { getTypedInputForLabel, LABEL_MAPPINGS } from "./label_value_input";
+import server from "../../services/server";
+import LabelValueInput, {
+    getTypedInputForLabel, LABEL_MAPPINGS, useLabelValueSuggestions
+} from "./label_value_input";
 
 describe("getTypedInputForLabel", () => {
     it("offers a field of its own only where one beats the box a host already shows", () => {
@@ -35,6 +38,35 @@ describe("getTypedInputForLabel", () => {
         expect(getTypedInputForLabel(getBuiltinLabelValueType("calendar:startDate"))).toBeUndefined();
         // A label the user invented keeps the field it has always had.
         expect(getTypedInputForLabel(getBuiltinLabelValueType("myOwnLabel"))).toBeUndefined();
+    });
+});
+
+describe("useLabelValueSuggestions", () => {
+    it("reads the values of a name once, and filters them by what is typed", async () => {
+        const get = vi.spyOn(server, "get").mockResolvedValue([ "Berlin", "Bern", "Oslo" ]);
+        const host = document.createElement("div");
+        let suggest: ReturnType<typeof useLabelValueSuggestions> = async () => [];
+        const show = (name: string) => act(() => render(<Harness name={name} />, host));
+        function Harness({ name }: { name: string }) {
+            suggest = useLabelValueSuggestions(name);
+            return null;
+        }
+        try {
+            show(" ");
+            expect(await suggest("b")).toEqual([]);
+            expect(get).not.toHaveBeenCalled();
+
+            show("home city");
+            expect(await suggest("BER")).toEqual([ "Berlin", "Bern" ]);
+            expect(await suggest("os")).toEqual([ "Oslo" ]);
+            expect(get.mock.calls).toEqual([ [ "attribute-values/home%20city" ] ]);
+            show("office");
+            await suggest("");
+            expect(get).toHaveBeenLastCalledWith("attribute-values/office");
+        } finally {
+            act(() => render(null, host));
+            get.mockRestore();
+        }
     });
 });
 
@@ -104,6 +136,12 @@ describe("LabelValueInput", () => {
             }
         });
         expect(onCommit).toHaveBeenCalledWith("true");
+
+        await act(async () => {
+            if (checkbox) checkbox.checked = false;
+            checkbox?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(onCommit).toHaveBeenLastCalledWith("false");
     });
 
     it("holds a change back until the field is left when asked to", async () => {
@@ -318,6 +356,27 @@ describe("LabelValueInput", () => {
             await typeInto(input, "Beta");
             const [ exact ] = await settleDropdown();
             expect(exact?.innerHTML).toContain("<b>Beta</b>");
+            expect(onCommit).not.toHaveBeenCalled();
+        });
+
+        it("commits nothing when it is left as it was, set or unset", async () => {
+            const onCommit = vi.fn();
+            const leave = async (value: string) => {
+                await mount({
+                    labelType: "select", value, selectOptions: [ "Todo" ],
+                    onCommit, onCreateOption: vi.fn()
+                });
+                const input = container.querySelector("input");
+                await act(async () => {
+                    input?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+                });
+                const left = input?.value;
+                await act(async () => render(null, container));
+                return left;
+            };
+            expect(await leave("")).toBe("");
+            // A value that no option has stays until another one is picked.
+            expect(await leave("Archived")).toBe("Archived");
             expect(onCommit).not.toHaveBeenCalled();
         });
 

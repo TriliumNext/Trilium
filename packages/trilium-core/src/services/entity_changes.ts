@@ -97,6 +97,19 @@ function putBlobEntityChange(blobId: string) {
     } as EntityChange);
 }
 
+/**
+ * Stores the text extracted from a blob, already encrypted for a protected one, and records the change.
+ * The blob gets a new date, as sync takes the later of two copies whose hashes differ.
+ */
+function putBlobTextRepresentation(blobId: string, textRepresentation: string) {
+    getSql().execute(
+        /*sql*/`UPDATE blobs SET textRepresentation = ?, dateModified = ?, utcDateModified = ? WHERE blobId = ?`,
+        [textRepresentation, dateUtils.localNowDateTime(), dateUtils.utcNowDateTime(), blobId]
+    );
+
+    putBlobEntityChange(blobId);
+}
+
 function putNoteReorderingEntityChange(parentNoteId: string, componentId?: string) {
     putEntityChange({
         entityName: "note_reordering",
@@ -261,6 +274,7 @@ function recalculateMaxEntityChangeId() {
 
 export default {
     putBlobEntityChange,
+    putBlobTextRepresentation,
     putNoteReorderingEntityChange,
     putEntityChangeForOtherInstances,
     putEntityChangeWithForcedChange,

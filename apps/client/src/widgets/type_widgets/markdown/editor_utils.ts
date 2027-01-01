@@ -298,13 +298,13 @@ function getLinkedNotePath(href: string) {
     if (!link.startsWith("#") && !isAddressOfThisPage(link)) {
         return null;
     }
-    let notePath: string | undefined;
     try {
-        notePath = parseNavigationStateFromUrl(link).notePath;
+        decodeURIComponent(link);
     } catch {
         // A malformed percent escape.
         return null;
     }
+    const { notePath } = parseNavigationStateFromUrl(link);
     if (!notePath) {
         return null;
     }

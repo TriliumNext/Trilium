@@ -3,7 +3,7 @@ name: Sync README
 # docs/README.md is not documentation anyone reads directly — it is the base file Weblate
 # generates all 39 docs/README-*.md translations from. It is the root README with its
 # relative links rewritten for the subdirectory it lives in, plus a language switcher
-# filtered to the locales above 75% coverage.
+# filtered to the locales above 60% coverage.
 #
 # So it has to be regenerated whenever the root README changes, or every translation is
 # produced from a stale base. scripts/translation/manage-readme.ts does that, and was
@@ -11,7 +11,7 @@ name: Sync README
 # whole block of credits.
 #
 # Note this does not cover the language switcher drifting on its own, as locales cross the
-# 75% threshold without the README being touched. Dispatch the workflow by hand for that.
+# 60% threshold without the README being touched. Dispatch the workflow by hand for that.
 on:
   push:
     branches:
@@ -78,7 +78,7 @@ jobs:
             The script rewrites relative links for the `docs/` subdirectory, and refreshes
             the language switcher in both files from Weblate coverage — so the root README
             may appear in the diff too, whenever a locale has crossed or fallen below the
-            75% threshold.
+            60% threshold.
 
             Purely generated output: re-running the script on this branch produces no
             further changes, and nothing here needs testing beyond reading the diff.

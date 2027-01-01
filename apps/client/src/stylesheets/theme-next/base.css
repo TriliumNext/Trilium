@@ -156,6 +156,8 @@ body {
     --glass-shadow:
         var(--glass-edge),
         0 8px 24px rgba(0, 0, 0, calc(var(--dropdown-shadow-opacity) * 0.75));
+    --glass-button-drop-shadow: 0 2px 6px rgba(0, 0, 0, calc(var(--dropdown-shadow-opacity) * 0.3));
+    --glass-button-shadow: var(--glass-edge), var(--glass-button-drop-shadow);
 }
 
 body.backdrop-effects-disabled {
@@ -163,11 +165,13 @@ body.backdrop-effects-disabled {
      * no-backdrop fallback color */
     --menu-background-color: var(--menu-background-color-no-backdrop);
     --glass-background: var(--menu-background-color-no-backdrop);
+    --glass-grouped-background: var(--grouped-background-color);
 }
 
 @media (prefers-reduced-transparency: reduce) {
     body {
         --glass-background: var(--menu-background-color-no-backdrop);
+        --glass-grouped-background: var(--grouped-background-color);
     }
 }
 

@@ -13,10 +13,15 @@ vi.mock("./react/NoteAutocomplete", () => ({
 
 // The chip fields have specs of their own; here they hand over their props, which is where the
 // grid's behaviour lives — what the field is given, and what committing through it does.
-const multiInput = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+const multiInput = vi.hoisted(() => ({
+    current: null as Record<string, unknown> | null,
+    /** The latest props of each field, by its `inputId`. */
+    fields: new Map<unknown, Record<string, unknown>>()
+}));
 vi.mock("./attribute_widgets/multi_value_input", () => ({
     default: (props: Record<string, unknown>) => {
         multiInput.current = props;
+        multiInput.fields.set(props.inputId, props);
         return null;
     },
     BOOLEAN_OPTIONS: [ "true", "false" ]
@@ -197,6 +202,7 @@ describe("PromotedAttributesContent", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         multiInput.current = null;
+        multiInput.fields.clear();
         relationInput.current = null;
         serverPutMock.mockResolvedValue({ attributeId: "newAttributeId" });
         // The text fields ask for the values other notes hold under the name, to suggest them.
@@ -267,6 +273,61 @@ describe("PromotedAttributesContent", () => {
             "cid"
         );
         expect(multiInput.current?.options).toEqual([ "Todo", "Done", "Blocked" ]);
+    });
+
+    it("creates an option of a select that holds one value, and picks it", async () => {
+        const note = buildNote({
+            title: "Task", "#label:status": "promoted,single,select,options=Todo;Done",
+            "#status": "Todo"
+        });
+        mount(note);
+        const input = container.querySelector<HTMLInputElement>(".label-select-combobox");
+        if (!input) throw new Error("The select has no field.");
+        await act(async () => {
+            input.focus();
+            input.value = "Blocked";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const entry = await vi.waitFor(() => {
+            const [ found, ...rest ] = document
+                .querySelectorAll<HTMLElement>(".form-autocomplete-item");
+            expect(found?.querySelector(".select-create-option")).toBeTruthy();
+            expect(rest).toEqual([]);
+            return found;
+        });
+        await act(async () => entry.click());
+        const written = () => serverPutMock.mock.calls
+            .map((call) => (call as unknown as [ string, { name: string, value: string } ])[1])
+            .map(({ name, value }) => [ name, value.includes("Blocked") ]);
+        await vi.waitFor(() =>
+            expect(written()).toEqual([ [ "label:status", true ], [ "status", true ] ]));
+    });
+
+    it("changes only the field that was edited, beside others of its kind", async () => {
+        const note = buildNote({
+            title: "Task",
+            "#label:tags": "promoted,multi,text", "#tags": "alpha",
+            "#label:status": "promoted,multi,select,options=Todo;Done", "#status": "Todo",
+            "#label:phase": "promoted,multi,select,options=First"
+        });
+        mount(note);
+        const fieldOf = (test: (props: Record<string, unknown>) => boolean) => {
+            const props = [ ...multiInput.fields.values() ].find(test);
+            if (!props) throw new Error("the field did not render");
+            return props;
+        };
+        const status = () => fieldOf(({ options }) => String(options).startsWith("Todo"));
+        const phase = () => fieldOf(({ options }) => String(options).startsWith("First"));
+        const tags = () => fieldOf(({ labelType }) => labelType === "text");
+
+        await act(async () => (
+            status().onCommit as (values: string[]) => Promise<void>)([ "Todo", "Done" ]));
+        await act(async () => (
+            phase().onCreateOption as (option: string) => Promise<void>)("Second"));
+        expect([ tags().values, status().values, phase().values ])
+            .toEqual([ [ "alpha" ], [ "Todo", "Done" ], [] ]);
+        expect([ tags().options, status().options, phase().options ])
+            .toEqual([ undefined, [ "Todo", "Done" ], [ "First", "Second" ] ]);
     });
 
     it("writes a multi relation's targets by name, as it writes a label's values", async () => {

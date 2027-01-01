@@ -169,14 +169,43 @@ export function formatWeekdayName(date: string) {
 
 /**
  * The short month and day of a day, `YYYY-MM-DD`, such as `Dec 28`, or with `withYear`
- * `Dec 28, 2027`.
+ * `Dec 28, 2027`. The time of `YYYY-MM-DDTHH:mm` follows, as in `Dec 28, 2027, 02:30 PM`, the
+ * format of the dates in the stored text of a reminder's card.
  */
 export function formatShortDate(date: string, withYear = false) {
-    const [ year, month, day ] = date.split("-").map(Number);
-    const variant = withYear ? "utc-short-date-year" : "utc-short-date";
+    const [ day, time ] = date.split("T");
+    const [ year, month, dayOfMonth ] = day.split("-").map(Number);
+    const [ hour, minute ] = (time ?? "00:00").split(":").map(Number);
+    const variant = `utc-short-date${withYear ? "-year" : ""}${time ? "-time" : ""}`;
     return getDateTimeFormatter(getFormattingLocale(), variant, {
-        month: "short", day: "numeric", year: withYear ? "numeric" : undefined, timeZone: "UTC"
-    }).format(Date.UTC(year, month - 1, day));
+        month: "short",
+        day: "numeric",
+        year: withYear ? "numeric" : undefined,
+        ...(time ? { hour: "2-digit", minute: "2-digit" } : {}),
+        timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, dayOfMonth, hour, minute));
+}
+
+/**
+ * A date with its short weekday, such as `Thu, Dec 3`, for `YYYY-MM-DD`, and with its time, such as
+ * `Thu, Dec 3, 9:00 AM`, for `YYYY-MM-DDTHH:mm`. The year shows when it is not the one of `today`,
+ * `YYYY-MM-DD`. It formats in UTC, as `formatDateText()` does.
+ */
+export function formatDateWithWeekday(date: string, today: string) {
+    const [ day, time ] = date.split("T");
+    const [ year, month, dayOfMonth ] = day.split("-").map(Number);
+    const [ hour, minute ] = (time ?? "00:00").split(":").map(Number);
+    const hasYear = !today.startsWith(day.slice(0, 5));
+    const locale = getFormattingLocale();
+    const variant = `utc-weekday-date${hasYear ? "-year" : ""}${time ? "-time" : ""}`;
+    return getDateTimeFormatter(locale, variant, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: hasYear ? "numeric" : undefined,
+        ...(time ? getTimeOptions(locale) : {}),
+        timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, dayOfMonth, hour, minute));
 }
 
 /** The name of a month, `YYYY-MM`, with its year, such as "December 2026". */

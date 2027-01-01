@@ -19,7 +19,7 @@ import { focusTimeColumns } from "../launch_bar/CalendarTime";
 import { type DateLimits, hasNoDay, isOutsideLimits } from "../launch_bar/CalendarViews";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
-import PickerButtons, { type PickerButton } from "./PickerButtons";
+import PickerButtons, { type PickerPreset } from "./PickerButtons";
 import SegmentedChoice, { type SegmentedChoiceOption } from "./SegmentedChoice";
 
 export interface DatePickerProps {
@@ -27,12 +27,16 @@ export interface DatePickerProps {
     value: string | undefined;
     /** Receives the date picked, as `YYYY-MM-DD`. */
     onChange(date: string): void;
-    /** Adds a Clear button, which calls this. */
+    /**
+     * Adds a _No date_ button before those of the days, which calls this. It is pressed while
+     * there is no `value`.
+     */
     onClear?(): void;
     /**
      * Whether a turn of the wheel moves to the month before or after, and in the months view to the
-     * year before or after. Off by default, so that the wheel scrolls the page that the picker is
-     * on. Turn it on where the picker is shown in a popup, such as a menu.
+     * year before or after, and scrolls the presets where they do not fit. Off by default, so that
+     * the wheel scrolls the page that the picker is on. Turn it on where the picker is shown in a
+     * popup, such as a menu.
      */
     enableScrollWheel?: boolean;
     /** Adds the columns of `Calendar` to pick a time. */
@@ -57,9 +61,9 @@ export interface DatePickerProps {
      * time part always has the columns. A pick of a day moves on to the time when it is required.
      */
     isTimeSeparate?: boolean;
-    /** Adds a Done button, which calls this. */
+    /** Adds a round Done button with a check mark, which calls this. */
     onDone?(): void;
-    /** Adds a Cancel button, which calls this. */
+    /** Adds a round Cancel button with an X, which calls this. */
     onCancel?(): void;
     /**
      * The first value that the picker offers, as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. The days, the
@@ -135,6 +139,8 @@ export default function DatePicker(props: DatePickerProps) {
     const [ view, setView ] = useShownValue<CalendarView>("days", resetKey);
     /** Counts the moves of the focus to a day, each focusing {@link focusDate} once rendered. */
     const [ dayFocusRequest, setDayFocusRequest ] = useState(0);
+    /** Counts the presses of _No date_, each of which resets the time columns. */
+    const [ clearCount, setClearCount ] = useState(0);
     const rootRef = useRef<HTMLDivElement>(null);
     const resetKeyRef = useRef(resetKey);
 
@@ -159,39 +165,37 @@ export default function DatePicker(props: DatePickerProps) {
         return () => window.removeEventListener("keydown", listener, true);
     }, []);
 
-    function getButtons() {
-        const rowButtons: PickerButton[] = [];
-        if (!hasNoDay(limits)) {
-            const presets = [
-                { key: "today", text: t("date_picker.today"), date: today },
-                { key: "tomorrow", text: t("date_picker.tomorrow"), date: today.add(1, "day") },
-                {
-                    key: "next-week", text: t("date_picker.next-week"),
-                    date: startOfNextWeek(today, firstDayOfWeek)
-                }
-            ];
-            for (const { key, text, date } of presets) {
-                rowButtons.push({
-                    key, text,
-                    title: formatDateText(date.format(DATE_FORMAT)),
-                    isPressed: !!activeDate?.isSame(date, "day"),
-                    isDisabled: isOutsideLimits(date, "day", limits),
-                    onClick: () => pickPreset(date)
-                });
-            }
-        }
+    /** _No date_ and the days near today, which are left out when the limits allow no day. */
+    function getPresets() {
+        const presets: PickerPreset[] = [];
         if (onClear) {
-            rowButtons.push({ key: "clear", text: t("date_picker.clear"), onClick: onClear });
-        }
-        if (onCancel) {
-            rowButtons.push({ key: "cancel", text: t("common.cancel"), onClick: onCancel });
-        }
-        if (onDone) {
-            rowButtons.push({
-                key: "done", text: t("date_picker.done"), isPrimary: true, onClick: onDone
+            presets.push({
+                key: "clear", text: t("date_picker.no_date"), isPressed: !activeDate,
+                onClick: () => {
+                    setClearCount((count) => count + 1);
+                    onClear();
+                }
             });
         }
-        return rowButtons;
+        if (hasNoDay(limits)) return presets;
+        const days = [
+            { key: "today", text: t("date_picker.today"), date: today },
+            { key: "tomorrow", text: t("date_picker.tomorrow"), date: today.add(1, "day") },
+            {
+                key: "next-week", text: t("date_picker.next-week"),
+                date: startOfNextWeek(today, firstDayOfWeek)
+            }
+        ];
+        for (const { key, text, date } of days) {
+            presets.push({
+                key, text,
+                title: formatDateText(date.format(DATE_FORMAT)),
+                isPressed: !!activeDate?.isSame(date, "day"),
+                isDisabled: isOutsideLimits(date, "day", limits),
+                onClick: () => pickPreset(date)
+            });
+        }
+        return presets;
     }
 
     /** The segments that switch between the calendar and the time columns. */
@@ -342,10 +346,12 @@ export default function DatePicker(props: DatePickerProps) {
                 isTimeRequired={isTimeRequired}
                 shownPart={isTimeSeparate ? part : undefined}
                 time={time}
+                timeKey={String(clearCount)}
                 onTimeChanged={onTimeChange}
             />
             <PickerButtons
-                className="date-picker-presets" buttons={getButtons()} onUp={focusPart}
+                className="date-picker-presets" presets={getPresets()} onCancel={onCancel}
+                onDone={onDone} onUp={focusPart} enableScrollWheel={enableScrollWheel}
             >
                 {hasNoDay(limits) && (
                     <span className="date-picker-no-date">

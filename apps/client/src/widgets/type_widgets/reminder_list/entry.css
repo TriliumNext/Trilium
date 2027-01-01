@@ -78,6 +78,7 @@
             --color: var(--muted-text-color);
         }
 
+        &.reminder-list-entry-class,
         &.reminder-list-entry-edge {
             padding-inline: 6px;
             font-size: 0.65em;

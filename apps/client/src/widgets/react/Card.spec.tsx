@@ -227,13 +227,6 @@ describe("OptionCardSection", () => {
             .not.toContain("tn-card-option-wide");
         expect(draw(<OptionCardSection label="Copies"><input type="number" /></OptionCardSection>))
             .not.toContain("tn-card-option-wide");
-        // A date or time field is typed into on desktop, and is a button on mobile.
-        const field = (className: string) => (
-            <OptionCardSection label="Start"><div className={className} /></OptionCardSection>
-        );
-        expect(draw(field("picker-input"))).toContain("tn-card-option-wide");
-        expect(draw(field("picker-input picker-input-mobile")))
-            .not.toContain("tn-card-option-wide");
         // A row that leads somewhere carries a chevron rather than a control, and keeps its place
         // at every width.
         expect(draw(<OptionCardSection label="Backup" href="#root/_hidden/_options" />))
@@ -286,6 +279,23 @@ describe("ExpandableCardSection", () => {
             expect(press("a")).toBe(false);
             expect(container.querySelector(".child")).not.toBeNull();
         });
+
+    it("is marked a level deeper inside another one, along with what it holds", () => {
+        const container = renderInto(
+            <Card>
+                <ExpandableCardSection label="Outer">
+                    <ExpandableCardSection label="Inner" className="inner">
+                        <CardSection className="child">nested</CardSection>
+                    </ExpandableCardSection>
+                </ExpandableCardSection>
+            </Card>
+        );
+        const levelOf = (selector: string) => container.querySelector(selector)
+            ?.getAttribute("style")?.match(/nesting-level: (\d)/)?.[1];
+        act(() => container.querySelector<HTMLElement>(".tn-card-expandable")?.click());
+        act(() => container.querySelector<HTMLElement>(".inner")?.click());
+        expect([ levelOf(".inner"), levelOf(".child") ]).toEqual([ "1", "2" ]);
+    });
 });
 
 describe("ChoiceCardSection", () => {

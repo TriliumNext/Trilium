@@ -91,6 +91,14 @@ describe("buildApp", () => {
         expect(compressible).toHaveBeenCalled();
     });
 
+    it("keeps markup in the app's page from redirecting its relative URLs", async () => {
+        const page = await supertest(app).get("/");
+        expect(page.headers["content-security-policy"]).toBe("base-uri 'self'");
+
+        const other = await supertest(app).get("/api/health-check");
+        expect(other.headers["content-security-policy"]).toBeUndefined();
+    });
+
     it("serves the development icon in a checkout", async () => {
         const icon = await supertest(app).get("/favicon.ico").buffer(true).parse(binaryParser);
         expect(icon.body).toEqual(fs.readFileSync(path.join(RESOURCE_DIR, "icon-dev.ico")));

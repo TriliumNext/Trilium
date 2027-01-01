@@ -258,3 +258,19 @@ jobs:
           make_latest: ${{ !contains(github.ref, 'rc') }}
           prerelease: ${{ contains(github.ref, 'rc') }}
           token: ${{ secrets.RELEASE_PAT }}
+
+  # Runs after the release is published, so a failure on FreeBSD does not hold it back.
+  release_freebsd:
+    name: Add FreeBSD server (${{ matrix.arch }})
+    needs:
+      - publish_release
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    uses: ./.github/workflows/freebsd-server.yml
+    with:
+      arch: ${{ matrix.arch }}
+      release-tag: ${{ github.ref_name }}
+    permissions:
+      contents: write

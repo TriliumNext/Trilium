@@ -6,6 +6,7 @@
  * and the client.
  */
 import type { NotificationAttentionLevel, NotificationCategory } from "./notifications.js";
+import type { ScriptTranslationFiles } from "./script_translations.js";
 
 /** The label that makes a note a script channel, as an owned label of the note. */
 export const NOTIFICATION_CHANNEL_LABEL = "notificationChannel";
@@ -309,6 +310,8 @@ export interface NotificationChannelBundle {
     html: string;
     noteId: string;
     allNoteIds: string[];
+    /** The translation files that the script names, by note ID and name. */
+    translations?: ScriptTranslationFiles;
 }
 
 /** `GET /api/notification-channels/:channelId/config-widget?revision=`. */

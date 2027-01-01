@@ -121,19 +121,6 @@ describe("EventDatesEditor", () => {
         expect(addTimeButton()).not.toBeNull();
     });
 
-    it("focuses the button of the start time on mobile once a time is added", () => {
-        window.glob.device = "mobile";
-        try {
-            mount(buildNote({ title: "Fair", "#startDate": "2026-06-05" }));
-            act(() => addTimeButton()?.click());
-            const buttons = container.querySelectorAll(".time-input .picker-input-button");
-            expect(buttons).toHaveLength(2);
-            expect(document.activeElement).toBe(buttons[0]);
-        } finally {
-            window.glob.device = "desktop";
-        }
-    });
-
     it("edits the hours as last entered while the earlier edit has not echoed back", () => {
         const note = buildNote({ title: "Meeting", "#startDate": "2026-06-05", "#startTime": "13:00", "#endTime": "14:30" });
         mount(note);
@@ -348,7 +335,6 @@ describe("EventDatesEditor", () => {
         let calendar = await openCalendar(dateInputs()[1]);
         expect(rangeMarks(calendar)).toEqual({ ...marks, picked: [ "2026-06-08" ] });
         expect(dayOf(calendar, "2026-06-04")?.getAttribute("aria-disabled")).toBe("true");
-        pressF4(dateInputs()[1]);
 
         // A new start moves the whole event, so the end limits nothing here.
         calendar = await openCalendar(dateInputs()[0]);
@@ -356,21 +342,13 @@ describe("EventDatesEditor", () => {
         expect(dayOf(calendar, "2026-06-09")?.hasAttribute("aria-disabled")).toBe(false);
     });
 
-    /** Opens the calendar of a date field with F4, and returns it once it has loaded. */
+    /** Focuses a date field, which opens its calendar, and returns it once it has loaded. */
     async function openCalendar(input: HTMLInputElement) {
         act(() => input.focus());
-        pressF4(input);
         return await vi.waitFor(() => {
             const calendar = document.querySelector<HTMLElement>(".picker-input-dialog[id]");
             expect(calendar).not.toBeNull();
             return calendar as HTMLElement;
-        });
-    }
-
-    function pressF4(input: HTMLInputElement) {
-        const press = new KeyboardEvent("keydown", { key: "F4", bubbles: true, cancelable: true });
-        act(() => {
-            input.dispatchEvent(press);
         });
     }
 });

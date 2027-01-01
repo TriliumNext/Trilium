@@ -32,6 +32,7 @@
 }
 
 .calendar-event-row {
+    container: calendar-event-row / inline-size;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -55,6 +56,23 @@
 
         .picker-input-button {
             padding-block: 0;
+        }
+
+        @container calendar-event-row (max-width: 25em) {
+            flex: 1 0 auto;
+
+            .picker-input-frame {
+                padding-inline-end: 0;
+            }
+
+            .picker-input-frame > input {
+                width: auto;
+                field-sizing: content;
+            }
+
+            .picker-input-button {
+                display: none;
+            }
         }
     }
 
@@ -97,5 +115,11 @@
         white-space: nowrap;
         font-size: 0.9em;
         color: var(--muted-text-color);
+
+        @container calendar-event-row (max-width: 25em) {
+            flex: 0 1 auto;
+            line-height: 1.2;
+            white-space: normal;
+        }
     }
 }

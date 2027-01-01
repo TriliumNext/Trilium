@@ -527,6 +527,13 @@ describe("internalRoute result handling", () => {
             return { ignored: true };
         }, apiResultHandler);
 
+        route("get", "/result-text", [], () => "<img src=x onerror=alert(1)>", apiResultHandler);
+
+        route("get", "/result-typed-text", [], (_req, res) => {
+            res.setHeader("Content-Type", "text/css");
+            return "a { color: red; }";
+        }, apiResultHandler);
+
         asyncRoute("get", "/result-late-failure", [], async (_req, res) => {
             res.status(202).send("partial");
             throw new Error("late failure");
@@ -565,6 +572,20 @@ describe("internalRoute result handling", () => {
 
         expect(res.text).toBe("partial");
         expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^get \/result-late-failure threw exception: 'late failure'/));
+    });
+});
+
+describe("internalRoute text results", () => {
+    it("sends a string as plain text, unless its handler set a type", async () => {
+        const app = express();
+        app.use(router);
+
+        const text = await request(app).get("/result-text").expect(200);
+        expect(text.headers["content-type"]).toBe("text/plain; charset=utf-8");
+        expect(text.text).toBe("<img src=x onerror=alert(1)>");
+
+        const typed = await request(app).get("/result-typed-text").expect(200);
+        expect(typed.headers["content-type"]).toBe("text/css; charset=utf-8");
     });
 });
 

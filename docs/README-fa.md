@@ -99,7 +99,9 @@ personal knowledge bases.
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [جابه‌جایی سریع و آسان بین
@@ -364,8 +366,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein) برای طراحی نماد برنامه.
 * [nriver](https://github.com/nriver) برای کارش روی بین‌المللی‌سازی.
 * [Thomas Frei](https://github.com/thfrei) برای کار اولیه‌اش روی بوم (Canvas).
-* [antoniotejada](https://github.com/nriver) برای ابزارک اولیهٔ برجسته‌سازی
-  نحوی.
 * [Tabler Icons](https://tabler.io/icons) برای نمادهای سینی سیستم.
 *   نمادهای برنامه در پنجرهٔ درون‌برد از این‌جاها هستند:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) برای

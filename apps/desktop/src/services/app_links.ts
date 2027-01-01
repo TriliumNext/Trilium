@@ -157,6 +157,6 @@ function getListeningWindow(): BrowserWindow | undefined {
 }
 
 /** Whether Squirrel.Windows installed this copy, which puts `Update.exe` above the app's directory. */
-function isSquirrelInstall() {
+export function isSquirrelInstall() {
     return fs.existsSync(path.resolve(path.dirname(process.execPath), "..", "Update.exe"));
 }

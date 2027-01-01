@@ -20,7 +20,8 @@ import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import { getDateTextFormat } from "./date_text";
 import {
-    formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
+    formatDateNumeric, formatDateText, formatDateTime, formatDateWithWeekday, formatDayName,
+    formatDuration,
     formatMonthName, formatShortDate, formatTimeText, formatWeekdayName, formatYearName,
     getDatePlaceholder, getDayPeriodNames, getMeasurementSystem, getTimePlaceholder,
     isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
@@ -271,11 +272,37 @@ describe("formatters", () => {
                 expect(formatWeekdayName("2011-12-30")).toBe("Fri");
                 expect(formatShortDate("2011-12-30")).toBe("Dec 30");
                 expect(formatShortDate("2011-12-30", true)).toBe("Dec 30, 2011");
+                expect(formatShortDate("2011-12-30T14:05").replaceAll(/\s/gu, " "))
+                    .toBe("Dec 30, 02:05 PM");
+                expect(formatShortDate("2011-12-30T14:05", true).replaceAll(/\s/gu, " "))
+                    .toBe("Dec 30, 2011, 02:05 PM");
 
                 options.set("formattingLocale", "de");
                 expect(formatWeekdayName("2011-12-30")).toBe("Fr");
                 expect(formatShortDate("2011-12-30")).toBe("30. Dez.");
+                expect(formatShortDate("2011-12-30T09:05", true)).toBe("30. Dez. 2011, 09:05");
             });
+        });
+
+        it("writes a date with its weekday, a time that it has and the year of another year, "
+            + "whatever the zone of the machine", () => {
+            const today = "2026-12-01";
+            const dates = [ "2026-12-03", "2026-12-03T09:00", "2027-01-04", "2027-01-04T21:30",
+                // Bucharest skips this hour.
+                "2026-03-29T03:30" ];
+            const write = (locale: string) => {
+                options.set("formattingLocale", locale);
+                return dates.map((date) =>
+                    formatDateWithWeekday(date, today).replaceAll(/\s/gu, " "));
+            };
+            for (const zone of [ "Europe/Bucharest", "Pacific/Honolulu", "UTC" ]) {
+                withTimeZone(zone, () => {
+                    expect(write("en"), zone).toEqual([ "Thu, Dec 3", "Thu, Dec 3, 9:00 AM",
+                        "Mon, Jan 4, 2027", "Mon, Jan 4, 2027, 9:30 PM", "Sun, Mar 29, 3:30 AM" ]);
+                    expect(write("de"), zone).toEqual([ "Do., 3. Dez.", "Do., 3. Dez., 09:00",
+                        "Mo., 4. Jan. 2027", "Mo., 4. Jan. 2027, 21:30", "So., 29. März, 03:30" ]);
+                });
+            }
         });
 
         it("names a month with its year, and a year, also in a zone behind UTC", () => {

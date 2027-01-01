@@ -46,10 +46,44 @@ describe("TimePicker", () => {
         expect(onTimeChange).toHaveBeenCalledExactlyOnceWith(undefined);
         expect(onOuterClick).not.toHaveBeenCalled();
     });
+
+    it("offers No time when told how to clear, pressed while the columns have no time", () => {
+        const handlers = {
+            onTimeChange: vi.fn(), onClear: vi.fn(), onCancel: vi.fn(), onDone: vi.fn()
+        };
+        renderPicker({ ...handlers, time: "14:30", isTimeRequired: false });
+        expect(buttonKeys()).toEqual([ "clear", "cancel", "done" ]);
+        expect(buttonKeys(".scrollable-label")).toEqual([ "clear" ]);
+        const noTime = host.querySelector<HTMLElement>("[data-picker-button='clear']");
+        expect(noTime?.textContent?.trim()).toBe("date_picker.no_time");
+        expect(noTime?.getAttribute("aria-pressed")).toBe("false");
+        act(() => noTime?.click());
+        expect(handlers.onClear).toHaveBeenCalledOnce();
+
+        renderPicker({ ...handlers, time: undefined, isTimeRequired: false });
+        expect(noTime?.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("shows Cancel and Done alone for a required time, and no row without a button", () => {
+        const onTimeChange = vi.fn();
+        renderPicker({ time: "14:30", onTimeChange, onCancel: vi.fn(), onDone: vi.fn() });
+        expect(buttonKeys()).toEqual([ "cancel", "done" ]);
+        expect(host.querySelector(".scrollable-label")).toBeNull();
+
+        renderPicker({ time: "14:30", onTimeChange });
+        expect(host.querySelector(".time-picker")).not.toBeNull();
+        expect(host.querySelector(".picker-buttons")).toBeNull();
+    });
 });
 
 function renderPicker(props: TimePickerProps) {
     act(() => render(<TimePicker {...props} />, host));
+}
+
+/** The keys of the buttons below the columns, or of those in `container`, in order. */
+function buttonKeys(container = ".picker-buttons") {
+    return [ ...host.querySelectorAll<HTMLElement>(`${container} button`) ]
+        .map((button) => button.dataset.pickerButton);
 }
 
 /** The values that the time columns show. */

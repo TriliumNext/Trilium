@@ -264,12 +264,18 @@ function getAudio() {
     return audio;
 }
 
-/** Calls `load()` in the first pointer or key event: Safari plays a sound only after one. */
+/**
+ * Calls `load()` in the first pointer or key event: Safari plays a sound only after one. `load()`
+ * stops a sound that plays, and such a sound needs no unlock.
+ */
 function unlockSoundOnFirstGesture() {
     const unlock = () => {
         document.removeEventListener("pointerdown", unlock, true);
         document.removeEventListener("keydown", unlock, true);
-        getAudio().load();
+        const sound = getAudio();
+        if (sound.paused) {
+            sound.load();
+        }
     };
     document.addEventListener("pointerdown", unlock, true);
     document.addEventListener("keydown", unlock, true);

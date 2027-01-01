@@ -92,6 +92,19 @@ describe("calculateHash", () => {
         expect(getNavigationTarget({ viewMode: "default", ancestorNoteId: "abcd" }))
             .toEqual({ viewMode: "default", ancestorNoteId: "abcd" });
     });
+
+    it("writes the period that the list of reminders opens at, which the parser and the tab keep",
+        () => {
+            const hash = calculateHash({
+                notePath: "_hidden/_reminderList", viewScope: { period: "2027-03" }
+            });
+            expect(hash).toBe("#_hidden/_reminderList?period=2027-03");
+            expect(parse(hash)).toMatchObject({
+                noteId: "_reminderList", viewScope: { viewMode: "default", period: "2027-03" }
+            });
+            expect(getNavigationTarget({ viewMode: "default", period: "2027-03" }))
+                .toEqual({ viewMode: "default", period: "2027-03" });
+        });
 });
 
 describe("calculateExtraWindowUrl", () => {
@@ -143,6 +156,11 @@ describe("parseNavigationStateFromUrl", () => {
         });
         expect(warn).toHaveBeenCalledOnce();
         warn.mockRestore();
+    });
+
+    it("drops a parameter with a malformed escape, and keeps the others", () => {
+        expect(parse("#root/abcd?bookmark=50%&page=4&%=x&block=%E0%A4").viewScope)
+            .toEqual({ viewMode: "default", page: "4" });
     });
 
     it("rejects a hash that is not a note path", () => {

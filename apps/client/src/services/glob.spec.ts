@@ -92,7 +92,7 @@ describe("setupGlobs", () => {
         window.$("body").append($a);
         $a.trigger("click");
 
-        expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 });
@@ -212,5 +212,22 @@ describe("unhandledrejection handler", () => {
         const msg = (ws as any).logError.mock.calls[0][0] as string;
         expect(msg).toContain("Editor crashed.");
         expect(msg).not.toContain("roots");
+    });
+});
+
+describe("external links", () => {
+    it("opens a web address without handing over the window, and no script address", () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        glob.setupGlobs();
+        for (const href of [ "javascript://example.com/%0Aalert(1)", "https://example.com/" ]) {
+            const link = $("<a class='external'>").attr("href", href).appendTo(document.body);
+            link.trigger("click");
+        }
+        expect(open).toHaveBeenCalled();
+        for (const call of open.mock.calls) {
+            expect(call).toEqual([ "https://example.com/", "_blank", "noopener,noreferrer" ]);
+        }
+        open.mockRestore();
+        $("body").off("click");
     });
 });

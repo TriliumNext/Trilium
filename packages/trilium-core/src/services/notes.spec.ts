@@ -1,4 +1,5 @@
 import { CANVAS_ATTACHMENT_MIME, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
+import i18next from "i18next";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -404,6 +405,40 @@ describe("notes service (real DB)", () => {
             getContext().init(() => instance.setLabel("template"));
             expect(untitled(instance.noteId).title).toBe("Child of Q4");
         });
+
+        it("titles a note from the default of a label, whatever the display language", () => {
+            const parent = createNote("root", {
+                attributes: [
+                    { type: "label", name: "greeting", value: "Hello" },
+                    { type: "label", name: "locale:ro:greeting", value: "Salut" },
+                    { type: "label", name: "titleTemplate",
+                        value: "${parentNote.getLabelValue('greeting')} 1" }
+                ]
+            }).note;
+            const language = i18next.language;
+            i18next.language = "ro";
+            const { note } = createNote(parent.noteId, { title: undefined });
+            i18next.language = language;
+
+            expect(note.title).toBe("Hello 1");
+        });
+
+        it("gives the translations of `child:` labels to a new child, and to its duplicate", () => {
+            const parent = createNote("root", {
+                attributes: [
+                    { type: "label", name: "child:greeting", value: "Hello" },
+                    { type: "label", name: "child:locale:ro:greeting", value: "Salut" }
+                ]
+            }).note;
+            const { note: child } = createNote(parent.noteId);
+            const { note: duplicate } = getContext().init(
+                () => noteService.duplicateSubtree(child.noteId, "root"));
+
+            for (const note of [ child, duplicate ]) {
+                expect(note.getOwnedLabel("greeting")?.value).toBe("Hello");
+                expect(note.getOwnedLabel("locale:ro:greeting")?.value).toBe("Salut");
+            }
+        });
     });
 
     describe("createNewNote logging", () => {
@@ -588,6 +623,23 @@ describe("notes service (real DB)", () => {
             // Then save content without the link; the relation should be marked deleted.
             getContext().init(() => saveLinks(source.note, "<p>no links anymore</p>"));
             expect(source.note.getRelations().some((r) => r.name === "internalLink" && !r.isDeleted)).toBe(false);
+        });
+
+        it("keeps the links of the template when a note made from it is saved", () => {
+            const [ shared, dropped ] = [ createNote("root").note, createNote("root").note ];
+            const linkTo = (noteId: string) => `<a class="reference-link" href="#root/${noteId}">x</a>`;
+            const template = createNote("root").note;
+            const { note } = createNote("root");
+            const getLinks = (from: BNote) => from.getOwnedRelations("internalLink").map(({ value }) => value);
+            getContext().init(() => {
+                saveLinks(template, linkTo(shared.noteId) + linkTo(dropped.noteId));
+                note.setRelation("template", template.noteId);
+                saveLinks(note, linkTo(shared.noteId));
+            });
+
+            expect(getLinks(template)).toEqual([ shared.noteId, dropped.noteId ]);
+            // The note has a link of its own, though it inherits the same one.
+            expect(getLinks(note)).toEqual([ shared.noteId ]);
         });
 
         it("is a no-op for note types it does not scan", () => {
@@ -1336,7 +1388,7 @@ describe("notes service edge cases (real DB)", () => {
         it("logs a link scan that fails after a content change", async () => {
             const { note } = createNote("root");
             const error = vi.spyOn(getLog(), "error");
-            vi.spyOn(note, "getRelations").mockImplementation(() => {
+            vi.spyOn(note, "getOwnedRelations").mockImplementation(() => {
                 throw new Error("relations unavailable");
             });
 

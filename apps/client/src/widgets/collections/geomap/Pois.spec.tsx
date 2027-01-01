@@ -245,6 +245,13 @@ describe("geo map Pois", () => {
 
         expect(picked).toHaveLength(1);
         expect(picked[0]).toMatchObject({ name: "Café Kranzler", icon: "bx bx-coffee" });
+
+        // Nothing to keep of a place without a name, nor of the bare map.
+        map.setUnderPointer({ poi: [ poiFeature({ amenity: "bench" }) ] });
+        await act(async () => { map.click(); });
+        map.setUnderPointer({});
+        await act(async () => { map.click(); });
+        expect(picked).toHaveLength(1);
     });
 
     it("leaves a click that landed on the map's own to the map's own", async () => {

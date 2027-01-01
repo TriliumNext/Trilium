@@ -10,8 +10,10 @@ import server from "../../../services/server.js";
 import toast from "../../../services/toast.js";
 import type { EditLinkOpts } from "../../dialogs/edit_link.js";
 import {
-    getPastedWikilinks, insertText, type OwnLinkTargetReader, registerOwnLinkTargets, replaceSelection,
-    resolveWikilinkChip, showEditLinkDialog, toWikilink, uploadImageAndInsert
+    getPastedWikilinks, insertText, insertWithMarker, type OwnLinkTargetReader,
+    registerOwnLinkTargets, replaceSelection, resolveWikilinkChip, showEditLinkDialog,
+    showIncludeNoteDialog, toWikilink,
+    uploadImageAndInsert
 } from "./editor_utils.js";
 
 // A minimal CodeMirror view stand-in: the helpers only read the cursor head and
@@ -104,6 +106,9 @@ describe("getPastedWikilinks", () => {
             { html: "", text: "https://example.com/#root/abc123" },
             { html: "", text: "trilium://notes/abc123 and more" },
             { html: "", text: "trilium://search/abc123" },
+            { html: "", text: "trilium://notes/root/abc123?%E0%A4%A=1" },
+            { html: `<a href="#">Top</a>`, text: "Top" },
+            { html: "", text: "https://[" },
             { html: "", text: "plain text" }
         ]) {
             expect(getPastedWikilinks(clipboard), JSON.stringify(clipboard)).toBeNull();
@@ -191,6 +196,25 @@ describe("showEditLinkDialog", () => {
         }));
     });
 
+    it("labels a web or note link with the selected text, else its title or address", async () => {
+        const insertedFor = async (
+            selected: string, ...link: [ string, string | null, boolean? ]
+        ) => {
+            const { opts, view } = open("See this page", selected);
+            await opts.addLink(...link);
+            const [ transaction ] = vi.mocked(view.dispatch).mock.calls[0] as unknown as [
+                { changes: { insert: string } }
+            ];
+            return transaction.changes.insert;
+        };
+        const url = "https://example.com";
+        expect(await insertedFor("this", url, "Title", true)).toBe(`[this](${url})`);
+        expect(await insertedFor("", url, "Title", true)).toBe(`[Title](${url})`);
+        expect(await insertedFor("", url, null, true)).toBe(`[${url}](${url})`);
+        expect(await insertedFor("this", "root/abc", "Title")).toBe("[this](#root/abc)");
+        expect(await insertedFor("", "root/abc", "Title")).toBe("[Title](#root/abc)");
+    });
+
     it("inserts nothing for a heading of the note whose pick was declined", async () => {
         const reader = {
             read: vi.fn(() => ({ headings: [], anchors: [ "top" ], getRange: () => null })),
@@ -205,6 +229,95 @@ describe("showEditLinkDialog", () => {
         expect(view.dispatch).not.toHaveBeenCalled();
         expect(view.focus).not.toHaveBeenCalled();
         expect(showErrorMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("showEditLinkDialog on a changed document", () => {
+    it("inserts nothing, and says that the listing changed", async () => {
+        const doc = {};
+        const view = {
+            state: {
+                doc, selection: { main: { from: 0, to: 0 } }, sliceDoc: () => ""
+            },
+            dispatch: vi.fn(),
+            focus: vi.fn()
+        };
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        showEditLinkDialog(view as unknown as VanillaCodeMirror);
+        const opts = triggerCommand.mock.lastCall?.[1] as EditLinkOpts;
+
+        view.state.doc = {};
+        await opts.addLink("root/abc", null);
+        expect(view.dispatch).not.toHaveBeenCalled();
+        expect(showErrorMock).toHaveBeenCalledOnce();
+
+        view.state.doc = doc;
+        await opts.addLink("root/abc", null);
+        expect(view.dispatch).toHaveBeenCalledOnce();
+        expect(showErrorMock).toHaveBeenCalledOnce();
+    });
+});
+
+describe("insertWithMarker", () => {
+    it("declines a link that touches the marker of its heading", () => {
+        const view = makeView();
+        const editorView = view as unknown as Parameters<typeof insertWithMarker>[0];
+        const marker = { from: 4, to: 4, insert: "^id" };
+        insertWithMarker(editorView, marker, { from: 2, to: 4, insert: "[[a]]" });
+        expect(view.dispatch).not.toHaveBeenCalled();
+        expect(showErrorMock).toHaveBeenCalledOnce();
+
+        insertWithMarker(editorView, undefined, { from: 2, to: 4, insert: "[[a]]" });
+        expect(view.dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            changes: { from: 2, to: 4, insert: "[[a]]" }, selection: { anchor: 7 }
+        }));
+    });
+});
+
+describe("showIncludeNoteDialog", () => {
+    interface EmbedApi {
+        addContentEmbed(noteId: string, boxSize?: string, options?: { hideTitle?: boolean }): void;
+        addImage(noteId: string): Promise<void>;
+    }
+
+    /** Opens the dialog, and returns the API it is given and the texts that the API inserts. */
+    function open() {
+        const inserted: string[] = [];
+        const focus = vi.fn();
+        const view = {
+            state: { selection: { main: { head: 0 } } },
+            dispatch: ({ changes }: { changes: { insert: string } }) =>
+                void inserted.push(changes.insert),
+            focus
+        } as unknown as VanillaCodeMirror;
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        showIncludeNoteDialog(view);
+        const { editorApi } = triggerCommand.mock.lastCall
+            ?.[1] as unknown as { editorApi: EmbedApi };
+        return { editorApi, inserted, focus };
+    }
+
+    it("inserts an embed with its box size, untitled on request", () => {
+        const { editorApi, inserted, focus } = open();
+        editorApi.addContentEmbed("abc");
+        editorApi.addContentEmbed("abc", "medium", { hideTitle: true });
+        expect(inserted).toEqual([
+            `<figure class="include-note" data-note-id="abc" data-box-size="full"></figure>\n`,
+            `<figure class="include-note" data-note-id="abc" data-box-size="medium"`
+                + ` data-hide-title="true"></figure>\n`
+        ]);
+        expect(focus).toHaveBeenCalledTimes(2);
+    });
+
+    it("inserts an image note as an image, and nothing for a missing note", async () => {
+        const { editorApi, inserted } = open();
+        const getNote = vi.spyOn(froca, "getNote")
+            .mockResolvedValueOnce({ title: "My cat?.png" } as FNote)
+            .mockResolvedValueOnce(null);
+        await editorApi.addImage("img1");
+        await editorApi.addImage("missing");
+        expect(inserted).toEqual([ "![My cat?.png](api/images/img1/My%20cat%3F.png)\n" ]);
+        getNote.mockRestore();
     });
 });
 

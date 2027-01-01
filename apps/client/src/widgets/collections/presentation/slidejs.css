@@ -201,6 +201,10 @@ footer.file-footer {
     }
 }
 
+html.reveal-print .reveal pre.code-preview > .code-preview-content {
+    max-height: none;
+}
+
 .reveal .slides section:is(.web-view-slide, .collection-slide, .edited-canvas-slide) {
     height: 100%;
 }

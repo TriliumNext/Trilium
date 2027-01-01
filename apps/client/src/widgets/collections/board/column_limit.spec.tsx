@@ -30,20 +30,22 @@ describe("Setting how much a column should hold", () => {
             setColumnLimit: vi.fn(async () => {})
         } as unknown as BoardApi;
 
+        const onClose = vi.fn();
         const element = document.createElement("div");
         container = element;
         document.body.appendChild(element);
         await act(async () => {
             render(
                 <ParentComponent.Provider value={new Component()}>
-                    <ColumnLimitDialog api={api} column="To Do" onClose={() => {}} />
+                    <ColumnLimitDialog api={api} column="To Do" onClose={onClose} />
                 </ParentComponent.Provider>,
                 element
             );
         });
 
         // The modal renders into the page rather than into the container it was given.
-        return { api, dialog: document.querySelector<HTMLElement>(".board-column-limit-dialog") };
+        const dialog = document.querySelector<HTMLElement>(".board-column-limit-dialog");
+        return { api, dialog, onClose };
     }
 
     /** One row per setting, the label naming the control beside it. */
@@ -77,5 +79,34 @@ describe("Setting how much a column should hold", () => {
 
         expect(dialog?.querySelector<HTMLInputElement>(".switch-toggle")?.checked).toBe(false);
         expect(dialog?.querySelector<HTMLInputElement>("input[type=number]")?.disabled).toBe(true);
+    });
+
+    it("saves the number typed, no less than one, or none once switched off", async () => {
+        const { api, dialog, onClose } = await open(3);
+        const count = dialog?.querySelector<HTMLInputElement>("input[type=number]");
+        const type = (value: string) => act(async () => {
+            if (count) count.value = value;
+            count?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const submit = () => act(async () => {
+            dialog?.querySelector("form")
+                ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        });
+
+        await type("8");
+        await submit();
+        expect(api.setColumnLimit).toHaveBeenLastCalledWith("To Do", 8);
+        expect(onClose).toHaveBeenCalledTimes(1);
+
+        for (const invalid of [ "0", "-4", "" ]) {
+            await type("8");
+            await type(invalid);
+            await submit();
+            expect(api.setColumnLimit).toHaveBeenLastCalledWith("To Do", 1);
+        }
+
+        await act(async () => dialog?.querySelector<HTMLInputElement>(".switch-toggle")?.click());
+        await submit();
+        expect(api.setColumnLimit).toHaveBeenLastCalledWith("To Do", undefined);
     });
 });

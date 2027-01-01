@@ -99,7 +99,9 @@ personal knowledge bases.
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Γρήγορη και εύκολη [πλοήγηση μεταξύ
@@ -374,8 +376,6 @@ development](https://github.com/TriliumNext/Trilium/tree/main/docs/Developer%20G
 * [nriver](https://github.com/nriver) για το έργο του σχετικά με τη
   διεθνοποίηση.
 * [Thomas Frei](https://github.com/thfrei) για το αρχικό έργο του στον Καμβά.
-* [antoniotejada](https://github.com/nriver) για το αρχικό widget επισήμανσης
-  σύνταξης.
 * [Tabler Icons](https://tabler.io/icons) για τα εικονίδια συστήματος.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for
