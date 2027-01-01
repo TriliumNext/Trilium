@@ -45,6 +45,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "changeKeys": [ { "root": { "generation": 1, "key": "…" } } ],
     "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
     "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
+    "dataVersion": 251,
     "minReaderVersion": "0.112.0",
     "signature": "…"
 }

@@ -81,7 +81,7 @@ A change is a group of register writes that must succeed or fail together. Creat
     segments: [ { registerKey, changeKey: index in changeKeys, chunks: [ chunkId, … ], nonce, ciphertext }, … ],
     checks: { scopeId → { log, state }, the hashes of the device at seen },
     recovers: { registerKey → { log, seq } }, only for writes that a restored relay lost,
-    minReaderVersion,
+    dataVersion, minReaderVersion,
     signature
 }
 ```
@@ -94,6 +94,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   `chunks` lists the chunks that the value of the segment needs, which only a `content` register has. The relay accepts the change only when all of them are stored.
 *   `recovers` names the position that a write had before the relay was restored from a backup, so that several devices can bring back the same write. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+*   `dataVersion` is the number of the last data migration that the device has run. A device with a newer one migrates the values that it receives. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
 *   `minReaderVersion` is the oldest version of Trilium that can apply the change. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
 *   `checks` lets the other devices compare the log and the data of this device with their own. See <a class="reference-link" href="Checks.md">Checks</a>.
 *   `signature` is made with the key of the device over the metadata, without `changeKeys`, and the hash of each segment with its `chunks`, so the relay and the other devices know who made the change.

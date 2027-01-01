@@ -5,6 +5,7 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **The database format pages while v2 is experimental.** The pages of the _Trilium database format_ must describe every change of the database in the same pull request. Either the experimental `sync2_` tables get a section marked as experimental, or they are documented only at the release.
 *   **The merge of text notes.** A three-way merge of the HTML of CKEditor, or of its model, decides whether "no lost edits" holds in practice for the most common note type.
+*   **Old migrations.** Whether the data migrations that exist today must follow the rules for Sync v2, or whether a document converts only when its data has the newest format.
 *   **Registers of attributes.** Whether the position of an attribute deserves a register of its own, or is part of its value.
 
 ## Tree
