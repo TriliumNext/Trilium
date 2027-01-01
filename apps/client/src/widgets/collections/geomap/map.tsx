@@ -12,7 +12,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "preact/hooks";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
 import { getMeasurementSystem } from "../../../utils/formatters";
-import { useElementSize, useSyncedRef } from "../../react/hooks/dom";
+import { useSyncedRef } from "../../react/hooks/dom";
 import { useTriliumOption } from "../../react/hooks/options";
 import NoItems from "../../react/NoItems";
 import { DEFAULT_RASTER_MAX_ZOOM, type MapLayer } from "./map_layer";
@@ -380,12 +380,6 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
             }
         };
     }, [ map, scale, formattingLocale ]);
-
-    // Adapt to container size changes.
-    const size = useElementSize(containerRef);
-    useEffect(() => {
-        map?.resize();
-    }, [ map, size?.width, size?.height ]);
 
     // The container stays in place either way: it is what the effect above is handed, so taking it
     // away would leave nothing to build the map in should the component be mounted again.
