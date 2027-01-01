@@ -6,10 +6,9 @@ In Sync v2, devices encrypt every change and blob before it leaves them, and ide
 | Key | One for each | Changes | Purpose |
 | --- | --- | --- | --- |
 | Name key | Document | Never | Names registers and entities for the relay |
-| Blob name key | Scope | Never | Names blobs for the relay |
-| Scope key | Scope | With each revocation | Encrypts the change keys and blob keys of the scope |
+| Scope key | Scope | With each revocation | Encrypts the change keys of the scope |
 | Change key | Note that a change writes | Never, as each change has new ones | Encrypts the values of the change |
-| Blob key | Blob | Never | Encrypts the content of the blob |
+| Chunk key | Chunk | Never | Encrypts one chunk of a blob |
 | Device keys | Device | Never | A signing pair (Ed25519) for changes and the challenge of the relay, and an encryption pair (X25519) to receive keys |
 
 There is no key for the whole document that opens everything. A key either names things or encrypts them, never both:
@@ -26,7 +25,7 @@ A note can be in several scopes, but the relay keeps only one head for each regi
 
 It opens nothing. Somebody who has it can only compute the name of an entity whose ID they already know. Note IDs are random, but those of built-in notes and options are not. A person who received one scope, or a revoked device, could therefore find out together with the relay when an option was changed, but not its value.
 
-Blobs have a name key for each scope, as the ID of a blob is made from its content. With one key for the whole document, a person who received one scope could find out together with the relay whether another scope contains a known file.
+It never names anything by its content. Otherwise, a person who received one scope could find out together with the relay whether another scope contains a known file. The chunks of blobs therefore have random IDs. See [Blobs](#blobs).
 
 ### Envelope encryption
 
@@ -54,19 +53,37 @@ Each write of a change is a segment of its own, encrypted with the change key an
 
 The title and the content of a protected note are encrypted with the key of protected notes, as today, and that ciphertext is the value of the segment. A protected title is therefore encrypted twice.
 
-The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the blob key before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
+The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the chunk key before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
 
 ### Blobs
 
-A blob is encrypted with a blob key of its own. Its ID on the relay is `HMAC(blobNameKey, local blobId)`, so the relay can't confirm that it holds a known file. Blobs with the same content share one ID inside a scope, but not across scopes.
+The relay stores a blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is the associated data, so a relay that returns another chunk makes the decryption fail.
 
-The relay keeps the ID apart from the stored file. For each ID, it has an entry with the file and the blob key, encrypted with the scope key. If a note is in two scopes, or moves to another one, the device only adds an entry for the same file. Nothing is uploaded again.
+The value of a `content` register tells a device which chunks to download, and how to open them:
 
-The local blob ID is already a hash of the content: `hashedBlobId()` of the content, and for a protected blob of `PROTECTED_BLOB_PREFIX` and the decrypted content. Taking it as the input:
+```
+{
+    blobId: the local blob ID,
+    chunks: [ { chunkId, chunkKey, size, hash }, … ]
+}
+```
 
-*   **Keeps the deduplication of protected blobs.** A hash of their ciphertext would differ at every save, because of its random IV.
-*   **Reveals nothing new.** The relay doesn't have the key of the HMAC, so it can't test a guess of the content. It only learns which blobs are identical, and those already share one ID.
-*   **Lets a converted v1 document match its blobs** by the IDs that its devices already hold. See <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
+This value is encrypted in its segment, like a title. Outside the encryption, the segment only lists the IDs of its chunks, so that the relay knows which chunks are still needed.
+
+*   **Nothing about a blob depends on a scope.** Who can open the `content` register can open the chunk. If a note moves to another scope, or a scope gets a new generation of its key, neither the chunks nor their IDs change.
+*   **The relay can't recognize a known file by its ID**, as the ID isn't made from the content. The local blob ID, which is a hash of the content, never leaves the encryption.
+*   **The same content is uploaded once.** A device keeps the value of each blob it knows. If a revision or a copy of a note has the same blob, its `content` names the same chunks. The relay then sees that the two share a chunk.
+*   **Two devices can upload the same content at the same time.** It is then stored twice, which wastes some space but is otherwise harmless. Two values with the same `blobId` count as equal, whatever chunks they name.
+
+An ID made from the content with a key, such as an HMAC, would also avoid the second copy. However, a key for the whole document lets a person who holds one scope test the others for a known file. A key for each scope gives a blob one ID in each scope, and a change couldn't sign them, as a later move adds one.
+
+#### Large blobs
+
+A blob of more than 4 MB is split into chunks of 4 MB. An interrupted upload continues with the next chunk. In a new version of the blob, a chunk with the same hash as in the old one is used again, so adding to the end of a large file uploads only the end. This can happen, for example, when a PDF with new annotations is saved.
+
+Chunks that start at boundaries chosen by the content would also be found again after an insertion in the middle. However, their sizes form a pattern by which the relay could recognize a known file. Images, videos and compressed documents wouldn't gain anything from them either.
+
+The chunks of a protected blob are never used again, as its ciphertext differs at each save.
 
 ## Pairing a device
 
@@ -100,7 +117,7 @@ The relay sends a challenge, and the device signs it with its key. The relay kno
 
 What stays as it is:
 
-*   **The names.** Register keys, handles, blob IDs, heads and the bases in every outbox stay valid.
+*   **The names.** Register keys, handles, chunk IDs, heads and the bases in every outbox stay valid.
 *   **The stored data.** Old changes and blobs aren't encrypted again. The revoked device was allowed to read them, and can have copies of them.
 *   **Changes that wait in an outbox.** A device encrypts the change keys when it sends a change. If a change arrives with an old generation, the relay rejects it for this reason. The device gets the new key, encrypts the change keys again, and sends the change again. This isn't a conflict.
 
@@ -112,7 +129,7 @@ A new generation names the one that it replaces and the last entry of the list o
 
 ### What a revoked device keeps
 
-It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name keys, which open nothing. See [The name key](#the-name-key).
+It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name key, which opens nothing. See [The name key](#the-name-key).
 
 ## Crypto in core
 
@@ -124,7 +141,7 @@ If every device of a document is lost, its data is lost with them, unless a reco
 
 ## What the relay still sees
 
-The time of each change, the padded size of each segment, how many registers it writes, how often each register is written, which registers belong to the same entity, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
+The time of each change, the padded size of each segment, the size of each chunk, which registers share a chunk, how many registers it writes, how often each register is written, which registers belong to the same entity, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
 
 ## A relay in bad faith
 

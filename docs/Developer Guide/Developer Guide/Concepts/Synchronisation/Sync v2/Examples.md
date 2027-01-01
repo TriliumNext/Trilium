@@ -329,7 +329,7 @@ The last row needs a rule of its own. The revision is new, so it writes no regis
 
 | Phone, accepted first | Desktop, second | Conflict | Result |
 | --- | --- | --- | --- |
-| Extracts the text of an image by OCR | Extracts the text of the same image | Edit conflict on `text` | The text of the phone stays. Nobody is told, as the desktop can extract it again. |
+| Extracts the text of an image by OCR | Extracts the text of the same image | Edit conflict on `extractedText` | The text of the phone stays. Nobody is told, as the desktop can extract it again. |
 
 ### Notifications
 

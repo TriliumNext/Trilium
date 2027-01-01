@@ -5,16 +5,17 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 
 | Entity | Registers |
 | --- | --- |
-| Note | `title`, `type` and `mime` together, `content` (a `blobId`), `protection`, `scopes` (the scopes that hold the note), `existence` |
+| Note | `title`, `type` and `mime` together, `content` (the blob and its chunks on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `existence` |
 | Branch | `position`, `prefix`, `existence`. The note and the parent identify the branch, so they never change. |
 | Attribute (label or relation) | `value`, `position`, `existence`. The type, the name and whether it is inheritable never change: a new one of these is a deletion and a creation. |
-| Attachment | `title`, `role` and `mime` together, `content`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `existence`. The owner, a note or a revision, never changes. |
+| Attachment | `title`, `role` and `mime` together, `content`, `extractedText`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `existence`. The owner, a note or a revision, never changes. |
 | Synced option | `value`. Device options never leave the device. |
 | ETAPI token | `name`, `tokenHash`, `existence` |
 | Revision | `description`, `title`, `content`, `protection`, `existence`. Only the description is edited. The title and the content change only when the note is protected or unprotected. |
-| Blob | `text`: the text extracted from the file, by OCR or from a document. The content itself is the blob, which never changes. |
 | Notification | One register for each generation, its marks and its private text, all written once, and the dismissed generation of each notification. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
 | Record of a notification channel | `content` |
+
+A blob has no registers, as it never changes. It belongs to the `content` registers that name it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 
 The list of recent notes isn't synchronized, as today.
 
@@ -45,13 +46,19 @@ The ID of a branch is made of its parent and its note, `<parentNoteId>_<noteId>`
 
 ### Protection
 
-The title and the content of a protected note are encrypted with the key of protected notes. A change of `protection` therefore also writes `title` and `content`, encrypted again, in the same change. Otherwise, another device could receive a title encrypted with one key and content with another.
+The title and the content of a protected note are encrypted with the key of protected notes. A change of `protection` therefore also writes `title`, `content` and `extractedText`, encrypted again, in the same change. Otherwise, another device could receive a title encrypted with one key and content with another.
 
-Protecting a note also protects its attachments and its revisions, so the change writes the `title` and the `content` of each of them too, and every new blob is uploaded before it. This is a large change, which needs progress in the interface.
+Protecting a note also protects its attachments and its revisions, so the change writes the same registers of each of them too, and every new blob is uploaded before it. This is a large change, which needs progress in the interface.
 
 ### Extracted text
 
-A blob is identified by its content and never changes. The text extracted from it, by OCR or from a document, is therefore the `text` register of the blob, not a column that changes later. In v1, `putBlobEntityChange()` records the blob again when its text is filled in. In Sync v2, the text synchronizes without an upload of the blob. It is encrypted with the key of protected notes when the blob is protected, like the content.
+The text extracted from a file, by OCR or from a document, is the `extractedText` register of the note or the attachment that holds the file. In v1, it belongs to the blob, and `putBlobEntityChange()` records the blob again when its text is filled in. In Sync v2, the text synchronizes without an upload of the file.
+
+*   **It isn't a register of the blob.** The name of such a register would be made from a hash of the content, and would reveal to somebody who holds the name key whether the document contains a known file. A register of the note also follows the note to its scopes.
+*   **The value holds the `blobId` of the file it was extracted from.** If the file was replaced in the meantime, a device ignores the text, and extracts it again.
+*   **The database stays as it is.** A device stores the text in `blobs.textRepresentation`, and writes the register of every note and attachment that has this blob.
+*   **A revision has no such register**, as search doesn't read the text of revisions.
+*   **It is encrypted with the key of protected notes** when the note is protected, like the content.
 
 ## Register keys
 
@@ -59,7 +66,7 @@ The key of a register is `HMAC(nameKey, "note:abc123/title")`. It is a name, not
 
 ## Changes
 
-A change is a group of register writes that must succeed or fail together. Creating a note, for example, writes the note, its branch, its attributes and its blob in one change.
+A change is a group of register writes that must succeed or fail together. Creating a note, for example, writes the note, its branch and its attributes in one change.
 
 ```
 {
@@ -68,10 +75,9 @@ A change is a group of register writes that must succeed or fail together. Creat
     seen: seq,
     writes: [ registerKey, … ],
     entityHandles: [ HMAC(nameKey, entityId), … ],
-    blobRefs: [ blobId, … ],
     scopes: [ scopeId, … ],
     changeKeys: [ { scopeId → { generation, change key encrypted with the scope key } }, … ],
-    segments: [ { registerKey, changeKey: index in changeKeys, nonce, ciphertext }, … ],
+    segments: [ { registerKey, changeKey: index in changeKeys, chunks: [ chunkId, … ], nonce, ciphertext }, … ],
     checks: { scopeId → { log, state }, the hashes of the device at seen },
     minReaderVersion,
     signature
@@ -82,10 +88,10 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   `segments` holds one encrypted value for each write. `changeKeys` holds the keys that open them: one for each note that the change writes, encrypted for each scope that holds the note. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
-*   `blobRefs` lists the blobs that the change needs. The relay accepts the change only when all of them are stored.
+*   `chunks` lists the chunks that the value of the segment needs, which only a `content` register has. The relay accepts the change only when all of them are stored.
 *   `minReaderVersion` is the oldest version of Trilium that can apply the change. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
 *   `checks` lets the other devices compare the log and the data of this device with their own. See <a class="reference-link" href="Checks.md">Checks</a>.
-*   `signature` is made with the key of the device over the metadata, without `changeKeys`, and the hash of each segment, so the relay and the other devices know who made the change.
+*   `signature` is made with the key of the device over the metadata, without `changeKeys`, and the hash of each segment with its `chunks`, so the relay and the other devices know who made the change.
 
 A register write always holds the whole new value, never a difference. The latest write of a register is therefore its current value, which makes <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a> possible without reading the content.
 
@@ -102,7 +108,7 @@ A change reads the `existence` of everything that must not be deleted for the ch
 
 A change that adds an entity to a note, such as a child, an attribute or an attachment, also reads the `scopes` of that note. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 
-A change that writes the title or the content of a note, a revision or an attachment, also a new one, reads the `protection` of the note. Otherwise, it could add readable text to a note that another device protected in the meantime.
+A change that writes the title, the content or the extracted text of a note, a revision or an attachment, also a new one, reads the `protection` of the note. Otherwise, it could add readable text to a note that another device protected in the meantime.
 
 A register that the change also writes isn't a read: a deletion writes the `existence` of the note, and a new note writes its own.
 
@@ -110,7 +116,7 @@ Reads protect an edit in both orders. If the deletion is accepted first, the edi
 
 ### Why one segment for each write
 
-With one ciphertext for the whole change, the relay couldn't drop an old value while another value of the same change is still current. A change that wrote a title and the content, followed by a change of the title only, would keep the old title on the relay until the content is written again. With segments, the relay drops the segment of the old title. The signature covers the hashes of the segments, so the rest of the change can still be verified.
+With one ciphertext for the whole change, the relay couldn't drop an old value while another value of the same change is still current. A change that wrote a title and the content, followed by a change of the title only, would keep the old title on the relay until the content is written again. With segments, the relay drops the segment of the old title. The same applies to chunks: if one list named the chunks of the whole change, a title that is still current would keep the chunks of an old content. The signature covers the hashes of the segments, so the rest of the change can still be verified.
 
 ## On a replica
 

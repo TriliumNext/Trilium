@@ -73,7 +73,7 @@ A difference has one of these causes:
 
 The table names the exact register, so there is no need to compare sectors, as in v1. Development builds and tests treat a difference as an error.
 
-Blobs that the device has downloaded are checked by their ID, which is a hash of the content. This needs the protected session for the blobs of protected notes.
+For `content`, only the blob ID is compared, as the rows of the entities don't hold the chunks on the relay. Blobs that the device has downloaded are checked by this ID, which is a hash of the content. This needs the protected session for the blobs of protected notes.
 
 ## When a check fails
 

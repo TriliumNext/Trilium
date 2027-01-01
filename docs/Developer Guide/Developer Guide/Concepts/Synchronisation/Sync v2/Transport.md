@@ -91,8 +91,8 @@ On the Cloudflare relay, the fallback costs more than the WebSocket, as every wa
 
 Blobs don't travel over the WebSocket.
 
-*   A device uploads a blob before the change that refers to it. The relay accepts the change only when all of its `blobRefs` are stored.
-*   Large files are split into chunks at boundaries that depend on the content, so that a new revision stores only the chunks that changed, and an interrupted upload continues.
+*   A device uploads a blob as one or more encrypted chunks, before the change that refers to them. The relay accepts the change only when all chunks of its segments are stored. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+*   The relay lets a device download a chunk if a current segment in one of its scopes names it. In the same way, a change can name a chunk only if its device uploaded it, or can download it. Otherwise, a person who holds one scope could keep the chunks of another one alive.
 *   A device downloads blobs when it needs them, or in the background for the subtrees it keeps offline, like the deferred blobs of v1.
 
 ### Why the blob comes first
@@ -101,8 +101,10 @@ An accepted change is sent to the other devices at once. If it could arrive befo
 
 Accepting a change only when its blobs are stored makes availability part of acceptance: the content of every accepted change can be downloaded.
 
-*   **Uploads can be retried.** A blob ID is computed from the content, so uploading a blob twice changes nothing, and an interrupted upload continues.
-*   **A blob without a change is harmless.** A device can upload a blob and then crash, or have its change rejected and merge into another blob. Nothing refers to that blob, and the relay deletes it after a grace period of 24 hours from its upload. Without the grace period, the relay could delete a blob just before the change that needs it arrives, the race that `requeueEntityChange()` describes in v1.
+*   **Uploads can be retried.** The device chooses the ID of a chunk once and keeps it in the outbox, together with the chunk key and the nonce. Uploading the chunk again sends the same bytes, and an interrupted upload continues with the next chunk.
+*   **A chunk without a change is harmless.** A device can upload a chunk and then crash, or have its change rejected and merge into another blob. No segment names that chunk, and the relay deletes it after a grace period of 24 hours. The period starts with the upload, or when the last segment that named the chunk was dropped. Without it, the relay could delete a chunk just before the change that needs it arrives, the race that `requeueEntityChange()` describes in v1.
+*   **A chunk can be gone when it is named again.** A device that was offline can save a revision of a content that another device replaced in the meantime, and whose chunks the relay deleted. The relay rejects the change and names the missing chunks. The device uploads its local copy of the blob as new chunks, and pushes the change again.
+*   **A download can come too late.** If a content was replaced before a device downloaded it, its chunks can be gone. The change that replaced it is then already on its way to the device, which downloads the new content instead.
 *   **Merges follow the same order.** A merged content is uploaded as a new blob before the merged change is pushed.
 
 Sending the content inside the change would avoid the order, but large files don't fit the size limit of a WebSocket message, and a Durable Object would hold them in memory. Sending the change first leads to the problem above.

@@ -5,7 +5,7 @@ The Cloudflare relay is a blind relay on Cloudflare Workers, Durable Objects and
 
 *   **Worker.** It checks the signature of a device, routes a document to its Durable Object, and creates the signed URLs for R2.
 *   **One Durable Object for each document.** It handles one request at a time, so accepting a whole change is atomic. Its SQLite database holds the tables below. WebSockets use the Hibernation API.
-*   **R2.** It holds blobs as `docs/<documentId>/<fileId>`, with a random file ID, with multipart uploads for large files, and the snapshots for new devices.
+*   **R2.** It holds blobs as `docs/<documentId>/<chunkId>`, with a random chunk ID and at most 4 MB for each chunk, and the snapshots for new devices.
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,8 @@ flowchart LR
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
 | `state` | `horizon`, the highest sequence number whose markers were collected |
 | `device_scopes` | `deviceId`, `scopeId`, `canWrite`, `cursor` |
-| `blobs` | `blobId`, `scopeId`, `fileId`, `generation`, `encryptedKey`, `refs` |
-| `files` | `fileId`, `size`. A file is deleted with the last blob ID that names it. |
+| `chunks` | `chunkId`, `size`, `deviceId` (the device that uploaded it), `unusedSince`, for the grace period of 24 hours |
+| `chunk_refs` | `chunkId`, `seq`, `registerKey`: the segments that name the chunk. A row is deleted with its segment. |
 
 ## Cost
 

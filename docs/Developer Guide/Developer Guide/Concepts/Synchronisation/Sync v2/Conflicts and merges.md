@@ -53,7 +53,7 @@ A change can have several conflicts at once. Two moves of the same note, for exa
 *   **Changes of different registers**, such as the title and the content of the same note. Both are accepted.
 *   **Two new notes under the same parent**, as each writes its own branch.
 *   **A change that is rejected with an earlier one.** A change that names a rejected change in its base is rejected too, but has no conflict of its own. See [Changes while offline](#changes-while-offline).
-*   **Other reasons for a rejection**, such as a missing blob, an invalid signature, a scope that the device can't write to, or a stale device. Nobody else changed anything, so there is nothing to resolve.
+*   **Other reasons for a rejection**, such as a missing chunk, an invalid signature, a scope that the device can't write to, or a stale device. Nobody else changed anything, so there is nothing to resolve.
 
 ## Resolving a conflict
 
@@ -100,11 +100,12 @@ Two devices wrote the same register. The resolution depends on the register:
 | An option with a single value | The same as for a label |
 | An option with a list, such as `languages` | A three-way merge by element: what each device added or removed is applied. |
 | Several options that belong together, such as those of the password | The change is dropped as a whole, and the user is told. |
-| `position`, `scheduledErasure` and the extracted `text` of a blob | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
+| `position` and `scheduledErasure` | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
+| `extractedText` | The text that belongs to the current `content` stays, or the accepted one if both do. Nobody is told. |
 
 ### Content
 
-Blobs are identified by a hash of their content, so a content write names the exact version it is based on. This makes three-way merges possible:
+The value of `content` holds the local blob ID, a hash of the content. If both devices wrote the same blob ID, the contents are equal, and nothing is left to push. Otherwise, the outbox names the blob that the edit is based on, which makes three-way merges possible:
 
 | Note type | Merge |
 | --- | --- |

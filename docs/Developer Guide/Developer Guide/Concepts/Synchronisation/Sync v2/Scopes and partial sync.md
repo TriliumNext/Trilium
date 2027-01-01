@@ -30,10 +30,9 @@ The relay, not the writer, decides which scopes a change reaches.
 
 ## Sharing with other people
 
-To share a scope with another person, a device encrypts three keys for each of their devices:
+To share a scope with another person, a device encrypts two keys for each of their devices:
 
 *   **The scope key**, which opens the changes and blobs of this scope, and of no other.
-*   **The blob name key** of the scope.
 *   **The name key** of the document, which opens nothing, but gives registers the same names for everybody.
 
 To end the sharing, the scope gets a new generation of its key, as for a revoked device. The other scopes aren't affected.
@@ -61,5 +60,5 @@ Becca already creates "skeleton" notes when a branch arrives before its note (se
 ## Moves between scopes
 
 *   A device can only move a note between scopes it holds.
-*   Moving a large subtree into a scope encrypts the change keys and the blob keys of its current values for the new scope, and adds the entities to the scope on the relay. No content is encrypted or uploaded again. If a change wrote several notes, only the keys of those that move are added. This is one large change, which needs progress in the interface.
+*   Moving a large subtree into a scope encrypts the change keys of its current values for the new scope, and adds the entities to the scope on the relay. No content is encrypted or uploaded again, as the keys of its chunks are inside the values. If a change wrote several notes, only the keys of those that move are added. This is one large change, which needs progress in the interface.
 *   A device can't see the whole tree, so it checks for cycles only across the notes and the context it holds. See <a class="reference-link" href="Open%20questions.md">Open questions</a>.

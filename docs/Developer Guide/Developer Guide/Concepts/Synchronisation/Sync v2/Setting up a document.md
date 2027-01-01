@@ -10,7 +10,7 @@ Only somebody allowed to create documents can create one on a relay, or anybody 
 
 The first device then:
 
-1.  Creates a random document ID, its own device keys, the name key of the document, and the scope key and the blob name key of the scope `root`. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+1.  Creates a random document ID, its own device keys, the name key of the document, and the scope key of the scope `root`. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 2.  Registers the document and its public keys on the relay, as the first entry of the list of devices.
 3.  Uploads the current state as the start of the log: the latest value of each register, encrypted as described in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. For a new, empty document, this is the hidden subtree and the synced options.
 4.  Uploads the blobs in the background.
@@ -66,7 +66,7 @@ A document that synchronizes with v1 converts once all its devices run a version
 
 1.  On one device, the user chooses to convert the document. This device is the first device: it creates the document on the relay and uploads its state, as above.
 2.  v1 stops for the document on that device.
-3.  Each other device pairs with the new document. It already holds the data, so it compares its local state with the snapshot instead of downloading it: a register whose value matches is kept and takes its head from the snapshot, and only the values of the others are downloaded. Blob IDs are computed from the content, so a device can compute them for its own blobs and skip the downloads of those it holds.
+3.  Each other device pairs with the new document. It already holds the data, so it compares its local state with the snapshot instead of downloading it: a register whose value matches is kept and takes its head from the snapshot, and only the values of the others are downloaded. The value of `content` holds the local blob ID, which is the same on every device, so a device skips the downloads of the blobs it holds.
 4.  Before it pairs, each device pushes its last v1 changes to the v1 sync server, so that the first device receives them before the conversion. A change made on a device after the conversion started and before it paired is kept in its outbox, and pushed after the pairing.
 
 A device that isn't updated stays on v1 and no longer receives changes from the others. It shows that the document was converted.
