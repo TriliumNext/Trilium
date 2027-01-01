@@ -61,6 +61,8 @@ A device that applied the erasure no longer has a head for these registers, so i
 
 A stale device downloads a new snapshot, as in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>, and replaces its data with it. It first sends the changes that it had already sent before, as a snapshot doesn't name its own changes: the relay still recognizes those that it accepted, because the cursor of the device never passed them. The other changes in its outbox are then merged against the snapshot, like changes after any rejection. An edit of an entity erased in the meantime becomes a revision marked as a conflict, or a question to restore the entity. Nothing is lost without the user knowing, and nothing erased comes back by itself.
 
+A relay that was restored from a backup holds entities again that were erased after it. The devices erase them again. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+
 ### On the devices
 
 A device deletes the rows of an erased entity, and keeps no tombstone. Stale writes are rejected by the relay, so a local database doesn't grow with deletions.

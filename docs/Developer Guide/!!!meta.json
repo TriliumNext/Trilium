@@ -3304,6 +3304,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "D7iKyMADhtgQ",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "iC7tFAHVvawR",
+                                                "D7iKyMADhtgQ"
+                                            ],
+                                            "title": "Backups and restores",
+                                            "notePosition": 120,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "backups",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-history",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Backups and restores.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "bscLyLDp66fa",
                                             "notePath": [
                                                 "jdjRLhLV3TtI",
@@ -3313,7 +3349,7 @@
                                                 "bscLyLDp66fa"
                                             ],
                                             "title": "Compatibility between versions",
-                                            "notePosition": 120,
+                                            "notePosition": 130,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3349,7 +3385,7 @@
                                                 "8aNhz2kbWKQl"
                                             ],
                                             "title": "Cloudflare relay",
-                                            "notePosition": 130,
+                                            "notePosition": 140,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3385,7 +3421,7 @@
                                                 "cLr3DpLqfgkD"
                                             ],
                                             "title": "Multiple users",
-                                            "notePosition": 140,
+                                            "notePosition": 150,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3421,7 +3457,7 @@
                                                 "OGMSXTBNHev8"
                                             ],
                                             "title": "Development plan",
-                                            "notePosition": 150,
+                                            "notePosition": 160,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -3457,7 +3493,7 @@
                                                 "ON6mdNmKGxWZ"
                                             ],
                                             "title": "Open questions",
-                                            "notePosition": 160,
+                                            "notePosition": 170,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",

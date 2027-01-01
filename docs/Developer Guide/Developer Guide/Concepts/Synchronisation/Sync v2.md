@@ -46,6 +46,7 @@ sequenceDiagram
 *   <a class="reference-link" href="Sync%20v2/Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>: devices that hold only some subtrees, and sharing with other people.
 *   <a class="reference-link" href="Sync%20v2/Compaction%20and%20erasure.md">Compaction and erasure</a>: how the log stays small, how a new device starts, and how erased data leaves the relay.
 *   <a class="reference-link" href="Sync%20v2/Checks.md">Checks</a>: how devices find a relay that forks its log, a bug or a damaged database.
+*   <a class="reference-link" href="Sync%20v2/Backups%20and%20restores.md">Backups and restores</a>: a relay or a device that goes back to an older state, and undoing changes on all devices.
 *   <a class="reference-link" href="Sync%20v2/Compatibility%20between%20versions.md">Compatibility between versions</a>: devices with different versions of Trilium.
 
 **Hosts and neighbors**
@@ -64,7 +65,10 @@ sequenceDiagram
 *   **Relay**: the service that orders, stores and forwards changes, and stores blobs.
 *   **Register**: one field of an entity that is a unit of conflict, such as the title of a note.
 *   **Change**: a group of register writes that the relay accepts or rejects as a whole.
-*   **Sequence number (`seq`)**: the position of an accepted change in the order of the relay.
+*   **Log**: the list of the accepted changes of a document, in the order in which its relay accepted them.
+*   **Log ID**: a random ID that tells a log from the one that a restored relay continues.
+*   **Sequence number (`seq`)**: the position of an accepted change in the log.
+*   **Cursor**: the position in the log up to which a device has applied the changes: a log ID and a sequence number.
 *   **Head**: the sequence number of the last accepted write of a register.
 *   **Last read**: the sequence number of the last accepted change that depends on a register without writing it.
 *   **Base**: what a change depends on: for each register it writes or reads, the last write that the device knew.

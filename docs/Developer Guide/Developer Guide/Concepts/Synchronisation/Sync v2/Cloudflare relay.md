@@ -19,6 +19,7 @@ flowchart LR
 
 | Table | Columns |
 | --- | --- |
+| `logs` | `logId`, `previousLogId`, `start` (the sequence number at which it follows the previous one), `createdAt`. The last one is the current log. |
 | `changes` | `seq`, `deviceId`, `clientChangeId`, `ciphertext`, `size`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again |
 | `change_keys` | `seq`, `index`, `scopeId`, `generation`, `encryptedKey`. A move to another scope adds rows. |
 | `writes` | `seq`, `registerKey` |
@@ -26,7 +27,7 @@ flowchart LR
 | `scope_log` | `scopeId`, `seq`, `logHash`, kept until all active devices have passed it |
 | `entity_scopes` | `entityHandle`, `scopeId` |
 | `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey`, and the previous generation encrypted with this one |
-| `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days) |
+| `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days), `connection` and `connectionSecret` (the number and the random value of the last connection), `confirmed`, `copiedFrom` (the device that it was restored or copied from) |
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
 | `state` | `horizon`, the highest sequence number whose markers were collected |
 | `device_scopes` | `deviceId`, `scopeId`, `canWrite`, `cursor` |

@@ -35,6 +35,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "type": "push",
     "deviceId": "D",
     "clientChangeId": "c_7Hq2vLm0",
+    "log": "L1",
     "base": { "a41f…": 118, "e02c…": 7 },
     "seen": 341,
     "writes": [ "a41f…" ],
@@ -80,7 +81,7 @@ This takes less than a second after the push.
 
 ### If the phone was offline
 
-When `P` connects again, it sends its cursor, for example 330. The relay sends the changes 331 to 342, and `P` applies them in order.
+When `P` connects again, it sends its cursor, for example `L1` and 330. The relay sends the changes 331 to 342, and `P` applies them in order.
 
 ### If the answer is lost
 

@@ -21,6 +21,7 @@ logHash(n) = hash( logHash(n - 1), seq, hash of the signed part of the change )
 ```
 
 *   **One chain for each scope**, as a device can only compute the hash of changes that it receives. A change in several scopes is added to the chain of each.
+*   **The ID of the log is part of it.** A new log, which starts when the relay is restored, adds its ID to each chain.
 *   **The sequence number is part of it**, so the relay can't number the changes differently for two devices.
 *   **The signed part holds the hash of each segment**, not the segments. Compaction can therefore drop old segments without changing the chain.
 *   **For its own changes**, which the stream only names, a device uses the hash of what it sent. It keeps this hash until the stream confirms the change.
@@ -59,7 +60,9 @@ A device that receives the change compares them with its own hashes at the same 
 *   **A device that only reads** compares the hashes of the others, but the others can't check it, as it sends no changes.
 *   **A device older than the 90 days**, or one that started later, has no hash for that sequence number, and skips the comparison.
 
-When a device connects, it also sends its cursor with its log hash. A relay that has another hash for this sequence number, or doesn't know the number, has lost a part of its log, for example because it was restored from a backup. See <a class="reference-link" href="Open%20questions.md">Open questions</a>.
+When a device connects, it also sends its cursor with its log hash. A relay that has another hash for this sequence number, or doesn't know the number, has lost a part of its log, for example because it was restored from a backup. It then starts a new log, and the device brings back what was lost. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+
+The stored hashes also show how far the device and the relay had the same log. The hashes after that point are deleted, as they belong to the part that was lost.
 
 ## The local check
 
@@ -79,7 +82,8 @@ For `content`, only the blob ID is compared, as the rows of the entities don't h
 
 | What differs | Meaning | What happens |
 | --- | --- | --- |
-| The log hash | The relay showed different logs, or lost a part of its log. | The device stops pushing and applying, and tells the user. Neither side can know which log is right. |
+| The log hash of another device, in the same log | The relay showed different logs. | The device stops pushing and applying, and tells the user. Neither device can know which log is right. |
+| The log hash of the relay, when a device connects | The relay lost a part of its log. | The relay starts a new log, and the device brings back what was lost. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>. |
 | The state hash, with the same log hash | One of the two devices applied something wrongly, or its snapshot wasn't complete. | Both devices run the local check, and compare the heads of their registers with those of the relay. |
 | The database and the table of registers | See [The local check](#the-local-check). | The device tells the user which notes are affected, and offers to keep the local version, which pushes it as a change, or to take the accepted one. |
 

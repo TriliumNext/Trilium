@@ -71,6 +71,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 ```
 {
     deviceId, clientChangeId,
+    log: the ID of the log that base and seen belong to,
     base: { registerKey → seq, or clientChangeId of an own change, it is based on },
     seen: seq,
     writes: [ registerKey, … ],
@@ -79,16 +80,19 @@ A change is a group of register writes that must succeed or fail together. Creat
     changeKeys: [ { scopeId → { generation, change key encrypted with the scope key } }, … ],
     segments: [ { registerKey, changeKey: index in changeKeys, chunks: [ chunkId, … ], nonce, ciphertext }, … ],
     checks: { scopeId → { log, state }, the hashes of the device at seen },
+    recovers: { registerKey → { log, seq } }, only for writes that a restored relay lost,
     minReaderVersion,
     signature
 }
 ```
 
+*   `log` is the ID of the log in which the numbers of `base` and `seen` were given. The relay refuses a change that names another log than its current one. The device then connects again, adapts the change, and sends it again. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below. If the device itself wrote the register in a change that isn't accepted yet, the entry names that change instead. See [Changes that wait in the outbox](#changes-that-wait-in-the-outbox) below.
 *   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   `segments` holds one encrypted value for each write. `changeKeys` holds the keys that open them: one for each note that the change writes, encrypted for each scope that holds the note. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   `chunks` lists the chunks that the value of the segment needs, which only a `content` register has. The relay accepts the change only when all of them are stored.
+*   `recovers` names the position that a write had before the relay was restored from a backup, so that several devices can bring back the same write. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `minReaderVersion` is the oldest version of Trilium that can apply the change. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
 *   `checks` lets the other devices compare the log and the data of this device with their own. See <a class="reference-link" href="Checks.md">Checks</a>.
 *   `signature` is made with the key of the device over the metadata, without `changeKeys`, and the hash of each segment with its `chunks`, so the relay and the other devices know who made the change.

@@ -10,6 +10,17 @@ The same relay protocol has several hosts:
 *   The <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, on Durable Objects and R2, the relay of many documents.
 *   A desktop app that is the relay for the devices of a local network.
 
+## The log
+
+Each document has one **log**, kept by its relay. Accepting a change adds it to the end of the log and gives it the next sequence number. Its position never changes afterwards.
+
+*   **All scopes share the log and its numbers.** A device receives only the changes of its scopes, so missing numbers are normal for it. The [log hash](Checks.md) is computed for each scope.
+*   **It isn't a full history.** Compaction drops values that were replaced, but the latest value of each register always stays. The log is therefore enough to build the current state. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
+*   **A replica doesn't keep the log.** It keeps its database, the head of each register, its cursor, its log hashes of the last 90 days, and an outbox with the changes that aren't accepted yet.
+*   **It has an ID**, which changes when the relay is restored from a backup. A number alone wouldn't tell whether it was given before or after the restore. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+
+A relay of many documents has a separate log for each of them.
+
 ## Trust modes
 
 A relay works in one of two modes. Both speak the same protocol.

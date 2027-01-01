@@ -6,7 +6,7 @@ Sync v2 keeps a WebSocket open between a device and its relay. The relay sends e
 *   The device pushes changes over the WebSocket, and gets an acceptance with the sequence number, or a rejection with the current heads.
 *   A push can hold several changes, and the device can send the next push before the answer to the last one. The relay handles them in order, and answers each change by itself. See _Changes while offline_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   The relay sends accepted changes in full, not only a notice. They are small and encrypted.
-*   A device that connects names its cursor, the last sequence number it applied, and receives the changes after it.
+*   A device that connects names its cursor, which is the ID of the log and the last sequence number it applied, and receives the changes after it.
 *   A device pushes a few seconds after the last local change, not at every keystroke.
 
 ### The cursor
@@ -28,6 +28,8 @@ The relay sends the stream in parts. Each part names its range, `from` and `to`,
 The range also moves the cursor of a device that holds only quiet scopes. Without it, this device would seem to be behind, and would stop the collection described in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
 The device tells the relay its cursor when it connects, together with its log hash (see <a class="reference-link" href="Checks.md">Checks</a>), and with each push. It sends no message only for its cursor, as the relay uses it just to clean up.
+
+If the cursor doesn't fit the log of the relay, the relay was restored from a backup. A device also shows the number of its last connection, by which the relay notices a device that was restored or copied. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 
 ### Retries
 

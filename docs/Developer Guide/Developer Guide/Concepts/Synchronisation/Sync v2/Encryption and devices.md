@@ -131,6 +131,8 @@ A new generation names the one that it replaces and the last entry of the list o
 
 It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name key, which opens nothing. See [The name key](#the-name-key).
 
+If the relay is restored from a backup made before the revocation, the device can connect again until another device brings the revocation back. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+
 ## Crypto in core
 
 Encryption goes through `getCrypto()`, so that core stays free of Node built-ins. WebCrypto must support AES-GCM, Ed25519 and X25519 on every target: Node, Electron, the worker of the standalone version and the WebViews of Android and iOS. A library loaded on demand covers a target that lacks one of them.
@@ -150,7 +152,8 @@ A relay can't read, forge or move values. It can still:
 *   Withhold or delay changes.
 *   Reject changes to slow a device down.
 *   Show different histories to different devices.
+*   Claim that it was restored from a backup, to drop recent changes. The devices bring them back, and tell the user each time.
 
-Devices detect the last one, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. An incomplete snapshot is found in the same way, by the state hash. See <a class="reference-link" href="Checks.md">Checks</a>.
+Devices detect different histories, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. An incomplete snapshot is found in the same way, by the state hash. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 A relay that keeps two devices apart completely, so that none of them ever receives a change of the other, can't be detected by this. To the user, it looks like a device that no longer synchronizes.
