@@ -227,3 +227,93 @@ _Groceries_ is under _Inbox_. The phone moves it to _Home_, and the desktop, off
 3.  The desktop applies 801, and finds that the branch it wanted to move was moved to _Home_.
 4.  It drops its move, so that the note isn't in two places, and shows: _"Groceries" was moved to "Home" on another device._ with _Move to "Shopping"_.
 5.  _Move to "Shopping"_ pushes a new move, from _Home_ to _Shopping_, based on 801.
+
+## Other entities
+
+The scenarios above are about notes and branches. The tables below show the same rules for the other entities. In each row, both devices start from the same state, the change of the phone is accepted first, and the desktop resolves the conflict. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a> for the types, and <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a> for the registers.
+
+### Labels
+
+The note _Groceries_ has the label `#status=todo`, unless the row says otherwise.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| `#status=doing` | `#status=done` | Edit conflict on `value` | _doing_ stays. The user is told that _done_ was dropped. |
+| `#status=doing` | Adds `#priority=high` | None | Both are kept. |
+| `#status=doing` | Moves `#status` to the top of the list | None, as `value` and `position` are two registers | Both are kept. |
+| `#status=doing` | Deletes `#status` | Dependency conflict | The edit wins: `#status=doing` stays, and the user is told. |
+| Deletes `#status` | `#status=done` | Dependency conflict | The label stays deleted. The user is told that _done_ was dropped. |
+| Makes `#status` inheritable, which deletes it and creates another label | `#status=done` | Dependency conflict, as the old label is deleted | As above. The new label keeps _todo_. |
+| Adds `#status=doing` to a note without the label | Adds `#status=done` | None for the relay, as the two labels have different IDs | If `#status` is defined with a single value, _doing_ stays and the user is told. Otherwise, the note has both. |
+| Adds `#archived` | Adds `#archived` | None for the relay | The desktop deletes its own, as both are the same. |
+
+### Relations
+
+The note _Groceries_ has the relation `~template` to the note _List_.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Sets `~template` to _Checklist_ | Sets `~template` to _Table_ | Edit conflict on `value` | _Checklist_ stays. The user is told that _Table_ was dropped. |
+| Deletes the note _Table_ | Sets `~template` to _Table_ | Dependency conflict, as the relation reads the `existence` of its target | The relation stays on _List_, and the user is told. |
+| Sets `~template` to _Table_ | Deletes the note _Table_ | Dependency conflict | The desktop pushes the deletion again, and deletes the relation with it. Nobody is asked. |
+
+### Attachments
+
+The note _Groceries_ has the attachment _receipt.png_.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Renames it to _market.png_ | Replaces the image | None, as `title` and `content` are two registers | Both are kept. |
+| Replaces the image | Replaces the image with another one | Edit conflict on `content`, which can't be merged | The image of the phone stays. That of the desktop becomes a new attachment, and the user is told. |
+| Removes the image from the text, so that the attachment is scheduled for erasure | Adds the image to the text again elsewhere, so that it isn't scheduled any more | Edit conflict on the `content` of the note, and on `scheduledErasure` of the attachment | The desktop merges the text, and then sets `scheduledErasure` by whether the merged text still uses the image. Nobody is told. |
+
+### Options
+
+Only synchronized options are shown. An option of the device, such as the theme, never leaves it.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Sets the language of the interface to German | Sets it to French | Edit conflict on `value` of `locale` | German stays. The user is told that French was dropped. |
+| Adds Romanian to the content languages | Adds Italian | Edit conflict on `value` of `languages`, a list | The lists are merged, with both languages. |
+| Changes the password | Changes the password to another one | Edit conflict on four options | The password of the phone stays. The desktop drops its whole change, and tells the user that the password set on the other device is the valid one. |
+
+A new password writes two salts, a hash and the encrypted data key, in one transaction. They are one change, so they can't mix: a hash of one password with the salt of the other would lock the user out.
+
+### ETAPI tokens
+
+The token _Home Assistant_ was created on the desktop.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Creates the token _Backup script_ | Creates the token _Calendar_ | None | Both are kept. |
+| Renames it to _HA_ | Renames it to _Smart home_ | Edit conflict on `name` | _HA_ stays, and the user is told. Both names work with the same token. |
+| Renames it to _HA_ | Deletes it | Dependency conflict | The token is deleted. Here, the edit doesn't win: somebody who deletes a token wants to revoke access. |
+| Deletes it | Renames it | Dependency conflict | The token stays deleted, and nobody is asked. |
+
+### Revisions
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Saves a revision of _Groceries_ | Saves another revision | None, as each has its own ID | Both are kept. |
+| Describes a revision as _Before the party_ | Describes it as _Full list_ | Edit conflict on `description` | _Before the party_ stays, and the user is told. |
+| Protects the note, which encrypts its revisions | Saves a revision, which isn't encrypted | See below | The desktop encrypts its revision, and pushes it again. |
+
+The last row needs a rule of its own. The revision is new, so it writes no register that the phone wrote, and the relay would accept it, readable in a protected note. A new revision therefore also reads the `protection` of its note, which makes this a dependency conflict. An edit of the title or the content of the note reads it too.
+
+### Extracted text
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Extracts the text of an image by OCR | Extracts the text of the same image | Edit conflict on `text` | The text of the phone stays. Nobody is told, as the desktop can extract it again. |
+
+### Notifications
+
+Both devices show a reminder for _Groceries_ at 18:00. The ID of a notification is made of its name and its time, so both create the same one.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Raises the reminder of 18:00 | Raises it too | Edit conflict, with the same value on both sides | Nothing is left to push. There is one notification. |
+| Marks it as read | Marks it as read | Edit conflict, with the same value on both sides | Nothing is left to push. |
+| Dismisses it | Marks it as read | Dependency conflict | The notification stays dismissed, and nobody is told. |
+| Marks it as read | Dismisses it | Dependency conflict | The desktop pushes the dismissal again. A dismissal always wins. |
+| Dismisses the one of 18:00 | Raises the next one, of 19:00 | None, as it is a new generation | The new notification is shown. |

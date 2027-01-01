@@ -96,7 +96,11 @@ Two devices wrote the same register. The resolution depends on the register:
 | --- | --- |
 | `title` | A three-way merge by characters if the two edits don't overlap, such as a typo fixed at the end and a prefix added at the start. Otherwise, the accepted title stays, the other one becomes a revision marked as a conflict, and the user is told. |
 | `content` | By note type, in the next table |
-| Other simple values, such as a label value | The accepted value stays. The device can tell the user. |
+| The value of a label or a relation, and the other names, prefixes and descriptions | The accepted value stays, and the user is told which value was dropped. |
+| An option with a single value | The same as for a label |
+| An option with a list, such as `languages` | A three-way merge by element: what each device added or removed is applied. |
+| Several options that belong together, such as those of the password | The change is dropped as a whole, and the user is told. |
+| `position`, `scheduledErasure` and the extracted `text` of a blob | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
 
 ### Content
 
@@ -111,6 +115,18 @@ Blobs are identified by a hash of their content, so a content write names the ex
 
 If a merge isn't possible, nothing is lost. The accepted version stays in the note, the other one becomes a revision marked as a conflict, and the user gets a notification to compare them.
 
+### Attributes with the same name
+
+An edit conflict needs the same register, and the register of a label or a relation is named by its attribute ID, which is random. If two devices each add `#status` to a note, they create two attributes, and the relay accepts both. A note can have several labels with the same name on purpose, so this isn't always wrong, and an ID made of the note and the name isn't possible.
+
+The device whose attribute was accepted second compares it with those that the note already has:
+
+*   **The same type, name, value and inheritance.** It deletes its own, without asking.
+*   **An attribute that takes a single value.** It treats the two as an edit conflict: the accepted attribute stays, its own is deleted, and the user is told which value was dropped. An attribute takes a single value if a promoted attribute defines it so, or if it is a built-in one of this kind, such as `#viewType`. `builtin_attributes.ts` doesn't say yet which ones these are, and must be extended.
+*   **Anything else.** Both are kept.
+
+Only this device cleans up, so two devices can't delete each other's attribute.
+
 ### Protected notes
 
 A protected note can only be merged while the protected session is open. A device edits a protected note only in that session, but the session can end between the edit and the rejection. The change then stays in the outbox, marked as needing a merge, until the session opens again. Later changes to the same registers wait with it, and the others are pushed. A private note needs the key of its scope in the same way.
@@ -124,6 +140,13 @@ One change writes a register that the other one reads. In practice, this registe
 | The deletion of a note | An edit of the note, a move of it, or something new in it, such as a child, an attribute or an attachment | The device asks the user whether to restore the note or discard the change. |
 | An edit of a note, a move of it, or something new in it | The deletion of the note | The edit wins. The device drops the deletion and tells the user, who can delete the note again. |
 | A change that the user wouldn't miss, such as a new position | The deletion of the note | The device pushes the deletion again, without asking. |
+| The deletion of a note | A new relation to the note | The device drops the relation and tells the user. A link in the text stays, and is shown as broken. |
+| A new relation to a note | The deletion of the note | The device deletes the relation too, and pushes the deletion again, without asking. |
+| The deletion of an attribute or an attachment | A new value or a new title of it | The device drops the edit and tells the user. |
+| The deletion of an attachment | New content of it | The device asks the user, as for a note. |
+| The protection of a note | Its title or content, or a new revision or attachment | The device encrypts its values with the key of protected notes, and pushes the change again, without asking. This needs the protected session. |
+| A new value of an attribute, or a new title or content of an attachment | The deletion of it | The edit wins, and the user is told. |
+| The deletion of an ETAPI token, or a new name of it | The other of the two | The deletion wins, as it revokes access. |
 | A new scope for a note | Something new in the note | The device adds the scope to its change, and pushes it again, without asking. |
 
 In both orders, the edit isn't lost without the user knowing.

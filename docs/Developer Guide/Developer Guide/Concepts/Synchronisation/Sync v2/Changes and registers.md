@@ -7,11 +7,16 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 | --- | --- |
 | Note | `title`, `type` and `mime` together, `content` (a `blobId`), `protection`, `scopes` (the scopes that hold the note), `existence` |
 | Branch | `position`, `prefix`, `existence`. The note and the parent identify the branch, so they never change. |
-| Attribute | `value`, `position`, `existence`. A new name is a deletion and a creation. |
-| Attachment | Like a note |
+| Attribute (label or relation) | `value`, `position`, `existence`. The type, the name and whether it is inheritable never change: a new one of these is a deletion and a creation. |
+| Attachment | `title`, `role` and `mime` together, `content`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `existence`. The owner, a note or a revision, never changes. |
 | Synced option | `value`. Device options never leave the device. |
-| Revision | None. Revisions are only added, so they never conflict. |
+| ETAPI token | `name`, `tokenHash`, `existence` |
+| Revision | `description`, `title`, `content`, `protection`, `existence`. Only the description is edited. The title and the content change only when the note is protected or unprotected. |
 | Blob | `text`: the text extracted from the file, by OCR or from a document. The content itself is the blob, which never changes. |
+| Notification | One register for each generation, its marks and its private text, all written once, and the dismissed generation of each notification. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
+| Record of a notification channel | `content` |
+
+The list of recent notes isn't synchronized, as today.
 
 A new title on one device and new content on another are then two writes to different registers, and don't conflict.
 
@@ -42,7 +47,7 @@ The ID of a branch is made of its parent and its note, `<parentNoteId>_<noteId>`
 
 The title and the content of a protected note are encrypted with the key of protected notes. A change of `protection` therefore also writes `title` and `content`, encrypted again, in the same change. Otherwise, another device could receive a title encrypted with one key and content with another.
 
-Protecting a note also protects its attachments, so the change writes the `content` of each attachment too, and every new blob is uploaded before it. This is a large change, which needs progress in the interface.
+Protecting a note also protects its attachments and its revisions, so the change writes the `title` and the `content` of each of them too, and every new blob is uploaded before it. This is a large change, which needs progress in the interface.
 
 ### Extracted text
 
@@ -90,9 +95,12 @@ A change reads the `existence` of everything that must not be deleted for the ch
 | --- | --- |
 | Any register of an entity | That entity |
 | An attribute, an attachment or a revision | The note it belongs to |
+| A new relation, or a new target of a relation | The target note as well, if the device holds it |
 | A branch: a new note, a clone, a move or a new position | The note and its parent. For a move, the new parent. |
 
 A change that adds an entity to a note, such as a child, an attribute or an attachment, also reads the `scopes` of that note. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+
+A change that writes the title or the content of a note, a revision or an attachment, also a new one, reads the `protection` of the note. Otherwise, it could add readable text to a note that another device protected in the meantime.
 
 A register that the change also writes isn't a read: a deletion writes the `existence` of the note, and a new note writes its own.
 
