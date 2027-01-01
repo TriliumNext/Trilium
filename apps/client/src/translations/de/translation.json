@@ -3245,5 +3245,10 @@
     "choose_file": "Samsung-Notes-Dateien (.sdocx)",
     "import": "Importieren",
     "description": "Aus .sdocx Dateien"
+  },
+  "doc_notes": {
+    "hidden": "<p>Ein versteckter Baum dient dazu, verschiedene Daten auf Anwendungsebene zu erfassen, die dem Benutzer meist verborgen bleiben.</p><p>Vergewissern Sie sich, dass Sie wissen, was Sie tun. Falsche Änderungen in diesem Teilbaum können möglicherweise zum Absturz der Anwendung führen.</p>",
+    "launchbar_command_launcher": "<p>Die Tastenkombination für diese Launcher-Aktion kann unter „Optionen“ -&gt; „Tastenkombinationen“ konfiguriert werden.</p>",
+    "launchbar_history_navigation": "<p>\"Zurück\" und \"Vorwärts\" Schaltflächen erlauben es Ihnen in der Navigations-Historie zu navigieren.</p><p>Diese sind ausschließlich in der Desktop-Version verfügbar und werden in der Server-Version ignoriert, da dort die nativen Tastenkürzel des Browsers verwendet werden.</p>"
   }
 }
