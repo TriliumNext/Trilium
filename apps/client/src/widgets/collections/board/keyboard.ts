@@ -63,6 +63,8 @@ interface PendingFocus {
      * scrolling back to it.
      */
     seenInColumn?: string;
+    /** The column and index the card was last scrolled to, as `column:index`. */
+    revealedAt?: string;
 }
 
 export interface BoardKeyboardOptions {
@@ -156,9 +158,16 @@ export function useBoardKeyboard({
         const place = placeOf(byColumn, noteId);
 
         if (element) {
+            const spot = place && `${place.column}:${place.index}`;
+            // A redraw that leaves the card where it was scrolled to keeps the user's own scroll.
+            if (spot && pending.revealedAt === spot) {
+                element.focus({ preventScroll: true });
+                return;
+            }
             if (place) {
                 pending.seenInColumn = place.column;
             }
+            pending.revealedAt = spot;
             reveal(element);
             return;
         }
@@ -184,6 +193,7 @@ export function useBoardKeyboard({
             asked.current = null;
             if (pendingFocus.current === pending && document.activeElement === document.body) {
                 pending.seenInColumn = place.column;
+                pending.revealedAt = `${place.column}:${place.index}`;
                 reveal(card);
             }
         });

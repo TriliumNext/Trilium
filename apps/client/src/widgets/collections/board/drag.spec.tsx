@@ -269,6 +269,45 @@ describe("Board drag and drop", () => {
             ?.getAttribute("data-note-id")).toBe(cards[1].noteId);
     });
 
+    /** The board drawn again where the dropped card stands leaves the column where the user put it. */
+    it("scrolls to a dropped card once, not again when its reveal ends", async () => {
+        const revealed: Element[] = [];
+        const original = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (this: Element) {
+            revealed.push(this);
+        } as typeof original;
+
+        try {
+            const { columns } = await renderBoard({
+                statuses: [ "To Do", "To Do", "Doing" ], columns: [ { orderBy: "title" }, {} ]
+            });
+            const card = columns[1].querySelector<HTMLElement>(".board-note");
+            if (!card) throw new Error("expected a card to drag");
+            await act(async () => { await settle(); });
+
+            await pointer(card, "pointerdown", 250, 50);
+            await pointer(columns[0], "pointermove", 50, 120);
+            await pointer(columns[0], "pointerup", 50, 120);
+            await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+
+            const appearing = columns[0].querySelector<HTMLElement>(".board-note.appearing");
+            expect(appearing?.textContent).toContain("Third");
+            const scrolledTo = () => revealed.filter((element) => element === appearing).length;
+            expect(scrolledTo()).toBe(1);
+
+            await act(async () => {
+                const event = new Event("animationend", { bubbles: true });
+                Object.defineProperty(event, "animationName", { value: "board-item-appear" });
+                appearing?.dispatchEvent(event);
+                await new Promise((resolve) => setTimeout(resolve, 300));
+            });
+            expect(columns[0].querySelector(".board-note.appearing")).toBeNull();
+            expect(scrolledTo()).toBe(1);
+        } finally {
+            Element.prototype.scrollIntoView = original;
+        }
+    });
+
     /**
      * A card dropped into a long sorted column reveals once and then leaves scrolling to the
      * user; scrolling past the card and returning does not snap back or replay the reveal.
