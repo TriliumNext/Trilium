@@ -7,10 +7,15 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef } f
 
 import appContext from "../../components/app_context";
 import type Component from "../../components/component";
+import { isDesktop } from "../../services/utils";
 import type NoteSplitPane from "../note_wrapper";
 import type { NoteSplitPart } from "../note_wrapper";
 import { ParentComponent } from "../react/react_utils";
+import ResizeGutter from "../react/ResizeGutter";
 import SplitNoteContainer from "./split_note_container";
+
+/** The smallest width, in pixels, that a drag of a gutter leaves to a pane. */
+const MIN_SPLIT_WIDTH = 150;
 
 /**
  * Renders the panes of a {@link SplitNoteContainer}, which receives the events and decides which
@@ -43,13 +48,52 @@ export default function NoteSplitPanes({ createParts, containerId, containerClas
                 className={clsx("split-note-container-widget component", visibleViews.length > 1 && "multiple-splits")}
             >
                 <CaretStop />
-                {views.map(({ pane, className, isShown }) => (
+                {views.flatMap(({ pane, className, isShown }) => [
+                    isShown && pane !== visibleViews[0].pane && isDesktop() && (
+                        <ResizeGutter
+                            key={`gutter-${pane.componentId}`}
+                            orientation="horizontal"
+                            getPane={getPaneBefore}
+                            onResize={resizeSplits}
+                        />
+                    ),
                     <NoteSplit key={pane.componentId} pane={pane} className={className} isShown={isShown} />
-                ))}
+                ])}
                 <CaretStop />
             </div>
         </div>
     );
+}
+
+function getVisiblePanes(gutter: HTMLElement) {
+    return [ ...gutter.parentElement?.querySelectorAll<HTMLElement>(":scope > .note-split.visible") ?? [] ];
+}
+
+function getPaneBefore(gutter: HTMLElement) {
+    const panes = getVisiblePanes(gutter);
+    return panes.at(panes.findIndex((pane) => pane === gutter.nextElementSibling) - 1);
+}
+
+/**
+ * Gives the pane before `gutter` a new width, at the expense of the pane after it. Each pane keeps
+ * its width as a weight, where `1` is the average of the tab: the panes share any other window width
+ * in the same proportions, and a pane opened later gets an average share.
+ */
+function resizeSplits(width: number, gutter: HTMLElement) {
+    const panes = getVisiblePanes(gutter);
+    const after = panes.findIndex((pane) => pane === gutter.nextElementSibling);
+    if (after < 1) return;
+
+    const widths = panes.map((pane) => pane.getBoundingClientRect().width);
+    const pairWidth = widths[after - 1] + widths[after];
+    const minWidth = Math.min(MIN_SPLIT_WIDTH, pairWidth / 2);
+    widths[after - 1] = Math.min(Math.max(width, minWidth), pairWidth - minWidth);
+    widths[after] = pairWidth - widths[after - 1];
+
+    const average = widths.reduce((sum, paneWidth) => sum + paneWidth, 0) / widths.length;
+    for (const [ index, pane ] of panes.entries()) {
+        pane.style.setProperty("--split-weight", (widths[index] / average).toFixed(4));
+    }
 }
 
 /**

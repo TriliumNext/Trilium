@@ -3,7 +3,6 @@ import clsx from "clsx";
 import appContext, { type CommandListenerData, type EventData, type EventNames, type NoteSwitchedContext } from "../../components/app_context.js";
 import Component from "../../components/component.js";
 import NoteContext from "../../components/note_context.js";
-import splitService from "../../services/resizer.js";
 import { isMobile } from "../../services/utils.js";
 import NoteSplitPane, { type NoteSplitPart } from "../note_wrapper.js";
 
@@ -52,10 +51,6 @@ export default class SplitNoteContainer extends Component {
         }
 
         this.child(pane);
-
-        if (noteContext.mainNtxId && noteContext.ntxId && !isMobile()) {
-            splitService.setupNoteSplitResizer([noteContext.mainNtxId,noteContext.ntxId]);
-        }
     }
 
     async openNewNoteSplitEvent({ ntxId, notePath, hoistedNoteId, viewScope }: EventData<"openNewNoteSplit">) {
@@ -187,8 +182,6 @@ export default class SplitNoteContainer extends Component {
 
         // activate context that now contains the original note
         await appContext.tabManager.activateNoteContext(isMovingLeft ? ntxIds[leftIndex + 1] : ntxIds[leftIndex]);
-
-        splitService.moveNoteSplitResizer(ntxIds[leftIndex]);
     }
 
     /*
@@ -227,8 +220,6 @@ export default class SplitNoteContainer extends Component {
             this.removeChild(pane);
             recursiveCleanup(pane);
         }
-
-        splitService.delNoteSplitResizer(ntxIds);
     }
 
     contextsReopenedEvent({ ntxId, mainNtxId, afterNtxId }: EventData<"contextsReopened">) {

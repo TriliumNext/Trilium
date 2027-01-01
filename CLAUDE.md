@@ -71,7 +71,7 @@ packages/
   trilium-core/         # entities, services, SQL, sync, most API routes — shared by server, desktop, standalone
   commons/              # types + utilities shared with the client
   trilium-e2e/          # shared Playwright tests
-  ckeditor5/, codemirror/, highlightjs/, share-theme/, pdfjs-viewer/, splitjs/, turndown-plugin-gfm/
+  ckeditor5/, codemirror/, highlightjs/, share-theme/, pdfjs-viewer/, turndown-plugin-gfm/
 ```
 
 `pnpm --filter <package> <command>` runs a command in one package.

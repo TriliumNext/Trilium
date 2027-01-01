@@ -13,3 +13,8 @@
         min-width: 0;
     }
 }
+
+/* Flex items whose `flex-grow` adds up to less than 1 leave room unfilled, hence the factor. */
+body.desktop .split-note-container-widget > .note-split {
+    flex: calc(var(--split-weight, 1) * 100) 1 0;
+}

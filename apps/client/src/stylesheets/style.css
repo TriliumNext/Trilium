@@ -2232,10 +2232,6 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
     cursor: row-resize;
 }
 
-.hidden-ext.note-split + .gutter {
-    display: none;
-}
-
 /* Keeps the style and layout of hidden tabs, so showing one again needs no full relayout. */
 @supports (content-visibility: hidden) {
     #center-pane > .note-splits-host > .split-note-container-widget > .note-split.hidden-ext {

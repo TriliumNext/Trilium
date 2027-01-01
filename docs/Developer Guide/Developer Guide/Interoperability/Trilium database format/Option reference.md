@@ -230,10 +230,12 @@ The text of text notes is 1.1 times as large as the font size of the notes.
 | --- | --- | --- | --- | --- |
 | `openNoteContexts` | [JSON list](#open-tabs) | `[{"notePath":"root","active":true}]` | device, state | The open tabs |
 | `leftPaneVisible` | Boolean | `true` | device, state | The note tree is visible. |
-| `leftPaneWidth` | Integer, percent | `25` | device, state | The width of the note tree, `5` or more |
+| `leftPaneWidth` | Integer, percent | `25` | device, state | The width of the note tree while `leftPaneWidthInPixels` is `0`. Since v0.110.0, Trilium doesn't write it. |
+| `leftPaneWidthInPixels` | Integer, pixels | `0` | device, state | The width of the note tree, since v0.110.0. `0` means that the user hasn't resized it. |
 | `mobileLeftPaneWidth` | Integer, pixels | `0` | device, state | The width of the note tree on a tablet. `0` means the default width. |
 | `rightPaneVisible` | Boolean | `true` | device, state | The right pane is visible. |
-| `rightPaneWidth` | Integer, percent | `25` | device, state | The width of the right pane |
+| `rightPaneWidth` | Integer, percent | `25` | device, state | The width of the right pane while `rightPaneWidthInPixels` is `0`. Since v0.110.0, Trilium doesn't write it. |
+| `rightPaneWidthInPixels` | Integer, pixels | `0` | device, state | The width of the right pane, since v0.110.0. `0` means that the user hasn't resized it. |
 | `rightPaneSelectedTab` | `outline`, `attributes`, `connections`, `chat`, `widgets` | `outline` | device, state | The open tab of the right pane |
 | `rightPaneCollapsedItems` | [JSON list](#panels-of-the-right-pane) | `[]` | device, state | The panels of the right pane that the user closed |
 | `presentationSidebarVisible` | Boolean | `true` | device, state | A presentation shows the list of its slides. |

@@ -7,7 +7,7 @@ import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
 import LoadResults from "../../services/load_results";
-import resizer from "../../services/resizer";
+import { dragGutter, placeAt } from "../../test/drag_gutter";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import type NoteSplitPane from "../note_wrapper";
@@ -17,16 +17,6 @@ import BasicWidget from "../basic_widget";
 import { ParentComponent } from "../react/react_utils";
 import NoteSplitPanes from "./NoteSplitPanes";
 import SplitNoteContainer from "./split_note_container";
-
-// The resizer drives Split.js against the real #center-pane layout, on an animation frame that
-// outlives the test. These tests are about which splits the container opens, closes and moves.
-vi.mock("../../services/resizer", () => ({
-    default: {
-        setupNoteSplitResizer: vi.fn(),
-        delNoteSplitResizer: vi.fn(),
-        moveNoteSplitResizer: vi.fn()
-    }
-}));
 
 describe("SplitNoteContainer", () => {
     let noteContexts: NoteContext[];
@@ -104,7 +94,6 @@ describe("SplitNoteContainer", () => {
         expect(openHandler).toHaveBeenCalledOnce();
         expect(closedHandler).not.toHaveBeenCalled();
         expect(container.children).toHaveLength(1);
-        expect(resizer.delNoteSplitResizer).toHaveBeenLastCalledWith([ "split-b" ]);
     });
 
     it("unmounts the React widgets of a split once its tab is closed", async () => {
@@ -170,7 +159,7 @@ describe("SplitNoteContainer", () => {
         expect(readProbe("shown")).toBe("shown-note");
         expect(readProbe("background")).toBe("");
         expect(readProbe("background-split")).toBe("");
-        // `resizer.ts` selects the panes of a tab by this class, also before the tab is shown.
+        // Stylesheets select the panes of a tab by this class, also before the tab is shown.
         expect(findPane("background").hasClass("note-split")).toBe(true);
         expect(findPane("background-split").hasClass("note-split")).toBe(true);
 
@@ -318,8 +307,6 @@ describe("SplitNoteContainer", () => {
             expect(activateNoteContext).toHaveBeenCalledExactlyOnceWith("created");
             expect(noteContexts[2].setNote)
                 .toHaveBeenCalledExactlyOnceWith("root/note", { viewScope });
-            expect(resizer.setupNoteSplitResizer)
-                .toHaveBeenLastCalledWith([ "split-a", "created" ]);
         });
 
         it("opens an empty one without a note, in the hoisting it is given", async () => {
@@ -471,17 +458,14 @@ describe("SplitNoteContainer", () => {
         expect(heard).toEqual([ [ "initialRenderComplete", true ], [ "setNoteContext", true ] ]);
     });
 
-    it("leaves every other pane, and the gutters of other tabs, in place when it moves one", async () => {
+    it("leaves every other pane and its gutter in place when it moves one", async () => {
         const container = await openSplits([ "split-a", "split-b", "split-c" ]);
         for (const [ ntxId, mainNtxId ] of [ [ "other", null ], [ "other-split", "other" ] ] as const) {
             const noteContext = new NoteContext(ntxId, "root", mainNtxId);
             noteContexts.push(noteContext);
             await container.newNoteContextCreatedEvent({ noteContext });
         }
-        // Split.js puts a gutter before each pane but the first of a tab, unknown to Preact.
-        for (const ntxId of [ "split-b", "split-c", "other-split" ]) {
-            container.$widget.find(`[data-ntx-id=${ntxId}]`).before('<div class="gutter">');
-        }
+        container.refresh();
         const observer = new MutationObserver(() => {});
         observer.observe(container.$widget[0], { childList: true });
         // As when a closed split is opened again: it comes last, then goes back to its place.
@@ -497,7 +481,39 @@ describe("SplitNoteContainer", () => {
         expect(removed.map((node) => (node as HTMLElement).dataset.ntxId)).toEqual([ "reopened" ]);
         const order = container.$widget.children(":not(.caret-stop)").toArray()
             .map((child) => child.dataset.ntxId ?? "|");
-        expect(order).toEqual([ "split-a", "reopened", "|", "split-b", "|", "split-c", "other", "|", "other-split" ]);
+        expect(order).toEqual([ "split-a", "|", "reopened", "|", "split-b", "|", "split-c", "other", "other-split" ]);
+    });
+
+    it("separates the shown panes by gutters, which share the width between their two panes", async () => {
+        const container = await openSplits([ "split-a", "split-b", "split-c" ]);
+        const order = () => container.$widget.children(":not(.caret-stop)").toArray()
+            .map((child) => child.dataset.ntxId ?? "|");
+        container.refresh();
+        expect(order()).toEqual([ "split-a", "|", "split-b", "|", "split-c" ]);
+
+        const pane = (ntxId: string) => container.$widget.find(`[data-ntx-id=${ntxId}]`)[0];
+        const weights = () => [ "split-a", "split-b", "split-c" ]
+            .map((ntxId) => Number(pane(ntxId).style.getPropertyValue("--split-weight")));
+        const [ first, second ] = container.$widget.children(".gutter").toArray();
+        placeAt(pane("split-a"), 0, 400);
+        placeAt(first, 400, 5);
+        placeAt(pane("split-b"), 405, 400);
+        placeAt(second, 805, 5);
+        placeAt(pane("split-c"), 810, 400);
+        dragGutter(second, 100);
+        expect(weights()).toEqual([ 1, 1.25, 0.75 ]);
+        // A pane keeps at least 150 px.
+        dragGutter(first, -390);
+        expect(weights()).toEqual([ 0.375, 1.625, 1 ]);
+
+        // A closed pane leaves the weights of the others, and its gutter goes with it.
+        container.noteContextRemovedEvent({ ntxIds: [ "split-b" ] });
+        expect(order()).toEqual([ "split-a", "|", "split-c" ]);
+        expect(pane("split-a").style.getPropertyValue("--split-weight")).toBe("0.3750");
+
+        appContext.tabManager.getActiveMainContext = () => null;
+        container.refresh();
+        expect(order()).toEqual([ "split-a", "split-c" ]);
     });
 
     it("keeps the elements and the widgets of a split whose tab changes its main one", async () => {
@@ -624,7 +640,6 @@ describe("SplitNoteContainer", () => {
             const activate = vi.spyOn(appContext.tabManager, "activateNoteContext")
                 .mockResolvedValue(undefined);
             const triggerCommand = vi.spyOn(container, "triggerCommand");
-            vi.mocked(resizer.moveNoteSplitResizer).mockClear();
             const paneIds = () => container.$widget.children("[data-ntx-id]").toArray()
                 .map((pane) => pane.getAttribute("data-ntx-id"));
 
@@ -640,7 +655,6 @@ describe("SplitNoteContainer", () => {
             });
             expect(paneIds()).toEqual([ "split-a", "split-c", "split-b" ]);
             expect(activate).toHaveBeenLastCalledWith("split-b");
-            expect(resizer.moveNoteSplitResizer).toHaveBeenCalledOnce();
 
             // The model is unchanged here, as nothing answers the reorder.
             await container.moveActiveNoteSplitLeftEvent({ ntxId: "split-b" });
@@ -649,7 +663,6 @@ describe("SplitNoteContainer", () => {
                 oldMainNtxId: "split-a", newMainNtxId: "split-b"
             });
             expect(activate).toHaveBeenLastCalledWith("split-b");
-            expect(resizer.moveNoteSplitResizer).toHaveBeenCalledTimes(2);
         });
 
         it("reports a move aimed at a pane that is not open", async () => {
