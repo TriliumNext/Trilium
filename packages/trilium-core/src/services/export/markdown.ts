@@ -9,7 +9,7 @@ import {
 import { HIGHLIGHT_BACKGROUND } from "@triliumnext/commons/src/lib/marked_extensions.js";
 import { gfm, serializeStructuralHtml, type TableBlockId } from "@triliumnext/turndown-plugin-gfm";
 import { HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
-import Turnish, { type Rule } from "turnish";
+import Turnish, { type Rule, wrapInlineContent } from "turnish";
 
 import { getTaskStates } from "../task_states.js";
 import { escapeHtml } from "../utils/index.js";
@@ -152,6 +152,7 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.addRule("todoList", buildTodoListFilter());
         instance.addRule("li", buildListItemFilter());
         instance.addRule("blockMarker", buildBlockMarkerFilter());
+        instance.addRule("intrawordEmphasis", intrawordEmphasisFilter);
         instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
@@ -243,6 +244,26 @@ function unescapeBareUrls(markdown: string, isInLink: boolean) {
  */
 function toInlineHtml(node: { outerHTML: string }): string {
     return node.outerHTML.replaceAll("$", "&#36;");
+}
+
+/** Writes emphasis next to a letter, digit or `_` with `*`: `_` can't open or close emphasis inside a word. */
+const intrawordEmphasisFilter: Rule = {
+    filter: (node) => (node.nodeName === "EM" || node.nodeName === "I") && touchesWordCharacter(node),
+    replacement: (content) => wrapInlineContent(content, (text) => `*${text}*`)
+};
+
+const WORD_CHARACTER_BEFORE = /[\p{L}\p{N}_]$/u;
+const WORD_CHARACTER_AFTER = /^[\p{L}\p{N}_]/u;
+
+function touchesWordCharacter(node: Node) {
+    return WORD_CHARACTER_BEFORE.test(getBareText(node.previousSibling))
+        || WORD_CHARACTER_AFTER.test(getBareText(node.nextSibling));
+}
+
+/** The text of a neighbor, if the export writes it without a delimiter or a tag around it. */
+function getBareText(node: Node | null) {
+    const isBare = node?.nodeType === 3 || node?.nodeName === "SPAN" || node?.nodeName === "U";
+    return isBare ? node?.textContent ?? "" : "";
 }
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */

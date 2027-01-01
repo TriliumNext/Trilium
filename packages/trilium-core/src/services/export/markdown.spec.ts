@@ -1111,6 +1111,24 @@ describe("Markdown export", () => {
         expect(markdownExportService.toMarkdown(html)).toBe(expected);
     });
 
+    it("renders emphasis inside a word with asterisks", () => {
+        expect(markdownExportService.toMarkdown(/*html*/`<p>un<em>believ</em>able</p>`)).toBe("un*believ*able");
+        expect(markdownExportService.toMarkdown(/*html*/`<p><i>Java</i>Script, 3<em>rd</em> and snake_<em>case</em></p>`))
+            .toBe("*Java*Script, 3*rd* and snake\\_*case*");
+        expect(markdownExportService.toMarkdown(/*html*/`<p>(<em>aside</em>) and <em>word</em>.</p>`))
+            .toBe("(_aside_) and _word_.");
+    });
+
+    it.each([
+        [ "<p><em>a</em><strong><em>b</em></strong></p>", "_a_**_b_**" ],
+        [ "<p><strong><em>a</em></strong><em>b</em></p>", "**_a_**_b_" ],
+        [ "<p><strong>a</strong><em>b</em></p>", "**a**_b_" ],
+        [ "<p><u>a</u><em>b</em><u>c</u></p>", "a*b*c" ],
+        [ "<p><span>a</span><em>b</em></p>", "a*b*" ]
+    ])("picks the emphasis delimiter from what the neighbors export: %s", (html, expected) => {
+        expect(markdownExportService.toMarkdown(html)).toBe(expected);
+    });
+
     describe("highlights and coloured text", () => {
         it("renders a default-yellow highlight and a bare <mark> as ==text==", () => {
             expect(markdownExportService.toMarkdown(
