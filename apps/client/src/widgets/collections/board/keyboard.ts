@@ -57,6 +57,8 @@ type FocusIntent =
  */
 interface PendingFocus {
     intent: FocusIntent;
+    /** Where the card was last scrolled to, so that a redraw does not scroll to it again. */
+    revealedAt?: { column: string; index: number };
 }
 
 export interface BoardKeyboardOptions {
@@ -146,8 +148,25 @@ export function useBoardKeyboard({
             return;
         }
 
+        const { noteId } = pending.intent;
+        const place = placeOf(byColumn, noteId);
+
         if (element) {
+            // A redraw that leaves the card where it was scrolled to keeps the user's own scroll.
+            if (place && pending.revealedAt?.column === place.column
+                    && pending.revealedAt.index === place.index) {
+                element.focus({ preventScroll: true });
+                return;
+            }
+            pending.revealedAt = place;
             reveal(element);
+            return;
+        }
+
+        // In a windowed column, a card already drawn and focused here leaves the DOM when the user
+        // scrolls past it. Drop pendingFocus instead of scrolling the column back to it.
+        if (place && pending.revealedAt?.column === place.column) {
+            pendingFocus.current = null;
             return;
         }
 
@@ -156,10 +175,7 @@ export function useBoardKeyboard({
         //
         // Waited for here rather than left to this effect running again: the scroll re-renders the
         // column alone, and the board this effect belongs to is not drawn again by it.
-        const { noteId } = pending.intent;
         if (asked.current === noteId) return;
-
-        const place = placeOf(byColumn, noteId);
         if (!place) return;
 
         asked.current = noteId;
@@ -167,6 +183,7 @@ export function useBoardKeyboard({
         waitForCard(container, noteId, (card) => {
             asked.current = null;
             if (pendingFocus.current === pending && document.activeElement === document.body) {
+                pending.revealedAt = place;
                 reveal(card);
             }
         });
