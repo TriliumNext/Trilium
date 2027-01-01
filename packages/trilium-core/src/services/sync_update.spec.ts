@@ -359,6 +359,22 @@ describe("sync_update service (real DB)", () => {
             }
         });
 
+        it("is not sent back to a copy of the same date and hash without text", () => {
+            const blobId = "su_blob_ocr_same_hash";
+            storeBlob(blobId, "text of the picture");
+            const hash = localHash("blobs", blobId);
+            const maxIdBefore = maxEntityChangeId();
+
+            apply([ {
+                entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash, utcDateChanged: DATE }),
+                entity: remoteRow(blobId, encodeBase64("full content"), null, DATE)
+            } ]);
+
+            expect(readBlob(blobId).textRepresentation).toBe("text of the picture");
+            expect(localHash("blobs", blobId)).toBe(hash);
+            expect(requeuedSince(maxIdBefore, "blobs", blobId)).toBe(false);
+        });
+
         it("gives way to a later copy without text", () => {
             const blobId = "su_blob_ocr_cleared";
             storeBlob(blobId, "text of the picture");
