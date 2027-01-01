@@ -147,6 +147,7 @@ Archives from older versions have these differences:
 | --- | --- |
 | Up to v0.109.0 | Addresses inside code can be paths too. For example, a code block about HTML has `href="Tomato.html"`, although the note has `href="#root/Tomato123456"`. |
 | Up to v0.109.0 | In the Markdown format, a `$` inside an HTML element is never written as `&#36;`, so ordinary text such as `$x$` in a `<details>` looks like a formula. |
+| Up to v0.109.0 | In the Markdown format, a run of `~` in ordinary text has no `\`, so text such as `a ~~x~~ b` looks like struck text. |
 | Up to v0.107 | Links have no [place in their target](Trilium%20ZIP%20export%20format/Links%20in%20an%20archive.md?bookmark=places-in-a-note). A link to an attachment of another note leads to this note. In a link to an attachment of the note itself, the name of the file isn't percent-encoded, as in `<a href="Bills_Invoice #12.pdf">`. Compare the whole address with the names of the attachments first, as for a picture. |
 | Up to v0.106 | HTML files also have line breaks and indentation inside paragraphs. Treat all whitespace between two words as one space, except in `<pre>`. |
 | Up to v0.105 | The attributes include the relations `internalLink` and `imageLink`. They repeat the links of the content. |
