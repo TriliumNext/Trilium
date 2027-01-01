@@ -64,7 +64,8 @@ The value of a `content` register tells a device which chunks to download, and h
 ```
 {
     blobId: the local blob ID,
-    chunks: [ { chunkId, chunkKey, size, hash }, … ]
+    size: the size of the blob without its padding,
+    chunks: [ { chunkId, chunkKey, hash }, … ]
 }
 ```
 
@@ -77,9 +78,27 @@ This value is encrypted in its segment, like a title. Outside the encryption, th
 
 An ID made from the content with a key, such as an HMAC, would also avoid the second copy. However, a key for the whole document lets a person who holds one scope test the others for a known file. A key for each scope gives a blob one ID in each scope, and a change couldn't sign them, as a later move adds one.
 
+#### Padding
+
+Encryption doesn't hide the size of a blob. An exact size is enough to recognize many known files, and shows how much a note grew or shrank at each save. A device therefore adds zeros to the end of a blob before it encrypts it, and cuts them off after a download, at the `size` in the value of `content`:
+
+| Size of the blob | Padded to | Extra space |
+| --- | --- | --- |
+| Up to 4 KB | 4 KB | Up to 4 KB |
+| From 4 KB to 64 KB | The next multiple of a step that grows with the size, such as 512 bytes for 10 KB | At most 6.3% |
+| From 64 KB | The same, such as 64 KB for 3 MB, up to a step of 4 MB | At most 3.2% |
+
+A PDF of 3,481,223 bytes, for example, is stored with 3,538,944 bytes, like every other blob in the same range of 64 KB.
+
+The steps are those of Padmé, a padding scheme that Etebase also uses. For a blob of `L` bytes, with `E = floor(log2(L))` and `S = floor(log2(E)) + 1`, the step is `2^(E - S)` bytes. Sync v2 limits it to 4 MB, so that padding never adds more than one chunk.
+
+*   **The whole blob is padded, not each chunk.** Otherwise, a small last chunk would reveal the size of a large file almost exactly.
+*   **Padding is part of the format from the start.** If it came later, the blobs that are already stored would have to be uploaded again.
+*   **It doesn't hide everything.** Few very large files have a similar size, and several files uploaded together can still form a pattern.
+
 #### Large blobs
 
-A blob of more than 4 MB is split into chunks of 4 MB. An interrupted upload continues with the next chunk. In a new version of the blob, a chunk with the same hash as in the old one is used again, so adding to the end of a large file uploads only the end. This can happen, for example, when a PDF with new annotations is saved.
+A blob of more than 4 MB is split into chunks of 4 MB, after the padding. An interrupted upload continues with the next chunk. In a new version of the blob, a chunk with the same hash as in the old one is used again, so adding to the end of a large file uploads only the end. This can happen, for example, when a PDF with new annotations is saved.
 
 Chunks that start at boundaries chosen by the content would also be found again after an insertion in the middle. However, their sizes form a pattern by which the relay could recognize a known file. Images, videos and compressed documents wouldn't gain anything from them either.
 
@@ -143,7 +162,7 @@ If every device of a document is lost, its data is lost with them, unless a reco
 
 ## What the relay still sees
 
-The time of each change, the padded size of each segment, the size of each chunk, which registers share a chunk, how many registers it writes, how often each register is written, which registers belong to the same entity, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
+The time of each change, the padded size of each segment, the padded size of each blob, which registers share a chunk, how many registers it writes, how often each register is written, which registers belong to the same entity, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
 
 ## A relay in bad faith
 
