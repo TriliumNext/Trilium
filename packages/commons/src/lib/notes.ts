@@ -256,7 +256,8 @@ export const MEETING_RECORDING_ICON = "bx bx-conversation";
  * a recorded meeting by {@link MEETING_RECORDING_ICON}, and a calendar event by
  * {@link CALENDAR_EVENT_ICON}.
  * `iconClass` stays an argument rather than being read here because the share tree
- * narrows it to the prefixes an icon pack supplies. An `iconClass` or `workspaceIconClass` that is
+ * narrows it to the prefixes an icon pack supplies. `workspaceIconClass` is the legacy label for the
+ * icon of a workspace, which the icon picker no longer writes. An `iconClass` or `workspaceIconClass` that is
  * not a list of {@link CSS_CLASS_NAME_PATTERN} class names is ignored, because callers put the
  * result into HTML without escaping it.
  */

@@ -122,12 +122,14 @@ describe("the tabs of the row", () => {
 
     it("take the classes and the colors of their note and workspace", async () => {
         buildNote({
-            id: "workspace", title: "Workspace", "#workspaceIconClass": "bx bx-star",
-            "#workspaceTabBackgroundColor": "rebeccapurple"
+            id: "workspace", title: "Workspace", "#workspace": "", "#iconClass": "bx bx-star",
+            "#workspaceIconClass": "bx bx-cube", "#workspaceTabBackgroundColor": "rebeccapurple"
         });
+        buildNote({ id: "folder", title: "Folder", "#iconClass": "bx bx-folder" });
         open("one", { title: "One", type: "code", mime: "text/css", "#cssClass": "mine" },
             { hoistedNoteId: "workspace" });
         open("plain", { title: "Plain" }, { hoistedNoteId: "missing" });
+        open("hoisted", { title: "Hoisted" }, { hoistedNoteId: "folder" });
         tab("plain").classList.add("type-canvas");
         await widget.tabsRestoredEvent();
 
@@ -136,7 +138,9 @@ describe("the tabs of the row", () => {
                 .getPropertyValue("--workspace-tab-background-color");
         expect([ ...tab("one").classList ])
             .toEqual([ "note-tab", "mine", "type-code", "mime-text-css" ]);
-        expect(iconOf("one").className).toBe("note-tab-icon bx bx-star");
+        expect(iconOf("one").className).toBe("note-tab-icon tn-icon bx bx-star");
+        // Only a workspace marks its tabs with its icon.
+        expect(iconOf("hoisted").className).toBe("note-tab-icon");
         expect(wrapper("one")).toBe("rebeccapurple");
         expect(tab("plain").classList.contains("type-canvas")).toBe(false);
         expect(tab("plain").classList.contains("type-text")).toBe(true);
@@ -159,7 +163,7 @@ describe("the tabs of the row", () => {
             expect(themed.$widget.find(".note-tab-icon").hasClass("bx-cube")).toBe(true);
             // It replaces the icon of the workspace.
             buildNote({
-                id: "workspace", title: "W", "#workspaceIconClass": "bx bx-star",
+                id: "workspace", title: "W", "#workspace": "", "#iconClass": "bx bx-star",
                 "#workspaceTabBackgroundColor": "rebeccapurple"
             });
             context.hoistedNoteId = "workspace";
@@ -175,8 +179,8 @@ describe("the tabs of the row", () => {
     });
 
     it("keep the newest title and icon when an older update finishes last", async () => {
-        buildNote({ id: "before", title: "Before", "#workspaceIconClass": "bx bx-star" });
-        buildNote({ id: "after", title: "After", "#workspaceIconClass": "bx bx-cube" });
+        buildNote({ id: "before", title: "Before", "#workspace": "", "#iconClass": "bx bx-star" });
+        buildNote({ id: "after", title: "After", "#workspace": "", "#iconClass": "bx bx-cube" });
         open("one", { title: "Old" }, { hoistedNoteId: "before" });
         const context = contextOf("one") as unknown as NoteContext;
         let finishOld = (_title: string) => {};
@@ -190,7 +194,7 @@ describe("the tabs of the row", () => {
         finishOld("Old");
         await old;
         expect(titleOf("one")).toBe("New");
-        expect(iconOf("one").className).toBe("note-tab-icon bx bx-cube");
+        expect(iconOf("one").className).toBe("note-tab-icon tn-icon bx bx-cube");
     });
 
     it("mark a pinned tab, in its tooltip too", async () => {
@@ -441,8 +445,8 @@ describe("the menus", () => {
         const recent = { title: "Recent", command: "showRecentChanges" };
         menu.recent.mockResolvedValue([ recent ]);
         menu.searchForNotes.mockResolvedValue([ buildNote({
-            id: "ws", title: "<R&D>", "#workspaceIconClass": "bx bx-star",
-            "#workspaceTabBackgroundColor": "#ff0000"
+            id: "ws", title: "<R&D>", "#iconClass": "bx bx-star",
+            "#workspaceIconClass": "bx bx-cube", "#workspaceTabBackgroundColor": "#ff0000"
         }), buildNote({ id: "ws2", title: "Second", "#iconClass": "bx bx-cube" }) ]);
         await widget.showNewTabContextMenu(4, 5);
 
@@ -450,7 +454,7 @@ describe("the menus", () => {
         expect([ x, y ]).toEqual([ 4, 5 ]);
         expect(items).toHaveLength(5);
         expect(items[1].kind).toBe("separator");
-        expect(items[2]).toMatchObject({ title: "&lt;R&amp;D&gt;", uiIcon: "bx bx-star" });
+        expect(items[2]).toMatchObject({ title: "&lt;R&amp;D&gt;", uiIcon: "tn-icon bx bx-star" });
         expect(items[2].iconColorClass).toBeTruthy();
         expect(items[3].uiIcon).toContain("bx-cube");
         expect(items[3].iconColorClass).toBeUndefined();

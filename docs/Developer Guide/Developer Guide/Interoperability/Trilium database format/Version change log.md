@@ -5,6 +5,7 @@ The other pages describe the database as Trilium v0.110.0 writes and reads it, w
     *   Replaced the indexes on `isDeleted` of the tables `notes`, `branches`, `attributes` and `attachments` with indexes of the deleted rows only ([Indexes](Tables.md?bookmark=indexes), [Index selection in large documents](Reading%20a%20database.md?bookmark=index-selection-in-large-documents))
     *   Writing the extracted text of a blob now updates `dateModified` and `utcDateModified` of the blob, and the date of its entity change ([Blobs](Content%20storage.md?bookmark=blobs), [Extracted text](Content%20storage.md?bookmark=extracted-text))
     *   Added the options `leftPaneWidthInPixels` and `rightPaneWidthInPixels`, which replace `leftPaneWidth` and `rightPaneWidth` once the user resizes a pane ([Window and lists](Option%20reference.md?bookmark=window-and-lists))
+    *   The icon that the user picks for a workspace is now stored in `#iconClass` instead of `#workspaceIconClass`, which only counts when `#iconClass` is absent ([Opening a note](Attribute%20reference.md?bookmark=opening-a-note))
 *   v249 (released in Trilium v0.109.0)
     *   Baseline of these pages ([Versions](../Trilium%20database%20format.md?bookmark=versions))
 

@@ -551,7 +551,8 @@ export interface ScriptFNote {
     // --- Type & state predicates -------------------------------------------
     /**
      * Returns the CSS classes of the note's icon, such as `tn-icon bx bx-note`. The icon comes from
-     * the `iconClass` label, then the `workspaceIconClass` label, then a default for the note type.
+     * the `iconClass` label, then the legacy `workspaceIconClass` label, then a default for the note
+     * type.
      */
     getIcon(): string;
     /**
@@ -634,6 +635,8 @@ export interface ScriptFNote {
     /**
      * Returns the value of the note's `workspaceIconClass` label, or an empty string if it has
      * none.
+     *
+     * @deprecated Use `getIcon()` instead. The icon picker no longer writes this label.
      */
     getWorkspaceIconClass(): string;
     /**

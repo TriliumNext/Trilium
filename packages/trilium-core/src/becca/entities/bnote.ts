@@ -1643,7 +1643,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
             type: this.type,
             mime: this.mime,
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
-            workspaceIconClass: undefined,
+            workspaceIconClass: this.getLabels("workspaceIconClass")[0]?.value,
             isFolder: this.isFolder.bind(this),
             getLabelValue: this.getLabelValue.bind(this),
             pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined

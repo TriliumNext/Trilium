@@ -705,7 +705,7 @@
     "custom_resource_provider": "Serves this note's content over HTTP at <code>/custom/</code> followed by this value, which is matched against the path as a regular expression. No script runs — the note is sent as it is, which is how a file such as a font or an image is given a stable URL.",
     "widget": "Marks this note as a custom widget which will be added to the Trilium component tree.",
     "workspace": "Marks this note as a workspace which allows easy hoisting.",
-    "workspace_icon_class": "Defines box icon CSS class which will be used in tab when hoisted to this note.",
+    "workspace_icon_class": "Older name of the label iconClass for a workspace. It gives the note its icon only if there is no iconClass. Use iconClass instead.",
     "workspace_tab_background_color": "CSS color used in the note tab when hoisted to this note.",
     "workspace_calendar_root": "Defines per-workspace calendar root.",
     "workspace_template": "This note will appear in the selection of available template when creating new note, but only when hoisted into a workspace containing this template.",

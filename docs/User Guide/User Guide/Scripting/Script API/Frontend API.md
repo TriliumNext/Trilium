@@ -660,7 +660,7 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getIcon</code></td>
-            <td><pre><code class="language-application-typescript">getIcon(): string</code></pre><p>Returns the CSS classes of the note's icon, such as <code>tn-icon bx bx-note</code>. The icon comes from the <code>iconClass</code> label, then the <code>workspaceIconClass</code> label, then a default for the note type.</p></td>
+            <td><pre><code class="language-application-typescript">getIcon(): string</code></pre><p>Returns the CSS classes of the note's icon, such as <code>tn-icon bx bx-note</code>. The icon comes from the <code>iconClass</code> label, then the legacy <code>workspaceIconClass</code> label, then a default for the note type.</p></td>
         </tr>
         <tr>
             <td><code>isFolder</code></td>
@@ -732,7 +732,7 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getWorkspaceIconClass</code></td>
-            <td><pre><code class="language-application-typescript">getWorkspaceIconClass(): string</code></pre><p>Returns the value of the note's <code>workspaceIconClass</code> label, or an empty string if it has none.</p></td>
+            <td><pre><code class="language-application-typescript">getWorkspaceIconClass(): string</code></pre><p>Returns the value of the note's <code>workspaceIconClass</code> label, or an empty string if it has none.</p><aside class="admonition warning"><p>Deprecated. Use <code>getIcon()</code> instead. The icon picker no longer writes this label.</p></aside></td>
         </tr>
         <tr>
             <td><code>getWorkspaceTabBackgroundColor</code></td>

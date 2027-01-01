@@ -257,6 +257,14 @@ describe("attributes service", () => {
             expect(names).toContain("zzCustomNamedLabel");
         });
 
+        it("offers a legacy label only to a document that has it", () => {
+            expect(getAttributeNames("label", "workspaceIcon")).toEqual([]);
+
+            const noteId = makeNote("old workspace");
+            clsInit(() => createLabel(noteId, "workspaceIconClass", "bx bx-star"));
+            expect(getAttributeNames("label", "workspaceIcon")).toEqual([ "workspaceIconClass" ]);
+        });
+
         it("filters out internal link-style relation names", () => {
             const names = getAttributeNames("relation", "link");
             expect(names).not.toContain("internalLink");

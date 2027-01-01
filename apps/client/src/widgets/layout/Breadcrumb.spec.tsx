@@ -329,7 +329,7 @@ describe("Breadcrumb", () => {
         for (const [ id, background, text ] of cases) {
             buildNote({ id: "root", title: "root", children: [ {
                 id, title: "Work", "#workspace": "",
-                "#workspaceIconClass": "bx bx-briefcase",
+                "#iconClass": "bx bx-briefcase", "#workspaceIconClass": "bx bx-star",
                 "#workspaceTabBackgroundColor": background,
                 children: [ { id: `${id}Task`, title: "Task" } ]
             } ] });
@@ -342,10 +342,10 @@ describe("Breadcrumb", () => {
         }
     });
 
-    it("dims an archived note, and gives a workspace without an icon the one of its note",
+    it("dims an archived note, and keeps the icon of a workspace set by its legacy label",
         async () => {
         buildNote({ id: "root", title: "root", children: [ {
-            id: "bcPlain", title: "Work", "#workspace": "", "#iconClass": "bx bx-star",
+            id: "bcPlain", title: "Work", "#workspace": "", "#workspaceIconClass": "bx bx-star",
             children: [
                 { id: "bcOld", title: "Old", "#archived": "" }, { id: "bcNew", title: "New" }
             ]

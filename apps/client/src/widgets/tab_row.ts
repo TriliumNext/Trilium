@@ -1057,7 +1057,7 @@ export default class TabRowWidget extends BasicWidget {
                 ...(workspaceNotes.length ? [ { kind: "separator" } as const ] : []),
                 ...workspaceNotes.map((workspaceNote) => ({
                     title: utils.escapeHtml(workspaceNote.title),
-                    uiIcon: workspaceNote.getWorkspaceIconClass() || workspaceNote.getIcon(),
+                    uiIcon: workspaceNote.getIcon(),
                     iconColorClass: cssClassManager.createClassForColor(workspaceNote.getWorkspaceTabBackgroundColor()) || undefined,
                     handler: () => {
                         void appContext.tabManager.openContextWithNote(workspaceNote.noteId, {
@@ -1170,8 +1170,8 @@ export default class TabRowWidget extends BasicWidget {
         const hoistedNote = froca.getNoteFromCache(mainContext.hoistedNoteId);
         if (hoistedNote) {
             $tab.find(".note-tab-wrapper").css("--workspace-tab-background-color", hoistedNote.getWorkspaceTabBackgroundColor());
-            if (!this.showNoteIcons) {
-                noteIcon = hoistedNote.getWorkspaceIconClass();
+            if (!this.showNoteIcons && hoistedNote.isLabelTruthy("workspace")) {
+                noteIcon = hoistedNote.getIcon();
             }
         } else {
             $tab.find(".note-tab-wrapper").removeAttr("style");

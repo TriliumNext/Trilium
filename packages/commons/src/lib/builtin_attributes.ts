@@ -39,6 +39,11 @@ interface BuiltinLabelCommon {
      * `#locale:ro:executeTitle`. Never for a dangerous label or for one that is a setting.
      */
     isLocalizable?: boolean;
+    /**
+     * Whether another label replaces this one. Trilium still reads it in existing documents, but
+     * suggests it only where a note already has it.
+     */
+    isLegacy?: boolean;
 }
 
 /**
@@ -129,7 +134,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "secret", valueType: "text" },
     { type: "label", name: "widget", valueType: "boolean", isDangerous: true },
     { type: "label", name: "workspace", valueType: "boolean" },
-    { type: "label", name: "workspaceIconClass", valueType: "text" },
+    { type: "label", name: "workspaceIconClass", valueType: "text", isLegacy: true },
     { type: "label", name: "workspaceTabBackgroundColor", valueType: "color" },
     { type: "label", name: "workspaceCalendarRoot", valueType: "boolean" },
     { type: "label", name: "workspaceTemplate", valueType: "boolean" },

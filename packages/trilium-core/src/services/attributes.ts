@@ -84,6 +84,7 @@ function completeAttributeNames(foundNames: string[], type: string, nameLike: st
     let names = [ ...foundNames ];
 
     for (const attr of BUILTIN_ATTRIBUTES) {
+        if (attr.type === "label" && attr.isLegacy) continue;
         if (attr.type === type && attr.name.toLowerCase().includes(nameLike) && !names.includes(attr.name)) {
             names.push(attr.name);
         }

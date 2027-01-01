@@ -192,7 +192,8 @@ describe("TitleWithIndicators", () => {
 describe("WorkspaceCards", () => {
     it("lists the workspaces and enters the one tapped", async () => {
         const workspace = buildNote({
-            title: "Work", "#workspace": "", "#workspaceIconClass": "bx bx-briefcase", "#workspaceTabBackgroundColor": "#1e3a8a"
+            title: "Work", "#workspace": "", "#iconClass": "bx bx-briefcase",
+            "#workspaceIconClass": "bx bx-star", "#workspaceTabBackgroundColor": "#1e3a8a"
         });
         const plain = buildNote({ title: "Plain", "#workspace": "" });
         const searchForNotes = vi.spyOn(search, "searchForNotes").mockResolvedValue([ workspace, plain ]);

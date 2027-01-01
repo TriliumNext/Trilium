@@ -80,7 +80,7 @@ The user can _hoist_ a note. The tree then shows only this note and the notes be
 | `#bookmarkFolder` | Flag | A [bookmark](Built-in%20notes.md?bookmark=bookmarks) of the note opens a menu with the note and its children. The bookmark itself is a branch, not a label. |  |
 | `#bookmarkOpenMode` | `currentTab` (default), `newTab`, `newSplit`, `newWindow`, `quickEdit` | Where a click on the bookmark opens the note |  |
 | `#workspace` | Flag | The note is a workspace. An inheritable label also turns the notes below into workspaces. | any value |
-| `#workspaceIconClass` | Like `#iconClass` | The icon of the tab while the workspace is hoisted. It is also the icon of the note when `#iconClass` is absent. |  |
+| `#workspaceIconClass` | Like `#iconClass` | An older label for the icon of a workspace. It is the icon of the note when `#iconClass` is absent. Since v0.110.0, Trilium writes `#iconClass` for a workspace too, and `#iconClass` counts wherever Trilium shows the workspace. Up to v0.109.1, Trilium wrote this label when the user picked an icon for a workspace. It was also the icon of the workspace's tab, even next to an `#iconClass`, and didn't count on a shared page. |  |
 | `#workspaceTabBackgroundColor` | Color | The color of the tab while the workspace is hoisted |  |
 
 ## Templates and new notes

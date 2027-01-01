@@ -30,6 +30,14 @@ function createNote(parentNoteId: string): { note: BNote; branch: BBranch } {
 }
 
 describe("BNote attribute methods (real DB)", () => {
+    it("takes the icon from #iconClass, then from the legacy label of a workspace", () => {
+        expect(buildNote({ title: "Old", "#workspaceIconClass": "bx bx-star" }).getIcon())
+            .toBe("tn-icon bx bx-star");
+        expect(buildNote({
+            title: "Both", "#iconClass": "bx bx-cube", "#workspaceIconClass": "bx bx-star"
+        }).getIcon()).toBe("tn-icon bx bx-cube");
+    });
+
     describe("getAttributes filtering and validation", () => {
         it("filters by type+name, type only, and name only", () => {
             const { note } = createNote("root");

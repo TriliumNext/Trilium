@@ -344,8 +344,6 @@ interface FNote {
     getColorClass(): string;
     /** Returns the values of all the note's `cssClass` labels, inherited ones included, separated by spaces. */
     getCssClass(): string;
-    /** Returns the value of the note's `workspaceIconClass` label, or an empty string if it has none. */
-    getWorkspaceIconClass(): string;
     /** Returns the value of the note's `workspaceTabBackgroundColor` label, or an empty string if it has none. */
     getWorkspaceTabBackgroundColor(): string;
     /** Returns where the note runs as a script: `frontend` for HTML, JSX, render notes and JavaScript with `env=frontend` in its MIME type, `backend` for JavaScript with `env=backend`, and `null` for any other note. */
