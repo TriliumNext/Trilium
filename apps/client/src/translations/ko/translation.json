@@ -691,7 +691,7 @@
     "custom_resource_provider": "이 노트의 콘텐츠를 HTTP의 <code>/custom/</code> 뒤에 이 값을 붙인 경로로 제공합니다. 이 값은 정규 표현식으로 요청 경로와 비교됩니다. 스크립트는 실행하지 않고 노트를 그대로 전송하므로 글꼴이나 이미지 같은 파일에 고정 URL을 제공할 수 있습니다.",
     "widget": "이 노트를 Trilium 컴포넌트 트리에 추가하는 맞춤형 위젯으로 표시합니다.",
     "workspace": "이 노트를 작업 공간으로 지정하여 쉽게 루트로 볼 수 있게 합니다.",
-    "workspace_icon_class": "이 노트를 루트로 볼 때 탭에 사용할 Boxicons CSS 클래스를 정의합니다.",
+    "workspace_icon_class": "작업 공간에서 iconClass 라벨의 이전 이름입니다. iconClass가 지정되지 않은 경우에만 이 라벨이 노트 아이콘을 설정합니다. 대신 iconClass를 사용하세요.",
     "workspace_tab_background_color": "이 노트를 루트로 볼 때 노트 탭에 사용할 CSS 색상입니다.",
     "workspace_calendar_root": "작업 공간별 달력 루트를 정의합니다.",
     "workspace_template": "새 노트를 만들 때 사용할 수 있는 템플릿으로 표시합니다. 이 템플릿이 포함된 작업 공간을 루트로 볼 때만 나타납니다.",
@@ -4194,7 +4194,11 @@
     "syntax_help": "Mermaid 문법 도움말",
     "sample_event_modeling": "이벤트 모델링",
     "sample_use_case": "유스 케이스",
-    "sample_agentflow": "에이전트 흐름"
+    "sample_agentflow": "에이전트 흐름",
+    "sample_c4_beta": "C4 베타",
+    "sample_zenuml": "ZenUML 다이어그램",
+    "sample_json": "JSON 데이터",
+    "sample_yaml": "YAML 데이터"
   },
   "mind-map": {
     "addChild": "하위 노트 추가",
