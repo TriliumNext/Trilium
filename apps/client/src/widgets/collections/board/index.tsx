@@ -430,7 +430,7 @@ function Board({
      * `sortColumnMap` can put it anywhere among the cards, so the reveal is how the user finds it.
      */
     const [ landedNoteId, setLandedNoteId ] = useState<string>();
-    const handleLandedRevealed = useCallback((noteId: string) => {
+    const clearLanded = useCallback((noteId: string) => {
         setLandedNoteId(current => (current === noteId ? undefined : current));
     }, []);
     /**
@@ -1096,8 +1096,6 @@ function Board({
                         position.index)));
                 if (isSortedTarget) {
                     setLandedNoteId(card.noteId);
-                } else {
-                    setLandedNoteId(undefined);
                 }
                 movesInFlight.current++;
                 // As `holdMove` does for a move made by the keyboard, and for the same reason: the
@@ -1558,7 +1556,7 @@ function Board({
                                     totalCount={allByColumn?.get(column)?.length}
                                     sort={columnSorts.get(column)}
                                     landedNoteId={landedNoteId}
-                                    onLandedRevealed={handleLandedRevealed}
+                                    onLandedPassed={clearLanded}
                                     isNew={column === createdColumn}
                                 />
                             </Fragment>

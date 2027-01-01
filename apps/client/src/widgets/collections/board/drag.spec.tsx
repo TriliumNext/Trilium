@@ -319,8 +319,7 @@ describe("Board drag and drop", () => {
                     title: `Card ${String(index + 1).padStart(3, "0")}`,
                     "#status": "Sorted"
                 })),
-                { title: "Aardvark", "#status": "Source" },
-                { title: "Abalone", "#status": "Source" }
+                { title: "Aardvark", "#status": "Source" }
             ],
             columns: [ { orderBy: "title" }, {} ]
         });
@@ -329,9 +328,9 @@ describe("Board drag and drop", () => {
         const [ sortedColumn, sourceColumn ] = columns;
         const sortedContent = sortedColumn.querySelector<HTMLElement>(".board-column-content");
         const sourceContent = sourceColumn.querySelector<HTMLElement>(".board-column-content");
-        const sourceCards = [ ...sourceColumn.querySelectorAll<HTMLElement>(".board-note") ];
-        if (!sortedContent || !sourceContent || sourceCards.length < 2) {
-            throw new Error("expected a windowed sorted column and two cards to drag");
+        const card = sourceColumn.querySelector<HTMLElement>(".board-note");
+        if (!sortedContent || !sourceContent || !card) {
+            throw new Error("expected a windowed sorted column and a card to drag");
         }
 
         place(board, { left: 0, top: 0, width: 500, height: 600 });
@@ -340,11 +339,10 @@ describe("Board drag and drop", () => {
         place(sortedContent, { left: 0, top: 40, width: 200, height: 560 });
         place(sourceColumn, { left: 220, top: 0, width: 200, height: 600 });
         place(sourceContent, { left: 220, top: 40, width: 200, height: 560 });
-        place(sourceCards[0], { left: 230, top: 60, width: 180, height: 50 });
-        place(sourceCards[1], { left: 230, top: 120, width: 180, height: 50 });
+        place(card, { left: 230, top: 60, width: 180, height: 50 });
 
         // Drag Aardvark from Source into Sorted (sorts to index 0 and sets landedNoteId).
-        await pointer(sourceCards[0], "pointerdown", 250, 80);
+        await pointer(card, "pointerdown", 250, 80);
         await pointer(sortedColumn, "pointermove", 100, 120);
         await pointer(sortedColumn, "pointerup", 100, 120);
         await act(async () => { await settle(); });
@@ -373,33 +371,6 @@ describe("Board drag and drop", () => {
         await act(async () => { await settle(); });
 
         expect(sortedContent.querySelector(".board-note.appearing")).toBeNull();
-
-        // Drag a second card and complete its reveal animation before scrolling away.
-        await pointer(sourceCards[1], "pointerdown", 250, 140);
-        await pointer(sortedColumn, "pointermove", 100, 120);
-        await pointer(sortedColumn, "pointerup", 100, 120);
-        await act(async () => { await settle(); });
-        await act(async () => { await settle(); });
-
-        const appearing = sortedContent.querySelector<HTMLElement>(".board-note.appearing");
-        expect(appearing?.textContent).toContain("Abalone");
-
-        await act(async () => {
-            const event = new Event("animationend", { bubbles: true });
-            Object.defineProperty(event, "animationName", { value: "board-item-appear" });
-            appearing?.dispatchEvent(event);
-            await settle();
-        });
-        expect(sortedContent.querySelector(".board-note.appearing")).toBeNull();
-
-        await act(async () => {
-            sortedContent.scrollTop = 6000;
-            sortedContent.dispatchEvent(new Event("scroll"));
-            await settle();
-        });
-        await act(async () => { await settle(); });
-
-        expect(sortedContent.scrollTop).toBe(6000);
     });
 
     /**

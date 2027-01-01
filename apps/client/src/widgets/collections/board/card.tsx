@@ -45,8 +45,7 @@ function Card({
     isEditing,
     onFocusCard,
     onInsert,
-    onNewItem,
-    onRevealed
+    onNewItem
 }: {
     api: BoardApi,
     note: FNote,
@@ -76,9 +75,7 @@ function Card({
      */
     onInsert: (index: number) => void,
     /** Opens the field at the foot of the column, for a card whose column sorts itself. */
-    onNewItem: () => void,
-    /** Called once the card's arrival reveal animation finishes. */
-    onRevealed?: (noteId: string) => void
+    onNewItem: () => void
 }) {
     const { setBranchIdToEdit } = useContext(BoardActionsContext);
     const editing = useContext(BoardEditingContext);
@@ -320,7 +317,6 @@ function Card({
             onAnimationEnd={(e) => {
                 if (e.animationName === "board-item-appear") {
                     setIsRevealed(true);
-                    onRevealed?.(note.noteId);
                 }
             }}
             data-note-id={note.noteId}

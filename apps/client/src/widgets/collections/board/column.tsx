@@ -93,7 +93,7 @@ export default function Column({
     cardTemplates,
     sort,
     landedNoteId,
-    onLandedRevealed,
+    onLandedPassed,
     api,
     parentNote,
     isInRelationMode
@@ -147,8 +147,8 @@ export default function Column({
     sort?: ColumnSort,
     /** The card just dropped here, drawn with the `appearing` reveal. */
     landedNoteId?: string,
-    /** Clears `landedNoteId` once its reveal finishes or the user scrolls past it. */
-    onLandedRevealed?: (noteId: string) => void,
+    /** Clears `landedNoteId` once the user scrolls past the card in a windowed column. */
+    onLandedPassed?: (noteId: string) => void,
     /**
      * How many cards the column really holds, when an active filter leaves `columnItems` with
      * fewer. The badge counts what is shown; the limit is about the real column.
@@ -632,10 +632,10 @@ export default function Column({
         return () => window.clearTimeout(timer);
     }, [ insertedNoteId, columnItems ]);
 
-    const handleCardRevealed = useCallback((noteId: string) => {
+    const clearArrival = useCallback((noteId: string) => {
         setCreatedNoteId(current => (current === noteId ? undefined : current));
-        onLandedRevealed?.(noteId);
-    }, [ onLandedRevealed ]);
+        onLandedPassed?.(noteId);
+    }, [ onLandedPassed ]);
 
     // A card created or dropped into a long column can land outside the window, so the card's own
     // scroll effect never runs. Scroll to it once here to render it, and clear the arrival once
@@ -657,7 +657,7 @@ export default function Column({
             if (!outsideWindow) {
                 arrivalScroll.current.seenInWindow = true;
             } else if (arrivalScroll.current.seenInWindow) {
-                handleCardRevealed(arrived);
+                clearArrival(arrived);
             }
             return;
         }
@@ -667,7 +667,7 @@ export default function Column({
             scrollToCard(index);
         }
     }, [
-        arrived, isWindowed, noteIds, bounds.from, bounds.until, scrollToCard, handleCardRevealed
+        arrived, isWindowed, noteIds, bounds.from, bounds.until, scrollToCard, clearArrival
     ]);
 
     // The keyboard can walk onto a card the window leaves undrawn, which cannot be focused until
@@ -886,7 +886,6 @@ export default function Column({
                             onFocusCard={onFocusCard}
                             onInsert={beginInsert}
                             onNewItem={beginNewItem}
-                            onRevealed={handleCardRevealed}
                         />
                     </Fragment>
                 ))}

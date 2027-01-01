@@ -57,14 +57,8 @@ type FocusIntent =
  */
 interface PendingFocus {
     intent: FocusIntent;
-    /**
-     * The column where the card was already drawn and focused. If the card later leaves that
-     * column's DOM when the user scrolls a windowed column past it, drop pendingFocus instead of
-     * scrolling back to it.
-     */
-    seenInColumn?: string;
-    /** The column and index the card was last scrolled to, as `column:index`. */
-    revealedAt?: string;
+    /** Where the card was last scrolled to, so that a redraw does not scroll to it again. */
+    revealedAt?: { column: string; index: number };
 }
 
 export interface BoardKeyboardOptions {
@@ -158,23 +152,20 @@ export function useBoardKeyboard({
         const place = placeOf(byColumn, noteId);
 
         if (element) {
-            const spot = place && `${place.column}:${place.index}`;
             // A redraw that leaves the card where it was scrolled to keeps the user's own scroll.
-            if (spot && pending.revealedAt === spot) {
+            if (place && pending.revealedAt?.column === place.column
+                    && pending.revealedAt.index === place.index) {
                 element.focus({ preventScroll: true });
                 return;
             }
-            if (place) {
-                pending.seenInColumn = place.column;
-            }
-            pending.revealedAt = spot;
+            pending.revealedAt = place;
             reveal(element);
             return;
         }
 
         // In a windowed column, a card already drawn and focused here leaves the DOM when the user
         // scrolls past it. Drop pendingFocus instead of scrolling the column back to it.
-        if (place && pending.seenInColumn === place.column) {
+        if (place && pending.revealedAt?.column === place.column) {
             pendingFocus.current = null;
             return;
         }
@@ -192,8 +183,7 @@ export function useBoardKeyboard({
         waitForCard(container, noteId, (card) => {
             asked.current = null;
             if (pendingFocus.current === pending && document.activeElement === document.body) {
-                pending.seenInColumn = place.column;
-                pending.revealedAt = `${place.column}:${place.index}`;
+                pending.revealedAt = place;
                 reveal(card);
             }
         });
