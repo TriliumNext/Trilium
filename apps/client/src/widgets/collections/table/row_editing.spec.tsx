@@ -228,6 +228,8 @@ describe("useRowTableEditing", () => {
             document.body.appendChild(button);
             button.focus();
             const row = tableRow("late");
+            let scrolled = () => {};
+            row.scrollTo.mockReturnValue(new Promise<void>((resolve) => { scrolled = resolve; }));
             showTable([], false);
 
             // The row shows up a few rebuilds later, as in a long table.
@@ -236,9 +238,13 @@ describe("useRowTableEditing", () => {
             await vi.advanceTimersByTimeAsync(400);
             expect(row.edit).not.toHaveBeenCalled();
 
+            // Its title cell exists only once the row is scrolled to.
             showTable([ row ], false);
             await vi.advanceTimersByTimeAsync(100);
             expect(row.scrollTo).toHaveBeenCalledExactlyOnceWith("nearest", false);
+            expect(row.edit).not.toHaveBeenCalled();
+            scrolled();
+            await vi.advanceTimersByTimeAsync(0);
             expect(row.edit).toHaveBeenCalledExactlyOnceWith("title");
             button.remove();
         });
