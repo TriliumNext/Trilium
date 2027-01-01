@@ -65,6 +65,7 @@ sequenceDiagram
 *   **Change**: a group of register writes that the relay accepts or rejects as a whole.
 *   **Sequence number (`seq`)**: the position of an accepted change in the order of the relay.
 *   **Head**: the sequence number of the last accepted write of a register.
+*   **Last read**: the sequence number of the last accepted change that depends on a register without writing it.
 *   **Scope**: a subtree with its own key, which a device can hold or leave out.
 *   **Trusted mode**: a relay that is also a replica, and can read and check the notes.
 *   **Blind mode**: a relay that only sees encrypted changes.

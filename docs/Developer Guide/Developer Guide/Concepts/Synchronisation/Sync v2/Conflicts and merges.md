@@ -3,10 +3,12 @@ A conflict in Sync v2 is found by the relay and settled by the device that cause
 
 ## Accepting and rejecting
 
-The relay keeps a table of heads: for each register key, the sequence number of its last accepted write. When a device pushes a change:
+The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay checks that:
 
-1.  If every entry of `base` equals the head of its register, the relay accepts the whole change, gives it the next sequence number, updates the heads and sends the change to the other devices.
-2.  If any entry is older, the relay rejects the whole change and answers with the current heads.
+1.  Every entry of `base` equals the head of its register. Otherwise, another device wrote a register that the change depends on.
+2.  For every register that the change writes, the last read isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
+
+If both hold, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
 
 After a rejection, the device fetches the changes it missed. For each register in conflict it has three versions: the one its change was based on, the accepted one and its own. It merges them, and pushes the result based on the new heads.
 
@@ -41,7 +43,8 @@ Device B then:
 | --- | --- |
 | `title` | A three-way merge by characters when the two edits don't overlap, such as a typo fixed at the end and a prefix added at the start. Otherwise the accepted title stays, the other one becomes a revision marked as a conflict, and the user is told. |
 | Other simple values, such as a label value | The accepted value wins. The device can tell the user. |
-| `existence` against an edit | The device that edited a deleted entity decides whether to restore it or drop the edit, and tells the user. |
+| An edit of a deleted entity | The device that made the edit asks the user whether to restore the entity or drop the edit. |
+| A deletion of an entity that was edited | The edit wins: the device that deleted the entity restores it, and tells the user, who can delete it again. See [Deletions](#deletions) below. |
 | `content` | By note type, in the next table |
 
 ### Content
@@ -56,6 +59,20 @@ Blobs are identified by a hash of their content, so a content write names the ex
 | File, image | No merge: both versions are kept. |
 
 When a merge can't settle a conflict, nothing is lost. The accepted version stays in the note, the other one becomes a revision marked as a conflict, and the user gets a notification to compare them.
+
+### Deletions
+
+Deleting a note writes only `existence` registers: those of the note, its branches, attributes and attachments, and of the notes below it. An edit writes other registers, and only reads `existence`. The heads alone would therefore accept a deletion after an edit that the deleting device never saw, and the edit would disappear with the note. The last read of `existence` prevents this, also for a new child, attribute or attachment, whose register keys the deleting device can't know.
+
+After such a rejection, the device applies the changes it missed, and looks at what changed after `seen` in the notes that it wanted to delete:
+
+*   **Only its own changes.** A device that edits a note and then deletes it offline pushes both, and the deletion is rejected because of the edit. The device pushes the deletion again with a new `seen`, without asking.
+*   **Nothing the user would miss**, such as a new position, or a note that was moved out of the deleted subtree. The device builds the deletion again from the current tree, and pushes it without asking.
+*   **An edit, or a new note, attribute or attachment.** The device drops the whole deletion, which restores the notes on it, and tells the user what changed. _Delete anyway_ makes a new deletion, which has seen the edit.
+
+The edit wins because a deletion can be repeated with one click, and because a server or a script that deletes notes has nobody to ask.
+
+`seen` is recorded when the change enters the outbox, not when it is pushed. A device that was offline receives the missed changes before it pushes, so a `seen` from the time of the push would claim that the user knew about them.
 
 ### Protected notes
 

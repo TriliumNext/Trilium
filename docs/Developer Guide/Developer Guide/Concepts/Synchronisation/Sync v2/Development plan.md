@@ -19,7 +19,7 @@ A new package, such as `packages/sync-protocol`: the format of changes, register
 
 ### 2\. The simulation
 
-Several devices and a relay in one process, over a network under the control of the test: messages reordered or dropped, partitions, clocks that differ, restarts, devices with different versions. It checks two properties: all devices end up with the same data, and no edit is lost without a record of the conflict.
+Several devices and a relay in one process, over a network under the control of the test: messages reordered or dropped, partitions, clocks that differ, restarts, devices with different versions. It checks two properties: all devices end up with the same data, and no edit is lost without a record of the conflict. Each pair of conflicting changes runs in both orders, as a rule can hold in one order and fail in the other.
 
 Every later step runs against it, so it comes early.
 

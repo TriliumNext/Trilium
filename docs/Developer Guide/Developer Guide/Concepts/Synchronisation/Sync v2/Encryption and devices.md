@@ -67,7 +67,7 @@ If every device of a document is lost, its data is lost with them, unless a reco
 
 ## What the relay still sees
 
-The time of each change, the padded size of each segment, how many registers it writes, how often each register is written, which registers belong to the same entity, and the size of each scope. It doesn't see IDs, titles or content.
+The time of each change, the padded size of each segment, how many registers it writes, how often each register is written, which registers belong to the same entity, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
 
 ## A relay in bad faith
 

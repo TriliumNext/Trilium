@@ -47,6 +47,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 {
     deviceId, clientChangeId,
     base: { registerKey → seq it is based on },
+    seen: seq,
     writes: [ registerKey, … ],
     entityHandles: [ HMAC(documentKey, entityId), … ],
     blobRefs: [ blobId, … ],
@@ -58,7 +59,8 @@ A change is a group of register writes that must succeed or fail together. Creat
 }
 ```
 
-*   `base` holds, for each register the change writes, the head that the device knew. It also holds registers that the change reads without writing them: the `existence` of every entity it writes, and the `existence` of the parent of a note it creates. An edit of a note deleted in the meantime is then rejected, although the deletion wrote another register. See the examples in <a class="reference-link" href="Examples.md">Examples</a>.
+*   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below.
+*   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   `segments` holds one encrypted value for each write, all encrypted with a key of its own for the change. `wrappedKeys` holds that key, once for each scope. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   `entityHandles` lets the relay know to which entity the writes belong, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   `blobRefs` lists the blobs that the change needs. The relay accepts the change only when all of them are stored.
@@ -66,6 +68,20 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `signature` is made with the key of the device over the metadata and the hash of each segment, so the relay and the other devices know who made the change.
 
 A register write always holds the whole new value, never a difference. The latest write of a register is therefore its current value, which makes <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a> possible without reading the content.
+
+### What a change reads
+
+A change reads the `existence` of everything that must not be deleted for the change to make sense:
+
+| The change writes | It reads the `existence` of |
+| --- | --- |
+| Any register of an entity | That entity |
+| An attribute, an attachment or a revision | The note it belongs to |
+| A branch: a new note, a clone, a move or a new position | The note and its parent |
+
+A register that the change also writes isn't a read: a deletion writes the `existence` of the note, and a new note writes its own.
+
+Reads protect an edit in both orders. If the deletion is accepted first, the edit is rejected, because its base is old. If the edit is accepted first, the deletion is rejected, because the device that deleted the note hadn't seen the edit. See the examples in <a class="reference-link" href="Examples.md">Examples</a>.
 
 ### Why one segment for each write
 

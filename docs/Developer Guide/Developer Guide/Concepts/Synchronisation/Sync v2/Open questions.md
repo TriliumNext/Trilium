@@ -33,4 +33,4 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **Pending blobs of the first upload.** What a device shows for a note whose blob the first device hasn't uploaded yet, and what happens if the first device is lost before it finishes.
 *   **Converting a v1 document** while a device is offline: how long the v1 sync server keeps serving the devices that haven't paired yet, and how the user learns which devices are left.
-*   **Reads in the base.** Whether other registers than `existence` need to be read dependencies, such as the `type` of a note for a write of its content.
+*   **Reads in the base.** Whether registers other than `existence` need to be read, such as the `type` of a note for a write of its content, and whether a new relation reads the `existence` of its target. Without that read, a relation can be accepted after its target was deleted.

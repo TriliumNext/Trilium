@@ -36,6 +36,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "deviceId": "D",
     "clientChangeId": "c_7Hq2vLm0",
     "base": { "a41f…": 118, "e02c…": 7 },
+    "seen": 341,
     "writes": [ "a41f…" ],
     "entityHandles": [ "91bd…" ],
     "scopes": [ "root" ],
@@ -53,8 +54,8 @@ A few seconds after the last local change, the desktop prepares the push:
 The Durable Object of the document:
 
 1.  Checks the signature with the public key of `D`, and that `D` can write to the scope `root`.
-2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects.
-3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` to 342.
+2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects. No change after 341, the `seen` of the change, has read `a41f…`.
+3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` and the last read of `e02c…` to 342.
 4.  Adds the change to the running hash of the log.
 5.  Answers `D` with `{ "type": "accepted", "clientChangeId": "c_7Hq2vLm0", "seq": 342 }`, and sends the change to the other devices of the scope, here `P`. In the stream of changes of `D`, it puts only the sequence number and the `clientChangeId`.
 
@@ -150,12 +151,24 @@ If both devices had changed the same line, the merge would keep the accepted con
 
 The phone deletes the note. The desktop, offline, edits its content.
 
-The deletion writes the `existence` register, and the edit writes `content`. Different registers don't conflict, so the heads alone would accept both, and the edit would go to a deleted note. For this reason, a change has every entity it writes in its base with the `existence` register of that entity, even when it doesn't write it. A change that creates a note under a parent also has the `existence` of the parent in its base.
+The deletion writes the `existence` register, and the edit writes `content`. Different registers don't conflict, so the heads alone would accept both, and the edit would go to a deleted note. For this reason, a change also has the `existence` register of every entity it writes in its base, even when it doesn't write that register. The same applies to the notes that the entity depends on, such as the parent of a new note. See <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 
 1.  The deletion is accepted as 610, and the head of `existence` becomes 610.
 2.  The desktop's edit has `existence` at 7 in its base, so the relay rejects it.
 3.  The desktop shows: _"Groceries for Saturday" was deleted on another device._ with _Restore_ and _Discard my changes_.
 4.  _Restore_ pushes a change that writes `existence` and `content`, based on 610. _Discard my changes_ keeps the note deleted, and saves the edit in a revision of the deleted note, which can still be restored from _Recent changes_.
+
+## Edited while deleted
+
+The same two changes, in the other order: the phone edits the content of the note, and the desktop, offline, deletes it. Both devices start from 605, and `existence` is at 7.
+
+1.  The phone's edit writes `content` and reads `existence`. It is accepted as 610, which becomes the head of `content` and the last read of `existence`.
+2.  The desktop connects, applies 610, and pushes its deletion. The change writes `existence`, with 7 in its base and 605 as `seen`.
+3.  The base is current, as nothing wrote `existence` after 7. But the last read, 610, is later than 605, so the relay rejects the deletion.
+4.  The desktop finds that the content changed after 605, and that the change isn't its own. It restores the note with the new content, and shows: _"Groceries for Saturday" wasn't deleted, as it was edited on another device._ with _Delete anyway_.
+5.  _Delete anyway_ pushes a new deletion with 610 as `seen`, which is accepted.
+
+The relay rejects the deletion in the same way if the phone added a note under _Groceries for Saturday_, as a new note reads the `existence` of its parent. The desktop couldn't have listed that note in its deletion, because it didn't know about it.
 
 ## Two moves that would form a cycle
 
