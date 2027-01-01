@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
     applyDrawingView, type DrawingView, getBoundedView, getCenteredView, getFrame, getFrameView,
-    getFrameViewAt, getWidenedFrame, getZoomToFitView, takeAppliedView
+    getFrameViewAt, getRootElements, getWidenedFrame, getZoomToFitView, takeAppliedView
 } from "./drawing_view";
 
 interface Box {
@@ -54,6 +54,21 @@ describe("getBoundedView", () => {
         expect(bound([ rectangle, IMAGE ], 0.25, 0, 0)).toBeNull();
         expect(bound([], 0.25, 0, 0)).toBeNull();
         expect(bound([ IMAGE ], 0.25, 0, 0, 0)).toBeNull();
+    });
+});
+
+describe("getRootElements", () => {
+    it("leaves out what a frame holds, but not a shape whose frame is gone", () => {
+        const elements = [
+            { id: "frame", type: "frame", frameId: null },
+            { id: "magic", type: "magicframe", frameId: null },
+            { id: "framed", type: "rectangle", frameId: "frame" },
+            { id: "generated", type: "text", frameId: "magic" },
+            { id: "orphan", type: "rectangle", frameId: "deleted" },
+            { id: "free", type: "rectangle", frameId: null }
+        ];
+        expect(getRootElements(elements as never).map(({ id }) => id))
+            .toEqual([ "frame", "magic", "orphan", "free" ]);
     });
 });
 

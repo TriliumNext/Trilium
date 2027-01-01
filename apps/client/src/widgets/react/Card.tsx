@@ -60,6 +60,15 @@ export interface CardProps {
      * the page they are carried out on.
      */
     filterOnly?: boolean;
+    /** How many items the card holds, shown after the heading, including while it is collapsed. */
+    count?: number;
+    /** Hides the description and the sections, leaving the heading. Ignored without `onCollapsedChange`. */
+    isCollapsed?: boolean;
+    /**
+     * Turns the heading into a button that folds the card, calling this with the state it asks
+     * for. The host owns the state, so it decides where it is kept.
+     */
+    onCollapsedChange?: (isCollapsed: boolean) => void;
 }
 
 /**
@@ -73,19 +82,37 @@ export interface CardProps {
 export function Card(props: {children: ComponentChildren} & CardProps) {
     const matched = useFilterMatch(props.heading, props.description, props.filterExtraKeywords);
     const filtering = useIsFiltering();
+    const bodyId = useUniqueName("tn-card-body");
+    const { onCollapsedChange } = props;
+    const isCollapsed = !!onCollapsedChange && !!props.isCollapsed;
+    const count = props.count !== undefined && <span className="tn-card-heading-count">{props.count}</span>;
 
     if (props.filterOnly && !filtering) return null;
 
     return <div className={clsx("tn-card", props.className,
-                    filterRoleClass(filtering && (matched ? "match" : "scope")))}>
+                    filterRoleClass(filtering && (matched ? "match" : "scope")), { collapsed: isCollapsed })}>
         {(props.heading || props.actions) && <h5 class="tn-card-heading">
-            {props.heading}
+            {onCollapsedChange
+                ? <button
+                    type="button"
+                    className="tn-card-heading-toggle"
+                    aria-expanded={!isCollapsed}
+                    aria-controls={isCollapsed ? undefined : bodyId}
+                    onClick={() => onCollapsedChange(!isCollapsed)}
+                >
+                    <Icon icon={isCollapsed ? "bx bx-chevron-right" : "bx bx-chevron-down"} className="tn-card-heading-toggle-icon" />
+                    {props.heading}
+                    {count}
+                </button>
+                : <>{props.heading}{count}</>}
             {props.actions && <span className="tn-card-heading-actions">{props.actions}</span>}
         </h5>}
-        {props.description && <div className="tn-card-description">{props.description}</div>}
-        <div className="tn-card-body">
-            <FilterPassthrough when={matched}>{props.children}</FilterPassthrough>
-        </div>
+        {!isCollapsed && <>
+            {props.description && <div className="tn-card-description">{props.description}</div>}
+            <div className="tn-card-body" id={bodyId}>
+                <FilterPassthrough when={matched}>{props.children}</FilterPassthrough>
+            </div>
+        </>}
     </div>;
 }
 
@@ -100,6 +127,8 @@ export interface CardSectionProps {
     highlightOnHover?: boolean;
     /** Called when the section is pressed. Handed the event, which a link's handler may need. */
     onAction?: (event: MouseEvent) => void;
+    /** Called on a right-click on the section. */
+    onContextMenu?: (event: MouseEvent) => void;
     noPadding?: boolean;
     /**
      * Makes the section a segment that leads somewhere rather than one holding a control: it becomes
@@ -124,6 +153,8 @@ export interface CardSectionProps {
     elementRef?: (element: HTMLElement | null) => void;
     /** The tooltip of the whole section, such as why its control is disabled. */
     title?: string;
+    /** Makes the section focusable, for a host that handles its keys. Ignored with an `href`. */
+    tabIndex?: number;
 }
 
 interface CardSectionContextType {
@@ -151,7 +182,8 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
                  title={props.title}
                  href={props.href}
                  data-no-contained-navigation={props.noContainedNavigation ? "" : undefined}
-                 onClick={props.onAction}>
+                 onClick={props.onAction}
+                 onContextMenu={props.onContextMenu}>
                 {props.children}
                 <span className="tn-card-section-chevron" />
             </a>
@@ -159,7 +191,9 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
                        ref={props.elementRef}
                        style={style}
                        title={props.title}
-                       onClick={props.onAction}>
+                       tabIndex={props.tabIndex}
+                       onClick={props.onAction}
+                       onContextMenu={props.onContextMenu}>
                 {props.children}
             </section>}
 
@@ -270,10 +304,9 @@ export function OptionCardSection(props: OptionCardSectionProps) {
  * A switch moved below its label would cost a whole row and break the line the labels are read
  * down. A bare figure is small enough to stay; one carrying a unit beside it is not. A chevron is
  * no control at all but the mark of a row that leads somewhere, and keeps its place at every width.
- * On mobile, a date or time field is a button that opens its picker, styled as a combo.
  */
 const SMALL_CONTROLS = ".switch-widget, .icon-action, .tn-card-option-actions, select, .dropdown,"
-    + " .tn-card-section-chevron, input[type=\"number\"], .picker-input-mobile";
+    + " .tn-card-section-chevron, input[type=\"number\"]";
 
 function holdsSmallControl(element: HTMLElement) {
     for (const child of element.children) {

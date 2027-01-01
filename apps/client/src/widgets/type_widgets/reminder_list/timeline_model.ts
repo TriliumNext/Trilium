@@ -14,7 +14,7 @@ import type { ReminderListItem } from "../../../services/reminder_list";
 import { formatDateTime } from "../../../utils/formatters";
 import {
     formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, groupTimelineItems,
-    type TimelineGroup, type TimelineGrouping, type TimelineItem
+    type TimelineGroup, type TimelineGrouping, type TimelineItem, type TimelineRange
 } from "../../react/Timeline";
 
 /** The key of the item _Now_, which no notification ID can be. */
@@ -74,6 +74,20 @@ export function findNowIndex(
     return isReachedBefore && isReachedAfter ? index : null;
 }
 
+/**
+ * Whether _Now_ is below the items in view. `nowIndex` is its place among the items, or -1 where
+ * the loaded entries do not reach the clock: _Now_ is then below when they are all at or before it.
+ */
+export function isNowBelow(
+    nowIndex: number, range: TimelineRange | null, entries: readonly ReminderListItem[],
+    nowMs: number
+) {
+    if (nowIndex >= 0) {
+        return !!range && nowIndex > range.lastItem;
+    }
+    return entries.length > 0 && entries[0].timeMs <= nowMs;
+}
+
 /** The class of the dot of an entry: its status, and `snoozed` for a snooze that is its time. */
 export function getReminderDotClass({ status, snoozedUntilMs }: ReminderListItem) {
     return status === "upcoming" && snoozedUntilMs !== null
@@ -115,35 +129,36 @@ export class WallClockCache {
 
 }
 
-function toEntryItem(
-    entry: ReminderListItem, options: ReminderGroupsOptions
-): TimelineItem<ReminderRow> {
-    return {
-        key: entry.id,
-        ...formatTimes(entry.timeMs, options),
-        dotClass: getReminderDotClass(entry),
-        className: entry.id === options.targetId ? "reminder-list-entry-target" : undefined,
-        data: { kind: "entry", entry }
-    };
+/** A row of the list. It formats its time when the row is drawn, as few of many rows are. */
+class ReminderRowItem implements TimelineItem<ReminderRow> {
+
+    constructor(
+        readonly key: string, readonly data: ReminderRow, readonly dotClass: string,
+        readonly className: string | undefined, private readonly options: ReminderGroupsOptions
+    ) {}
+
+    /** The time column, in the reminder zone. */
+    get time() {
+        const { zone, grouping } = this.options;
+        return formatTimelineTime(getRowTime(this.data), grouping, { timeZone: zone });
+    }
+
+    /** The full date and the time. */
+    get timeTitle() {
+        return formatDateTime(getRowTime(this.data), "full", "short",
+            { timeZone: this.options.zone });
+    }
+
 }
 
-function toNowItem(nowMs: number, options: ReminderGroupsOptions): TimelineItem<ReminderRow> {
-    return {
-        key: NOW_KEY,
-        ...formatTimes(nowMs, options),
-        dotClass: "reminder-dot-now",
-        className: "reminder-list-now",
-        data: { kind: "now", timeMs: nowMs }
-    };
+function toEntryItem(entry: ReminderListItem, options: ReminderGroupsOptions) {
+    return new ReminderRowItem(entry.id, { kind: "entry", entry }, getReminderDotClass(entry),
+        entry.id === options.targetId ? "reminder-list-entry-target" : undefined, options);
 }
 
-/** The time column of an instant and its tooltip, the full date and the time, in the zone. */
-function formatTimes(timeMs: number, { zone, grouping }: ReminderGroupsOptions) {
-    const timeZone = { timeZone: zone };
-    return {
-        time: formatTimelineTime(timeMs, grouping, timeZone),
-        timeTitle: formatDateTime(timeMs, "full", "short", timeZone)
-    };
+function toNowItem(nowMs: number, options: ReminderGroupsOptions) {
+    return new ReminderRowItem(NOW_KEY, { kind: "now", timeMs: nowMs }, "reminder-dot-now",
+        "reminder-list-now", options);
 }
 
 function getRowTime(row: ReminderRow) {

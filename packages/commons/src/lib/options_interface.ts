@@ -104,6 +104,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * An empty value means "follow the application's language" rather than "no language".
      */
     defaultContentLanguage: string;
+    /** The CodeMirror theme of code blocks, unless {@link codeBlockThemeMatchesApp}. */
     codeBlockTheme: string;
     codeBlockThemeMatchesApp: boolean;
     codeBlockThemeLight: string;
@@ -177,10 +178,16 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imageJpegQuality: number;
     /** JPEG quality a lossless image is converted at, kept apart from {@link imageJpegQuality}. */
     imageConversionQuality: number;
+    /** The width of the left pane until the user first resizes it, as a percentage. Never written. */
     leftPaneWidth: number;
+    /** The width of the left pane, in pixels; `0` until the user resizes it. Per device. */
+    leftPaneWidthInPixels: number;
     /** The width of the tree docked beside the note on a tablet, in pixels; `0` for the default. */
     mobileLeftPaneWidth: number;
+    /** The width of the right pane until the user first resizes it, as a percentage. Never written. */
     rightPaneWidth: number;
+    /** The width of the right pane, in pixels; `0` until the user resizes it. Per device. */
+    rightPaneWidthInPixels: number;
     rightPaneCollapsedItems: string;
     rightPaneSelectedTab: string;
     eraseEntitiesAfterTimeInSeconds: number;
@@ -195,6 +202,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     firstDayOfWeek: number;
     firstWeekOfYear: number;
     minDaysInFirstWeek: number;
+    /**
+     * Per device. The step of the minutes that a time picker shows in the desktop layout: 1, 5 or
+     * 10. The mobile layout has {@link mobileTimePickerMinuteStep}.
+     */
+    timePickerMinuteStep: number;
+    /** Per device. The {@link timePickerMinuteStep} of the mobile layout. */
+    mobileTimePickerMinuteStep: number;
     languages: string;
 
     // Appearance
@@ -269,6 +283,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     rightPaneVisible: boolean;
     /** Whether a presentation shows its slide sidebar. Not synced, as the room for it differs by device. */
     presentationSidebarVisible: boolean;
+    /**
+     * Whether a canvas note shows the properties of the selection or the tool. Not synced, as the
+     * room for them differs by device.
+     */
+    canvasPropertiesVisible: boolean;
     nativeTitleBarVisible: boolean;
     hideArchivedNotes_main: boolean;
     debugModeEnabled: boolean;
@@ -313,6 +332,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     hideOnAutoStart: boolean;
     editedNotesOpenInRibbon: boolean;
     codeBlockWordWrap: boolean;
+    /** Whether code blocks show line numbers where a block does not set them. Synced. */
+    codeBlockLineNumbers: boolean;
     codeBlockTabWidth: number;
     codeNoteTabWidth: number;
     codeNoteIndentWithTabs: boolean;
@@ -372,6 +393,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * scrolls past.
      */
     textNoteStickyTableHeadersEnabled: boolean;
+    /**
+     * Whether the status bar shows how many words or characters a text, Markdown or plain text note
+     * has. Synced.
+     */
+    textNoteWordCountEnabled: boolean;
+    /** What the status bar counts while {@link textNoteWordCountEnabled} is on. Synced. */
+    textNoteWordCountUnit: "words" | "characters";
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.
@@ -484,6 +512,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     reminderServerHolds: string;
     /** Device option: the holds of pushed batches, one JSON object per line. */
     reminderPushHolds: string;
+    /**
+     * Device option, JSON: the instance IDs under which this device pushed since the last sync
+     * that it completed.
+     */
+    reminderPushers: string;
     /**
      * Device option, JSON: the notification IDs of the generations that this instance announced
      * by an alert or by a summary.

@@ -110,7 +110,7 @@ describe("SnoozeReminderDialog", () => {
             .toEqual([ "modal.cancel", "reminders.snooze" ]);
     });
 
-    it("focuses the amount once shown, selected so that typing replaces it", async () => {
+    it("focuses the amount once shown, selected, and opens the picker", async () => {
         const { container, open } = renderDialog();
         await open({ duration: "15m" });
         const select = vi.spyOn(HTMLInputElement.prototype, "select");
@@ -120,6 +120,8 @@ describe("SnoozeReminderDialog", () => {
         const box = amountBox(container);
         expect(document.activeElement).toBe(box);
         expect(select.mock.contexts).toEqual([ box ]);
+        expect(container.querySelector(".duration-input-button")?.getAttribute("aria-expanded"))
+            .toBe("true");
     });
 
     it("reports the duration of the field at Snooze", async () => {

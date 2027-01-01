@@ -1,5 +1,5 @@
 /**
- * The fields of the recurrence editors, shared by the dropdown of `RecurrenceEditor.tsx` and the
+ * The fields of the recurrence editors, shared by the dropdown of `RecurrenceDropdown.tsx` and the
  * card sections of `RecurrenceCardSection.tsx`. The editors only lay the fields out.
  */
 

@@ -97,6 +97,15 @@ describe("keyboard_actions service", () => {
         expect(actions[firstIndex + splitActions.length]).toHaveProperty("separator");
     });
 
+    it("ships the notification panel action unbound, for the whole window", () => {
+        const action = keyboardActions.getDefaultKeyboardActions()
+            .find((a) => "actionName" in a && a.actionName === "toggleNotificationPanel");
+
+        expect(action).toMatchObject({
+            friendlyName: "Toggle Notification Panel", defaultShortcuts: [], scope: "window"
+        });
+    });
+
     it.each([
         [true, { jumpToNote: ["Meta+J"], backInNoteHistory: ["Meta+["] }],
         [false, { jumpToNote: ["Ctrl+J"], backInNoteHistory: ["Alt+Left"] }]

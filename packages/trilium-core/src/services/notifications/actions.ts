@@ -53,7 +53,10 @@ export function registerActionHandler(name: string, handler: BackendActionHandle
     handlers.set(name, handler);
 }
 
-/** The actions that a press through a backend port runs: none without a backend handler. */
+/**
+ * The actions of a notification with a backend handler, none without one. The handler can still
+ * refuse one, as that of reminders refuses `mark`.
+ */
 export function getBackendActions(notification: ShownNotification): NotificationAction[] {
     return findHandler(notification) ? notification.actions ?? [] : [];
 }

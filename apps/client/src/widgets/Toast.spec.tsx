@@ -102,6 +102,7 @@ describe("Toast rendering", () => {
         } ]);
         const toast = el.querySelector<HTMLElement>(".toast");
         expect(toast?.classList).toContain("clickable");
+        expect(toast?.classList).toContain("has-buttons");
         expect(toast?.tabIndex).toBe(0);
 
         el.querySelector<HTMLButtonElement>(".toast-buttons button")?.click();
@@ -123,6 +124,7 @@ describe("Toast rendering", () => {
         const toast = el.querySelector<HTMLElement>(".toast");
         expect(toast?.classList).toContain("not-dismissible");
         expect(toast?.classList).toContain("wide");
+        expect(toast?.classList).not.toContain("has-buttons");
         expect(toast?.querySelector(".btn-close")).toBeNull();
 
         toast?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));

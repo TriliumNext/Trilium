@@ -37,7 +37,8 @@ export const VIEW_TYPE_MAPPINGS: Record<ViewTypeOptions, string> = {
     geoMap: t("book_properties.geo-map"),
     board: t("book_properties.board"),
     presentation: t("book_properties.presentation"),
-    dashboard: t("book_properties.dashboard")
+    dashboard: t("book_properties.dashboard"),
+    tasks: t("book_properties.tasks")
 };
 
 const MAX_OPEN_TABS = 50;
@@ -222,7 +223,7 @@ function ViewTypeSwitcher({ noteType, viewType, setViewType }: {
             checked={viewType === key}
             checkable
             icon={ICON_MAPPINGS[key]}
-            badges={key === "dashboard" ? [{ text: t("note_types.beta-feature") }] : undefined}
+            badges={key === "dashboard" || key === "tasks" ? [{ text: t("note_types.beta-feature") }] : undefined}
         >{VIEW_TYPE_MAPPINGS[key]}</FormListItem>
     );
     // Keyboard shortcut

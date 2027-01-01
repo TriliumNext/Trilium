@@ -76,6 +76,9 @@ const ViewComponents: Record<ViewTypeOptions, { normal: LazyLoadedComponent, pri
     },
     dashboard: {
         normal: lazy(() => import("./dashboard/index.js"))
+    },
+    tasks: {
+        normal: lazy(() => import("./tasks/index.js"))
     }
 };
 
@@ -237,7 +240,7 @@ export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOpt
     const [ noteIds, setNoteIds ] = useState<string[]>([]);
     const [ loadedNote, setLoadedNote ] = useState<FNote | null | undefined>(undefined);
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
-    const directChildrenOnly = (viewType === "list" || viewType === "searchPreview" || viewType === "grid" || viewType === "table" || viewType === "dashboard" || note?.type === "search");
+    const directChildrenOnly = (viewType === "list" || viewType === "searchPreview" || viewType === "grid" || viewType === "table" || viewType === "dashboard" || viewType === "tasks" || note?.type === "search");
     const [ labelMaxDepth ] = useNoteLabelInt(note, "maxNestingDepth");
     const maxDepth = (viewType === "calendar" || viewType === "geoMap" || viewType === "board")
         ? labelMaxDepth : undefined;

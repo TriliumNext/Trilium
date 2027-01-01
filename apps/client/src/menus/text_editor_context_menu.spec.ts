@@ -2,13 +2,9 @@ import type {
     AiQuickAction, AiQuickActionFooter, AiQuickActionGroup, CKTextEditor, ModelElement,
     SlashCommandDefinition, SortTargetKind
 } from "@triliumnext/ckeditor5";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../services/i18n.js", () => ({ t: (key: string) => key }));
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
-vi.mock("../services/experimental_features.js", () => ({
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
-}));
 
 import { setEditorNoteId } from "../widgets/react/NoteStore.js";
 import type { MenuCommandItem, MenuItem } from "./context_menu.js";
@@ -411,9 +407,6 @@ describe("buildAiAssistantMenuItem", () => {
 });
 
 describe("buildSortSelectionMenuItem", () => {
-    beforeEach(() => experimentalState.enabled.add("sortSelection"));
-    afterEach(() => experimentalState.enabled.clear());
-
     /** An editor whose sort commands are enabled for `kind`, over `blockCount` selected blocks. */
     function sortEditor(kind: SortTargetKind | null = "blocks", blockCount = 2, isEnabled = true) {
         const editor = {
@@ -454,15 +447,12 @@ describe("buildSortSelectionMenuItem", () => {
             .toMatchObject({ title: "sort_selection.sort_list_items" });
     });
 
-    it("is absent for one block, nothing to sort, excluded rows, no editor or feature", () => {
+    it("is absent for one block, nothing to sort, excluded rows and no editor", () => {
         expect(buildSortSelectionMenuItem(sortEditor("blocks", 1))).toBeNull();
         expect(buildSortSelectionMenuItem(sortEditor(null))).toBeNull();
         expect(buildSortSelectionMenuItem(sortEditor("rows", 2, false))).toBeNull();
         expect(buildSortSelectionMenuItem(sortEditor("rows"), { isRowsExcluded: true })).toBeNull();
         expect(buildSortSelectionMenuItem(null)).toBeNull();
-
-        experimentalState.enabled.clear();
-        expect(buildSortSelectionMenuItem(sortEditor())).toBeNull();
     });
 });
 

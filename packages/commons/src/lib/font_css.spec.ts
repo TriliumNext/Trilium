@@ -55,6 +55,29 @@ describe("buildFontCss", () => {
         expect(body).toContain("--detail-font-family: Arial;");
     });
 
+    it("lets no option value add a declaration or a rule", () => {
+        const attack = "x;} body { display: none } html:root { --y: z";
+        const body = css({
+            mainFontFamily: attack, treeFontFamily: "a\"}\nb{}\\", detailFontFamily: "'a",
+            mainFontSize: "100%; } body { display: none", treeFontSize: "1e9", detailFontSize: "0",
+            monospaceFontSize: ""
+        });
+        expect(body).toContain(`--main-font-family: "${attack}";`);
+        expect(body).toContain('--tree-font-family: "a\\"}b{}\\\\";');
+        expect(body).toContain("--detail-font-family: \"'a\";");
+        // Outside the quoted names, the stylesheet has the one rule.
+        expect(body.replace(/"(?:[^"\\]|\\.)*"/g, "").match(/[{}]/g)).toEqual([ "{", "}" ]);
+        // A size that is no percentage leaves the size to the theme.
+        for (const variable of [ "main", "tree", "detail", "monospace" ]) {
+            expect(body).not.toContain(`--${variable}-font-size`);
+        }
+        expect(buildFontCss({ overrideThemeFonts: "true" })).not.toContain("-font-size");
+
+        // A list of families, as an option can hold, still reads as one.
+        expect(css({ mainFontFamily: "\"Open Sans\", Arial, sans-serif" }))
+            .toContain('--main-font-family: "Open Sans", Arial, sans-serif;');
+    });
+
     it("names the generic monospace twice, so the browser keeps the chosen font size", () => {
         const body = css({ detailFontFamily: "monospace", monospaceFontFamily: "monospace" });
         expect(body).toContain("--detail-font-family: monospace, monospace;");

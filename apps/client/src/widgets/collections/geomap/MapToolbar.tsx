@@ -108,8 +108,7 @@ export default function MapToolbar({ onLocationClick, canLocate = true }: MapToo
                 onClick={locate.toggle}
             />}
             {/* Nothing is measured across the change: the map keeps the middle of its view through
-                a resize of its own accord, and it is told of the new size by the view itself (see
-                `useElementSize` in map.tsx). */}
+                a resize of its own accord, and MapLibre follows the size of its container itself. */}
             <OverlayFullscreenButton isFullscreen={isFullscreen} onToggle={toggleFullscreen} />
         </OverlayControlGroup>
     );

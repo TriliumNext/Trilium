@@ -1,6 +1,9 @@
 import "./entry.css";
 
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    DEFAULT_REMINDER_CLASS, getReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { checkEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import clsx from "clsx";
@@ -10,12 +13,15 @@ import { useContext, useRef } from "preact/hooks";
 import type FNote from "../../../entities/fnote";
 import link_context_menu, { type LinkMenuOrigin } from "../../../menus/link_context_menu";
 import { t } from "../../../services/i18n";
+import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
 import type { ReminderListItem } from "../../../services/reminder_list";
 import { formatDateTime } from "../../../utils/formatters";
 import { describeRecurrence } from "../../collections/calendar/RecurrenceFields";
 import { readRecurrenceExceptions } from "../../collections/calendar/utils";
 import { useItemPickerHost } from "../../dialogs/item_picker";
-import ReminderStateBadges from "../../dialogs/reminders/reminder_badges";
+import ReminderStateBadges, {
+    ReminderClassBadge
+} from "../../dialogs/reminders/reminder_badges";
 import { describeDates } from "../../dialogs/reminders/reminder_format";
 import {
     type DraftDates, readLastOccurrenceEnd, toEventDates
@@ -45,9 +51,9 @@ export interface ReminderListContextValue {
 export const ReminderListContext = createContext<ReminderListContextValue | null>(null);
 
 /**
- * An entry of the list: the note's icon, then the path of the note, its title followed by the edge
- * of the entry, and the dates of the occurrence with the link to the other end and the description, each
- * on a line, then the badges and the button of the menu.
+ * An entry of the list: the note's icon, then the path of the note, its title followed by the class
+ * and the edge of the entry, and the dates of the occurrence with the link to the other end and the
+ * description, each on a line, then the badges and the button of the menu.
  */
 export default function ReminderEntry({ entry }: { entry: ReminderListItem }) {
     const context = useContext(ReminderListContext);
@@ -62,6 +68,7 @@ export default function ReminderEntry({ entry }: { entry: ReminderListItem }) {
     }
 
     const { reminder } = entry;
+    const reminderClass = getEntryClass(entry);
     const notePath = note?.getBestNotePathString() ?? entry.noteId;
     const description = reminder.description?.trim();
     const lastEnd = context.lastEnds.get(entry, note);
@@ -73,12 +80,16 @@ export default function ReminderEntry({ entry }: { entry: ReminderListItem }) {
             </div>
             <div className="reminder-list-entry-title">
                 <NewNoteLink notePath={notePath} openInPopup noContextMenu />
+                <ReminderClassBadge
+                    className="reminder-list-entry-class"
+                    reminderClass={reminderClass}
+                />
                 {entry.hasBothNotifications && <EdgeBadge reminder={reminder} />}
                 {entry.status === "off" && (
                     <Icon
                         className="reminder-list-entry-off"
                         icon="bx bx-bell-off"
-                        title={t("reminder_dialog.notifications_off")}
+                        title={REMINDER_CLASS_CAPTIONS[reminderClass].notificationsOff()}
                     />
                 )}
             </div>
@@ -99,6 +110,7 @@ export default function ReminderEntry({ entry }: { entry: ReminderListItem }) {
             </div>
             <div className="reminder-list-entry-badges">
                 <ReminderStateBadges
+                    reminderClass={reminderClass}
                     isExpired={lastEnd !== null && lastEnd <= context.wallNow}
                     snoozedUntilMs={entry.snoozedUntilMs}
                     isDismissed={entry.status === "dismissed"}
@@ -114,12 +126,23 @@ export default function ReminderEntry({ entry }: { entry: ReminderListItem }) {
                 text={t("common.more_actions")}
                 buttonRef={menuButtonRef}
                 aria-expanded={picker.isOpen || undefined}
-                onClick={(e) => context.openMenu(entry,
-                    link_context_menu.getOriginBelow(e.currentTarget), e.currentTarget)}
+                onClick={(e) => {
+                    if (picker.isOpen) {
+                        picker.close();
+                    } else {
+                        context.openMenu(entry, link_context_menu.getOriginBelow(e.currentTarget),
+                            e.currentTarget);
+                    }
+                }}
             />
             {picker.popup}
         </div>
     );
+}
+
+/** The class of an entry's reminder, which a reminder of the default class leaves out. */
+export function getEntryClass({ reminder }: ReminderListItem): ReminderClassName {
+    return reminder.class ?? DEFAULT_REMINDER_CLASS.name;
 }
 
 /**
@@ -144,7 +167,8 @@ export function describeEntryDates({ reminder, occurrence }: ReminderListItem) {
 
 /**
  * The end of the last occurrence of each source of the loaded entries, in local minutes, kept by
- * the dates, the rule and the exceptions, as `readLastOccurrenceEnd()` steps through a `COUNT`.
+ * the class, the dates, the rule and the exceptions, as `readLastOccurrenceEnd()` steps through a
+ * `COUNT`.
  */
 export class LastOccurrenceEnds {
 
@@ -152,14 +176,15 @@ export class LastOccurrenceEnds {
 
     /** The end for an entry; the exceptions of a longhand come from its note. */
     get(entry: ReminderListItem, note: FNote | null | undefined) {
-        const dates = toDraftDates(entry.reminder);
+        const source = toSource(entry);
+        const [ reminderClass, dates ] = source;
         const exceptions = entry.attributeId === undefined && note
-            ? readRecurrenceExceptions(note)
+            ? readRecurrenceExceptions(note, getReminderClass(reminderClass))
             : [];
-        const key = JSON.stringify([ dates, exceptions ]);
+        const key = JSON.stringify([ source, exceptions ]);
         let end = this.ends.get(key);
         if (end === undefined) {
-            end = readLastOccurrenceEnd(dates, exceptions);
+            end = readLastOccurrenceEnd(dates, exceptions, reminderClass);
             this.ends.set(key, end);
         }
         return end;
@@ -167,15 +192,22 @@ export class LastOccurrenceEnds {
 
     /** Forgets the sources of no loaded entry. */
     retain(entries: readonly ReminderListItem[]) {
-        const kept = new Set(entries.map(({ reminder }) => JSON.stringify(toDraftDates(reminder))));
+        const kept = new Set(entries.map((entry) => JSON.stringify(toSource(entry))));
         for (const key of this.ends.keys()) {
-            const [ dates ] = JSON.parse(key) as [ DraftDates ];
-            if (!kept.has(JSON.stringify(dates))) {
+            const [ source ] = JSON.parse(key) as [ EntrySource ];
+            if (!kept.has(JSON.stringify(source))) {
                 this.ends.delete(key);
             }
         }
     }
 
+}
+
+/** What the last occurrence of a source follows, next to the exceptions of its note. */
+type EntrySource = [ ReminderClassName, DraftDates ];
+
+function toSource(entry: ReminderListItem): EntrySource {
+    return [ getEntryClass(entry), toDraftDates(entry.reminder) ];
 }
 
 /** _Start_ or _End_: the edge of an entry whose reminder notifies about both. */

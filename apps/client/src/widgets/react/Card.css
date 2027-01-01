@@ -52,6 +52,51 @@
     margin-bottom: 4px;
 }
 
+.tn-card-heading-count {
+    min-width: 1.75em;
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--badge-background-color, var(--hover-item-background-color));
+    color: var(--badge-text-color, var(--muted-text-color));
+    font-size: .9em;
+    letter-spacing: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.tn-card.collapsed .tn-card-heading {
+    margin-bottom: 0;
+}
+
+.tn-card-heading-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover-item-background-color);
+    }
+
+    .tn-card-heading-toggle-icon {
+        font-size: 1.5em;
+    }
+}
+
+body[dir=rtl] .tn-card-heading-toggle-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-description {
     margin-bottom: 10px;
     color: var(--muted-text-color);
@@ -404,50 +449,6 @@ body[dir=rtl] .tn-card-option::after {
 
         .tn-card-option-description {
             grid-area: description;
-        }
-    }
-
-    .tn-card .tn-card-option > .picker-input-mobile {
-        flex-shrink: 1;
-        min-width: 0;
-
-        .picker-input-button {
-            --card-option-mark-size: .9em;
-
-            position: relative;
-            border: 0;
-            padding-inline: 0 calc(var(--card-option-mark-size) + 8px);
-            min-width: 0;
-            background: none;
-            color: var(--muted-text-color);
-            overflow: hidden;
-            text-align: end;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-
-            &:is(:hover, :focus, :focus-visible, :active) {
-                box-shadow: none;
-                outline: none;
-                background: none;
-                color: var(--muted-text-color);
-            }
-
-            &::after {
-                content: "";
-                position: absolute;
-                inset-block: 0;
-                inset-inline-end: 0;
-                margin-block: auto;
-                width: var(--card-option-mark-size);
-                height: var(--card-option-mark-size);
-                background-color: var(--muted-text-color);
-                -webkit-mask: var(--card-chevron) center / contain no-repeat;
-                mask: var(--card-chevron) center / contain no-repeat;
-            }
-
-            body[dir=rtl] &::after {
-                transform: scaleX(-1);
-            }
         }
     }
 }

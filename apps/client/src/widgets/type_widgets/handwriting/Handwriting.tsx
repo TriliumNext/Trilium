@@ -43,6 +43,7 @@ import {
     EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
+import { getStylusButtonPlugin, useStylusButtonEraser } from "./stylus_button";
 import TextBoxLayer, {
     type BoxDrag, DEFAULT_TEXT_BOX_WIDTH, isInEditedBox, isInTextBox, showLayerView
 } from "./TextBoxLayer";
@@ -264,6 +265,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
     const inkActive = !isReadOnly && (activeTool === "pen" || activeTool === "highlighter");
     const booxInkRef = useBooxInk(getBooxInkPlugin(), shownSurface, containerEl, surfaceElRef, inkActive);
+    // In a text box, the side button of a pen selects text.
+    useStylusButtonEraser(getStylusButtonPlugin(), surfaceElRef, !isReadOnly && activeTool !== "text");
     usePageKeysFromBody((step) => {
         const surface = surfaceRef.current;
         if (!surface || state.layout !== "pages" || !noteContext?.isActive()) return false;

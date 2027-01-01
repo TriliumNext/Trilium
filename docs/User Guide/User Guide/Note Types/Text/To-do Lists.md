@@ -7,6 +7,9 @@ In Trilium, to-do items aren't limited to a simple "done" or "not done." Tasks c
 
 Right-click the checkbox and select the desired state. Alternatively, press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter </kbd> to cycle through the task states. Tapping or left-clicking the checkbox, or pressing <kbd>Ctrl</kbd>+<kbd>Enter</kbd> in the item, will always toggle between "None" and "Done". On the <a class="reference-link" href="../../Installation%20%26%20Setup/Mobile%20Frontend.md">Mobile Frontend</a>, the states are buttons in the row of the _List ›_ button, which shows while the cursor is in the list.
 
+> [!TIP]
+> For tasks that need a due date, a reminder or a priority, or that repeat, use a <a class="reference-link" href="../../Collections/Task%20List.md">Task List</a>. It uses the same states.
+
 Task states are fully preserved when converting between <a class="reference-link" href="../Text.md">Text</a> and <a class="reference-link" href="../Markdown.md">Markdown</a> notes, in both directions.
 
 ### Customizing the extended task states

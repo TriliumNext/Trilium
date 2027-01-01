@@ -4,7 +4,6 @@ import type {
 } from "@triliumnext/ckeditor5";
 
 import type { CommandNames } from "../components/app_context.js";
-import { isExperimentalFeatureEnabled } from "../services/experimental_features.js";
 import { t } from "../services/i18n.js";
 import { escapeHtml } from "../services/utils.js";
 import { getEditorNoteId } from "../widgets/react/NoteStore.js";
@@ -195,9 +194,8 @@ function buildQuickActionItems(
 
 /**
  * The _Sort_ submenu for a selection over several blocks of `editor`, named by what it sorts. It
- * is `null` while the experimental feature is off, for a selection inside one block, and when
- * nothing at the selection can be sorted. `isRowsExcluded` leaves out a sort of table rows, for a
- * menu that has its own.
+ * is `null` for a selection inside one block, and when nothing at the selection can be sorted.
+ * `isRowsExcluded` leaves out a sort of table rows, for a menu that has its own.
  */
 export function buildSortSelectionMenuItem(
     editor: CKTextEditor | null | undefined,
@@ -206,7 +204,6 @@ export function buildSortSelectionMenuItem(
     const command = editor?.commands.get("triliumSortSelectionAscending");
     if (!editor || !command?.isEnabled || !command.value
             || (isRowsExcluded && command.value === "rows")
-            || !isExperimentalFeatureEnabled("sortSelection")
             || Array.from(editor.model.document.selection.getSelectedBlocks()).length < 2) {
         return null;
     }

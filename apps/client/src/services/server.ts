@@ -59,12 +59,13 @@ async function getWithSilentNotFound<T>(url: string, componentId?: string) {
 
 /**
  * @param raw if `true`, the value will be returned as a string instead of a JavaScript object if JSON, XMLDocument if XML, etc.
- * @param silence suppresses the error toast for a 400, a 404 or a 409, for a caller that shows the
- * failure itself.
+ * @param silence suppresses the error toast for a 400, a 404 or a 409, or for every failure, for a
+ * caller that shows the failure itself.
  */
 async function get<T>(
     url: string, componentId?: string, raw?: boolean,
-    silence?: Pick<CallOptions, "silentBadRequest" | "silentNotFound" | "silentConflict">
+    silence?: Pick<CallOptions, "silentBadRequest" | "silentNotFound" | "silentConflict"
+        | "silentAllErrors">
 ) {
     return await call<T>("GET", url, componentId, { raw, ...silence });
 }
@@ -340,6 +341,8 @@ interface CallOptions {
     /** Suppresses the generic error toast for a 401, for callers that present the failure themselves
      *  (e.g. the OneNote import dialog showing an expired connection inline, with the server's reason). */
     silentUnauthorized?: boolean;
+    /** Suppresses the error toast of every failure, for callers that show each one themselves. */
+    silentAllErrors?: boolean;
     // If `true`, the value will be returned as a string instead of a JavaScript object if JSON, XMLDocument if XML, etc.
     raw?: boolean;
     /** Used internally to prevent infinite retry loops on CSRF refresh. */
@@ -498,7 +501,9 @@ function ajax(url: string, method: string, data: unknown, headers: Headers, opts
                     }
                 }
 
-                if (opts.silentNotFound && jqXhr.status === 404) {
+                if (opts.silentAllErrors) {
+                    // report nothing
+                } else if (opts.silentNotFound && jqXhr.status === 404) {
                     // report nothing
                 } else if (opts.silentInternalServerError && jqXhr.status === 500) {
                     // report nothing
@@ -600,7 +605,8 @@ async function localAjax(
             return await ajax(url, method, data, retryHeaders, { ...opts, csrfRetried: true });
         }
 
-        const silenced = (opts.silentNotFound && resp.status === 404)
+        const silenced = opts.silentAllErrors
+            || (opts.silentNotFound && resp.status === 404)
             || (opts.silentInternalServerError && resp.status === 500)
             || (opts.silentUnauthorized && resp.status === 401)
             || (opts.silentBadRequest && resp.status === 400)

@@ -1,3 +1,4 @@
+import type { TriliumNotification } from "@triliumnext/commons";
 import type { BrowserWindow, WebContents } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -117,6 +118,47 @@ describe("PressRelay", () => {
         reloading.emit("did-start-navigation", navigation);
         closed.destroy();
         expect(relay.getCompanionWindows()).toEqual([ last.window, first.window ]);
+    });
+
+    it("gives the windows whose render hooks select a notification, the last focused first", () => {
+        const { state, windows } = fakeWindows();
+        const [ first, other, second, unhooked, reloading, closed ] =
+            [ fakeWindow(), fakeWindow(), fakeWindow(), fakeWindow(), fakeWindow(), fakeWindow() ];
+        state.focused = [ first, other, second, unhooked, reloading, closed ];
+        const relay = new PressRelay(windows);
+        const byTag = [ { tag: "build" } ];
+        const report = ({ webContents, window }: FakeWindow, filters = byTag) =>
+            relay.report(webContents, window, [], filters);
+        for (const window of [ first, second, reloading, closed ]) {
+            report(window);
+        }
+        report(other, [ { tag: "deploy" } ]);
+        relay.report(unhooked.webContents, unhooked.window, []);
+        reloading.emit("did-start-navigation", navigation);
+        closed.destroy();
+
+        const tagged = { tag: "build" } as TriliumNotification;
+        expect(relay.getRenderWindows(tagged)).toEqual([ second.window, first.window ]);
+        expect(relay.getRenderWindows({ tag: "test" } as TriliumNotification)).toEqual([]);
+
+        // Each report has every filter of its window, and a crash forgets them.
+        report(second, [ { tag: "test" }, { tag: "deploy" } ]);
+        report(reloading);
+        expect(relay.getRenderWindows(tagged)).toEqual([ reloading.window, first.window ]);
+        first.emit("render-process-gone", {}, { reason: "crashed" });
+        expect(relay.getRenderWindows(tagged)).toEqual([ reloading.window ]);
+    });
+
+    it("tells no listener of the handlers about a change of the filters alone", () => {
+        const { state, windows } = fakeWindows();
+        const window = fakeWindow();
+        state.focused = [ window ];
+        const relay = new PressRelay(windows);
+        relay.report(window.webContents, window.window, [ "a" ]);
+        const listener = vi.fn();
+        relay.onHandlersChanged(listener);
+        relay.report(window.webContents, window.window, [ "a" ], [ { tag: "build" } ]);
+        expect(listener).not.toHaveBeenCalled();
     });
 
     it("prefers a window that reported the handler of the notification", () => {

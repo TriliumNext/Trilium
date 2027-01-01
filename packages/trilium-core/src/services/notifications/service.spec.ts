@@ -679,7 +679,7 @@ describe("the limit on what an instance admits", () => {
         }));
     }
 
-    it("refuses a new raise of a script or a client from 800, and of a built-in from 1,000", () => {
+    it("refuses a raise of a script or a client from 800, and of a built-in from 1,020", () => {
         const logError = vi.spyOn(getLog(), "error");
         fill(799);
         const last = createStored({ id: "spec:limit:last" });
@@ -691,11 +691,14 @@ describe("the limit on what an instance admits", () => {
         expect(countOf("toast")).toBe(1);
         expect(logError).toHaveBeenCalledTimes(1);
 
+        // The last 20 rows are free for the notices of Trilium itself.
         fill(1000);
+        expect(create({ id: "trilium:spec:notice" }, BUILT_IN).outcome).toBe("new");
+        fill(1020);
         expect(codeOf(() => create({ id: "trilium:spec:refused" }, BUILT_IN))).toBe("full");
         cls.init(() => service.dismissById("spec:fill:0"));
         expect(codeOf(() => create({ id: "trilium:spec:refused" }, BUILT_IN))).toBe("full");
-        expect(store.getStoredNotifications()).toHaveLength(1001);
+        expect(store.getStoredNotifications()).toHaveLength(1022);
     });
 
     it("logs a queued built-in raise that meets the limit by its code", () => {
@@ -704,7 +707,7 @@ describe("the limit on what an instance admits", () => {
             create({ id: `trilium:spec:${index}` }, BUILT_IN);
         }
         expect(create({ id: "trilium:spec:queued" }, BUILT_IN).outcome).toBe("queued");
-        fill(970);
+        fill(990);
 
         vi.advanceTimersByTime(MINUTE);
         expect(getById("trilium:spec:queued")).toBeNull();
@@ -852,6 +855,37 @@ describe("budgets", () => {
         expect(service.checkBudget(BUILT_IN)).toBe("budget");
         expect(service.checkBudget(BUILT_IN, { nowMs: Date.now() + MINUTE })).toBeNull();
         expect(service.checkBudget(SCRIPT)).toBeNull();
+    });
+
+    it("counts the raises left in the minute budget, and the wait for more of them", () => {
+        const startMs = Date.now();
+        expect(service.getBudgetLeft(BUILT_IN, startMs)).toBe(30);
+        expect(service.getBudgetWait(BUILT_IN, startMs, 2)).toBe(0);
+        create({ id: "trilium:spec:first" }, BUILT_IN);
+        vi.advanceTimersByTime(10 * SECOND);
+        for (let index = 0; index < 28; index++) {
+            create({ id: `trilium:spec:${index}` }, BUILT_IN);
+        }
+        const nowMs = Date.now();
+        expect(service.getBudgetLeft(BUILT_IN, nowMs)).toBe(1);
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 1)).toBe(0);
+        // Two are left once the first raise is a minute old, three once the second is.
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 2)).toBe(50 * SECOND);
+        expect(service.getBudgetLeft(BUILT_IN, nowMs + 50 * SECOND)).toBe(2);
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 3)).toBe(MINUTE);
+
+        create({ id: "trilium:spec:last" }, BUILT_IN);
+        expect(service.getBudgetLeft(BUILT_IN, nowMs)).toBe(0);
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 1)).toBe(50 * SECOND);
+        expect(service.getBudgetLeft(BUILT_IN, nowMs + MINUTE)).toBe(30);
+
+        // A raise from before the clock was set back counts, and comes first in the list.
+        const budgets = new RaiseBudgets();
+        for (const atMs of [ NOW + DAY, NOW, ...Array(28).fill(NOW + 30 * SECOND) ]) {
+            budgets.draw("trilium:x", "trilium:x", true, atMs);
+        }
+        expect(budgets.getLeft("trilium:x", NOW + MINUTE)).toBe(1);
+        expect(budgets.getWait("trilium:x", NOW + MINUTE, 2)).toBe(30 * SECOND);
     });
 
     it("writes the queued raises in their order, each once its producer's budget allows", () => {

@@ -11,6 +11,7 @@
     .notification-panel-content {
         display: flex;
         flex-direction: column;
+        outline: none;
     }
 
     .notification-panel-header {
@@ -63,6 +64,7 @@
         padding: 6px;
         max-height: var(--notification-panel-list-max-height);
         overflow-y: auto;
+        scroll-padding-block: var(--scroll-fade-size, 20px);
     }
 
     .notification-panel-more {

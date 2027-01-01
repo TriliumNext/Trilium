@@ -3,6 +3,8 @@ Trilium uses **SQLite** (via `better-sqlite3`) as its embedded database engine, 
 
 Schema location: `apps/server/src/assets/db/schema.sql`
 
+For the complete format of the database, with the content of every type of note and the rules for a program that writes to it, see <a class="reference-link" href="../Interoperability/Trilium%20database%20format.md">Trilium database format</a>.
+
 ### Data Access Patterns
 
 **Direct SQL:**

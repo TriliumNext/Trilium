@@ -1,5 +1,7 @@
 import { isHttpUrl } from "@triliumnext/commons/src/lib/link_embed.js";
-import { ClipboardPipeline, type Editor, type ModelPosition, Plugin } from "ckeditor5";
+import {
+    ClipboardPipeline, type Editor, EmitterMixin, type ModelPosition, Plugin
+} from "ckeditor5";
 
 import { getContentEmbedAt } from "../content_embed/content_embed.js";
 import type { VimHint, VimHints } from "./vim_hints.js";
@@ -158,6 +160,14 @@ export default class TriliumVim extends Plugin {
     /** Whether Vim mode is on. */
     get isActive() {
         return !!this.session;
+    }
+
+    /** Calls `callback` when `status` changes, until the returned function is called. */
+    watchStatus(callback: () => void) {
+        // `this.off()` keeps a reference to `callback` while the event has other listeners.
+        const emitter = new (EmitterMixin())();
+        emitter.listenTo(this, "change:status", callback);
+        return () => emitter.stopListening();
     }
 
     /**

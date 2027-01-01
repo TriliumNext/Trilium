@@ -4,9 +4,9 @@ import {
     buildRowModel, CAP_CHECK_FROM, CAP_MARGIN, carryHeights, CHUNK, computeRowWindow,
     findSurvivingItem, getAnchorRow, getCorrectionStart, getDrawnRows, getFloatStep,
     getHeaderLine, getItemKey, getLastReachableItem, getLastScrolled, getPageItem, getPageScroll,
-    getReachableRows, getRevealPosition, getScrollTolerance, getVisibleItems, hasUserScrolled,
-    HeightIndex, isMovedToRangeEnd, isRowInView, MAX_HEIGHT, OVERSCAN, recordScroll,
-    REVEAL_MARGIN, type RowGroup, type RowModel
+    getReachableRows, getRevealPosition, getScrollTolerance, getStuckGroup, getVisibleItems,
+    hasUserScrolled, HeightIndex, isMovedToRangeEnd, isRowInView, MAX_HEIGHT, OVERSCAN,
+    recordScroll, REVEAL_MARGIN, type RowGroup, type RowModel
 } from "./row_window";
 
 describe("HeightIndex", () => {
@@ -166,6 +166,19 @@ describe("the anchor", () => {
         expect(getHeaderLine(model, index, 116)).toBe(120);
         expect(getAnchorRow(model, index, 116, 720)).toBe(2);
         expect(findFirstItem(model, getAnchorRow(model, index, 116, 720))).toBe(1);
+    });
+});
+
+describe("the stuck header", () => {
+    it("is the next group's once that group's header reaches the top", () => {
+        const model = buildRowModel(makeGroups([ 3, 3 ]));
+        const index = indexOf(rowHeights(model, 50, () => 40));
+        // The first group ends at 170 px, where the second header starts.
+        expect(getStuckGroup(model, index, 169.5)).toBe(0);
+        expect(getStuckGroup(model, index, 170)).toBe(1);
+        // Above the timeline, the first group's; past its end, the last group's.
+        expect(getStuckGroup(model, index, -100)).toBe(0);
+        expect(getStuckGroup(model, index, index.total + 100)).toBe(1);
     });
 });
 

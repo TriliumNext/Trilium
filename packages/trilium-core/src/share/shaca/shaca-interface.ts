@@ -10,6 +10,8 @@ export default class Shaca {
     attributes!: Record<string, SAttribute>;
     attachments!: Record<string, SAttachment>;
     aliasToNote!: Record<string, SNote>;
+    /** The `#shareAlias` label that `aliasToNote` takes each note from. */
+    aliasLabels!: Record<string, SAttribute>;
     shareRootNote!: SNote | null;
     /** true if the index of all shared subtrees is enabled */
     shareIndexEnabled!: boolean;
@@ -27,7 +29,9 @@ export default class Shaca {
         this.childParentToBranch = {};
         this.attributes = {};
         this.attachments = {};
-        this.aliasToNote = {};
+        // A visitor or a label can name any key, `__proto__` included.
+        this.aliasToNote = Object.create(null);
+        this.aliasLabels = Object.create(null);
 
         this.shareRootNote = null;
 

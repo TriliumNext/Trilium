@@ -26,17 +26,19 @@ import TableOfContents, {
     AbstractTableOfContents, type HeadingContext, type HeadingLinks
 } from "./TableOfContents";
 
-const { showMenu, getHeadings, assignBlockId } = vi.hoisted(() => ({
+const {
+    showMenu, getHeadings, assignBlockId, attributeChangeAffectsHeading
+} = vi.hoisted(() => ({
     showMenu: vi.fn(),
+    attributeChangeAffectsHeading: vi.fn((_change: object, _editor: object) => false),
     getHeadings: vi.fn(),
     assignBlockId: vi.fn()
 }));
 // `TableOfContents` loads `attributeChangeAffectsHeading` through a lazy `import()`. Pulling the
 // real module in loads the whole editor package from source, which takes longer than these tests
-// run and leaves the load in flight once happy-dom is torn down. Every change the fake editor
-// below reports is an insert, which the widget acts on without consulting the helper.
+// run and leaves the load in flight once happy-dom is torn down.
 vi.mock("@triliumnext/ckeditor5", () => ({
-    attributeChangeAffectsHeading: () => false,
+    attributeChangeAffectsHeading,
     getHeadings,
     assignBlockId
 }));
@@ -231,6 +233,75 @@ describe("TableOfContents while an auto-read-only note is temporarily editable",
     });
 });
 
+describe("TableOfContents of an editable text note", () => {
+    it("renders a heading's math from the model, and the model's text without a view", async () => {
+        const { noteId, editor, container, headings, unlock } = await setupUnlockScenario();
+        await unlock();
+        await editor.loadNote(noteId, [ [ 2, "Area" ], [ 2, "Unseen" ], [ 2, "Plain" ] ]);
+        const [ math, unseen ] = editor.items();
+        // CKEditor draws an equation later, so its element is still empty.
+        math.el.innerHTML = "Area <span class=\"ck-math-tex\"></span>";
+        math.getChildren = () => [
+            { is: (type: string) => type === "$text", data: "Area " },
+            {
+                is: (type: string, name?: string) =>
+                    type === "element" && name === "mathtex-inline",
+                getAttribute: () => "x^2"
+            }
+        ];
+        unseen.el.textContent = "";
+        unseen.getChildren = () => [
+            { is: (type: string) => type === "$text", data: "From the " },
+            { is: () => false, data: "(not text)" },
+            { is: (type: string) => type === "$text", data: "model" }
+        ];
+        await editor.notify();
+        await settle();
+        expect(headings().slice(1)).toEqual([ "From the model", "Plain" ]);
+        const equation = container.querySelector(".toc .math-tex");
+        expect(equation?.querySelector("annotation")?.textContent ?? equation?.textContent)
+            .toContain("x^2");
+        expect(container.querySelector(".toc .ck-math-tex")).toBeNull();
+    });
+
+    it("reads the headings again only for a change that touches one", async () => {
+        const { noteId, editor, headings, unlock } = await setupUnlockScenario();
+        await unlock();
+        await editor.loadNote(noteId, [ [ 2, "Before" ] ]);
+        const rename = async (text: string, changes: string[]) => {
+            editor.items()[0].el.textContent = text;
+            editor.setChanges(changes);
+            await editor.notify();
+            return headings();
+        };
+
+        expect(await rename("Bold body text", [ "attribute" ])).toEqual([ "Before" ]);
+        expect(attributeChangeAffectsHeading)
+            .toHaveBeenLastCalledWith({ type: "attribute" }, editor.editor);
+        attributeChangeAffectsHeading.mockReturnValueOnce(true);
+        expect(await rename("Bold heading", [ "attribute" ])).toEqual([ "Bold heading" ]);
+        expect(await rename("After", [ "remove" ])).toEqual([ "After" ]);
+    });
+
+    it("drops a pending read of the headings once the outline goes away", async () => {
+        const { noteId, editor, container, unlock } = await setupUnlockScenario();
+        await unlock();
+        await editor.loadNote(noteId, [ [ 2, "Current" ] ]);
+        const createRangeIn = vi.spyOn(editor.editor.model, "createRangeIn");
+        const frame = () => act(async () => {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+        editor.notifyWithoutFrame();
+        await frame();
+        expect(createRangeIn).toHaveBeenCalledOnce();
+
+        editor.notifyWithoutFrame();
+        act(() => render(null, container));
+        await frame();
+        expect(createRangeIn).toHaveBeenCalledOnce();
+    });
+});
+
 describe("TableOfContents in a host that covers the note", () => {
     it("tells the host once a heading is pressed, so that it can close over the heading", async () => {
         const onNavigated = vi.fn();
@@ -265,6 +336,15 @@ describe("the collapsed headings of the outline", () => {
         expect(outline.rows()).toHaveLength(0);
         await act(async () => header?.click());
         expect(outline.rows()).toHaveLength(3);
+        expect(isCollapsed()).toBe(true);
+
+        // Another press expands the heading, and one more collapses it again.
+        const press = () => act(async () => {
+            outline.rows()[0].querySelector<HTMLElement>(".collapse-button")?.click();
+        });
+        await press();
+        expect(isCollapsed()).toBe(false);
+        await press();
         expect(isCollapsed()).toBe(true);
 
         await outline.switchNote(headings);
@@ -666,6 +746,19 @@ describe("copying a reference from a read-only text note", () => {
         }
     });
 
+    it("leaves out the headings of a note included in this one", async () => {
+        const toc = await renderReadOnlyOutline(
+            "<h2>Own</h2><section class=\"include-note\"><h2>Included</h2></section><h3>Last</h3>");
+        const titles = () =>
+            toc.rows().map((row) => row.querySelector(".item-content")?.textContent);
+        expect(titles()).toEqual([ "Own", "Last" ]);
+
+        // The page writes the content of a changed note into the same element.
+        toc.contentEl.innerHTML = "<h2>Rewritten</h2>";
+        await settle();
+        expect(titles()).toEqual([ "Rewritten" ]);
+    });
+
     it("offers no menu on a help page", async () => {
         const toc = await renderReadOnlyOutline("<h2>A</h2>", undefined, "_help_page");
         const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
@@ -714,17 +807,22 @@ describe("copying a reference from an editable text note", () => {
     });
 
     it("copies nothing when the editor lost the heading, or the save lost the id", async () => {
+        const saved = `<h2 data-trilium-block-id="New">Current</h2>`;
         const cases: ((toc: Awaited<ReturnType<typeof renderEditableOutline>>) => void)[] = [
             (toc) => setEditorNoteId(toc.editor.editor, "othernote"),
             (toc) => { (toc.editor.editor as { isReadOnly: boolean }).isReadOnly = true; },
             (toc) => { toc.item.isAttached = () => false; },
-            () => {}
+            // The heading was emptied, which leaves it out of the headings to link to.
+            (toc) => {
+                getHeadings.mockReturnValue([ { element: toc.item, text: "", level: 2 } ]);
+            },
+            () => { answerLiveNote("<h2>Current</h2>"); }
         ];
 
         for (const prepare of cases) {
             vi.spyOn(console, "warn").mockImplementation(() => {});
             const toc = await renderEditableOutline();
-            answerLiveNote("<h2>Current</h2>");
+            answerLiveNote(saved);
             const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
             const items = await openRowMenu(toc.rows()[0]);
             prepare(toc);
@@ -984,13 +1082,14 @@ async function settle(rounds = 5) {
 function fakeTextEditor() {
     const listeners = new Set<() => void>();
     let items: FakeHeadingItem[] = [];
+    let changes: { type: string }[] = [ { type: "insert" } ];
 
     const editor = {
         isReadOnly: false,
         model: {
             document: {
                 getRoot: () => ({}),
-                differ: { getChanges: () => [ { type: "insert" } ] },
+                differ: { getChanges: () => changes },
                 on: (_event: string, callback: () => void) => listeners.add(callback),
                 off: (_event: string, callback: () => void) => listeners.delete(callback)
             },
@@ -1016,6 +1115,14 @@ function fakeTextEditor() {
         },
         /** Reports a change that leaves the headings as they are. */
         notify,
+        /** Sets what the changes reported from now on consist of. */
+        setChanges(types: string[]) {
+            changes = types.map((type) => ({ type }));
+        },
+        /** Reports a change without waiting for the frame that reads it. */
+        notifyWithoutFrame() {
+            for (const listener of [ ...listeners ]) listener();
+        },
         /** The heading elements of the model. */
         items: () => items
     };
@@ -1034,7 +1141,7 @@ interface FakeHeadingItem {
     name: string;
     el: HTMLElement;
     is(type: string, name?: string): boolean;
-    getChildren(): never[];
+    getChildren(): unknown[];
     isAttached(): boolean;
 }
 

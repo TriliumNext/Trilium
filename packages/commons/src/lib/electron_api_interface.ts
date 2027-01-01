@@ -10,6 +10,9 @@
  */
 import type { AppLinkTarget } from "./app_links.js";
 import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
+import type {
+    NotificationRenderFilter, NotificationRenderPatch, NotificationRendition
+} from "./notification_render_hooks.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
 
@@ -984,13 +987,28 @@ export interface NotificationIconRequest {
     size: number;
 }
 
+/** A notification that the main process asks a window to pass through its render hooks. */
+export interface NotificationRenderRequest {
+    requestId: string;
+    id: string;
+    /** Names the generation of the notification, together with `id`. */
+    raisedAt: string;
+    /** The revision that the main process read, which the window has to answer for. */
+    revision: string;
+    /** What the system notification shows without a render hook. */
+    base: NotificationRendition;
+}
+
 /**
  * The system notifications of the desktop application. The main process shows them, and a window
- * runs their presses and draws their icons.
+ * runs their presses, draws their icons and applies its render hooks to them.
  */
 export interface ElectronNotificationsApi {
-    /** Tells the main process which handlers this window has. The first call starts the presses. */
-    reportState(state: { handlers: string[] }): void;
+    /**
+     * Tells the main process which handlers this window has, and which notifications its render
+     * hooks select. The first call starts the presses.
+     */
+    reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }): void;
 
     /**
      * Subscribes to the presses that the main process passes to this window.
@@ -1018,11 +1036,60 @@ export interface ElectronNotificationsApi {
     /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
     sendIcon(requestId: string, dataUrl: string | null): void;
 
+    /**
+     * Subscribes to the notifications that the main process asks this window to render.
+     *
+     * @returns A function that removes the listener.
+     */
+    onRenderRequest(callback: (request: NotificationRenderRequest) => void): () => void;
+
+    /**
+     * Answers a request of {@link onRenderRequest} with what the render hooks changed of the base,
+     * or with `null` when they changed nothing.
+     */
+    sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null): void;
+
     /** The state of the system notifications on this device, which the settings show. */
     getStatus(): Promise<SystemNotificationStatus>;
 
     /** Shows a system notification with a fixed text. */
     sendTest(): Promise<SystemNotificationTestOutcome>;
+}
+
+/** A request to create a shortcut to a note on the desktop of the system. */
+export interface NoteShortcutRequest {
+    /** The path of the note, as in `NoteContext.notePath`. */
+    notePath: string;
+    /** The name to show. The main process removes what is not valid in a file name. */
+    name: string;
+    /**
+     * Whether the window knew the title of the note when it asked for the name. If so, the name can
+     * be that title, and the request is canceled if the note is locked by the time it arrives.
+     */
+    isTitleKnown: boolean;
+    /**
+     * The icon as `data:image/png` URLs, one for each size of `getIconSizes()`, or `null` for a
+     * default icon.
+     */
+    pictures: string[] | null;
+}
+
+/**
+ * The outcome of a {@link NoteShortcutRequest}. It is `canceled` if the user declined, if the name
+ * can be the title of a note that is locked by now, if the protected session ended while the
+ * request waited for the approval, or if another request was running.
+ */
+export type NoteShortcutResult = "created" | "canceled" | "failed";
+
+/** Shortcuts to notes on the desktop of the system. */
+export interface ElectronNoteShortcutsApi {
+    /**
+     * The sizes of the pictures that the icon of a shortcut needs on this system, in pixels. The
+     * list is empty where this copy of Trilium cannot create shortcuts.
+     */
+    getIconSizes(): number[];
+    /** Creates a shortcut, once the user has approved it in a native dialog. */
+    createOnDesktop(request: NoteShortcutRequest): Promise<NoteShortcutResult>;
 }
 
 /**
@@ -1073,6 +1140,8 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
-    /** System notifications: their state, a test, their presses and their icons. */
+    /** System notifications: their state, a test, their presses, icons and render hooks. */
     notifications: ElectronNotificationsApi;
+    /** Shortcuts to notes on the desktop of the system. */
+    noteShortcuts: ElectronNoteShortcutsApi;
 }

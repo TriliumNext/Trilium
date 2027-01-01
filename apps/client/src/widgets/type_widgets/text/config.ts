@@ -12,9 +12,7 @@ import { KATEX_MACROS } from "@triliumnext/commons/src/lib/katex_macros.js";
 import {
     formatShortcut, joinShortcut
 } from "@triliumnext/commons/src/lib/keyboard_shortcut_display.js";
-import {
-    MIME_TYPE_AUTO, normalizeMimeTypeForCKEditor
-} from "@triliumnext/commons/src/lib/mime_type.js";
+import { normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
 import { ALLOWED_PROTOCOLS } from "@triliumnext/commons/src/lib/shared_constants.js";
 import i18next from "i18next";
 
@@ -27,7 +25,6 @@ import { copyReferenceLinkWithToast, copyTextWithToast } from "../../../services
 import { getEmbedContentInfo, getUploadBoxDefaults } from "../../../services/content_renderer.js";
 import { formatCustomDateTime } from "../../../services/dayjs.js";
 import { prompt } from "../../../services/dialog.js";
-import { isExperimentalFeatureEnabled } from "../../../services/experimental_features.js";
 import froca from "../../../services/froca.js";
 import { t } from "../../../services/i18n.js";
 import imageService from "../../../services/image.js";
@@ -39,15 +36,13 @@ import {
     createAnchorTargets, createEditorHeadings, type LinkTarget
 } from "../../../services/link_targets.js";
 import { captureVideoThumbnail } from "../../../services/media_thumbnail.js";
-import { default as mimeTypesService, getHighlightJsNameForMime } from "../../../services/mime_types.js";
+import mimeTypesService from "../../../services/mime_types.js";
 import { getNoteIdFromUrl } from "../../../services/navigation_state.js";
 import options from "../../../services/options.js";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content.js";
 import server from "../../../services/server.js";
 import { getSourceEmbedTypeByLanguage, SOURCE_EMBED_TYPES } from "../../../services/source_embeds.js";
-import {
-    detectCodeLanguage, ensureMimeTypesForHighlighting, isSyntaxHighlightEnabled
-} from "../../../services/syntax_highlight.js";
+import { detectCodeLanguage } from "../../../services/syntax_highlight.js";
 import { getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states.js";
 import { isMac, isMobile } from "../../../services/utils.js";
 import { resolveContentLanguage } from "../../../utils/formatters.js";
@@ -124,14 +119,13 @@ export interface BuildEditorOptions {
 
 /** The members of `contentEmbed` that the component hosting the editor implements. */
 export type ContentEmbedHandlers = Omit<ContentEmbedHost,
-    "pickNote" | "inlineLanguages" | "isCodeBlockExtended" | "detectLanguage"
-    | "renderInlinePreview" | "sanitizeHtml" | "captureVideoThumbnail" | "getEmbedContentInfo">;
+    "pickNote" | "inlineLanguages" | "detectLanguage" | "renderInlinePreview" | "sanitizeHtml"
+    | "captureVideoThumbnail" | "getEmbedContentInfo">;
 
 export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfig> {
     // `undefined` when the AI features are off or no LLM provider is configured. Decided once:
     // it both disables the assistant's command and keeps its entries off the toolbar.
     const aiAssistantStream = buildAiAssistantStream(opts.getNoteLocation);
-    const isCodeBlockExtended = hasExtendedCodeBlocks(opts);
     const config: EditorConfig = {
         licenseKey: OPEN_SOURCE_LICENSE_KEY,
         placeholder: t("editable_text.placeholder"),
@@ -141,7 +135,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             overlayContainer: document.body
         },
         codeBlock: {
-            languages: buildListOfLanguages(isCodeBlockExtended)
+            languages: buildListOfLanguages()
         },
         math: buildMathConfig(),
         mermaid: {
@@ -150,7 +144,6 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
         contentEmbed: {
             pickNote: (request) => opts.showContentEmbedDialog?.(request) ?? null,
             inlineLanguages: SOURCE_EMBED_TYPES.map((type) => type.language),
-            isCodeBlockExtended,
             detectLanguage: detectCodeLanguage,
             renderInlinePreview: (language, source, container) => {
                 void getSourceEmbedTypeByLanguage(language)?.renderPreview(source, container);
@@ -272,16 +265,6 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
                 ? new URL(import.meta.url).origin + emojiDefinitionsUrl
                 : emojiDefinitionsUrl,
             list: createEmojiList
-        },
-        syntaxHighlighting: {
-            // Auto-detection needs every language; any other block only its own.
-            loadHighlightJs: async (mimeType) => {
-                await ensureMimeTypesForHighlighting(mimeType === MIME_TYPE_AUTO ? undefined : mimeType);
-                return await import("@triliumnext/highlightjs");
-            },
-            mapLanguageName: getHighlightJsNameForMime,
-            defaultMimeType: MIME_TYPE_AUTO,
-            enabled: isSyntaxHighlightEnabled()
         },
         clipboard: {
             copy: copyTextWithToast,
@@ -535,14 +518,6 @@ function bindContentEmbedHandlers(
     };
 }
 
-/**
- * Whether the code blocks of the editor are extended code blocks: the experimental feature is on,
- * and the component that hosts the editor renders its embeds.
- */
-function hasExtendedCodeBlocks(opts: BuildEditorOptions) {
-    return !!opts.getContentEmbedHandlers?.() && isExperimentalFeatureEnabled("extendedCodeBlocks");
-}
-
 /** A callback that triggers `command` on the component that hosts the editor, and waits for it. */
 function bindHostCommand(opts: BuildEditorOptions, command: CommandNames) {
     return async () => {
@@ -685,26 +660,12 @@ function loadEnglishCatalogue() {
     return englishCatalogue;
 }
 
-/**
- * The languages that a code block offers. An extended code block always has a language of its
- * own, so the list then has no entry that detects it.
- */
-function buildListOfLanguages(isCodeBlockExtended: boolean) {
-    const userLanguages = mimeTypesService.getCodeBlockMimeTypes().map((mt) => ({
-        language: normalizeMimeTypeForCKEditor(mt.mime),
-        label: mt.title
+/** The languages that the code block button of the toolbar offers. */
+function buildListOfLanguages() {
+    return mimeTypesService.getCodeBlockMimeTypes().map((mimeType) => ({
+        language: normalizeMimeTypeForCKEditor(mimeType.mime),
+        label: mimeType.title
     }));
-    if (isCodeBlockExtended) {
-        return userLanguages;
-    }
-
-    return [
-        {
-            language: mimeTypesService.MIME_TYPE_AUTO,
-            label: t("editable_text.auto-detect-language")
-        },
-        ...userLanguages
-    ];
 }
 
 /**

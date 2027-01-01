@@ -108,7 +108,12 @@
     "show-note-info": "Mostra le informazioni della nota",
     "show-note-paths": "Mostra i percorsi delle note",
     "toggle-similar-notes": "Mostra/Nascondi note simili",
-    "peek-left-pane": "Pannello di anteprima dell'albero"
+    "peek-left-pane": "Pannello di anteprima dell'albero",
+    "move-tab-left": "Sposta scheda a sinistra",
+    "move-tab-right": "Sposta scheda a destra",
+    "copy-note-link": "Copia link alla nota",
+    "show-reminder-list": "Mostra promemoria",
+    "toggle-notification-panel": "Attiva/disattiva pannello delle notifiche"
   },
   "hidden-subtree": {
     "options-title": "Opzioni",
@@ -131,7 +136,7 @@
     "inbox-title": "Posta in arrivo",
     "root-title": "Note nascoste",
     "search-history-title": "Storico delle ricerche",
-    "note-map-title": "Mappa delle note",
+    "note-map-title": "Mappa globale delle note",
     "sql-console-history-title": "Storico della console SQL",
     "shared-notes-title": "Note condivise",
     "bulk-action-title": "Azioni di gruppo",
@@ -157,7 +162,7 @@
     "quick-search-title": "Ricerca rapida",
     "protected-session-title": "Sessione Protetta",
     "sync-status-title": "Stato della sincronizzazione",
-    "settings-title": "Impostazioni",
+    "settings-title": "Opzioni",
     "note-launcher-title": "Scorciatoie delle note",
     "script-launcher-title": "Scorciatoie degli script",
     "command-palette": "Apri tavolozza comandi",
@@ -187,7 +192,13 @@
     "database-title": "Database",
     "record-meeting-title": "Trascrizione della riunione",
     "transcription-title": "Trascrizione",
-    "resources-title": "Risorse scaricate"
+    "resources-title": "Risorse scaricate",
+    "plugins-title": "Plugin",
+    "handwriting-title": "Scrittura a mano",
+    "notifications-title": "Notifiche",
+    "resources-folder-title": "Risorse",
+    "notification-sound-title": "Suono di notifica",
+    "reminder-list-title": "Promemoria"
   },
   "notes": {
     "new-note": "Nuova nota",
@@ -198,7 +209,8 @@
   "backend_log": {
     "log-does-not-exist": "Il file di log del backend '{{ fileName }}' non esiste (ancora).",
     "reading-log-failed": "La lettura del file di log del backend '{{ fileName }}' è fallita.",
-    "log-file-unavailable": "Non è stato possibile aprire il file di log, pertanto vengono visualizzate solo le voci più recenti conservate in memoria. Trilium continua a tentare di aprirlo e, non appena ci riuscirà, scriverà queste voci al suo interno."
+    "log-file-unavailable": "Non è stato possibile aprire il file di log, pertanto vengono visualizzate solo le voci più recenti conservate in memoria. Trilium continua a tentare di aprirlo e, non appena ci riuscirà, scriverà queste voci al suo interno.",
+    "earlier-entries-omitted": "Questo log è troppo lungo per essere mostrato per intero, quindi i primi {{size}} MiB sono stati omessi. L'intero log si trova nel file {{fileName}}."
   },
   "content_renderer": {
     "note-cannot-be-displayed": "Questo tipo di nota non può essere visualizzato.",
@@ -343,10 +355,15 @@
     "move-split-left": "Scambia la divisione attiva con quella alla sua sinistra, in modo che la nota si sposti e il focus la segua",
     "move-split-right": "Scambia la divisione attiva con quella alla sua destra, in modo che la nota si sposti e il focus la segua",
     "note-panels": "Note sui pannelli",
-    "show-note-map": "Mostra la mappa delle note nel riquadro di destra",
+    "show-note-map": "Mostra la mappa della nota in un popup",
     "focus-collection-properties": "Sposta il focus sul selettore del tipo di visualizzazione della raccolta",
     "focus-formatting-toolbar": "Sposta il focus tra la barra degli strumenti di formattazione fissa e l'editor",
-    "peek-left-pane": "Visualizza l'albero delle note come un pannello temporaneo che fluttua sopra il contenuto"
+    "peek-left-pane": "Visualizza l'albero delle note come un pannello temporaneo che fluttua sopra il contenuto",
+    "move-tab-left": "Sposta la scheda attiva di una posizione a sinistra",
+    "move-tab-right": "Sposta la scheda attiva di una posizione a destra",
+    "copy-note-link": "Copia un link alla nota attiva che altre applicazioni possono aprire",
+    "show-reminder-list": "Apri la pagina \"Promemoria\"",
+    "toggle-notification-panel": "Apri o chiudi il pannello delle notifiche"
   },
   "login": {
     "title": "Accedi",
@@ -440,7 +457,8 @@
     "markdown-snippet": "Snippet Markdown",
     "code-snippet": "Codice Snippet",
     "dashboard": "Pannello di controllo",
-    "ai-quick-action": "Azione rapida AI"
+    "ai-quick-action": "Azione rapida AI",
+    "tasks": "Elenco attività"
   },
   "sql_init": {
     "db_not_initialized_desktop": "Database non inizializzato, seguire le istruzioni a schermo.",
@@ -457,11 +475,25 @@
       "misplaced-expression": "Espressione \"{{- token}}\" errata o incompleta",
       "fulltext-after-expression": "\"{{- token}}\" non è un'espressione valida. Per cercare del testo, inseriscilo prima dei filtri degli attributi (ad esempio, \"{{- token}} #label\" invece di \"#label {{- token}}\").",
       "unrecognized-expression": "Espressione non riconosciuta \"{{- token}}\"",
-      "regex-not-allowed": "L'operatore di espressione regolare \"%=\" non è disponibile qui."
+      "regex-not-allowed": "L'operatore di espressione regolare \"%=\" non è disponibile qui.",
+      "reminder-end-before-start": "L'intervallo \"{{- value}}\" termina prima di iniziare.",
+      "reminder-not-available": "I promemoria non possono essere cercati qui.",
+      "due-date-not-available": "Le date di scadenza non possono essere cercate qui.",
+      "not-empty": "\"not()\" richiede una condizione tra le parentesi. Esempio: #book and not(#read)",
+      "function-unknown": "\"{{- name}}\" non è una funzione di ricerca. Le funzioni di ricerca sono: {{- functions}}.",
+      "function-not-called": "\"{{- name}}\" è una funzione di ricerca, quindi il suo valore va tra parentesi. Esempio: {{- example}}",
+      "function-compared": "Una funzione di ricerca non viene confrontata con un valore. Rimuovi \"{{- token}}\" dopo \"{{- name}}(...)\".",
+      "function-parentheses": "Il valore di \"{{- name}}\" non può contenere parentesi.",
+      "function-one-date": "\"{{- name}}\" accetta un solo valore. Per cercare un intervallo di date, scrivi una freccia tra di esse. Esempio: {{- example}}",
+      "function-date-missing": "Aggiungi una data o un intervallo di date tra le parentesi di \"{{- name}}\". Esempio: {{- example}}",
+      "function-dates": "\"{{- value}}\" non è una data o un intervallo di date. Esempio: {{- example}}"
     }
   },
   "password": {
-    "incorrect": "La password inserita non è corretta."
+    "incorrect": "La password inserita non è corretta.",
+    "change-data-key-unreadable": "Impossibile leggere la chiave delle note protette, quindi la password non è stata modificata.",
+    "restore-refused": "La password di questa base di conoscenza è stata rimossa. Inserisci la password che aveva.",
+    "session-data-key-unreadable": "La password è corretta, ma è impossibile leggere la chiave delle note protette."
   },
   "security-dialog": {
     "enable-title": "Abilita {{settingLabel}}",
@@ -483,7 +515,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "Prima della conversione in Markdown",
-    "revision_before_text": "Prima della conversione in nota di testo"
+    "revision_before_text": "Prima della conversione in nota di testo",
+    "revision_before_handwriting": "Prima della conversione in nota scritta a mano"
   },
   "onenote_import": {
     "root-title": "Importazione da OneNote",
@@ -625,5 +658,141 @@
   "revisions": {
     "draft_description": "Modifiche non salvate",
     "fragment_description": "Modifiche non salvate a un estratto"
+  },
+  "reminders": {
+    "snooze": "Posticipa",
+    "dismiss": "Ignora",
+    "default-text": "Programmato per {{- start}}.",
+    "starts-at": "Inizia alle {{- start}}.",
+    "starts-on": "Inizia il {{- start}}.",
+    "ends-at": "Termina alle {{- end}}.",
+    "ends-on": "Termina il {{- end}}.",
+    "due-text": "Scade il {{- start}}.",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "Posticipato fino a {{- until}}",
+    "dismissed": "Ignorato",
+    "withdrawn": "Questo promemoria è cambiato",
+    "fault-unreadable": "Impossibile leggere un promemoria di questa nota",
+    "fault-unsupported": "La ricorrenza di un promemoria di questa nota non è ancora supportata",
+    "more-due": "Altri promemoria sono in scadenza",
+    "mark-as": "Segna come..."
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}} (annotazioni)"
+  },
+  "oauth_loopback": {
+    "page-title": "Accesso a Trilium",
+    "signed-in": "Accesso effettuato. Puoi chiudere questa finestra e tornare a Trilium.",
+    "declined": "L'accesso è stato rifiutato. Puoi chiudere questa finestra e tornare a Trilium.",
+    "failed": "Impossibile completare l'accesso. Puoi chiudere questa finestra e riprovare in Trilium.",
+    "declined-error": "L'accesso è stato rifiutato.",
+    "failed-error": "Impossibile completare l'accesso.",
+    "expired-error": "L'accesso non è stato completato entro dieci minuti. Riprova.",
+    "cancelled-error": "L'accesso è stato annullato."
+  },
+  "samsung_notes_import": {
+    "not-a-note": "Questo file non è una nota di Samsung Notes. Esporta la nota da Samsung Notes come \"File Samsung Notes\" (.sdocx) e importa quello."
+  },
+  "second_factor": {
+    "refused-wait": "Troppi codici errati. Riprova dopo {{time}}.",
+    "refused-step-ahead": "È stato usato un codice mentre l'orologio del server era avanti. I codici funzioneranno di nuovo dopo {{time}}.",
+    "refused-unreadable": "Impossibile verificare il secondo fattore. Riavvia il server con TRILIUM_RESET_SECOND_FACTOR per rimuoverlo.",
+    "refused-removed": "Il secondo fattore è stato rimosso. Riavvia il server con TRILIUM_RESET_SECOND_FACTOR e invia le sue parole come codice.",
+    "download-refused": "Finché il secondo fattore non viene configurato di nuovo, un download richiede la password e un codice attuale."
+  },
+  "notifications": {
+    "budget-toast": "Le notifiche sono state scartate perché uno script o un client ne ha generate troppe in poco tempo.",
+    "full-toast": "Non è possibile generare nuove notifiche finché questo dispositivo ne contiene così tante. Ignorane alcune per fare spazio.",
+    "startup-repair-title": "Le impostazioni di questo dispositivo sono state ripristinate",
+    "startup-repair-description": "Un peer di sincronizzazione aveva modificato le impostazioni che restano su questo dispositivo e sono state ripristinate: {{- names}}. Le impostazioni di accesso mantengono la registrazione.",
+    "wrong-codes-title": "Codici errati per il secondo fattore",
+    "wrong-codes-description_one": "È stato inserito {{count}} codice errato dopo la password corretta. Se non sei stato tu, cambia la password.",
+    "wrong-codes-description_other": "Sono stati inseriti {{count}} codici errati di fila dopo la password corretta, quindi ora i codici attendono prima di essere verificati. Se non sei stato tu, cambia la password.",
+    "wrong-codes-description_many": "Sono stati inseriti {{count}} codici errati di fila dopo la password corretta, quindi ora i codici attendono prima di essere verificati. Se non sei stato tu, cambia la password.",
+    "channel-type-webhook": "Webhook",
+    "channel-type-email": "Email",
+    "email-body": "Hai una nuova notifica in Trilium:\n\nTitolo: {{title}}\nDescrizione: {{description}}\nData: {{date}}",
+    "email-body-without-description": "Hai una nuova notifica in Trilium:\n\nTitolo: {{title}}\nData: {{date}}",
+    "email-sign-in-page-title": "Accesso a Trilium",
+    "email-sign-in-page": "Torna a Trilium per verificare se l'accesso è riuscito. Puoi chiudere questa scheda.",
+    "payload-title-general": "Notifica",
+    "payload-title-reminder": "Promemoria",
+    "payload-title-security": "Avviso di sicurezza",
+    "software-update-title": "È disponibile Trilium {{version}}",
+    "software-update-release-notes": "Vedi note di rilascio",
+    "software-update-skip": "Salta questa versione",
+    "channel-stopped-title": "Un canale di notifica si è fermato",
+    "channel-disabled-description": "Il canale \"{{- title}}\" è stato disabilitato, quindi non inoltrerà alcuna notifica finché non verrà riabilitato.",
+    "channel-changed-description": "Il canale \"{{- title}}\" è stato modificato dopo l'abilitazione, quindi non inoltrerà alcuna notifica finché non verrà riabilitato.",
+    "channel-record-description": "Il registro di recapito di questo dispositivo non contiene l'abilitazione del canale. Riabilitalo o disabilitalo nelle impostazioni delle notifiche.",
+    "channel-scripting-description": "Il canale \"{{- title}}\" viene eseguito nel backend e gli script di backend sono disattivati su questo server, quindi non inoltrerà alcuna notifica.",
+    "forwarding-paused-title": "Inoltro delle notifiche in pausa",
+    "forwarding-paused-description": "Il database è stato ripristinato, spostato o riportato a una versione precedente, quindi nulla viene inoltrato finché non confermi nelle impostazioni delle notifiche.",
+    "forwarding-record-title": "Inoltro delle notifiche interrotto",
+    "forwarding-record-description": "Impossibile leggere il registro di recapito, quindi nulla viene inoltrato finché non sarà leggibile. Le impostazioni delle notifiche indicano il nome del file.",
+    "channel-address-description": "Il canale \"{{- title}}\" è abilitato, ma questo dispositivo non ha un indirizzo per esso, quindi non inoltrerà alcuna notifica. Inseriscine uno nelle impostazioni delle notifiche.",
+    "channel-failing-title": "Un canale di notifica sta fallendo",
+    "channel-failing-description": "Le notifiche non passano attraverso il canale: un accesso è stato rifiutato, una connessione sicura non è riuscita o tutti i tentativi sono falliti per un'ora. Le impostazioni delle notifiche mostrano l'ultimo errore.",
+    "channel-replaced-title": "Un canale di notifica ha una nuova destinazione",
+    "channel-replaced-description": "Il canale \"{{- title}}\" ora inoltra le notifiche a una nuova destinazione. Se non l'hai modificato tu, controlla il canale nelle impostazioni delle notifiche.",
+    "system-hint": "Apri Trilium per vedere i dettagli.",
+    "system-summary_one": "C'è {{count}} promemoria in attesa",
+    "system-summary_other": "Ci sono {{count}} promemoria in attesa",
+    "system-summary_many": "Ci sono {{count}} promemoria in attesa",
+    "system-progress": "{{percentage}}% completato",
+    "system-in-progress": "In corso",
+    "system-close": "Chiudi",
+    "system-test-title": "Notifica di prova",
+    "system-test-description": "Trilium mostra i suoi avvisi in questo modo."
+  },
+  "keyring": {
+    "locked-title": "Impossibile utilizzare i segreti memorizzati",
+    "locked-description": "Il portachiavi di {{- device}} è bloccato, quindi webhook e script non possono usare i suoi segreti. {{- reason}} Il portachiavi si trova nelle opzioni avanzate.",
+    "device-server": "il server",
+    "device-server-named": "il server {{- name}}",
+    "device-desktop": "l'app desktop",
+    "device-desktop-named": "l'app desktop {{- name}}",
+    "reason-key-missing": "Il file delle chiavi keyring.json è mancante, ma il database contiene dei segreti.",
+    "reason-key-unreadable": "Impossibile leggere il file delle chiavi keyring.json.",
+    "reason-version-unsupported": "Il file delle chiavi proviene da una versione più recente di Trilium.",
+    "reason-kdf-unsupported": "Il file delle chiavi utilizza impostazioni che questa versione di Trilium non supporta.",
+    "reason-password-missing": "La chiave è protetta da una password, ma TRILIUM_KEYRING_PASSWORD non è impostata.",
+    "reason-password-wrong": "La password in TRILIUM_KEYRING_PASSWORD è errata.",
+    "reason-password-weak": "La password in TRILIUM_KEYRING_PASSWORD è più corta di 8 caratteri.",
+    "reason-os-keyring": "Il portachiavi del sistema operativo non riesce ad aprire la chiave.",
+    "reason-configuration": "Le variabili d'ambiente del portachiavi sono in conflitto tra loro.",
+    "approval-title": "Uno script necessita di approvazione per usare i suoi segreti",
+    "approval-description": "Il codice attuale dello script non è approvato su {{- device}}. Puoi esaminarlo e approvarlo nelle opzioni avanzate.",
+    "confirm-ticket": "Ticket {{ticketId}}",
+    "confirm-approve-heading": "Approva il codice di {{- owner}} per usare i suoi segreti su questo dispositivo.",
+    "confirm-note": "Nota: {{- title}} ({{noteId}})",
+    "confirm-secrets": "Segreti: {{- names}}",
+    "confirm-no-secrets": "nessuno indicato da un'etichetta #secret",
+    "confirm-digest": "Digest: {{digest}}",
+    "confirm-reset-heading": "Ripristina il portachiavi di questo dispositivo.",
+    "confirm-reset-counts": "Segreti da eliminare: {{items}}. Approvazioni da eliminare: {{approvals}}. Anche la chiave viene eliminata.",
+    "confirm-reset-locked": "Questo elimina la chiave e tutti i segreti e le approvazioni.",
+    "confirm-summary-approve": "approvare il codice di {{- owner}}",
+    "confirm-summary-reset": "ripristinare il portachiavi",
+    "confirm-console-heading": "Portachiavi: una modifica attende conferma.",
+    "confirm-console-change": "Modifica:  {{- summary}}",
+    "confirm-console-review": "Revisione:  {{- fileName}}",
+    "confirm-console-code": "Codice:    {{code}}",
+    "native-title": "Conferma una modifica del portachiavi",
+    "native-cancel": "Annulla",
+    "native-approve": "Approva",
+    "native-reset": "Ripristina",
+    "native-approve-message": "Approvare questo codice per usare i suoi segreti su questo dispositivo?",
+    "native-reset-message": "Ripristinare il portachiavi di questo dispositivo?",
+    "native-detail": "La finestra dietro questa finestra di dialogo mostra cosa fa questa modifica (ticket {{ticketId}}).\n\nSe non l'hai richiesta, premi Annulla."
+  },
+  "note_shortcuts": {
+    "description": "Apre la nota in Trilium Notes.",
+    "untitled": "Nota",
+    "approve_title": "Crea collegamento sul desktop",
+    "approve_message": "Creare il collegamento \"{{- name}}\" sul desktop?",
+    "approve_detail": "Se non ti aspettavi questa richiesta, annulla: potrebbe averla richiesta una nota o uno script.",
+    "approve_cancel": "Annulla",
+    "approve_create": "Crea"
   }
 }

@@ -141,7 +141,7 @@ export default defineConfig(() => ({
                 // own, which made a start of the app request about 300 scripts.
                 codeSplitting: {
                     includeDependenciesRecursively: false,
-                    groups: [ startupChunkGroup(import.meta.dirname, SHARE_THEME_APP_LOADERS) ]
+                    groups: [ startupChunkGroup(import.meta.dirname, { appLoaders: SHARE_THEME_APP_LOADERS }) ]
                 }
             },
             onwarn(warning, rollupWarn) {
@@ -167,8 +167,10 @@ export default defineConfig(() => ({
                 // package's CommonJS build with no named exports. Bundling it applies Vite's interop.
                 inline: [
                     "@fullcalendar/rrule",
-                    // Univer's components and the React libraries under them run on preact/compat
-                    // in the app, so specs bundle them to apply the same `react` alias.
+                    // Univer's components, the React libraries under them and `Trans` run on
+                    // preact/compat in the app, so specs bundle them to apply the same `react`
+                    // alias.
+                    /react-i18next/,
                     /@univerjs\/design/,
                     /@univerjs\/icons/,
                     /@radix-ui\//,

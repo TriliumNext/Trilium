@@ -100,7 +100,7 @@ html[data-tab-drag] {
             background: color-mix(in srgb, var(--main-text-color) 20%, var(--main-background-color));
         }
 
-        > .note-split.tab-slide-incoming {
+        > .note-split[data-tab-slide-incoming] {
             display: flex !important;
             position: absolute;
             top: 0;
@@ -115,7 +115,7 @@ html[data-tab-drag="left"] #detail-container > .split-note-container-widget {
         left: 100%;
     }
 
-    > .tab-slide-incoming {
+    > [data-tab-slide-incoming] {
         left: calc(100% + var(--tab-slide-gap));
     }
 }
@@ -125,7 +125,7 @@ html[data-tab-drag="right"] #detail-container > .split-note-container-widget {
         right: 100%;
     }
 
-    > .tab-slide-incoming {
+    > [data-tab-slide-incoming] {
         left: calc(-100% - var(--tab-slide-gap));
     }
 }

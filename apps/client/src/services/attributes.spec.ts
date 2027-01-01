@@ -5,12 +5,14 @@ import { buildNote } from "../test/easy-froca";
 import { allViewTypes } from "../widgets/collections/interface";
 import { getPresentationThemes } from "../widgets/collections/presentation/themes";
 import { MEDIA_PLAY_MODES } from "../widgets/type_widgets/file/media_play_mode";
-import attributeService, { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute, removeOwnedAttributesByNameOrType, setAttribute, setBooleanWithInheritance, setLabel, setLabelValueWithInheritance, setRelation } from "./attributes";
+import attributeService, { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute, removeOwnedAttributesByNameOrType, setAttribute, setAttributes, setBooleanWithInheritance, setLabel, setLabelValueWithInheritance, setRelation } from "./attributes";
 import froca from "./froca";
+import type { AttributeRow } from "./load_results";
 import server from "./server.js";
 
 // Spy on server methods to track calls
 server.put = vi.fn(async () => ({})) as typeof server.put;
+server.patch = vi.fn(async () => ({})) as typeof server.patch;
 server.remove = vi.fn(async () => ({})) as typeof server.remove;
 server.post = vi.fn(async () => ({})) as typeof server.post;
 
@@ -637,6 +639,20 @@ describe("setAttribute", () => {
     });
 });
 
+describe("setAttributes", () => {
+    it("sends every change in one request, in order", async () => {
+        vi.clearAllMocks();
+        const changes = [
+            { type: "label" as const, name: "color", value: "red" },
+            { type: "relation" as const, name: "about", value: null }
+        ];
+        await setAttributes("someNote", changes, "comp-4");
+        expect(server.patch).toHaveBeenCalledExactlyOnceWith("notes/someNote/attributes", changes, "comp-4");
+        expect(server.put).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+    });
+});
+
 describe("isAffecting", () => {
     it("returns false when there is no affected note or no attribute row", () => {
         const note = buildNote({ title: "N" });
@@ -682,6 +698,37 @@ describe("isAffecting", () => {
             { attributeId: "x", noteId: unrelated.noteId, isInheritable: false } as any,
             note
         )).toBe(false);
+    });
+});
+
+describe("isAffectingLabelValue", () => {
+    it("follows a label, and its translations in the note that owns it", () => {
+        const [ parent, elsewhere ] = [ "Parent", "Elsewhere" ].map((title) => buildNote({
+            title, "#greeting(inheritable)": "Hello", "#locale:ro:greeting": "Salut",
+            children: [ { title: "Child" } ]
+        }));
+        const child = froca.notes[parent.children[0]];
+        const isAffecting = (owner: FNote, row: Partial<AttributeRow>) =>
+            attributeService.isAffectingLabelValue({
+                attributeId: "x", noteId: owner.noteId, type: "label", ...row
+            } as AttributeRow, child, "greeting");
+
+        expect(isAffecting(parent, { name: "greeting", isInheritable: true })).toBe(true);
+        expect(isAffecting(parent, { name: "locale:ro:greeting" })).toBe(true);
+
+        // Labels of the child's own: a new default counts, a translation of the inherited one not.
+        expect(isAffecting(child, { name: "greeting" })).toBe(true);
+        expect(isAffecting(child, { name: "locale:ro:greeting" })).toBe(false);
+
+        expect(isAffecting(elsewhere, { name: "greeting", isInheritable: true })).toBe(false);
+        expect(isAffecting(elsewhere, { name: "locale:ro:greeting" })).toBe(false);
+        expect(isAffecting(parent, { name: "locale:ro:farewell" })).toBe(false);
+        expect(isAffecting(parent, { name: "greeting", type: "relation", isInheritable: true }))
+            .toBe(false);
+        expect(isAffecting(parent, {})).toBe(false);
+        expect(attributeService.isAffectingLabelValue({
+            attributeId: "x", componentId: "", type: "label", name: "locale:ro:greeting"
+        }, null, "greeting")).toBe(false);
     });
 });
 

@@ -73,8 +73,10 @@ function createVim(initial: VimHintSection[]) {
     const vim = {
         listeners,
         getKeyReference: vi.fn(() => reference),
-        on: (_event: string, callback: () => void) => listeners.add(callback),
-        off: (_event: string, callback: () => void) => listeners.delete(callback)
+        watchStatus(callback: () => void) {
+            listeners.add(callback);
+            return () => listeners.delete(callback);
+        }
     };
     const setReference = (next: VimHintSection[]) => {
         reference = next;

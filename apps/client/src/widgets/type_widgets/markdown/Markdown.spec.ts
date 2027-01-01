@@ -814,6 +814,15 @@ describe("Markdown", () => {
             expect(createNote).toHaveBeenLastCalledWith("root/docs", expect.objectContaining({
                 title: null, content: "Just text"
             }));
+
+            // The text stays when the note is not created, and there is nothing to cut without it.
+            createNote.mockResolvedValue({ note: null, branch: undefined });
+            await cut("Kept");
+            expect(view.state.doc.toString()).toBe("Kept");
+            createNote.mockClear();
+            view.dispatch({ selection: { anchor: 2 } });
+            await act(() => split.commands.cutIntoNoteCommand());
+            expect(createNote).not.toHaveBeenCalled();
         } finally {
             appContext.tabManager = tabManager;
         }
@@ -1015,7 +1024,8 @@ function setClientHeight(element: HTMLElement | null, clientHeight: number) {
 /** The context of a tab that shows `note` at `root/docs/readme` with `viewScope`. */
 function contextOf(note: FNote, viewScope: ViewScope): Partial<NoteContext> {
     return {
-        noteId: note.noteId, notePath: "root/docs/readme", viewScope, setContextData: vi.fn()
+        noteId: note.noteId, notePath: "root/docs/readme", viewScope, setContextData: vi.fn(),
+        getContextData() {}, clearContextData() {}
     };
 }
 

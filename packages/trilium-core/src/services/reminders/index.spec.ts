@@ -1,10 +1,13 @@
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    REMINDER_HANDLERS, REMINDER_PRODUCER_NAME, type TriliumNotification
+} from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import { getContext } from "../context.js";
 import events from "../events.js";
+import { getBackendActions } from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
 import ws from "../ws.js";
@@ -95,6 +98,17 @@ describe("the service of the database", () => {
         initReminders();
     });
 
+    it("runs the buttons of the cards of every class on a backend", () => {
+        initReminders();
+        const actions = [ { id: "snooze", caption: "Snooze" } ];
+        for (const handler of [ ...REMINDER_HANDLERS, "trilium:reminders:other" ]) {
+            const card = { id: `${REMINDER_PRODUCER_NAME}:a1`, producer: REMINDER_PRODUCER_NAME,
+                handler, actions } as TriliumNotification;
+            expect(getBackendActions(card), handler)
+                .toEqual(REMINDER_HANDLERS.includes(handler) ? actions : []);
+        }
+    });
+
     it("holds every card through the gate until a service vouches for it", () => {
         const card = { notificationId: "abcdefghijkl000000001", tag: CARD_TAG };
         expect(isCardHeld(card)).toBe(true);
@@ -139,6 +153,8 @@ describe("the service of the database", () => {
         expect(service.onLocalAttributeWrite).toHaveBeenCalledWith(before, null);
 
         events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+        events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n0" },
+            isExpansion: true });
         events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n1" } });
         expect(service.onLocalEntityChange).toHaveBeenCalledTimes(1);
         expect(service.onLocalEntityChange).toHaveBeenCalledWith("branches", { noteId: "n1" });
@@ -177,6 +193,8 @@ describe("the service of the database", () => {
                 reminderHooks.takeAttributeWrite(null, row);
                 events.emit(events.ENTITY_CREATED,
                     { entityName: "branches", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_CHANGED,
+                    { entityName: "branches", entity: { noteId: "n1" }, isExpansion: true });
                 events.emit(events.ENTITY_CHANGED,
                     { entityName: "notes", entity: { noteId: "n1" } });
                 events.emit(events.ENTITY_DELETED,
@@ -218,7 +236,8 @@ describe("the service of the database", () => {
                 // background after the default yield.
                 vi.setSystemTime(Date.now() - 60 * 60 * 1000);
                 await vi.advanceTimersByTimeAsync(TICK_MAX_MS + MESSAGE_MAX_WAIT_MS);
-                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed" });
+                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed",
+                    revision: expect.any(String) });
                 expect(index.getState()).toBe("ready");
             } finally {
                 vi.useRealTimers();

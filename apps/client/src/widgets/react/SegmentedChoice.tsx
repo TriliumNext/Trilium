@@ -154,8 +154,7 @@ function CollapsedChoice<T extends string>({
         // An option that shows as an icon alone still needs its name once it is a line of text.
         label: label ?? title ?? value,
         icon: icon ? `bx ${icon}` : undefined,
-        // A menu line has the width for the count beside the name, so it goes there as a plain suffix
-        // rather than as the badge that keeps it legible against a button's own fill.
+        // Plain text at the end of the row; a segment needs the badge for contrast with its fill.
         count: count !== undefined ? String(count) : undefined
     }));
 

@@ -93,6 +93,18 @@ describe("EditableCode", () => {
         expect(onContentChanged).toHaveBeenCalledTimes(1);
     });
 
+    it("reports the text of each note to the handler that came with it", async () => {
+        stubVisibility(true);
+        const [ first, second ] = [ vi.fn(), vi.fn() ];
+        let container: HTMLElement | undefined;
+        await act(async () => { container = renderInto(show(noteA, first)); });
+        await vi.waitFor(() => expect(first).toHaveBeenCalledWith("# Note A"));
+
+        await act(async () => { if (container) render(show(noteB, second), container); });
+        await vi.waitFor(() => expect(second).toHaveBeenCalledWith("# Note B"));
+        expect(first).toHaveBeenCalledOnce();
+    });
+
     it("publishes its editor while it is displayed for the note of its context", async () => {
         const contextData = new Map<string, unknown>();
         const setContextData = vi.fn((key: string, value: unknown) => contextData.set(key, value));

@@ -66,6 +66,27 @@ and #startTime=10:00.
 - Wrong: set_attribute of #startDate to 2026-12-07 for "remind me tomorrow". It moves the
   offsite.
 
+## Due dates
+
+A due date is a reminder with class "due": its notification says "Due on" the date. Reminders
+without a class are the other ones, and every tool leaves the class out for them.
+
+- A task is a note with #dueDate, and often #dueTime, #taskRecurrence and #taskState. To remind
+  the user of it, use create_event_reminder with class "due", and minutes for the time before.
+  The reminder uses the task's own dates: it moves with them, and after a completion of a repeating
+  task it goes on with the next date. Its definition is "due:<noteId>".
+- For a note that is no task ("the report is due on Friday"), use create_reminder with class "due".
+  Such a due date takes no end and no notification about one.
+- To move the due date of a task, set #dueDate with set_attribute, when the user asks to move it.
+  dismiss_reminder takes no new date for it.
+- A task that is done or cancelled does not remind: its reminders have isSuppressed, and the
+  outlook of a new one is "suppressed". They show again once the task is open. A due date that
+  repeats goes on with the next date also while the task is closed. Tell the user so. Do not
+  open a task to make its reminder show, unless the user asks.
+- search_reminders finds the due dates that notify. To find every task by its due date, whether it
+  notifies or not, use search_notes with note.isDueOn(2026-12-25), and add conditions such as
+  #taskState for the state.
+
 ## Creating
 
 - Create a reminder only when the user asks for one.
@@ -93,7 +114,8 @@ and #startTime=10:00.
   one about the start, or the one about the end for a reminder without one about the start. A
   reminder with both notifications also has endOutlook, for the one about the end, with the same
   values. "scheduled": it will. "waiting": it waits in the panel already. "dismissed": the user
-  dismissed this date of it already. "past": its time has gone. "reminders-off": the Reminders
+  dismissed this date of it already. "past": its time has gone. "suppressed": the task is done or
+  cancelled, so it shows only once the task is open again. "reminders-off": the Reminders
   category is off, so it shows only once the user turns it on. "no-time-zone": nothing reminds
   until the time zone is set. When one of them is not "scheduled", tell the user why, for that
   notification, or offer another time; for the last two, say how to change the setting, as
@@ -127,6 +149,7 @@ and #startTime=10:00.
   date of a repeating reminder, pass startsAfter with the current minute and a range from now to
   a year ahead.
 - get_note_reminders lists the reminders of one note, with their definitions.
+- Pass class "due" to search_reminders for the due dates alone, or "reminder" for the others.
 
 ## Answering
 

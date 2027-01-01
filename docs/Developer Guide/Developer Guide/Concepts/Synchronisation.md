@@ -83,6 +83,8 @@ A client runs these steps in rounds, until the content check passes:
 
 A failed check starts another round. After the last round, the client sends `POST /api/sync/converged`, and then downloads the [deferred blobs](#pulling-changes).
 
+The first sync downloads some of the deferred blobs earlier, before `POST /api/sync/converged`: the manifests and fonts of icon packs, and the `#appCss` notes. The page reads them only when it loads, and it loads as soon as the first sync ends.
+
 The first sync of a new client made these requests:
 
 ```
@@ -301,7 +303,7 @@ Trilium applies each pulled or pushed change by these rules:
 6.  For every other change, [the later change wins](#the-later-change-wins).
 7.  The row is stored together with its entity change, under the instance ID of the device that sent it. An erased row is deleted.
 
-A row with a column that the table doesn't have is skipped. A blob without its content never replaces a local blob that has its content.
+A row with a column that the table doesn't have is skipped. A blob without its content never replaces the content of a local blob. Its other columns, such as `textRepresentation`, and its hash are taken as usual.
 
 `note_reordering` isn't a table. Its entity change records a new order of the children of a note: `entityId` is the parent note, and `entity` maps the IDs of the branches under this note that aren't deleted to their `notePosition`. The receiver writes each position into `branches`, whatever the dates, and stores the entity change. Its `hash` is `N/A`, and the content check leaves it out. ETAPI's `POST /etapi/refresh-note-ordering/root` wrote this change:
 
@@ -343,7 +345,7 @@ For each sector that differs, the client and the server first check their entity
 ### Finishing a run
 
 *   `POST /api/sync/finished` marks the database of the sync server as initialized. This matters only after the first sync of a new sync server.
-*   `POST /api/sync/converged` sends `{"instanceId":"LzQZErIyao7D","lastSyncedPush":1685}`: the pushes of the client are complete up to this position. The sync server then stops holding back the reminders of the notes that these pushes changed.
+*   `POST /api/sync/converged` sends `{"instanceId":"LzQZErIyao7D","lastSyncedPush":1685}`: the pushes of the client are complete up to this position. The sync server then stops holding back the reminders of the notes that these pushes changed. If the client was restarted after a push and before this request, it also sends the request with the instance ID of that push.
 
 ## Conflict resolution
 
@@ -351,7 +353,7 @@ For each sector that differs, the client and the server first check their entity
 
 When a device receives a change of a row that it changed too, it compares the `utcDateChanged` of the two entity changes:
 
-*   The received change wins if its date is later than the local one, or equal to it.
+*   The received change wins if its date is later than the local one, or equal to it. A blob without `textRepresentation` doesn't win over a local one of the same date that has it.
 *   A received change dated after the current time counts as dated now, and its entity change is stored with the current time.
 *   A local change dated after the current time loses, whatever the date of the received change.
 *   When the local change wins and differs, the device queues it again, so that its next push sends it to the other devices.

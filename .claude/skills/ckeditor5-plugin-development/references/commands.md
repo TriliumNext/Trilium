@@ -63,6 +63,9 @@ Conventions seen across official features:
   `execute( options = {} )` for toggles.
 - **Boolean attributes:** set `true` to enable, **remove** the attribute to disable (yields
   `undefined`) — don't store `false`. Toggle = `options.value === undefined ? !this.value : options.value`.
+- A command that inserts a block must not replace a selected embed, such as the code block that has
+  the caret: add it to `BLOCK_COMMANDS` in `content_embed_insert.ts` (_Inserting on an embed_ in the
+  `developing-content-embeds` skill).
 - Inserting objects: prefer `model.insertObject( element, null, null, { setSelection: 'on' } )`
   or `model.insertContent()` — they split/validate per schema. `insertContent()`/`insertObject()`
   return a range; grab `.end` to place the selection after the insert.

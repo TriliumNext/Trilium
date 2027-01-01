@@ -1,99 +1,191 @@
-import type { MimeType } from "@triliumnext/commons";
 import {
-    normalizeMimeTypeForCKEditor, shouldSyntaxHighlight
+    EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE
+} from "@triliumnext/commons/src/lib/content_embeds.js";
+import {
+    getCodeBlockLanguage, getMimeTypeFromCKEditorLanguage, MIME_TYPE_AUTO
 } from "@triliumnext/commons/src/lib/mime_type.js";
-// highlight.js is heavy and this module is reachable from the startup graph (note tooltips →
-// content renderer), so the library itself is only imported dynamically when highlighting runs.
-import type { AutoHighlightResult, HighlightResult, Theme } from "@triliumnext/highlightjs";
 
+import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants.js";
+import { getContentEmbedFlag } from "../widgets/type_widgets/text/content_embed_tools.js";
 import { copyText, copyTextWithToast } from "./clipboard_ext.js";
+import type { CodePreviewLines } from "./code_note_preview.js";
 import { t } from "./i18n.js";
-import mime_types from "./mime_types.js";
+import mime_types, { PLAIN_TEXT_MIME } from "./mime_types.js";
 import options from "./options.js";
-import { getEffectiveThemeStyle, onEffectiveThemeStyleChange } from "./theme.js";
+import { getSourceEmbedTypeByLanguage } from "./source_embeds.js";
+import { getEffectiveThemeStyle } from "./theme.js";
 import { isShare } from "./utils.js";
 
-let themeLoaded = false;
-let allMimeTypesLoaded = false;
-
-function getEffectiveCodeBlockTheme(): string {
-    const theme = options.get("codeBlockThemeMatchesApp") === "true"
-        ? options.get(getEffectiveThemeStyle() === "dark" ? "codeBlockThemeDark" : "codeBlockThemeLight")
-        : options.get("codeBlockTheme");
-    // `options.get()` answers undefined until the options have loaded. String() would turn that
-    // into the truthy "undefined", which `isSyntaxHighlightEnabled()` reads as a theme.
-    return String(theme ?? "");
-}
-
-// Re-apply the highlight.js theme when the effective color scheme changes, so that
-// "match app appearance" reacts in real time.
-let colorSchemeListenerRegistered = false;
-export function ensureColorSchemeListener() {
-    if (colorSchemeListenerRegistered) return;
-    colorSchemeListenerRegistered = true;
-
-    onEffectiveThemeStyleChange(() => {
-        if (themeLoaded && options.get("codeBlockThemeMatchesApp") === "true") {
-            loadHighlightingTheme(getEffectiveCodeBlockTheme());
-        }
-    });
-}
-
-// Highlight.js can spend tens of milliseconds per block (php/c# are especially slow).
-// The Markdown live preview replaces the entire rendered DOM on every keystroke, so the
-// same unchanged code blocks would otherwise be re-highlighted continuously. Cache the
-// output keyed by (language, text) so repeat renders short-circuit to a plain innerHTML
-// assignment. FIFO eviction keeps memory bounded without needing an LRU.
-const HIGHLIGHT_CACHE_MAX = 256;
-const highlightCache = new Map<string, string>();
-
-function getCachedHighlight(language: string, text: string) {
-    return highlightCache.get(`${language}\x00${text}`);
-}
-
-function setCachedHighlight(language: string, text: string, value: string) {
-    const key = `${language}\x00${text}`;
-    if (highlightCache.size >= HIGHLIGHT_CACHE_MAX) {
-        const oldest = highlightCache.keys().next().value;
-        /* v8 ignore next -- size>=MAX guarantees a key exists; the undefined guard is defensive */
-        if (oldest !== undefined) highlightCache.delete(oldest);
-    }
-    highlightCache.set(key, value);
+/** The option value that names the theme of code blocks, or `""` until the options have loaded. */
+export function getEffectiveCodeBlockTheme(): string {
+    const { theme, themeMatchesApp, lightTheme, darkTheme } = CODE_BLOCK_OPTIONS;
+    if (options.get(themeMatchesApp) !== "true") return options.get(theme) ?? "";
+    return options.get(getEffectiveThemeStyle() === "dark" ? darkTheme : lightTheme) ?? "";
 }
 
 /**
- * Identifies all the code blocks (as `pre code`) under the specified hierarchy and uses the highlight.js library to obtain the highlighted text which is then applied on to the code blocks.
- * Additionally, adds a "Copy to clipboard" button.
+ * Shows each code block of `container`, rendered text, as a static code preview. On screen, a
+ * button copies the code of each, and inline code is copied by a click.
  *
- * @param $container the container under which to look for code blocks and to apply syntax highlighting to them.
+ * @param isChanging whether the content changes as it is typed or streamed. A code block without a
+ *     language then stays plain, rather than having one detected on every change.
  */
-export async function formatCodeBlocks($container: JQuery<HTMLElement>) {
-    const syntaxHighlightingEnabled = isSyntaxHighlightEnabled();
+export async function formatCodeBlocks(container: HTMLElement, isChanging = false) {
+    const isPrint = glob.device === "print";
+    const previews: Promise<void>[] = [];
+    const codeBlocks = container.querySelectorAll<HTMLElement>(
+        "pre > code:not(.code-preview-content)");
+    for (const code of codeBlocks) {
+        const savedLanguage = extractLanguageFromClassList(code);
+        // The source of an embed, such as a diagram.
+        if (savedLanguage && getSourceEmbedTypeByLanguage(savedLanguage)) continue;
 
-    // `renderCodeBlockPreviews()` has highlighted a block that shows a static code preview.
-    const codeBlocks = $container.find("pre code:not(.code-preview-content)");
-    for (const codeBlock of codeBlocks) {
-        const normalizedMimeType = extractLanguageFromClassList(codeBlock);
-        if (!normalizedMimeType) {
-            continue;
+        if (!isPrint) {
+            applyCopyToClipboardButton($(code));
         }
-
-        if (glob.device !== "print") {
-            applyCopyToClipboardButton($(codeBlock));
-        }
-
-        if (syntaxHighlightingEnabled) {
-            await applySingleBlockSyntaxHighlight($(codeBlock), normalizedMimeType);
-        }
+        previews.push(showSavedCodeBlock(code, savedLanguage, isChanging));
     }
 
-    // Add click-to-copy for inline code (code elements not inside pre)
-    if (glob.device !== "print") {
-        const inlineCodeElements = $container.find("code:not(pre code)");
-        for (const inlineCode of inlineCodeElements) {
-            applyInlineCodeCopy($(inlineCode));
+    if (!isPrint) {
+        for (const code of container.querySelectorAll<HTMLElement>("code")) {
+            if (!code.closest("pre")) {
+                applyInlineCodeCopy($(code));
+            }
         }
     }
+    await Promise.all(previews);
+}
+
+/** Shows `code`, a code block of a note, with the settings that its `<pre>` is saved with. */
+async function showSavedCodeBlock(
+    code: HTMLElement, savedLanguage: string | null, isChanging: boolean
+) {
+    normalizeLineBreaks(code);
+    const pre = code.parentElement;
+    const language = getCodeBlockLanguage(savedLanguage);
+    const mime = getMimeTypeFromCKEditorLanguage(language) ?? PLAIN_TEXT_MIME;
+    const keepsContent = !!code.firstElementChild
+        && (mime === PLAIN_TEXT_MIME || !await hasHighlighter(mime));
+    const show = (language: string) => showCodeBlock(code, {
+        mime: getMimeTypeFromCKEditorLanguage(language) ?? PLAIN_TEXT_MIME,
+        lines: {
+            isWrapped: getContentEmbedFlag(pre, "data-code-wrap-lines"),
+            hasLineNumbers: getContentEmbedFlag(pre, "data-code-line-numbers")
+        },
+        keepsContent
+    });
+
+    await show(language);
+    if (language === MIME_TYPE_AUTO && !keepsContent && !isChanging) {
+        // The first detection loads the grammars, and the block shows plain until then.
+        const detected = await detectCodeLanguage(code.textContent);
+        if (detected) {
+            await show(detected);
+        }
+    }
+}
+
+/** Whether CodeMirror has a language that colors code of the MIME type `mime`. */
+async function hasHighlighter(mime: string) {
+    const { loadPreviewLanguage } = await import("@triliumnext/codemirror/src/code_preview.js");
+    return !!await loadPreviewLanguage(mime);
+}
+
+/** Replaces each `<br>` in `code`, such as code from a web page, by a line break in its text. */
+export function normalizeLineBreaks(code: HTMLElement) {
+    for (const lineBreak of code.querySelectorAll("br")) {
+        lineBreak.replaceWith("\n");
+    }
+}
+
+/** How {@link showCodeBlock} shows a code block. */
+export interface CodeBlockView {
+    /** The MIME type of the language that colors the code. */
+    mime: string;
+    /** How the block shows its lines, over the options of code blocks. */
+    lines?: CodePreviewLines;
+    /**
+     * Whether the `<code>` keeps its content, such as links and icons, which a preview has no
+     * place for, and only gets the look of a preview. Its lines have no numbers then.
+     */
+    keepsContent?: boolean;
+    /** Runs each time the preview replaces the content of the `<code>`. */
+    onShown?: () => void;
+}
+
+const shownViews = new WeakMap<HTMLElement, CodeBlockView>();
+let previewModule: typeof import("./code_note_preview.js") | undefined;
+
+/**
+ * Shows the text of `code`, the `<code>` of a code block, as a static code preview: colored by
+ * CodeMirror, as the options of code blocks set. The `<pre>` and the `<code>` stay, with their
+ * attributes.
+ */
+export async function showCodeBlock(code: HTMLElement, view: CodeBlockView) {
+    const pre = code.parentElement;
+    if (!pre) return;
+
+    shownViews.set(code, view);
+    const lines = {
+        isWrapped: view.lines?.isWrapped ?? options.is(CODE_BLOCK_OPTIONS.wrapLines),
+        hasLineNumbers: !view.keepsContent
+            && (view.lines?.hasLineNumbers ?? options.is(CODE_BLOCK_OPTIONS.lineNumbers))
+    };
+    // Before anything waits: what measures the page meanwhile, such as `applyTableScroll()`, has
+    // to find the plain code in the place of its preview, or the page scrolls by the difference.
+    layOutCode(pre, code, lines);
+
+    // Nothing waits for a task once this has loaded, so a block that shows again, as the preview of
+    // a Markdown note does on every key, is there in the next frame.
+    previewModule ??= await import("./code_note_preview.js");
+    const preview = await previewModule.renderCodeNotePreview(
+        code.textContent, view.mime, null, lines, CODE_BLOCK_OPTIONS);
+    const content = preview.firstElementChild;
+    // A later call can show other code in the same element.
+    if (!content || shownViews.get(code) !== view) return;
+
+    for (const { name } of [ ...pre.attributes ]) {
+        if (name.startsWith("data-code-theme-")) {
+            pre.removeAttribute(name);
+        }
+    }
+    for (const [ name, value ] of Object.entries(preview.dataset)) {
+        pre.dataset[name] = value;
+    }
+    if (!view.keepsContent) {
+        code.replaceChildren(...content.childNodes);
+    }
+    view.onShown?.();
+}
+
+/** Gives the plain `code` the lines and the size of its preview, as `renderCodePreview()` does. */
+function layOutCode(
+    pre: HTMLElement, code: HTMLElement,
+    { isWrapped, hasLineNumbers }: Required<CodePreviewLines>
+) {
+    pre.classList.add("code-preview", CODE_BLOCK_PREVIEW_CLASS);
+    pre.classList.toggle("code-preview-wrap", isWrapped);
+    pre.classList.toggle("code-preview-no-line-numbers", !hasLineNumbers);
+    const lineCount = code.textContent.split("\n").length;
+    pre.style.setProperty("--code-preview-digits", String(String(lineCount).length));
+    code.classList.add("code-preview-content");
+    code.style.tabSize = pre.dataset.codeTabWidth || options.get(CODE_BLOCK_OPTIONS.tabWidth);
+}
+
+/** The class of the `<pre>` of a code block that shows a static code preview. */
+const CODE_BLOCK_PREVIEW_CLASS = "code-block-preview";
+
+/** Shows the code blocks on the page again, after a change of the options of code blocks. */
+export async function refreshCodeBlocks() {
+    const codeBlocks = document.querySelectorAll<HTMLElement>(
+        `pre.${CODE_BLOCK_PREVIEW_CLASS} > code`);
+    await Promise.all([ ...codeBlocks ].map(async (code) => {
+        const view = shownViews.get(code);
+        if (view) {
+            // A copy, which tells this call apart from that of an earlier change.
+            await showCodeBlock(code, { ...view });
+        }
+    }));
 }
 
 export function applyCopyToClipboardButton($codeBlock: JQuery<HTMLElement>) {
@@ -130,119 +222,33 @@ export function applyInlineCodeCopy($inlineCode: JQuery<HTMLElement>) {
 }
 
 /**
- * Applies syntax highlight to the given code block (assumed to be <pre><code>), using highlight.js.
+ * The language that a read-only rendering shows the code block of `source` in: the one that the
+ * block is saved with, or one detected in the source, which only the editor can save on the
+ * block. Both are CKEditor code block languages.
  */
-export async function applySingleBlockSyntaxHighlight($codeBlock: JQuery<HTMLElement>, normalizedMimeType: string) {
-    $codeBlock.parent().toggleClass("hljs");
-    const text = $codeBlock.text();
-    if (!shouldSyntaxHighlight(text)) {
-        return;
+export async function getShownCodeLanguage(
+    savedLanguage: string | null | undefined, source: string
+) {
+    const language = getCodeBlockLanguage(savedLanguage);
+    if (language !== MIME_TYPE_AUTO) {
+        return language;
     }
-
-    const cached = getCachedHighlight(normalizedMimeType, text);
-    if (cached !== undefined) {
-        $codeBlock.html(cached);
-        return;
-    }
-
-    let highlightedText: HighlightResult | AutoHighlightResult | null = null;
-    if (normalizedMimeType === mime_types.MIME_TYPE_AUTO && !isShare) {
-        await ensureMimeTypesForHighlighting();
-        const { highlightAuto } = await import("@triliumnext/highlightjs");
-        highlightedText = highlightAuto(text);
-    } else if (normalizedMimeType) {
-        await ensureMimeTypesForHighlighting(normalizedMimeType);
-        const { highlight } = await import("@triliumnext/highlightjs");
-        try {
-            highlightedText = highlight(text, { language: normalizedMimeType });
-        } catch (e) {
-            console.warn("Unable to apply syntax highlight.", e);
-        }
-    }
-
-    if (highlightedText) {
-        setCachedHighlight(normalizedMimeType, text, highlightedText.value);
-        $codeBlock.html(highlightedText.value);
-    }
-}
-
-export async function ensureMimeTypesForHighlighting(mimeTypeHint?: string) {
-    if (!mimeTypeHint && allMimeTypesLoaded) {
-        return;
-    }
-
-    // Load theme.
-    if (!themeLoaded) {
-        await loadHighlightingTheme(getEffectiveCodeBlockTheme());
-        ensureColorSchemeListener();
-        themeLoaded = true;
-    }
-
-    // Load mime types.
-    let mimeTypes: MimeType[];
-
-    if (mimeTypeHint) {
-        mimeTypes = [
-            {
-                title: mimeTypeHint,
-                enabled: true,
-                mime: mimeTypeHint.replace("-", "/")
-            }
-        ];
-    } else {
-        mimeTypes = mime_types.getMimeTypes();
-    }
-
-    const { ensureMimeTypes } = await import("@triliumnext/highlightjs");
-    await ensureMimeTypes(mimeTypes);
-
-    if (!mimeTypeHint) {
-        allMimeTypesLoaded = true;
-    }
+    return await detectCodeLanguage(source) ?? EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE;
 }
 
 /**
- * The language that highlight.js reads `code` as, among those that a code block of a text note
- * offers, as a CKEditor code block language such as `text-x-python`. `null` for code that reads
- * as no language, and for code too long to highlight.
+ * The language that `code` reads as, among those that a code block of a text note offers, as a
+ * CKEditor code block language such as `text-x-python`. `null` for code that reads as no language.
  */
 export async function detectCodeLanguage(code: string): Promise<string | null> {
-    if (!code.trim() || !shouldSyntaxHighlight(code)) {
+    if (!code.trim()) {
         return null;
     }
 
     const mimeTypes = mime_types.getCodeBlockMimeTypes();
-    const { ensureMimeTypes, highlightAuto } = await import("@triliumnext/highlightjs");
-    await ensureMimeTypes(mimeTypes);
-    // Languages that share a grammar tie, and the first of them in the list wins.
-    const languages = mimeTypes.map((mimeType) => normalizeMimeTypeForCKEditor(mimeType.mime));
-    return highlightAuto(code, languages).language ?? null;
-}
-
-export async function loadHighlightingTheme(themeName: string) {
-    const { loadTheme, Themes } = await import("@triliumnext/highlightjs");
-    const themePrefix = "default:";
-    let theme: Theme | null = null;
-    if (glob.device === "print") {
-        theme = Themes.vs;
-    } else if (themeName.includes(themePrefix)) {
-        theme = Themes[themeName.substring(themePrefix.length)];
-    }
-
-    await loadTheme(theme ?? Themes.default);
-}
-
-/**
- * Indicates whether syntax highlighting should be enabled for code blocks, by querying the value of the `codeblockTheme` option.
- * @returns whether syntax highlighting should be enabled for code blocks.
- */
-export function isSyntaxHighlightEnabled() {
-    if (!isShare) {
-        const theme = getEffectiveCodeBlockTheme();
-        return !!theme && theme !== "none";
-    }
-    return true;
-
+    const { detectLanguage, loadGrammars } = await import("@triliumnext/highlightjs");
+    await loadGrammars(mimeTypes);
+    return detectLanguage(code, mimeTypes);
 }
 
 /**

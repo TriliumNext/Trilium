@@ -100,7 +100,8 @@ figure in `content_embed.ts`, plus the converters of the kinds that convert them
 (`inline_source.ts`, `media_embed.ts`). An attribute in `markedAttributes` updates its `data-*`
 value on the figure; any other redraws the content. `FLAG_ATTRIBUTES` exists twice, in
 `content_embed.ts` and `inline_source.ts`. A media embed writes `hideTitle` itself and never saves
-`editable`.
+`editable`. The name must not be that of a text attribute: the command and the upcast of `language`,
+for example, set it on every item whose schema allows it. An inline source has `sourceLanguage`.
 
 **A command:** the name constant at the top of `content_embed.ts`, `editor.commands.add()` in the
 editing plugin, and the `CommandsMap` augmentation (which types only some of the commands). Every
@@ -108,6 +109,9 @@ command acts on `getSelectedContentEmbed()`. The ⋮ menu runs commands through 
 (`apps/client/src/menus/link_context_menu.ts`), which selects the embed with `selectEmbedAt()`, a
 change outside the undo stack, then executes. A command whose state depends on the content's tools
 refreshes on `editor.ui#update` at `high` priority.
+
+**A command that inserts in the text**, of any plugin, must not replace a selected embed: see
+_Inserting on an embed_ in the main skill.
 
 **A ⋮ menu item:** a field of `ContentEmbedState`, filled in `getEmbedStateAt()`, rendered in
 `getEmbedItems()` (`link_context_menu.ts`). Media and source embeds have their own lists,
@@ -132,7 +136,7 @@ plugin calls every member with `?.`. Then either:
 Export any new type from `packages/ckeditor5/src/index.ts`.
 
 **An embed kind.** Every kind is the one `contentEmbed` element, told apart by an attribute:
-`language` for inline source, `url` for media. Copy `media_embed.ts`:
+`sourceLanguage` for inline source, `url` for media. Copy `media_embed.ts`:
 - an upcast at `high` that consumes the element, `safeInsert()`s the embed and calls
   `updateConversionResult()`;
 - a data downcast of `insert:contentEmbed` at `high` that consumes `insert` and calls

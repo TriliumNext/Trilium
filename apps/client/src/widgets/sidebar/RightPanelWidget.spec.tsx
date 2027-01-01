@@ -59,6 +59,20 @@ describe("RightPanelWidget", () => {
         expect(container.querySelector(".card-body")).toBeNull();
     });
 
+    it("hides the body of a widget kept mounted when collapsed, state and all", async () => {
+        await act(async () => render(
+            <CollapsibleWidgets.Provider value={true}>
+                <RightPanelWidget id="shared" title="Chat" keepMounted><input /></RightPanelWidget>
+            </CollapsibleWidgets.Provider>, container));
+        const body = () => container.querySelector<HTMLElement>(".card-body");
+        const input = container.querySelector("input");
+        expect(input).not.toBeNull();
+        expect(body()?.style.display).toBe("none");
+
+        await act(async () => container.querySelector<HTMLElement>(".card-header")?.click());
+        expect(body()?.style.display).toBe("");
+        expect(container.querySelector("input")).toBe(input);
+    });
 });
 
 describe("RightPanelWidget while filtering", () => {

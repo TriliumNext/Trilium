@@ -2,10 +2,12 @@ import type { UserFont } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
+import attributeService from "../../services/attributes";
 import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
 import { getContext } from "../../services/context";
+import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
 import { CoreApiTester } from "../../test/api_tester";
@@ -243,6 +245,30 @@ describe("Options API (core)", () => {
         expect((await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts).toBe("true");
     });
 
+    it("flags backend scripts before the notes load, when Becca is still empty", async () => {
+        const hasScripts = async () =>
+            (await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts;
+        const noteId = await createCodeNote("Early script", "application/javascript;env=backend");
+        vi.spyOn(attributeService, "getNotesWithLabel").mockReturnValue([]);
+        const sql = getSql();
+        const others = sql.getColumn<string>(
+            "SELECT noteId FROM notes WHERE mime = 'application/javascript;env=backend' AND isDeleted = 0 AND noteId != ?",
+            [ noteId ]);
+
+        becca.loaded = false;
+        try {
+            expect(await hasScripts()).toBe("true");
+            sql.executeMany("UPDATE notes SET mime = 'text/plain' WHERE noteId IN (???)", others);
+            sql.execute("UPDATE notes SET mime = 'text/plain' WHERE noteId = ?", [ noteId ]);
+            expect(await hasScripts()).toBe("false");
+        } finally {
+            sql.executeMany(
+                "UPDATE notes SET mime = 'application/javascript;env=backend' WHERE noteId IN (???)",
+                [ ...others, noteId ]);
+            becca.loaded = true;
+        }
+    });
+
     it("accepts write-only secrets but reports them only as a boolean flag", async () => {
         expect((await api.put("/api/options/openaiApiKey/sk-secret-value")).status).toBe(204);
         // openNoteContexts skips the logging branch entirely
@@ -253,6 +279,19 @@ describe("Options API (core)", () => {
         expect(res.body.isOpenaiApiKeySet).toBe("true");
         // the other secret was never written
         expect(res.body.isAnthropicApiKeySet).toBe("false");
+    });
+
+    it("logs the name of an updated option but never its value", async () => {
+        const info = vi.spyOn(getLog(), "info");
+        const providers = JSON.stringify([{ id: "a", provider: "anthropic", apiKey: "sk-ant-leak" }]);
+
+        expect((await api.put("/api/options", { body: { llmProviders: providers } })).status).toBe(204);
+        expect((await api.put(`/api/options/syncProxy/${encodeURIComponent("http://u:pw-leak@proxy")}`)).status).toBe(204);
+
+        const logged = info.mock.calls.map(([message]) => String(message));
+        expect(logged.join("\n")).not.toMatch(/sk-ant-leak|pw-leak/);
+        expect(logged).toContain("Updating option 'llmProviders'");
+        expect(logged).toContain("Updating option 'syncProxy'");
     });
 
     it("updates a single allowed option via PUT /api/options/:name/:value", async () => {

@@ -1,6 +1,7 @@
 .tn-card.reminder-default-options {
     .tn-card-option > input:not([type="number"]) {
         width: auto;
+        min-width: min(280px, 100%);
         max-width: 100%;
     }
 
@@ -8,8 +9,9 @@
         flex-wrap: wrap;
         justify-content: flex-end;
 
-        > .reminder-duration-unit {
-            min-width: 0;
+        > .duration-input {
+            grid-column: 1 / -1;
+            justify-self: end;
         }
     }
 }

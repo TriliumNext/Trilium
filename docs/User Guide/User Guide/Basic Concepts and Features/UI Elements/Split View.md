@@ -10,6 +10,7 @@ In Trilium, is possible to work with two or more notes side-by-side.
     *   Only horizontal splits are possible, vertical or drag & dropping is not supported.
 *   When at least one split is open, press the <span class="tn-icon bx bx-x"></span> button next to it to close it.
 *   Use the <span class="tn-icon bx bx-chevron-right"></span> or the <span class="tn-icon bx bx-chevron-left"></span> button to move around the splits.
+*   Drag the gap between two splits to resize them. The splits keep their proportions when the window is resized.
 *   Creating, closing and moving a split can also be triggered from a [keyboard shortcut](../Keyboard%20Shortcuts.md) (_Create New Split_, _Close Active Split_, _Move Split Left_ and _Move Split Right_, all unassigned by default) or through the [command palette](../Navigation/Jump%20to%20%26%20command%20palette.md).
 *   The focus can be moved from one split to the one next to it with the _Focus Split to the Left_ and _Focus Split to the Right_ actions, which stop at either end of the tab instead of continuing into the next tab. They are unassigned by default as well.
 *   Each [tab](Tabs.md) has its own split view configuration (e.g. one tab can have two notes in a split view, whereas the others are one-note views).
