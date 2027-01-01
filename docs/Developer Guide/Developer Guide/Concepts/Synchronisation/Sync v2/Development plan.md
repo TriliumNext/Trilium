@@ -3,7 +3,7 @@ Sync v2 is built on `main` in small steps behind a flag, not on a branch that li
 
 ## Rules
 
-1.  **A document uses v1 or v2, never both.** Converting a document is a step in one direction, once all its devices are updated. Before that, v2 can watch and compare, but never applies changes to notes.
+1.  **A document uses v1 or v2, never both.** Converting a document is a step in one direction, and closes v1 for all its devices at once. Before that, v2 can watch and compare, but never applies changes to notes.
 2.  **Nothing runs or loads unless v2 is enabled.** v2 loads with a dynamic `import()`, so that it stays out of the startup of the server and the desktop app, and out of the worker of the standalone version. A dependency added to core reaches the standalone bundle, which is the cost to weigh.
 3.  **The flag belongs to the device.** `getPlatform().getEnv("TRILIUM_SYNC_V2")`, or an option that isn't synced. Not `experimentalFeatures`: it is synced, so v1 would enable v2 on other devices in the middle of their work.
 4.  **New modules, few hooks.** v2 touches the files of v1 in one or two places: where changes are recorded, and the check of the flag. This keeps conflicts with other work small.

@@ -38,5 +38,6 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 ## Setup
 
 *   **Pending blobs of the first upload.** What a device shows for a note whose blob the first device hasn't uploaded yet, and what happens if the first device is lost before it finishes.
-*   **Converting a v1 document** while a device is offline: how long the v1 sync server keeps serving the devices that haven't paired yet, and how the user learns which devices are left.
+*   **Devices left on v1.** How the user learns which devices haven't been converted yet, as v1 has no list of devices, and how long the conversion record is kept for them.
+*   **Chains of sync servers.** A v1 sync server can itself synchronize with another one. Change IDs belong to one server, so the devices of the others can't use the record. Without it, every difference on an entity with unsent changes is a conflict.
 *   **Reads in the base.** Whether registers other than `existence` need to be read, such as the `type` of a note for a write of its content.
