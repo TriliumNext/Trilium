@@ -1563,7 +1563,7 @@
     "custom_resource_provider": "このノートの内容は、HTTP 経由で <code>/custom/</code> に続くこの値で配信されます。この値は、パスに対して正規表現として照合されます。スクリプトは実行されません — ノートはそのまま送信されます。これは、フォントや画像などのファイルに安定した URL が割り当てられる仕組みと同じです。",
     "widget": "このノートをカスタムウィジェットとしてマークし、Trilium コンポーネントツリーに追加します。",
     "workspace": "このノートをワークスペースとしてマークし、簡単にホイストできるようにします。",
-    "workspace_icon_class": "このノートにホイストされたときにタブで使用されるボックスアイコンのCSSクラスを定義します。",
+    "workspace_icon_class": "ワークスペースのラベル iconClass の旧称です。iconClass が設定されていない場合にのみノートにアイコンを付与します。代わりに iconClass を使用してください。",
     "workspace_tab_background_color": "このノートにホイストされたときにノートタブで使用される CSS での色。",
     "workspace_calendar_root": "ワークスペースごとのカレンダールートを定義する。",
     "workspace_template": "このノートは、新しいノートを作成するときに利用可能なテンプレートの選択肢に表示されますが、このテンプレートを含むワークスペースにホイストされた場合にのみ表示されます。",
@@ -3344,7 +3344,11 @@
     "syntax_help": "マーメイド構文に関するヘルプ",
     "sample_event_modeling": "イベントモデリング",
     "sample_use_case": "ユースケース",
-    "sample_agentflow": "エージェントフロー"
+    "sample_agentflow": "エージェントフロー",
+    "sample_c4_beta": "C4 ベータ",
+    "sample_zenuml": "ZenUML 図",
+    "sample_json": "JSON",
+    "sample_yaml": "YAML"
   },
   "llm_chat": {
     "placeholder": "メッセージを入力してください…",
