@@ -95,7 +95,7 @@ The stored hashes also show how far the device and the relay had the same log. T
 
 ## The local check
 
-Each device keeps a table with the head, the change that wrote it, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox, and those that need a newer version of Trilium, are left out. So is `extractedText`, as several registers can share one column. See _Extracted text_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
+Each device keeps a table with the head, the change that wrote it, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox, those that need a newer version of Trilium, and those that the device migrated without the right to push them, are left out. So is `extractedText`, as several registers can share one column. See _Extracted text_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 
 A difference has one of these causes:
 

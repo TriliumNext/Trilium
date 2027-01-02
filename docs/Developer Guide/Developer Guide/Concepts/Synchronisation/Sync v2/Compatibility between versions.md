@@ -97,15 +97,58 @@ Only the newest version therefore maintains these notes. The synced option `buil
 
 ### Migrations
 
-A migration of the **schema**, such as a new table or index, stays on the device and isn't synchronized.
+Each entry in `MIGRATIONS` says whether it is a migration of the schema or of the data. Both share the numbers of `dbVersion`.
+
+A migration of the **schema**, such as a new table or index, stays on the device and isn't synchronized. It can move a value to another column or table, but never changes the value of a register, as nothing would record this. A test compares the registers before and after it.
 
 A migration of the **data** changes notes, attributes or synced options. As today, each device runs it when it is updated, even offline, so the code never meets the old format in its own database. Its result goes through the outbox like an edit, so it follows these rules:
 
 *   **It gives the same result on every device.** An entity that it creates has a fixed ID, made of the number of the migration and of what it was created from. If two devices run the same migration on the same data, their values are equal, and nothing is left to push for the second one. With random IDs, each of them would add its own copy of an attribute.
-*   **An edit wins over a migration.** If the relay rejects a migrated value because of an edit, the device takes the edit and migrates it again. This is never shown as a conflict.
-*   **It can run again on a few entities.** An older device keeps sending data in the old format. Each change has a `dataVersion`, the number of the last data migration of its device. A device with a newer one runs the migrations in between on the entities of the change, and pushes the result.
-*   **It runs after the migrations of the schema**, once the triggers that fill the outbox exist. An `UPDATE` in SQL that runs before them doesn't reach the outbox. See <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
-*   **It writes one change for each note**, so that an edit of one note doesn't reject the migration of all others.
+*   **An edit wins over a migration**, in both orders, and this is never shown as a conflict. See [Edits during a migration](#edits-during-a-migration).
+*   **It can run again on a few entities.** An older device keeps sending data in the old format. Each change has a `dataVersion`, the number of the last data migration of its device. A device with a newer one applies the change, runs the migrations in between on its entities, and writes the result into the outbox, all in one transaction. The old format is then never visible to other code.
+*   **It is a function that takes the entities to migrate**, or none for the whole document. An SQL script for all rows, as today, can't do this.
+*   **It works with the newest schema**, not with the one of its time, as it can still meet old data years later. A migration of the schema therefore never removes something that a data migration reads.
+
+#### How a data migration is recorded
+
+Today, `migrate()` runs all migrations in the order of their numbers, in one transaction. In Sync v2, it is still one transaction, so an update either succeeds as a whole or leaves the database as it was. Its steps are:
+
+1.  Run the pending migrations of the schema, in the order of their numbers.
+2.  Create the triggers described under _Finding what was written_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. They come after step 1, as a table that is created again loses its triggers.
+3.  Run the pending migrations of the data, in the order of their numbers. The triggers note each row that they touch, with its old values, whether they use `save()` or an `UPDATE` in SQL.
+4.  Compare the touched rows with their old versions, and write the registers that differ into the outbox. A register that several migrations changed is written once.
+5.  Set `dbVersion`, and commit.
+
+The changes are pushed once the device connects. They differ from those of an edit:
+
+*   **One change for each note**, with its branches, attributes, attachments and revisions, and one for each option. Otherwise, a transaction is one change, and an edit of one note would reject the migration of all others. A migration that must change several notes together names them as one group.
+*   **Each value is marked as migrated**, inside the encryption. If a migrated value is joined with an edit in the outbox, the mark is removed.
+*   **Each value keeps the time of the value it replaces.** Otherwise, every migrated note would look as if it had just been modified.
+
+Without Sync v2, steps 2 and 4 are left out.
+
+Three things can't be recorded in this way:
+
+*   **Deleting rows with SQL.** A row that is gone is never taken for an erasure. A data migration deletes an entity with `markAsDeleted()`, or erases it through the outbox.
+*   **Removing an option that is no longer used.** An older device can still need it. A migration of the schema removes the row, and the register is kept like any other that the device doesn't know.
+*   **A value that the device can't write.** If its user can only read the scope, the device migrates its own copy, and pushes nothing. The table of registers notes this, so the local check doesn't report it. Another device pushes the migrated value later.
+
+The title and the content of a protected note can't be migrated without the protected session. They keep their `dataVersion`, and are migrated when the session opens, before the note is shown.
+
+#### Edits during a migration
+
+| Accepted first | Rejected | Result |
+| --- | --- | --- |
+| An edit | The migration of the same register | The device takes the edit, and migrates it again. |
+| The migration | An edit of the same register, made before the device received it | The device pushes its edit again, with the `dataVersion` that it has. A device with a newer version migrates it. |
+| The deletion of the note | The migration | The migration is dropped. |
+| The migration | The deletion of the note | The device pushes the deletion again, as the user doesn't miss anything. |
+
+The mark tells a device that only migrations changed the register since its edit. This works for an older device too, even if it can't read the migrated value: it replaces a value that says the same as the one that the edit is based on. If there was also an edit in between, it is an ordinary conflict.
+
+An edit that waited in the outbox during the update has an older `dataVersion`. If it conflicts with another edit, the device first migrates the three versions to its own format, and then merges them.
+
+#### Older devices
 
 Older devices receive the migrated data too. If they can't read it, the migration raises the `minReaderVersion` of the values it writes, which makes them read-only on those devices.
 

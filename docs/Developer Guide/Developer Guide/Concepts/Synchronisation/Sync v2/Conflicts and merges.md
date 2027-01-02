@@ -103,6 +103,7 @@ Two devices wrote the same register. The resolution depends on the register:
 | An option with a list, such as `languages` | A three-way merge by element: what each device added or removed is applied. |
 | Several options that belong together, such as those of the password | The change is dropped as a whole, and the user is told. |
 | `existence`, if both deleted the entity | The accepted deletion stays, with its `deleteId`. Nobody is told. See [Two deletions of the same note](#two-deletions-of-the-same-note). |
+| Any register, if only a data migration wrote one of the two values | The edit stays, and is migrated. Nobody is told. See _Edits during a migration_ in <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>. |
 | `position`, `dates` and `scheduledErasure` | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
 | `extractedText` | The text that belongs to the current `content` stays, or the accepted one if both do. Nobody is told. |
 
@@ -162,7 +163,8 @@ One change writes a register that the other one reads. In practice, this registe
 | The deletion of a note | An edit of the note, a move of it, or something new in it, such as a child, an attribute or an attachment | The device asks the user whether to restore the note or discard the change. |
 | An edit of a note, a move of it, or something new in it | The deletion of the note | The edit wins. The device drops the deletion and tells the user, who can delete the note again. |
 | The deletion of a branch of a note | The deletion of another branch of it | If a third branch is left, the device pushes its deletion again, without asking. Otherwise, it drops the deletion and tells the user. See [Clones](#clones). |
-| A change that the user wouldn't miss, such as a new position | The deletion of the note | The device pushes the deletion again, without asking. |
+| A change that the user wouldn't miss, such as a new position or a data migration | The deletion of the note | The device pushes the deletion again, without asking. |
+| The deletion of an entity | A data migration of it | The device drops the migration. Nobody is told. |
 | The deletion of a note | A new relation to the note | The device drops the relation and tells the user. A link in the text stays, and is shown as broken. |
 | A new relation to a note | The deletion of the note | The device deletes the relation too, and pushes the deletion again, without asking. |
 | The deletion of an attribute or an attachment | A new value or a new title of it | The device drops the edit and tells the user. |
