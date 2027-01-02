@@ -313,7 +313,7 @@ describe("Replica", () => {
         b.write({ title: "Food" });
         b.replica.takeOutgoing();
         expect(() => b.replica.receiveAnswer("b1", { type: "refused", reason: "invalid" })).toThrow("b1: invalid");
-        expect(() => b.replica.receiveStream({ from: 1, to: 2, entries: [ { seq: 2, clientChangeId: "b9" } ] })).toThrow("b9");
+        expect(() => b.replica.receiveStream({ from: 1, to: 2, end: 2, entries: [ { seq: 2, clientChangeId: "b9" } ] })).toThrow("b9");
         expect(b.store.getCursor().seq).toBe(1);
     });
 });

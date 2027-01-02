@@ -26,14 +26,16 @@ export interface RelayStore {
     setRegister(key: RegisterKey, state: RegisterState): void;
     /** Adds an accepted change to the end of the log, and keeps its counter and its `clientChangeId`. */
     append(seq: SequenceNumber, change: Change): void;
-    /** The accepted changes after a sequence number, in their order. */
-    getChanges(after: SequenceNumber): { seq: SequenceNumber, change: Change }[];
+    /** The accepted changes after a sequence number, in their order, but not more than `limit`. */
+    getChanges(after: SequenceNumber, limit: number): { seq: SequenceNumber, change: Change }[];
 }
 
 /** A part of the stream of accepted changes, which holds everything after `from` up to `to`. */
 export interface StreamPart<Entry = StreamEntry> {
     from: SequenceNumber;
     to: SequenceNumber;
+    /** The end of the log when the relay made this part. If it is later than `to`, more parts follow. */
+    end: SequenceNumber;
     entries: (OwnEntry | Entry)[];
 }
 
@@ -107,12 +109,15 @@ export function pushChange(store: RelayStore, change: Change): PushResult {
     return { type: "accepted", seq, isNew: true };
 }
 
-/** Returns what a device has to apply after its cursor. */
-export function readStream(store: RelayStore, deviceId: string, after: SequenceNumber): StreamPart {
+/** Returns what a device has to apply after its cursor, or the first part of it. */
+export function readStream(store: RelayStore, deviceId: string, after: SequenceNumber, limit = Infinity): StreamPart {
+    const { end } = store.getLog();
+    const changes = store.getChanges(after, limit);
     return {
         from: after,
-        to: store.getLog().end,
-        entries: store.getChanges(after).map(({ seq, change }) => change.metadata.deviceId === deviceId
+        to: changes.length < limit ? end : changes[changes.length - 1].seq,
+        end,
+        entries: changes.map(({ seq, change }) => change.metadata.deviceId === deviceId
             ? { seq, clientChangeId: change.metadata.clientChangeId }
             : { seq, change })
     };

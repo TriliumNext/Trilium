@@ -31,15 +31,14 @@ export function seal({ metadata, values }: OutgoingChange): Change {
     };
 }
 
-export function open(part: StreamPart): StreamPart<IncomingChange> {
+export function openChange(seq: number, { metadata, segments }: Change): IncomingChange {
     return {
-        ...part,
-        entries: part.entries.map((entry) => "change" in entry
-            ? {
-                seq: entry.seq,
-                metadata: entry.change.metadata,
-                values: new Map(entry.change.segments.map(({ registerKey, ciphertext }) => [ registerKey, new TextDecoder().decode(ciphertext) ]))
-            }
-            : entry)
+        seq,
+        metadata,
+        values: new Map(segments.map(({ registerKey, ciphertext }) => [ registerKey, new TextDecoder().decode(ciphertext) ]))
     };
+}
+
+export function open(part: StreamPart): StreamPart<IncomingChange> {
+    return { ...part, entries: part.entries.map((entry) => "change" in entry ? openChange(entry.seq, entry.change) : entry) };
 }

@@ -41,7 +41,7 @@ A message is an array with the number of its type and an object by number:
 | 1 | `push` | Device | 1 `changes` |
 | 2 | `read` | Device | 1 `cursor`, as `[log, seq]`. Asks for the stream after the cursor. |
 | 3 | `answer` | Relay | 1 `clientChangeId`, 2 `answer` |
-| 4 | `stream` | Relay | 1 `part`, with 1 `from`, 2 `to`, 3 `entries` |
+| 4 | `stream` | Relay | 1 `part`, with 1 `from`, 2 `to`, 3 `entries`, 4 `end` |
 
 An answer is an array of the same form, with the number of its type and an object:
 

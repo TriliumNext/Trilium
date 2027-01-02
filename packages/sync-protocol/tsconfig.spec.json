@@ -11,7 +11,8 @@
   "include": [
     "vite.config.ts",
     "src/**/*.spec.ts",
-    "src/test_*.ts"
+    "src/test_*.ts",
+    "dev/**/*.ts"
   ],
   "references": [
     {

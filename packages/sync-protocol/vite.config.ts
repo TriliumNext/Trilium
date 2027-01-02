@@ -9,7 +9,7 @@ export default defineConfig(() => ({
         watch: false,
         passWithNoTests: true,
         environment: "node",
-        include: [ "src/**/*.spec.ts" ],
+        include: [ "{src,dev}/**/*.spec.ts" ],
         reporters: [
             "default",
             [ "junit", { outputFile: "./test-output/vitest/junit.xml", addFileAttribute: true } ]

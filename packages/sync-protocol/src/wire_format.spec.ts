@@ -47,8 +47,8 @@ const messages: Message[] = [
     { type: "answer", clientChangeId: "c1", answer: { type: "accepted", seq: 342 } },
     { type: "answer", clientChangeId: "c1", answer: { type: "conflict", conflicts: [ { registerKey: title, head: 300, lastRead: 0 } ], checkedUpTo: 400 } },
     { type: "answer", clientChangeId: "c1", answer: { type: "refused", reason: "counter" } },
-    { type: "stream", part: { from: 341, to: 343, entries: [ { seq: 342, clientChangeId: "c1" }, { seq: 343, change: edit } ] } },
-    { type: "stream", part: { from: 341, to: 350, entries: [] } }
+    { type: "stream", part: { from: 341, to: 343, end: 360, entries: [ { seq: 342, clientChangeId: "c1" }, { seq: 343, change: edit } ] } },
+    { type: "stream", part: { from: 341, to: 350, end: 350, entries: [] } }
 ];
 
 /** Replaces the signed part of a change with other bytes. */
@@ -69,7 +69,7 @@ describe("messages", () => {
             "8203a20162633102" + `8202a20181a3015828${title}0219012c030002190190`,
             "8203a20162633102" + "8203a10102"
         ]);
-        expect(toHex(encodeMessage(messages[6]))).toBe("8204a101a2011901550219015e");
+        expect(toHex(encodeMessage(messages[6]))).toBe("8204a101a3011901550219015e0419015e");
         expect(toHex(hashSegment(testHasher, titleSegment))).toBe("d3ff4c832a88ff8a90a887c9dd0c7e8b57a467c23476083ee28ad583232fb42a");
         expect(toHex(encodeSignedPart(metadata))).toBe([
             "ad", "0001", "016144", "02626331", "031839", "04624c31", "05190155",

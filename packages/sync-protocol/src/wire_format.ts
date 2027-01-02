@@ -152,7 +152,8 @@ const message = variants<Message>({
             part: field(1, struct<StreamPart>({
                 from: field(1, integer),
                 to: field(2, integer),
-                entries: listField(3, streamEntry)
+                entries: listField(3, streamEntry),
+                end: field(4, integer)
             }))
         })
     }

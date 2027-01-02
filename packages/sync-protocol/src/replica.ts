@@ -98,6 +98,10 @@ export interface ReplicaOptions {
 export class Replica {
     constructor(private readonly store: ReplicaStore, private readonly options: ReplicaOptions) {}
 
+    getCursor() {
+        return this.store.getCursor();
+    }
+
     /** The value that the user sees, which includes the changes that aren't accepted yet. */
     getValue(key: RegisterKey): string | undefined {
         return this.findLastWrite(key, this.store.getOutbox()).value;

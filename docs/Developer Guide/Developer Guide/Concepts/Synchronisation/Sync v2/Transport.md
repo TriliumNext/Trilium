@@ -26,7 +26,7 @@ The heads and the hashes therefore always match the cursor.
 
 ### Deliveries of the stream
 
-The relay sends the stream in parts. Each part names its range, `from` and `to`, and holds all changes in this range that the device can receive. A part can be empty: the changes in its range then belong to scopes that the device doesn't hold.
+The relay sends the stream in parts. Each part names its range, `from` and `to`, and holds all changes in this range that the device can receive. A part can be empty: the changes in its range then belong to scopes that the device doesn't hold. A part also names the `end` of the log at that moment. If it is later than `to`, more parts follow, as a long stream is split.
 
 *   **If `from` is later than the cursor**, a part is missing. The device doesn't apply this one, and asks for the stream from its cursor.
 *   **Otherwise**, the device applies the part and moves its cursor to `to`, in one transaction. If `to` isn't later than the cursor, the part was already applied, and is ignored.
@@ -42,10 +42,12 @@ If the cursor doesn't fit the log of the relay, the relay was restored from a ba
 
 A connection can break after a push was sent and before its answer arrives. The device then doesn't know whether the relay received the push, accepted it or rejected it. It finds out as follows:
 
-1.  It connects, and receives the stream from its cursor up to the last sequence number that the relay has at that moment. The relay marks this point.
+1.  It connects, and receives the stream from its cursor up to the last sequence number that the relay has at that moment. This is the `end` in the first part.
 2.  Its own changes that the stream names were accepted. It checks them, and removes them from the outbox.
 3.  If the stream brought a change that conflicts with one of the remaining changes, it resolves the conflict. The result is a new change with a new `clientChangeId`.
-4.  It sends the remaining changes again, with the same `clientChangeId` and the same values.
+4.  It sends the remaining changes again, with the same `clientChangeId` and the same bytes.
+
+The bytes must be the same, not only the values. Encrypting a value again gives another result, as the nonce is random. The device couldn't tell which of two copies the relay accepted, and its hashes, which are made from the encrypted values, would differ from those of the other devices. It therefore keeps the encrypted and signed change in the outbox when it first sends it.
 
 A push that was sent over the old connection can still arrive during these steps, and a proxy can repeat a request. This can't apply a change twice:
 

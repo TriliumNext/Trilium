@@ -10,6 +10,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest"
+    "test": "vitest",
+    "dev:relay": "tsx dev/relay.ts",
+    "dev:device": "tsx dev/device.ts"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "ws": "8.23.4"
   }
 }
