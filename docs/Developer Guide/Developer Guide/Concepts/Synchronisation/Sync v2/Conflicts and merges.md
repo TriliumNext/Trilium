@@ -269,6 +269,25 @@ A device with a tree conflict applies the changes it missed, and checks its own 
 
 Creating and reordering notes are the most common changes of the tree, also because `sortNotesIfNeeded()` changes positions when a title or a label changes. If they wrote `tree`, any two devices that add notes at the same time would conflict, and every note created offline would be rejected once.
 
+## Changes that aren't allowed
+
+A relay can refuse a change because the user doesn't have the right to make it. A trusted server checks this for each note and attribute, and a blind relay for each scope. A device checks the same rules before it saves, so this happens mainly to a change made offline, when the rights were changed in the meantime. A device with an older version can also have older rules.
+
+This isn't a conflict. The answer names the writes that aren't allowed. Sending the change again can't help, so the device resolves it at once, after it received the stream:
+
+| The refused change wrote | What the device does |
+| --- | --- |
+| The title or the content of a note | It saves the version of the user as a new note in the home of the user, with a link to the original if they can still see it. |
+| A new note | It places the note, with everything below it, in the home of the user. |
+| Anything else, such as a label, a move or a deletion | It undoes the write. |
+
+*   **The note itself gets the accepted value back**, from the base values in the outbox, or from the stream if it is newer. If the user can't see the note any more, it is removed from the device.
+*   **A revision isn't possible**, unlike in a conflict, as it belongs to the note that the user can't write.
+*   **The change is dropped as a whole**, as its writes belong together. Allowed writes in it are undone too, and the user can repeat them. Later changes that name it in their base are resolved in the same way.
+*   **The user is told once**, with a list: _You can no longer edit "Groceries". Your changes were saved as a copy in your notes._
+
+A person who received a scope from somebody else has no home in that document. The copy is then a note in their own.
+
 ## Livelock
 
 Two devices that keep editing the same register can keep rejecting each other. Changes reach the other device within a second, which makes this rare. A device waits longer after each rejection, and in the worst case keeps both versions.

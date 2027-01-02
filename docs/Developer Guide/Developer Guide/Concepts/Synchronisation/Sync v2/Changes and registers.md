@@ -5,7 +5,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 
 | Entity | Registers |
 | --- | --- |
-| Note | `title`, `type` and `mime` together, `content` (the blob and its chunks on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `dates`, `existence` |
+| Note | `title`, `type` and `mime` together, `content` (the blob and its chunks on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `owner` (only with several users, see <a class="reference-link" href="Multiple%20users.md">Multiple users</a>), `dates`, `existence` |
 | Branch | `position`, `prefix`, `existence`. The note and the parent identify the branch, so they never change. |
 | Attribute (label or relation) | `value`, `position`, `existence`. The type, the name and whether it is inheritable never change: a new one of these is a deletion and a creation. |
 | Attachment | `title`, `role` and `mime` together, `content`, `extractedText`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `dates`, `existence`. The owner, a note or a revision, never changes. |

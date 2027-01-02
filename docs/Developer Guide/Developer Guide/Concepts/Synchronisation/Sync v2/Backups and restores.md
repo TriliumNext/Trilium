@@ -118,7 +118,7 @@ For the values that they bring back, devices first upload the blobs, as for any 
 ### What can't be brought back
 
 *   **A change that no device received**, except the one that made it, if that device never returns.
-*   **A change in a scope that no remaining device can write.** A device that can only read the scope takes the value of the relay, and keeps the lost content of a note as a revision of its own.
+*   **A change in a scope that no remaining device can write.** A device that can only read the scope takes the value of the relay, and keeps the lost content of a note as a copy. See _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   **The author.** The change is signed by the device that brings it back.
 
 ### A relay without a backup

@@ -44,6 +44,55 @@ With one user, a single system scope holds the hidden subtree, the synced option
 *   **The server checks each write** by the rules of the branch, as always in trusted mode. A member can therefore publish their own note, although its branch below `_share` is in the common scope.
 *   **Notes that users create below `_share` or `_userHidden`** are in the personal scope of their owner. These two containers are open to every user (`isOpenContainer()`), but the notes in them aren't.
 
+## Access to shared notes
+
+### Each granted note is the root of a scope
+
+A grant gives access to a note and everything below it, and never takes any away from a note further down. This is the definition of a scope. The server therefore creates a scope for each note with a grant, and every user with a grant to it subscribes to the same one.
+
+*   **All of them receive the same changes**, so their log hashes and state hashes can be compared, as in any other scope. If the server instead left out some notes for each member, two members would never have the same hashes.
+*   **Their devices get the key of this scope only.** The server doesn't have to be trusted to leave out what a key would open.
+*   **The right to write belongs to the user**, not to the scope. One member can read a folder while another one edits it.
+*   **A user also sees the notes that they own**, and everything below them. Most are in their home, or in a folder that is shared with them. The server adds the others to their personal scope, such as a note that they created in a folder of somebody else, after they lost access to this folder.
+
+The server creates the scope as described under _Moves between scopes_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>. For a private subtree, whose keys it doesn't have, a device of the owner does this.
+
+### A new grant
+
+The notes of a new grant are usually older than the cursor of the recipient, so the stream alone would never bring them:
+
+1.  The server writes the grant, creates the scope if it doesn't exist, and encrypts its key for each device of the recipient.
+2.  It tells the connected devices that they can subscribe to a new scope. The others learn this when they connect.
+3.  Each device subscribes: it downloads a snapshot of the scope, as a new device does, and sets its cursor for this scope to the sequence number of the snapshot. From then on, it follows the stream.
+4.  The notes appear below _Shared with me_.
+
+A note can already be on the device through another scope. Its registers have the same names and heads there, so the device keeps the later value of each. Until the snapshot is complete, the device isn't up to date. See <a class="reference-link" href="Transport.md">Transport</a>.
+
+A user who joins a group gets the scopes of its grants in the same way.
+
+### A revoked grant
+
+1.  The server removes the grant. It no longer sends the scope to the devices of the user, and the scope gets a new key for those who stay. If nobody is left, the scope is removed.
+2.  Each device of the user first saves the edits that still wait in its outbox, as described under _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. A device that is offline does this when it connects again.
+3.  It then unsubscribes, which deletes the notes that no other scope of the device holds, with their blobs.
+4.  It pushes no deletion. The rows are removed from this device only, and not marked as deleted, or the deletion would reach the owner.
+
+A note that is moved into a shared folder, or out of it, reaches or leaves the devices of the members as described under _Moves between scopes_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+
+As with a revoked device, this can't take back what a user has copied before.
+
+### The owner of a note
+
+The owner of a note (`notes.ownerId`) is a register of the note. The server accepts it only if it names the user of the device that creates the note, and only admins can change it. A note without an owner belongs to the primary admin.
+
+The list of devices names the user of each device. Together with the owner and the grants, a device knows without the server:
+
+*   **Whose reminders to show.** As in the branch, a reminder goes to the owner of the note (`getNoteRecipientId()`). The device of a member therefore raises none for a note that somebody else shared with them.
+*   **Which scripts can run**, as a script runs only if its owner has the rights that it gets.
+*   **What the user can change.** The interface shows a note as read-only, and refuses what the server would refuse.
+
+## Changing the users
+
 ### From one user to several
 
 Before the first device of a second user is paired, a device of the primary admin or the server:
@@ -76,7 +125,7 @@ These are cheap before the merge, and expensive after it:
 1.  **One identity for each user across instances.** A `userId` is created with `newEntityId()` on each instance, and the primary admin is created again on every instance, so it has a different ID on each. Homes, hidden notes and launchers build their note IDs from it (`user_homes.ts`). As soon as users synchronize, these note IDs differ between devices. Give the primary admin a fixed ID, or stop deriving note IDs from the user ID.
 2.  **Raise `SYNC_VERSION`.** The branch lists this as undecided: instances without the new columns can't read some synchronized rows.
 3.  **Fill `entity_changes.userId`** with the author of the change instead of the placeholder.
-4.  **Keep visibility a pure function** of the user, the tree and the grants (`note_visibility.ts`), so that a relay in trusted mode can use it to filter synchronization.
+4.  **Keep visibility a pure function** of the user, the tree and the grants (`note_visibility.ts`), so that a server in trusted mode can derive from it which scopes each user receives, and compare the scopes with what the user can see.
 5.  **Move the personal content of the primary admin** out of the system notes when the second user is created. Today, the admin gets a hidden note, but what is already in `_llmChat` and the others stays there, where it would be in the common scope.
 6.  **Separate secrets from options that members read.** `llmProviders` holds the keys of the providers next to the list of models, and the server removes the keys when a member asks for it. A register can't be given in part, so the keys need an option of their own. The same goes for the credentials in `syncServerHost` and `syncProxy`.
 

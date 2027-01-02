@@ -18,7 +18,7 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **WebCrypto support** for Ed25519 and X25519 in the WebViews of Android and iOS, and which library covers a gap without weighing on the standalone bundle.
 *   **Recovery.** Whether a recovery key is offered when a document is created, and where it is kept.
-*   **Keys of members in trusted mode.** A member sees only some notes, which don't have to form a scope. Either their devices hold the scope key and the server alone keeps the other notes from them, or the server encrypts the change keys for each member.
+*   **The number of scopes with many grants.** Each note with a grant is the root of a scope, and the change keys of a note are encrypted for every scope that holds it. How many grants inside each other a server can handle needs a measurement.
 *   **Shared scopes in the other person's Trilium.** Whether a received scope is a document of its own, or appears inside theirs, and which built-in notes and options it uses.
 
 ## Interface
@@ -32,7 +32,6 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 *   **A revoked device after a restore.** It can connect to a restored relay until a device that knows of the revocation connects. The relay could accept only the device of the person who restores it until the list of devices was checked, but a host that went back by itself isn't noticed in time.
 *   **The largest change.** A large change is uploaded as a file, so that it can still be accepted as a whole. How large it can be needs a measurement on the Cloudflare relay. Above that, a return to a backup or the protection of a large subtree would need several changes, and other devices would see states in between.
 *   **The cost of the triggers.** How much they slow down an import of thousands of notes, and whether they behave the same in `better-sqlite3` and in the SQLite of the standalone version.
-*   **Checks with several users.** In trusted mode, a member receives only what they can see, so the hashes of two members of the same scope differ. Each of them could be checked against the server only.
 *   **A relay on a local network** run by a desktop app: discovery, and what happens when it is off.
 *   **The live layer** over a blind relay: collaborative editing needs the access of the scope, and its hash comparison stays possible, but the editor that saves must hold the key.
 

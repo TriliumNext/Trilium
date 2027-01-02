@@ -57,6 +57,8 @@ With the HTTP fallback, two pushes can also arrive in the wrong order. The relay
 
 A change that was rejected isn't remembered by the relay. If the rejection was lost, the relay checks the change again, with the same result.
 
+The exception is a change that was refused because the user doesn't have the right to make it, as this right can come back. The relay remembers its `clientChangeId`, and refuses each copy, until it accepts a change of the device with a higher `counter`. From then on, the `counter` prevents it. See _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+
 The relay remembers the `clientChangeId` of an accepted change until the cursor of its device has passed the change. From then on, the device knows that it was accepted, and never sends it again.
 
 ### When a device is up to date
