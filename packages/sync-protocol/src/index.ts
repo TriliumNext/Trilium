@@ -1,5 +1,7 @@
 export { WireFormatError } from "./cbor.js";
 export type * from "./change.js";
+export * from "./change_crypto.js";
+export type * from "./crypto.js";
 export * from "./memory_relay_store.js";
 export * from "./memory_replica_store.js";
 export * from "./register_key.js";
@@ -8,4 +10,5 @@ export * from "./relay.js";
 export * from "./relay_hub.js";
 export * from "./replica.js";
 export * from "./sync_client.js";
-export * from "./wire_format.js";
+export * from "./web_crypto.js";
+export { decodeMessage, encodeMessage, type Message, NewerFormatError } from "./wire_format.js";

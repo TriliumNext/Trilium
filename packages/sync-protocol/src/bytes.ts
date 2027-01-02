@@ -1,3 +1,6 @@
+// The global class of every platform, which `tsconfig.lib.json` leaves out.
+declare const TextEncoder: new () => { encode(text: string): Uint8Array };
+
 const HEX_PER_BYTE = 2;
 const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(HEX_PER_BYTE, "0"));
 
@@ -30,4 +33,19 @@ export function compareBytes(a: Uint8Array, b: Uint8Array) {
     }
 
     return a.length - b.length;
+}
+
+export function encodeUtf8(text: string) {
+    return new TextEncoder().encode(text);
+}
+
+export function concatBytes(...parts: Uint8Array[]) {
+    const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+    let position = 0;
+    for (const part of parts) {
+        result.set(part, position);
+        position += part.length;
+    }
+
+    return result;
 }

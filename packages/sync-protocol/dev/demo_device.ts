@@ -1,31 +1,52 @@
-import { type Conflict, MemoryReplicaStore, type RegisterKey, Replica, SyncClient, type SyncStatus } from "../src/index.js";
-import { createTestKey, openChange, seal } from "../src/test_encryption.js";
+import {
+    computeRegisterKey, type Conflict, MemoryReplicaStore, openChange, type RegisterKey, type RegisterName, Replica, sealChange, SyncClient, type SyncStatus
+} from "../src/index.js";
+import { crypto, type DemoDocument, hasher, SCOPE } from "./demo_document.js";
 import { connectWebSocket } from "./web_socket.js";
 
-const title = createTestKey("title");
-const content = createTestKey("content");
+const NOTE = { home: "demo", type: "note", id: "demo" };
+const TITLE: RegisterName = { entity: NOTE, field: "title" };
+const CONTENT: RegisterName = { entity: NOTE, field: "content" };
 
 export interface DemoDeviceOptions {
     port: number;
     deviceId: string;
+    document: DemoDocument;
     onStatus(status: SyncStatus): void;
     /** Tells the user about a title that was replaced. */
     onConflict(text: string): void;
 }
 
-/** A device with one note in memory. Its changes are neither encrypted nor signed. */
-export async function createDemoDevice({ port, deviceId, onStatus, onConflict }: DemoDeviceOptions) {
+/** A device with one note in memory. */
+export async function createDemoDevice({ port, deviceId, document, onStatus, onConflict }: DemoDeviceOptions) {
     const log = await (await fetch(`http://127.0.0.1:${port}`)).text();
+    const signingKeys = await crypto.generateSigningKeys();
+    document.addDevice(deviceId, signingKeys.publicKey);
+    const query = new URLSearchParams({ device: deviceId, key: Buffer.from(signingKeys.publicKey).toString("hex") });
+
+    const title = computeRegisterKey(hasher, document.nameKey, TITLE);
+    const content = computeRegisterKey(hasher, document.nameKey, CONTENT);
     let lastId = 0;
     const replica = new Replica(new MemoryReplicaStore(log), {
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
-        resolve: (conflict) => resolve(conflict, onConflict)
+        resolve: (conflict) => resolve(conflict, { title, content }, onConflict)
     });
     const client = new SyncClient(replica, {
-        connect: (handlers) => connectWebSocket(`ws://127.0.0.1:${port}/?device=${encodeURIComponent(deviceId)}`, handlers),
-        seal: async (change) => seal(change),
-        open: async (seq, change) => openChange(seq, change),
+        connect: (handlers) => connectWebSocket(`ws://127.0.0.1:${port}/?${query}`, handlers),
+        seal: (change) => sealChange(change, {
+            crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
+            describe: (key) => ({ name: key === title ? TITLE : CONTENT, time: Date.now(), minReaderVersion: "0" }),
+            getScopeKeys: () => [ { ...SCOPE, publicKey: document.scopeKeys.publicKey } ]
+        }),
+        open: async (seq, change) => {
+            const opened = await openChange(seq, change, {
+                crypto, hasher, nameKey: document.nameKey,
+                getSigningKey: (id) => document.getSigningKey(id),
+                getScopeKey: () => document.scopeKeys
+            });
+            return opened.change;
+        },
         schedule: (callback, delay) => {
             const timer = setTimeout(callback, delay);
             return () => clearTimeout(timer);
@@ -47,7 +68,7 @@ export async function createDemoDevice({ port, deviceId, onStatus, onConflict }:
 }
 
 /** The accepted title stays, and the content keeps the lines of both sides. */
-function resolve({ writes }: Conflict, onConflict: DemoDeviceOptions["onConflict"]) {
+function resolve({ writes }: Conflict, { title, content }: Record<"title" | "content", RegisterKey>, onConflict: DemoDeviceOptions["onConflict"]) {
     const result = new Map<RegisterKey, string>();
     const titles = writes.get(title);
     if (titles && titles.local !== titles.accepted) {

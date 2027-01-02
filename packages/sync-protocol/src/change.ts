@@ -73,6 +73,8 @@ export type EncryptedKeys = ReadonlyMap<string, EncryptedKey>;
 export interface EncryptedKey {
     /** The generation of the scope key that it is encrypted for. */
     generation: number;
+    /** The public half of the pair that the writer made for this scope and this change only. */
+    ephemeralKey: Uint8Array;
     key: Uint8Array;
 }
 

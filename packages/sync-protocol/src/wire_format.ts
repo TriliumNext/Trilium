@@ -27,6 +27,10 @@ export class NewerFormatError extends Error {}
 
 const HASH_BYTES = 32;
 const SIGNATURE_BYTES = 64;
+const NONCE_BYTES = 12;
+const PUBLIC_KEY_BYTES = 32;
+/** A key of 32 bytes, and the tag of AES-GCM. */
+const ENCRYPTED_KEY_BYTES = 48;
 const REGISTER_KEY_BYTES = 40;
 const ENTITY_HANDLE_BYTES = 32;
 
@@ -53,7 +57,7 @@ const entityHandle = convert(bytes(ENTITY_HANDLE_BYTES), (handle: EntityHandle) 
 const hash = bytes(HASH_BYTES);
 const baseEntry = either(integer, text, (entry): entry is number => typeof entry === "number");
 
-const logPosition = positional<LogPosition>({ log: text, seq: integer });
+export const logPosition = positional<LogPosition>({ log: text, seq: integer });
 const scopeChecks = positional<ScopeChecks>({ log: hash, state: hash });
 
 const format = convert(integer, (value: number) => value, (value) => {
@@ -86,7 +90,7 @@ const wireMetadata = struct<WireMetadata>({
 
 const metadata = convert(wireMetadata, toWireMetadata, fromWireMetadata);
 
-const encryptedKeys = map(text, positional<EncryptedKey>({ generation: integer, key: bytes() }));
+const encryptedKeys = map(text, positional<EncryptedKey>({ generation: integer, ephemeralKey: bytes(PUBLIC_KEY_BYTES), key: bytes(ENCRYPTED_KEY_BYTES) }));
 
 const addedKey = struct<AddedKey>({
     deviceId: field(1, text),
@@ -100,7 +104,7 @@ const segment = positional<Segment>({
     registerKey,
     changeKey: integer,
     chunks: array(text),
-    nonce: bytes(),
+    nonce: bytes(NONCE_BYTES),
     ciphertext: bytes()
 });
 
@@ -166,6 +170,15 @@ export function encodeMessage(value: Message): Uint8Array {
 /** Throws `WireFormatError`, or `NewerFormatError`, if this version can't read the message. */
 export function decodeMessage(data: Uint8Array): Message {
     return decode(message, data);
+}
+
+/** Encodes a change for the outbox, which keeps it until the relay has accepted it. */
+export function encodeChange(value: Change): Uint8Array {
+    return encode(change, value);
+}
+
+export function decodeChange(data: Uint8Array): Change {
+    return decode(change, data);
 }
 
 /**

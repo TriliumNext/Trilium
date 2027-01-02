@@ -63,9 +63,9 @@ A change is an object by number, which holds its signed part as a byte string:
 | --- | --- | --- |
 | 1 | `signedPart` | The encoded metadata, as bytes |
 | 2 | `signature` | 64 bytes |
-| 3 | `segments` | Each by position: `[registerKey, changeKey, chunks, nonce, ciphertext]` |
-| 4 | `changeKeys` | For each key, a map from the scope to `[generation, key]` |
-| 5 | `addedKeys` | Each with 1 `deviceId`, 2 `clientChangeId`, 3 `changeKey`, 4 `keys` |
+| 3 | `segments` | Each by position: `[registerKey, changeKey, chunks, nonce, ciphertext]`. The nonce has 12 bytes. |
+| 4 | `changeKeys` | For each key, a map from the scope to `[generation, ephemeralKey, key]`, with 32 and 48 bytes |
+| 5 | `addedKeys` | Each with 1 `deviceId`, 2 `clientChangeId`, 3 `changeKey`, 4 `keys`, a map like those in `changeKeys` |
 
 The signed part is an object by number too:
 
@@ -95,6 +95,31 @@ The signature and the log hash cover the bytes of the signed part as the device 
 If they did, a device would have to understand every field to verify a signature. An older version would drop a new field, get other bytes, and take a valid change for a forged one.
 
 The hash of a segment is different. The relay keeps the parts of a segment in columns, so the hash is computed from the segment encoded again. This is why a segment is written by position, and can never get another field.
+
+## Encryption
+
+The reasons are in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>, and the code is in `packages/sync-protocol/src/change_crypto.ts`. A test compares a change that is made from fixed keys with a known hash, so that the format can't change unnoticed.
+
+Each use of a key or a hash has its own input, which names its purpose. Those in brackets are encoded by position:
+
+| Use | Input |
+| --- | --- |
+| Signature | The text `trilium-sync2/change`, a byte 0, and the bytes of the signed part |
+| Associated data of a segment | `["trilium-sync2/segment", registerKey, deviceId, clientChangeId]` |
+| `info` of HPKE for a change key | `["trilium-sync2/change-key", scope, generation, deviceId, clientChangeId]` |
+| Hash of a change key (SHA-256) | `["trilium-sync2/change-key", key]` |
+
+What a segment encrypts is an object by number, followed by zeros up to the padded size:
+
+| Number | Field | Value |
+| --- | --- | --- |
+| 1 | `name` | The name of the register, such as `note:abc123/title` |
+| 2 | `value` | Text |
+| 3 | `time` | The time of the write, in milliseconds since 1970 |
+| 4 | `minReaderVersion` | Text |
+| 5 | `migratedFrom` | A list with one position, `[log, seq]`, or left out |
+
+A reader refuses any other byte than zero in the padding.
 
 ## New versions
 

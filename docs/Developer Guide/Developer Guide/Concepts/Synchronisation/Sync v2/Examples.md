@@ -44,7 +44,7 @@ The push is shown as JSON here. It is sent as CBOR, in less than 700 bytes. See 
     "writes": [ "a41f…" ],
     "scopes": [ "root" ],
     "changeKeyHashes": [ "91be…" ],
-    "changeKeys": [ { "root": { "generation": 1, "key": "…" } } ],
+    "changeKeys": [ { "root": { "generation": 1, "ephemeralKey": "…", "key": "…" } } ],
     "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
     "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
     "dataVersion": 251,

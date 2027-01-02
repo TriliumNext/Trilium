@@ -2,7 +2,7 @@ import { WireFormatError } from "./cbor.js";
 import type { Change } from "./change.js";
 import type { StreamPart } from "./relay.js";
 import type { IncomingChange, OutgoingChange, Replica } from "./replica.js";
-import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
+import { decodeChange, decodeMessage, encodeChange, encodeMessage, type Message } from "./wire_format.js";
 
 /** The side of the device of a connection, such as a WebSocket. It delivers messages in their order. */
 export interface ClientSocket {
@@ -192,9 +192,17 @@ export class SyncClient {
         const outgoing = this.replica.takeOutgoing(again);
         for (let start = 0; start < outgoing.length; start += CHANGES_PER_PUSH) {
             const changes: Change[] = [];
+            const sealed = new Map<string, Uint8Array>();
             for (const change of outgoing.slice(start, start + CHANGES_PER_PUSH)) {
-                changes.push(await this.options.seal(change));
+                if (change.sealed) {
+                    changes.push(decodeChange(change.sealed));
+                } else {
+                    const result = await this.options.seal(change);
+                    sealed.set(change.metadata.clientChangeId, encodeChange(result));
+                    changes.push(result);
+                }
             }
+            this.replica.keepSealed(sealed);
             this.send(connection, { type: "push", changes });
         }
     }

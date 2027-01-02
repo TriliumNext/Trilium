@@ -1,6 +1,9 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 import { createDemoDevice } from "./demo_device.js";
+import { openDemoDocument } from "./demo_document.js";
 
 const HELP = "title <text> | add <line> | show | offline | online | quit";
 // A device in memory forgets what it accepted, so it can't return with the same ID.
@@ -8,6 +11,7 @@ const deviceId = `${process.argv[2] ?? "device"}-${process.pid}`;
 const device = await createDemoDevice({
     port: Number(process.env.PORT ?? 8765),
     deviceId,
+    document: await openDemoDocument(process.env.DOCUMENT ?? join(tmpdir(), "trilium-sync2-demo.json")),
     onStatus: (status) => console.log(`[${deviceId}]`, ...Object.values(status)),
     onConflict: (text) => console.log(`[${deviceId}] ${text}`)
 });

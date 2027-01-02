@@ -7,7 +7,7 @@ import type { IncomingChange, OutgoingChange } from "./replica.js";
 import { encodeSignedPart, hashSegment } from "./wire_format.js";
 
 export const testHasher: Hasher = {
-    hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message, "utf8").digest()),
+    hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message).digest()),
     sha256: (message) => new Uint8Array(createHash("sha256").update(message).digest())
 };
 
@@ -16,18 +16,21 @@ export function createTestKey(name: string) {
     return Buffer.from(name).toString("hex").padEnd(80, "0") as RegisterKey;
 }
 
-/** Takes the place of the encryption and the signature, which don't exist yet. */
-export function seal({ metadata, values }: OutgoingChange): Change {
+/**
+ * Takes the place of `sealChange()` where a test needs many changes, or changes at once. Nothing is
+ * encrypted, and the signature is always the same.
+ */
+export function seal({ metadata, values }: Pick<OutgoingChange, "metadata" | "values">): Change {
     const segments = [ ...values ].map(([ registerKey, value ]) => ({
-        registerKey, changeKey: 0, chunks: [], nonce: new Uint8Array(), ciphertext: new TextEncoder().encode(value)
+        registerKey, changeKey: 0, chunks: [], nonce: new Uint8Array(12), ciphertext: new TextEncoder().encode(value)
     }));
     const complete = {
-        ...metadata, erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1,
+        ...metadata, erases: [], scopes: [ "root" ], changeKeyHashes: [ new Uint8Array(32) ], checks: new Map(), recovers: new Map(), dataVersion: 1,
         segmentHashes: new Map(segments.map((segment) => [ segment.registerKey, hashSegment(testHasher, segment) ]))
     };
     return {
         signedPart: encodeSignedPart(complete), metadata: complete, signature: new Uint8Array(64),
-        segments, changeKeys: [], addedKeys: []
+        segments, changeKeys: [ new Map() ], addedKeys: []
     };
 }
 

@@ -41,7 +41,15 @@ Moving a note to another scope therefore encrypts small keys again, not the cont
 
 One key for the whole change would be simpler, but a change can write notes of different scopes. Somebody who holds one of the scopes could then open the values of the others, and only the relay, which doesn't send them, would prevent it.
 
-The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. It covers a hash of each change key instead. Anybody can encrypt something with the public half of a scope key, also the relay, but a key that was replaced doesn't match the hash. The hash also prevents a writer from giving two scopes different keys that open the same segment to different values. The associated data of an encrypted change key holds the scope, the generation, the `deviceId` and the `clientChangeId`.
+The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. It covers a hash of each change key instead. Anybody can encrypt something with the public half of a scope key, also the relay, but a key that was replaced doesn't match the hash. The hash also prevents a writer from giving two scopes different keys that open the same segment to different values.
+
+#### How a change key is encrypted
+
+HPKE is used in its base mode, with X25519, HKDF-SHA256 and AES-256-GCM:
+
+*   **One exchange for each scope of a change.** The writer creates one temporary key pair for it, and encrypts all change keys for this scope with the result. The index of a change key in the change is its sequence number in HPKE, so a relay can't swap two of them.
+*   **The `info` of HPKE** holds the scope, the generation, the `deviceId` and the `clientChangeId`. An encrypted key that is copied to another change or scope doesn't open.
+*   **Each encrypted key holds the temporary public key**, although the keys for the same scope repeat it. A later move adds keys from another exchange, and each key can then be stored and sent by itself.
 
 #### Why the scope key is a pair
 
@@ -55,13 +63,17 @@ A note can be in the scopes _A_ and _B_, and a device that holds only _A_ can ed
 
 ### Segments
 
-Each write of a change is a segment of its own, encrypted with the change key and a random nonce, with AES-GCM or XChaCha20-Poly1305.
+Each write of a change is a segment of its own, encrypted with the change key and a random nonce of 12 bytes, with AES-256-GCM. There is no choice of algorithms, as WebCrypto has AES-GCM on every target, and each further one would have to be supported forever. A short random nonce is safe here, because a change key encrypts only the values of one note in one change.
 
 *   **The associated data** of a segment holds its register key, the `deviceId` and the `clientChangeId`. A relay that copies a segment to another register, such as a title to another note, makes its decryption fail.
 *   **The name of the register is encrypted with the value.** The device computes the register key from it and compares the two, so the two can't differ.
-*   **Values are padded** to a few fixed sizes before encryption, so that the size of a segment doesn't reveal the length of a title.
+*   **Values are padded** with zeros before encryption, so that the size of a segment doesn't reveal the length of a title. The sizes are the powers of two from 128 bytes to 4 KB, and above that those of [blobs](#padding). The size includes the name of the register and the other fields next to the value.
 *   **The nonce is random**, so the same title written twice gives different ciphertext, and the relay can't tell that two notes have the same title.
 *   **The signature** covers the metadata of the change and the hash of each segment, so a segment that compaction dropped doesn't stop the rest from being verified.
+
+### One purpose for each result
+
+The signing key of a device signs changes, and later also the challenge of the relay. Without a difference between the two, a relay could send the metadata of a change as a challenge, and would get a valid signature for it. Each signature, `info`, associated data and hash of a change key therefore starts with a text that names its purpose, such as `trilium-sync2/change`. The exact texts are in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
 
 ### Protected notes
 

@@ -1,4 +1,4 @@
-import { toHex } from "./bytes.js";
+import { encodeUtf8, toHex } from "./bytes.js";
 import { type EntityName, formatEntityName, formatRegisterName, type RegisterName } from "./register_name.js";
 
 /** Names an entity for the relay: its home and the entity, 16 bytes each, as lowercase hexadecimal. */
@@ -12,8 +12,7 @@ export type RegisterKey = string & { readonly __brand: "RegisterKey" };
  * needs register keys inside database transactions.
  */
 export interface Hasher {
-    /** @param message is hashed as UTF-8. */
-    hmacSha256(key: Uint8Array, message: string): Uint8Array;
+    hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array;
     sha256(message: Uint8Array): Uint8Array;
 }
 
@@ -51,7 +50,7 @@ export function getHomeHandle(handle: EntityHandle): EntityHandle {
 }
 
 function hashName(hasher: Hasher, nameKey: Uint8Array, name: string, bytes: number) {
-    const hash = hasher.hmacSha256(nameKey, name);
+    const hash = hasher.hmacSha256(nameKey, encodeUtf8(name));
     if (hash.length !== SHA256_BYTES) {
         throw new Error(`An HMAC with SHA-256 has ${SHA256_BYTES} bytes, not ${hash.length}`);
     }

@@ -265,10 +265,13 @@ describe("Replica", () => {
         b.write({ title: "Food" });
         b.write({ content: "Bread" });
         const answers = b.send((outgoing) => outgoing.toReversed());
+        b.replica.keepSealed(new Map([ [ "b1", new Uint8Array([ 1 ]) ] ]));
         expect(answers[1]).toEqual({ id: "b1", answer: { type: "refused", reason: "counter" } });
         b.receiveAnswers(answers);
         const [ outgoing ] = b.replica.takeOutgoing();
         expect(outgoing.metadata).toMatchObject({ clientChangeId: "b1", counter: 3 });
+        // The counter is part of what is signed, so the change has to be signed again.
+        expect(outgoing.sealed).toBeNull();
         expect(pushChange(relay, seal(outgoing)).type).toBe("accepted");
     });
 
@@ -279,6 +282,19 @@ describe("Replica", () => {
         // An edit in between has no influence on the change that was sent.
         b.write({ title: "Food and drinks" });
         expect(b.replica.takeOutgoing(true)[0]).toEqual(first[0]);
+
+        const sealed = new Uint8Array([ 1 ]);
+        b.replica.keepSealed(new Map([ [ "b1", sealed ] ]));
+        expect(b.replica.takeOutgoing(true).map((outgoing) => outgoing.sealed)).toEqual([ sealed, null ]);
+    });
+
+    it("records a write whose value it can't read", () => {
+        b.replica.receiveStream({
+            from: 1, to: 2, end: 2, entries: [ { seq: 2, metadata: { deviceId: "a", clientChangeId: "a9", writes: [ title ] }, values: new Map() } ]
+        });
+        expect(b.store.getAccepted(title)).toEqual({ seq: 2, deviceId: "a", clientChangeId: "a9", value: undefined });
+        b.write({ title: "Food" });
+        expect(b.replica.takeOutgoing()[0].metadata.base).toEqual(new Map([ [ title, 2 ] ]));
     });
 
     it("ignores an answer that comes too late", () => {

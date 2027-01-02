@@ -49,6 +49,8 @@ A connection can break after a push was sent and before its answer arrives. The 
 
 The bytes must be the same, not only the values. Encrypting a value again gives another result, as the nonce is random. The device couldn't tell which of two copies the relay accepted, and its hashes, which are made from the encrypted values, would differ from those of the other devices. It therefore keeps the encrypted and signed change in the outbox when it first sends it.
 
+The bytes belong to the `counter` of the change. If the relay refuses a change because of its `counter`, the device gives it a new one, which is part of what is signed. It then encrypts and signs the change again. Two copies with the same `counter` therefore always have the same bytes.
+
 A push that was sent over the old connection can still arrive during these steps, and a proxy can repeat a request. This can't apply a change twice:
 
 *   **The relay recognizes a change that it accepted**, by its `deviceId` and `clientChangeId`. It answers with the sequence number of the first time, and does nothing else. It checks this before the base, as the change itself has moved the heads, and would otherwise look like a conflict.

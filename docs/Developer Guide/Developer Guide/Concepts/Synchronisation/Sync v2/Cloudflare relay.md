@@ -21,7 +21,7 @@ flowchart LR
 | --- | --- |
 | `logs` | `logId`, `previousLogId`, `start` (the sequence number at which it follows the previous one), `createdAt`. The last one is the current log. |
 | `changes` | `seq`, `deviceId`, `clientChangeId`, `signedPart`, `signature`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again. Kept until all active devices that receive it have passed it, and as long as one of its segments is stored. |
-| `change_keys` | `seq`, `index`, `scopeId`, `generation`, `encryptedKey`. A move to another scope adds rows. |
+| `change_keys` | `seq`, `index`, `scopeId`, `generation`, `ephemeralKey`, `encryptedKey`. A move to another scope adds rows. |
 | `segments` | `seq`, `registerKey`, `changeKey` (the index in `change_keys`), `nonce`, `ciphertext`. A row is deleted when a later write replaces it. |
 | `heads` | `registerKey`, which starts with the handle of its entity, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
 | `head_pages` | `prefix` (the first byte of the second part of the register keys, the entity), `page`: the same data as in `heads` for all registers of a file, with the place of each segment in it, the scopes of its entity and the chunks that it names. A row in another table replaces an entry of a page. |

@@ -5,9 +5,10 @@ their encryption, and the rules by which a relay accepts or rejects them.
 
 > [!IMPORTANT]
 > In development, and not used by Trilium yet. It has the names and keys of registers, the types of a
-> change and their wire format, the rules by which a relay compares the base of a change, the device
-> side with its outbox and the resolution of conflicts, and the connection between the two. Signatures,
-> rights, encryption, scopes, erasures and restored relays are missing. The design is in the Developer
+> change and their wire format, the encryption and the signature of a change, the rules by which a relay
+> compares the base of a change, the device side with its outbox and the resolution of conflicts, and the
+> connection between the two. Signing in, pairing, rights, moves between scopes, blobs, erasures and
+> restored relays are missing. Nobody has reviewed the encryption yet. The design is in the Developer
 > Guide, under
 > [Sync v2](../../docs/Developer%20Guide/Developer%20Guide/Concepts/Synchronisation/Sync%20v2.md).
 
@@ -47,9 +48,14 @@ pnpm --filter sync-protocol dev:device laptop
 A device understands `title <text>`, `add <line>`, `show`, `offline`, `online` and `quit`. To see a
 conflict, take one device offline and change the title on both. `PORT` sets another port than 8765.
 
+The devices encrypt and sign their changes, so the relay can't read them. In place of pairing, they share
+their keys through the file `trilium-sync2-demo.json` in the temporary folder, or the one that
+`DOCUMENT` names.
+
 > [!WARNING]
-> Nothing is encrypted or signed, each device can choose its name, and all data is lost at the end. The
-> relay accepts only connections from the same computer.
+> Only for trying the protocol. Whoever can read that file can read the document, the relay believes the
+> name and the key that a device gives, and all notes are lost at the end. The relay accepts only
+> connections from the same computer.
 
 ## License
 

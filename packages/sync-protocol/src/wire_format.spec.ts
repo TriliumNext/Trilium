@@ -37,8 +37,8 @@ const createChange = (value: ChangeMetadata, rest: Partial<Change> = {}): Change
 
 const edit = createChange(metadata, {
     segments: [ titleSegment, contentSegment ],
-    changeKeys: [ new Map([ [ "root", { generation: 1, key: filled(80, 9) } ] ]) ],
-    addedKeys: [ { deviceId: "P", clientChangeId: "p1", changeKey: 2, keys: new Map([ [ "s2", { generation: 3, key: filled(80, 10) } ] ]) } ]
+    changeKeys: [ new Map([ [ "root", { generation: 1, ephemeralKey: filled(32, 11), key: filled(48, 9) } ] ]) ],
+    addedKeys: [ { deviceId: "P", clientChangeId: "p1", changeKey: 2, keys: new Map([ [ "s2", { generation: 3, ephemeralKey: filled(32, 12), key: filled(48, 10) } ] ]) } ]
 });
 
 const messages: Message[] = [

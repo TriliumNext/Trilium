@@ -1,5 +1,6 @@
 import { WireFormatError } from "./cbor.js";
 import type { Change, LogPosition, SequenceNumber } from "./change.js";
+import { findMissingPart } from "./change_crypto.js";
 import { pushChange, readStream, type RelayStore } from "./relay.js";
 import { decodeMessage, encodeMessage, type Message, NewerFormatError } from "./wire_format.js";
 
@@ -12,8 +13,11 @@ export interface RelaySocket {
 
 /** What the host of a relay calls for a connection. */
 export interface RelayConnection {
-    /** Handles a message. Calls after the connection was closed have no effect. */
-    receive(data: Uint8Array): void;
+    /**
+     * Handles a message after those before it. Calls after the connection was closed have no effect.
+     * Fails only for an error of the host, such as a full disk.
+     */
+    receive(data: Uint8Array): Promise<void>;
     /** The device closed the connection, or it was lost. */
     disconnect(): void;
 }
@@ -34,7 +38,8 @@ export const CHANGES_PER_PART = 100;
 export class RelayHub {
     private readonly connections = new Map<string, HubConnection>();
 
-    constructor(private readonly store: RelayStore) {}
+    /** @param findForgery verifies a change of a device. Returns what is wrong, or `null`. */
+    constructor(private readonly store: RelayStore, private readonly findForgery: (deviceId: string, change: Change) => Promise<string | null>) {}
 
     connect(deviceId: string, socket: RelaySocket): RelayConnection {
         // A device that lost its connection can be back before the relay notices the loss.
@@ -43,11 +48,17 @@ export class RelayHub {
         const connection: HubConnection = { socket, sentUpTo: null };
         this.connections.set(deviceId, connection);
         const isCurrent = () => this.connections.get(deviceId) === connection;
+        let last = Promise.resolve();
         return {
             receive: (data) => {
-                if (isCurrent()) {
-                    this.receive(deviceId, connection, data);
-                }
+                const current = last.then(async () => {
+                    if (isCurrent()) {
+                        await this.receive(deviceId, connection, data, isCurrent);
+                    }
+                });
+                // An error is for the host that called, and doesn't stop the messages after it.
+                last = current.catch(() => {});
+                return current;
             },
             disconnect: () => {
                 if (isCurrent()) {
@@ -57,7 +68,7 @@ export class RelayHub {
         };
     }
 
-    private receive(deviceId: string, connection: HubConnection, data: Uint8Array) {
+    private async receive(deviceId: string, connection: HubConnection, data: Uint8Array, isCurrent: () => boolean) {
         let message: Message;
         try {
             message = decodeMessage(data);
@@ -70,7 +81,7 @@ export class RelayHub {
         }
 
         if (message.type === "push") {
-            this.push(deviceId, connection, message.changes);
+            await this.push(deviceId, connection, message.changes, isCurrent);
         } else if (message.type === "read") {
             this.read(deviceId, connection, message.cursor);
         } else {
@@ -78,10 +89,22 @@ export class RelayHub {
         }
     }
 
-    private push(deviceId: string, connection: HubConnection, changes: Change[]) {
+    private async push(deviceId: string, connection: HubConnection, changes: Change[], isCurrent: () => boolean) {
         if (changes.some(({ metadata }) => metadata.deviceId !== deviceId)) {
             this.close(deviceId, "A device can push only its own changes");
             return;
+        }
+
+        for (const change of changes) {
+            const forgery = await this.findForgery(deviceId, change) ?? findMissingPart(change);
+            // The device can have left, or opened a new connection, in the meantime.
+            if (!isCurrent()) {
+                return;
+            }
+            if (forgery) {
+                this.close(deviceId, forgery);
+                return;
+            }
         }
 
         for (const change of changes) {

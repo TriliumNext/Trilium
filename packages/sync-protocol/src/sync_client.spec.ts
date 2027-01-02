@@ -15,7 +15,7 @@ let relay: MemoryRelayStore;
 let hub: RelayHub;
 
 /** Messages in one direction, which arrive in their order until the connection breaks. */
-type Pipe = (() => void)[];
+type Pipe = (() => unknown)[];
 
 /** A device whose connection to the relay moves only when the test says so. */
 class Device {
@@ -26,6 +26,8 @@ class Device {
     readonly client: SyncClient;
     readonly delays: number[] = [];
     isReachable = true;
+    /** How many changes were encrypted. */
+    sealed = 0;
     openChange: SyncClientOptions["open"] = async (seq, change) => openChange(seq, change);
     /** Set while the client waits before it connects again. */
     timer: (() => void) | null = null;
@@ -39,7 +41,10 @@ class Device {
         this.replica = new Replica(this.store, { deviceId: id, createId: () => `${id}${++this.lastId}`, resolve });
         this.client = new SyncClient(this.replica, {
             connect: (handlers) => this.connect(handlers),
-            seal: async (change) => seal(change),
+            seal: async (change) => {
+                this.sealed++;
+                return seal(change);
+            },
             open: (seq, change) => this.openChange(seq, change),
             schedule: (callback, delay) => {
                 this.delays.push(delay);
@@ -84,7 +89,7 @@ class Device {
     /** Delivers one message. Returns whether there was one. */
     async deliver(direction: "toRelay" | "toDevice") {
         const message = this[direction].shift();
-        message?.();
+        await message?.();
         await this.client.whenIdle();
         return message !== undefined;
     }
@@ -130,7 +135,7 @@ describe("SyncClient", () => {
 
     beforeEach(async () => {
         relay = new MemoryRelayStore(LOG);
-        hub = new RelayHub(relay);
+        hub = new RelayHub(relay, async () => null);
         a = new Device("a");
         b = new Device("b");
         a.client.start();
@@ -195,6 +200,8 @@ describe("SyncClient", () => {
         expect(relay.changes).toHaveLength(1);
         expect(a.store.getOutbox()).toEqual([]);
         expect(b.replica.getValue(title)).toBe("Groceries");
+        // Each copy had the same bytes.
+        expect(a.sealed).toBe(1);
     });
 
     it("splits a large push", async () => {
@@ -353,7 +360,7 @@ describe("SyncClient", () => {
     it("loses nothing when connections break at any point", { timeout: 60_000 }, async () => {
         for (let seed = 1; seed <= 200; seed++) {
             relay = new MemoryRelayStore(LOG);
-            hub = new RelayHub(relay);
+            hub = new RelayHub(relay, async () => null);
             let state = seed;
             const below = (limit: number) => {
                 state = Math.imul(state ^ (state >>> 15), 0x2C1B3C6D) + 0x9E3779B9 | 0;

@@ -7,8 +7,11 @@ export interface AcceptedWrite {
     seq: SequenceNumber;
     deviceId: string;
     clientChangeId: string;
-    /** The value as text, without the time at which it was written. */
-    value: string;
+    /**
+     * The value as text, without the time at which it was written. It is `undefined` if the device
+     * can't read it, or if the relay had already dropped it for a later one.
+     */
+    value: string | undefined;
 }
 
 /** A change that the stream hasn't confirmed yet. */
@@ -24,6 +27,11 @@ export interface OutboxChange {
     reads: ReadonlyMap<RegisterKey, BaseEntry>;
     /** Given when the change is first sent. Each copy has the same one, unless the relay refused it. */
     counter: number | null;
+    /**
+     * The encrypted and signed change, by `encodeChange()`. Each copy with the same `counter` must
+     * have the same bytes, as the device couldn't tell which one the relay accepted.
+     */
+    sealed: Uint8Array | null;
     status: "waiting" | "sent" | "accepted" | "rejected";
     /** What the relay answered to a rejected change. */
     conflicts: readonly RegisterConflict[];
@@ -50,16 +58,19 @@ export interface ReplicaStore {
     setOutbox(outbox: readonly OutboxChange[]): void;
 }
 
-/** A change before its values are encrypted. */
+/** A change to send. */
 export interface OutgoingChange {
     metadata: Pick<ChangeMetadata, "deviceId" | "clientChangeId" | "counter" | "log" | "base" | "seen" | "writes">;
     values: ReadonlyMap<RegisterKey, string>;
+    /** What was sent before, or `null` if the host has to encrypt the change. */
+    sealed: Uint8Array | null;
 }
 
 /** A change of another device, after its signature was verified and its values were decrypted. */
 export interface IncomingChange {
     seq: SequenceNumber;
-    metadata: Pick<ChangeMetadata, "deviceId" | "clientChangeId">;
+    metadata: Pick<ChangeMetadata, "deviceId" | "clientChangeId" | "writes">;
+    /** Without the values that the device can't read, and those that the relay has dropped. */
     values: ReadonlyMap<RegisterKey, string>;
 }
 
@@ -132,6 +143,11 @@ export class Replica {
         return outgoing;
     }
 
+    /** Keeps the encrypted changes, by their `clientChangeId`. The host sends them only after this. */
+    keepSealed(sealed: ReadonlyMap<string, Uint8Array>) {
+        this.store.setOutbox(this.store.getOutbox().map((change) => ({ ...change, sealed: sealed.get(change.clientChangeId) ?? change.sealed })));
+    }
+
     /** Handles the answer to a push. An answer for a change that is no longer in the outbox is ignored. */
     receiveAnswer(clientChangeId: string, answer: PushAnswer) {
         this.store.setOutbox(this.store.getOutbox().map((change) => {
@@ -148,7 +164,7 @@ export class Replica {
                 throw new Error(`The relay refused the change ${clientChangeId}: ${answer.reason}`);
             }
 
-            return { ...change, status: "waiting", counter: null };
+            return { ...change, status: "waiting", counter: null, sealed: null };
         }));
         this.resolveConflicts();
     }
@@ -171,9 +187,9 @@ export class Replica {
         return true;
     }
 
-    private applyEntry({ seq, metadata: { deviceId, clientChangeId }, values }: IncomingChange) {
-        for (const [ key, value ] of values) {
-            this.store.setAccepted(key, { seq, deviceId, clientChangeId, value });
+    private applyEntry({ seq, metadata: { deviceId, clientChangeId, writes }, values }: IncomingChange) {
+        for (const key of writes) {
+            this.store.setAccepted(key, { seq, deviceId, clientChangeId, value: values.get(key) });
         }
     }
 
@@ -186,7 +202,7 @@ export class Replica {
         }
 
         this.store.setOutbox(outbox.filter((candidate) => candidate !== change));
-        return { seq, metadata: { deviceId: this.options.deviceId, clientChangeId }, values: getValues(change) };
+        return { seq, metadata: { deviceId: this.options.deviceId, clientChangeId, writes: [ ...change.writes.keys() ] }, values: getValues(change) };
     }
 
     private resolveConflicts() {
@@ -275,6 +291,7 @@ export class Replica {
             writes,
             reads: new Map([ ...reads ].filter((key) => !writes.has(key)).map((key) => [ key, this.findLastWrite(key, outbox).base ])),
             counter: null,
+            sealed: null,
             status: "waiting",
             conflicts: [],
             checkedUpTo: seen
@@ -317,7 +334,8 @@ export class Replica {
                 seen: change.seen,
                 writes: [ ...change.writes.keys() ]
             },
-            values: getValues(change)
+            values: getValues(change),
+            sealed: change.sealed
         };
     }
 }
