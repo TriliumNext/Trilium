@@ -1304,6 +1304,18 @@ describe("Search", () => {
             expect(detail?.highlightedContentSnippet).toContain("<b>star</b>");
         });
 
+        it.each([
+            [ "محمد", "مُحَمَّد" ],
+            [ "コーヒー", "コーヒー" ]
+        ])("shows and highlights the match of %s, whose diacritics the search ignores", (query, word) => {
+            const diacritics = contentNote("Diacritics", `<p>${"padding ".repeat(60)}${word}</p>`);
+
+            const detail = detailsFor(query).find((d) => d.noteId === diacritics.noteId);
+
+            expect(detail?.highlightedContentSnippet).toContain(`<b>${word}</b>`);
+            expect(detail?.matchedTerms).toEqual([ word ]);
+        });
+
         it("reports the words the snippet matched, spelled as the note has them (#11787)", () => {
             const slovak = contentNote("Slovak", "<p>Ktorý deň je dnes?</p>");
             for (const query of [ "ktorý", "ktory" ]) {

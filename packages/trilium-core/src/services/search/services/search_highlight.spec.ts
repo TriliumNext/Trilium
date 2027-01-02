@@ -90,6 +90,49 @@ describe("highlightSearchResults", () => {
         expect(result.highlightedContentSnippet).toBe("her <b>kasım</b> ayı");
     });
 
+    it.each([
+        [ "Arabic vowel marks", "محمد", "مُحَمَّد" ],
+        [ "Hebrew vowel marks", "שלום", "שָׁלוֹם" ],
+        [ "a decomposed accent", "café", DECOMPOSED_CAFE ],
+        // `ー` counts as a diacritic, so the tokens arrive without it.
+        [ "the Japanese long vowel mark", "コヒ", "コーヒー" ],
+        [ "a Hangul syllable written as separate jamo", "가나", "가나".normalize("NFD") ]
+    ])("highlights a word with %s together with its marks", (_, token, word) => {
+        const result = makeResult("Note", `a ${word} b`);
+        searchService.highlightSearchResults([result], [ token ]);
+        expect(result.highlightedContentSnippet).toBe(`a <b>${word}</b> b`);
+    });
+
+    it("highlights a token of separate jamo in a text that has the same", () => {
+        const word = "가나".normalize("NFD");
+        const result = makeResult("Note", `a ${word} b`);
+        searchService.highlightSearchResults([result], [ word ]);
+        expect(result.highlightedContentSnippet).toBe(`a <b>${word}</b> b`);
+    });
+
+    it("tells the Greek letter iota from the diacritic it equals when case is ignored", () => {
+        const result = makeResult("Note", "και βιβλίο");
+        searchService.highlightSearchResults([result], [ "βιβλίο", "α" ]);
+        expect(result.highlightedContentSnippet).toBe("κ<b>α</b>ι <b>βιβλίο</b>");
+    });
+
+    it.each([
+        [ "only diacritics", `${"^".repeat(7)}\u00b4`, "^".repeat(80) ],
+        [ "a letter and its diacritics", `${"ι\u0301".repeat(8)}x`, `${"ι\u0301\u0345".repeat(80)}` ]
+    ])("rejects a near miss of %s without retrying it in pieces", (_, token, text) => {
+        const result = makeResult("Note", `${text} ${text} ${text}`);
+        const start = performance.now();
+        searchService.highlightSearchResults([result], [ token ]);
+        expect(performance.now() - start).toBeLessThan(1000);
+        expect(result.highlightedContentSnippet).not.toContain("<b>");
+    });
+
+    it.each([ "^", "^x", "(a+b)", "ʻŌlelo", "གྷ" ])("highlights the token %s as it is written", (token) => {
+        const result = makeResult("Note", `1 ${token} 2`);
+        searchService.highlightSearchResults([result], [ token ]);
+        expect(result.highlightedContentSnippet).toBe(`1 <b>${token}</b> 2`);
+    });
+
     it("highlights matches of a regex token via HighlightedTokenInfo", () => {
         const result = makeResult("Note", "coool result");
         searchService.highlightSearchResults([result], [{ token: "co+l", type: "regex" }]);
