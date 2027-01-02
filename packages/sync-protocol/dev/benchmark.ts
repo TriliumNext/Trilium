@@ -58,14 +58,23 @@ const relay = spawn(process.execPath, [ ...process.execArgv, new URL("relay.ts",
 process.on("exit", () => relay.kill());
 await once(relay.stdout, "data");
 
+/** The speed up and down in Mbit/s and the round trip in milliseconds, such as `20,100,30`. */
+const linkSpeed = process.env.LINK?.split(",");
+const relayPort = linkSpeed ? await startLink(linkSpeed) : port;
+/** Takes only one of so many notes, always the same ones. */
+const sample = Number(process.env.SAMPLE ?? 1);
+
 const database = new DatabaseSync(path, { readOnly: true });
-const membership = await createDocument(port, "first");
+const membership = await createDocument(relayPort, "first");
 const names = new Map<RegisterKey, RegisterName>();
 const values = new Map<RegisterKey, string>();
 const first = await connectDevice(membership);
 const blobs = new Map<string, Content>();
 await measure("Read the database and compute the register keys", async () => {
     for (const { name, value } of readRegisters(database)) {
+        if (!isInSample(name)) {
+            continue;
+        }
         const key = computeRegisterKey(hasher, membership.keys.nameKey, name);
         names.set(key, name);
         values.set(key, value);
@@ -136,6 +145,20 @@ async function measure<T>(title: string, task: (report: (text: string) => void) 
     const seconds = (performance.now() - start) / 1000;
     console.log(`${title}: ${seconds.toFixed(2)} s (${typeof result === "string" ? result : details})`);
     return result;
+}
+
+/** Puts a slower network between the devices and the relay, and returns the port of its near end. */
+async function startLink(speed: string[]) {
+    const link = spawn(process.execPath, [ ...process.execArgv, new URL("slow_link.ts", import.meta.url).pathname, String(port), ...speed ], {
+        stdio: [ "ignore", "pipe", "inherit" ]
+    });
+    process.on("exit", () => link.kill());
+    const [ output ] = await once(link.stdout, "data") as [ Buffer ];
+    return Number(output.toString());
+}
+
+function isInSample({ entity }: RegisterName) {
+    return sample === 1 || Buffer.from(hasher.sha256(Buffer.from(entity?.home ?? ""))).readUInt32LE() % sample === 0;
 }
 
 /** Adds a device without the pairing, which waits for the user. */

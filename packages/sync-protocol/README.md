@@ -69,6 +69,14 @@ and downloads them on a second one. It opens the file read-only and prints only 
 Trilium can write to the original at the same time. The relay keeps the encrypted chunks in the folder for
 temporary files until the end, which needs up to as much space as the blobs. Everything else stays in memory.
 
+Two variables change what is measured:
+
+- `LINK=20,100,30` puts a slower network between the devices and the relay: the speed up and down in
+  Mbit/s, and the time of a round trip in milliseconds. It has neither TLS nor lost packets, so a real
+  network is a little slower.
+- `SAMPLE=10` takes one of ten notes, always the same ones. Compare only runs with the same sample, as a
+  few large files can make up most of its size.
+
 ## License
 
 [Apache-2.0](LICENSE)

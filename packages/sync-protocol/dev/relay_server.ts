@@ -12,6 +12,7 @@ import { crypto, hasher } from "./demo_document.js";
 
 /** Close code for a device that broke the protocol, from the range for applications. */
 const REFUSED = 4000;
+const KEEP_ALIVE = 60_000;
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 const SIGN_IN_TIMEOUT = 10_000;
 const OWNER_KEY_LENGTH = 64;
@@ -86,6 +87,8 @@ export async function startRelayServer(port: number, signInTimeout = SIGN_IN_TIM
 
     const cleanup = setInterval(() => void document?.chunks.deleteUnused().catch(console.error), CLEANUP_INTERVAL);
 
+    // Otherwise, a request over a slow connection can arrive just after the relay closed it.
+    server.keepAliveTimeout = KEEP_ALIVE;
     await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
         server.listen(port, "127.0.0.1", resolve);
