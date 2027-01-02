@@ -40,8 +40,8 @@ Additionally, shorter aliases are available for common configurations (see Alter
 
     | Environment Variable | Type | Default | Description |
     | --- | --- | --- | --- |
-    | `TRILIUM_NETWORK_HOST` | string | "0.0.0.0" | Server host binding |
-    | `TRILIUM_NETWORK_PORT` | string | "8080" | Server port |
+    | `TRILIUM_NETWORK_HOST` | string | "0.0.0.0" | Server bind address, or Unix socket path with optional octal permissions when the port is 0 |
+    | `TRILIUM_NETWORK_PORT` | string | "8080" | Server port; 0 selects a Unix socket |
     | `TRILIUM_NETWORK_HTTPS` | boolean | false | Enable HTTPS |
     | `TRILIUM_NETWORK_CERTPATH` | string | "" | SSL certificate path |
     | `TRILIUM_NETWORK_KEYPATH` | string | "" | SSL key path |
@@ -94,6 +94,36 @@ Additionally, shorter aliases are available for common configurations (see Alter
     <p>The following alternative environment variable names are also supported and work identically to their longer counterparts.</p>
     <div class="trilium-tabs"><section class="trilium-tab"><p class="trilium-tab-title">Network CORS</p><div class="trilium-tab-panel"><ul><li><code>TRILIUM_NETWORK_CORS_ALLOW_ORIGIN</code> (alternative to <code>TRILIUM_NETWORK_CORSALLOWORIGIN</code>)</li><li><code>TRILIUM_NETWORK_CORS_ALLOW_METHODS</code> (alternative to <code>TRILIUM_NETWORK_CORSALLOWMETHODS</code>)</li><li><code>TRILIUM_NETWORK_CORS_ALLOW_HEADERS</code> (alternative to <code>TRILIUM_NETWORK_CORSALLOWHEADERS</code>)</li><li><code>TRILIUM_NETWORK_CORS_RESOURCE_POLICY</code> (alternative to <code>TRILIUM_NETWORK_CORSRESOURCEPOLICY</code>)</li></ul></div></section><section class="trilium-tab"><p class="trilium-tab-title">Sync</p><div class="trilium-tab-panel"><ul><li><code>TRILIUM_SYNC_SERVER_HOST</code> (alternative to <code>TRILIUM_SYNC_SYNCSERVERHOST</code>)</li><li><code>TRILIUM_SYNC_SERVER_TIMEOUT</code> (alternative to <code>TRILIUM_SYNC_SYNCSERVERTIMEOUT</code>)</li><li><code>TRILIUM_SYNC_SERVER_PROXY</code> (alternative to <code>TRILIUM_SYNC_SYNCPROXY</code>)</li></ul></div></section><section class="trilium-tab"><p class="trilium-tab-title">OAuth/MFA</p><div class="trilium-tab-panel"><ul><li><code>TRILIUM_OAUTH_BASE_URL</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHBASEURL</code>)</li><li><code>TRILIUM_OAUTH_CLIENT_ID</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHCLIENTID</code>)</li><li><code>TRILIUM_OAUTH_CLIENT_SECRET</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHCLIENTSECRET</code>)</li><li><code>TRILIUM_OAUTH_ISSUER_BASE_URL</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHISSUERBASEURL</code>)</li><li><code>TRILIUM_OAUTH_ISSUER_NAME</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHISSUERNAME</code>)</li><li><code>TRILIUM_OAUTH_ISSUER_ICON</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHISSUERICON</code>)</li><li><code>TRILIUM_OAUTH_HTTP_TIMEOUT</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHHTTPTIMEOUT</code>)</li><li><code>TRILIUM_OAUTH_SCOPE</code> (alternative to <code>TRILIUM_MULTIFACTORAUTHENTICATION_OAUTHSCOPE</code>)</li></ul></div></section><section class="trilium-tab"><p class="trilium-tab-title">Logging</p><div class="trilium-tab-panel"><ul><li><code>TRILIUM_LOGGING_RETENTION_DAYS</code> (alternative to <code>TRILIUM_LOGGING_RETENTIONDAYS</code>)</li></ul></div></section></div>
 </details>
+
+## Unix domain sockets
+
+On Linux, the server can listen on a Unix domain socket for a local reverse proxy. Set `port=0` in the `[Network]` section of `config.ini` and set `host` to the socket path. Append a comma and an octal permission mode to set the file's permissions after the socket is created:
+
+```
+[Network]
+port=0
+host=/run/trilium/trilium.sock,0660
+```
+
+The mode has three or four octal digits (`0`–`7`). For example, `0660` grants read and write access to the socket's owner and group, with no access for other users. Without a mode suffix, the socket uses the operating system's default permissions, including the process's `umask`.
+
+The equivalent environment variables are:
+
+```sh
+TRILIUM_NETWORK_PORT=0 TRILIUM_NETWORK_HOST=/run/trilium/trilium.sock,0660 ./trilium.sh
+```
+
+The shorter names `TRILIUM_PORT` and `TRILIUM_HOST` are also supported.
+
+The socket's parent directory must already exist and allow the server user to create files. Changing the socket's mode does not grant access to its parent directory. Ordinary users generally cannot create files directly in `/run`; use a directory owned by the service user instead. For `/run/trilium`, a systemd service can create the directory at each boot with `RuntimeDirectory=trilium`. If the reverse proxy runs as another user, give it access to the parent directories and use a shared group for the socket.
+
+With `port=0`, the server does not open a TCP port. Configure the reverse proxy to connect to the socket path without the permission suffix. To check the connection locally:
+
+```sh
+curl --unix-socket /run/trilium/trilium.sock http://localhost/
+```
+
+Stopping the server removes its listener's socket. Open browser tabs stay on the current page and reconnect when the server returns. Connections that do not close within five seconds are forcibly disconnected.
 
 ## Boolean Values
 

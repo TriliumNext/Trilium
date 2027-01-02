@@ -34,6 +34,8 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
+    /** Closes WebSocket connections without asking browsers to reload during shutdown. */
+    closeAllClients(): void;
     /** The same, for the connections of one session. */
     disconnectSessionClients(sessionId: string, reason: string): void;
 }
@@ -192,6 +194,12 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         this.pendingClients.clear();
         for (const client of this.webSocketServer?.clients ?? []) {
             this.disconnect(client, reason);
+        }
+    }
+
+    closeAllClients(): void {
+        for (const client of this.webSocketServer?.clients ?? []) {
+            client.close(1001, "Server is shutting down.");
         }
     }
 
