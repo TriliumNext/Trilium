@@ -10,6 +10,8 @@ To see the requests a sync actually makes, record one with <a class="reference-l
 
 The code of a sync client, in TypeScript, Kotlin, Swift, Rust and Python, is in <a class="reference-link" href="Synchronisation/Sync%20client%20code.md">Sync client code</a>.
 
+The successor of this protocol, which isn't built yet, is designed in <a class="reference-link" href="Synchronisation/Sync%20v2.md">Sync v2</a>.
+
 ## Sync architecture
 
 ```mermaid

@@ -54,3 +54,5 @@ A mark or a private text of the removed generation can still arrive from a devic
 The cost is invisible on native clients — better-sqlite3 handles a few hundred thousand rows without complaint. It is only fatal on the WASM targets (standalone in the browser, and the Capacitor mobile app built on it), where SQLite runs synchronously and a long transaction blocks the thread. This is latent debt that the newer targets exposed rather than created.
 
 Any real fix has to address the hash coupling above. The plausible directions are a per-instance acknowledged-id watermark that permits coordinated collection, a snapshot/bootstrap path so fresh clients do not replay history, or generalising the blob purge to other high-churn entity types.
+
+Sync v2 is designed to collect its tombstones, with a lease of 90 days for each device. See _Tombstones_ in <a class="reference-link" href="Sync%20v2/Compaction%20and%20erasure.md">Compaction and erasure</a>.
