@@ -132,6 +132,31 @@ describe("RelayChunks", () => {
         expect(await transport(a).download(CHUNK)).toBeNull();
     });
 
+    it("waits for the deletion of a chunk, also if another cleanup starts meanwhile", async () => {
+        await transport(a).upload(CHUNK, data);
+        now += UNUSED_CHUNK_LIFETIME + 1;
+        let finish = () => {};
+        storage.delete = async (chunkId) => {
+            await new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            storage.chunks.delete(chunkId);
+        };
+        const deletion = chunks.deleteUnused();
+        await chunks.deleteUnused();
+        let isStored = false;
+        const upload = transport(a).upload(CHUNK, data).then(() => {
+            isStored = true;
+        });
+        // Another chunk needn't wait.
+        await transport(a).upload(OTHER, data);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(isStored).toBe(false);
+        finish();
+        await Promise.all([ deletion, upload ]);
+        expect([ ...storage.chunks.keys() ]).toEqual([ OTHER, CHUNK ]);
+    });
+
     it("serves only devices of the document, which sign each request", async () => {
         await transport(a).upload(CHUNK, data);
         await expect(transport(stranger).download(CHUNK)).rejects.toThrow("status 403");

@@ -30,7 +30,8 @@ const respond = (status: number, body: Uint8Array = new Uint8Array()): ChunkResp
 
 /** Stores the chunks of one document, and answers the requests for them. */
 export class RelayChunks {
-    private cleanup: Promise<void> = Promise.resolve();
+    /** The chunks whose bytes are being deleted. Each promise ends with its cleanup, also if that fails. */
+    private readonly deletions = new Map<string, Promise<void>>();
 
     constructor(private readonly store: RelayStore, private readonly options: RelayChunksOptions) {}
 
@@ -73,13 +74,23 @@ export class RelayChunks {
                 await this.options.storage.delete(chunkId);
             }
         })();
-        this.cleanup = deletion.catch(() => {});
-        await deletion;
+        const end = deletion.catch(() => {});
+        for (const chunkId of unused) {
+            this.deletions.set(chunkId, end);
+        }
+
+        try {
+            await deletion;
+        } finally {
+            for (const chunkId of unused) {
+                this.deletions.delete(chunkId);
+            }
+        }
     }
 
     private async upload(deviceId: string, chunkId: string, data: Uint8Array) {
         // Otherwise, a late copy of an upload could be deleted right after it was stored.
-        await this.cleanup;
+        await this.deletions.get(chunkId);
 
         const hash = this.options.hasher.sha256(data);
         const known = this.store.getChunk(chunkId);
