@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { formatCustomDateTime } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
+import { isIMEComposing } from "../../../services/shortcuts";
 import { toggleBodyClass } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
@@ -527,14 +528,14 @@ export function CustomReplacements() {
                             currentValue={draftFrom}
                             placeholder={t("automatic_replacements.custom_from_placeholder")}
                             onChange={setDraftFrom}
-                            onKeyDown={(e) => e.key === "Enter" && take()}
+                            onKeyDown={(e) => e.key === "Enter" && !isIMEComposing(e) && take()}
                         />
                         <span className="custom-replacement-arrow" aria-hidden="true">→</span>
                         <FormTextBox
                             currentValue={draftTo}
                             placeholder={t("automatic_replacements.custom_to_placeholder")}
                             onChange={setDraftTo}
-                            onKeyDown={(e) => e.key === "Enter" && take()}
+                            onKeyDown={(e) => e.key === "Enter" && !isIMEComposing(e) && take()}
                         />
 
                         {/* Enter takes the pair, but nothing on the page says so — so once there is

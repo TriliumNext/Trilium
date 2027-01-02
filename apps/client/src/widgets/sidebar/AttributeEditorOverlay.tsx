@@ -4,6 +4,7 @@ import clsx from "clsx";
 import type { ComponentChildren, RefObject } from "preact";
 import { useLayoutEffect } from "preact/hooks";
 
+import { isIMEComposing } from "../../services/shortcuts";
 import { AUTOCOMPLETE_DROPDOWN_SELECTOR } from "../react/FormAutocomplete";
 import { useGrowsUpwards } from "../react/grows_upwards";
 import { isInsideOrOwned } from "../react/open_popups";
@@ -87,10 +88,12 @@ export default function AttributeEditorOverlay({ overlayRef, className, children
                 }
             }}
             onKeyDown={(e) => {
+                const isComposing = isIMEComposing(e);
                 if (e.key === "Escape") {
+                    // Stopped while composing too, as an Escape that leaves the overlay closes a peeked pane.
                     e.stopPropagation();
-                    onRevert();
-                } else {
+                    if (!isComposing) onRevert();
+                } else if (!isComposing) {
                     onKeyDown?.(e);
                 }
             }}

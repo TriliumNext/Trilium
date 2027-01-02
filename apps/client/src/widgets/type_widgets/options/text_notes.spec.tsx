@@ -346,6 +346,33 @@ describe("the automatic replacements", () => {
 
         expect(mocks.saved).toContainEqual([ "textNoteDoubleQuoteStyle", "off" ]);
     });
+
+    it("leaves an Enter meant for the IME alone, taking the pair on the next Enter", async () => {
+        open();
+        const fields = [ ...host.querySelectorAll<HTMLInputElement>(".custom-replacement-entry input") ];
+        expect(fields).toHaveLength(2);
+        const typeInto = async (input: HTMLInputElement, value: string) => {
+            await act(async () => {
+                input.value = value;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        };
+        await typeInto(fields[0], "서울");
+        await typeInto(fields[1], "부산");
+        const press = (input: HTMLInputElement, init: KeyboardEventInit = {}) => act(() => {
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init }));
+        });
+
+        press(fields[0], { isComposing: true });
+        expect(mocks.saved).toEqual([]);
+        press(fields[1], { isComposing: true });
+        expect(mocks.saved).toEqual([]);
+
+        press(fields[1]);
+        expect(mocks.saved).toEqual([
+            [ "textNoteCustomReplacements", JSON.stringify([ { from: "서울", to: "부산" } ]) ]
+        ]);
+    });
 });
 
 describe("the heading style", () => {

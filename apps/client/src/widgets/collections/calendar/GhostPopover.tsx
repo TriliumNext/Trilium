@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import { type NoteTypeOption } from "../../../services/note_types";
+import { isIMEComposing } from "../../../services/shortcuts";
 import { isMobile } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
@@ -107,6 +108,7 @@ export default function GhostPopover({
         if (isMobile()) return;
 
         const onKeyDown = (e: KeyboardEvent) => {
+            if (isIMEComposing(e)) return;
             // An Escape in a dialog or menu opened over the popover closes only that.
             if (e.key === "Escape" && !isWithinFloatingLayer(e.target)) onCancel();
         };
@@ -122,7 +124,7 @@ export default function GhostPopover({
                 placeholder={t("calendar_view.draft_title_placeholder")}
                 onChange={setTitle}
                 onKeyDown={(e) => {
-                    if (e.key === "Enter") void commit();
+                    if (e.key === "Enter" && !isIMEComposing(e)) void commit();
                 }}
             />
 
