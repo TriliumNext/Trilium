@@ -515,6 +515,21 @@ describe("the mouse and the keyboard", () => {
                 await repeat();
                 expect([ find("a").hasFocus(), find("a").isExpanded() ]).toEqual([ true, false ]);
 
+                // So does another key that opens a folder in between.
+                const other = key === "ArrowRight" ? "+" : "ArrowRight";
+                act(() => find("a").setChildren([ lazy("a1"), lazy("a2") ]));
+                act(() => find("a").setExpanded());
+                act(() => find("a1").setActive());
+                load = defer();
+                for (const step of [ key, "ArrowLeft", "ArrowDown", other, "ArrowUp" ]) {
+                    await run(() => press(step));
+                }
+                await repeat();
+                expect([ "a1", "a2" ].map((name) => find(name).isOpening()), key)
+                    .toEqual([ false, true ]);
+                await run(() => press(key));
+                expect(find("a1").isOpening()).toBe(true);
+
                 // A key without an action changes nothing.
                 act(() => find("b").setActive());
                 lazyLoad.mockClear();

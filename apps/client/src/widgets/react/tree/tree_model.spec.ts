@@ -198,6 +198,33 @@ describe("the children of a node", () => {
             expect(names()).toEqual([ "p", "a", "a1", "a2" ]);
         });
 
+    it("are asked for only once when a node opens while its parent loads", async () => {
+        const { find, names, requests, answer } = makeLoads(
+            [ open("top", open("p", lazy("a"))) ]);
+        for (const isClosed of [ false, true ]) {
+            void find("p").load(true);
+            const opened = find("a").setExpanded();
+            await answer(0, [ lazy("a") ]);
+            expect([ requests(), find("a").isOpening() ]).toEqual([ "a", true ]);
+            if (isClosed) void find("a").setExpanded(false);
+            await answer(0, [ leaf("a1") ]);
+            await opened;
+            expect([ names(), requests() ])
+                .toEqual([ isClosed ? [ "top", "p", "a" ] : [ "top", "p", "a", "a1" ], "" ]);
+            find("p").setChildren([ lazy("a") ]);
+            expect(find("a").isLoaded()).toBe(false);
+        }
+
+        // The answer for the parent is newer, but a later one is still to come.
+        const opened = find("a").setExpanded();
+        for (const name of [ "p", "top" ]) void find(name).load(true);
+        await answer(1, [ lazy("a") ]);
+        expect(requests()).toBe("a top");
+        await answer(0, [ leaf("a1") ]);
+        await opened;
+        expect([ names(), requests() ]).toEqual([ [ "top", "p", "a", "a1" ], "top" ]);
+    });
+
     it("come with a state that is older than what happened to the node since", async () => {
         const loads = new Map<string, ReturnType<typeof defer<NamedInit[]>>>();
         const { find, names } = makeTree([ open("p", lazy("a"), closed("b", leaf("b1"))) ], {
@@ -308,22 +335,8 @@ describe("the children of a node", () => {
 
     it("open a node first and then load again, if an answer for its parent says nothing of it",
         async () => {
-            const loads: [string, ReturnType<typeof defer<NamedInit[]>>][] = [];
-            const { find, names } = makeTree([ open("p", lazy("s")) ], {
-                lazyLoad: ({ data }) => {
-                    loads.push([ data, defer() ]);
-                    return loads[loads.length - 1][1].promise;
-                }
-            });
+            const { find, names, requests, answer } = makeLoads([ open("p", lazy("s")) ]);
             const unknown = { ...lazy("s"), isExpanded: undefined };
-            const requests = () => loads.map(([ name ]) => name).join(" ");
-            /** Answers the request at `index`, or fails without children. */
-            const answer = async (index: number, children?: NamedInit[]) => {
-                const [ [ , load ] ] = loads.splice(index, 1);
-                if (children) load.resolve(children);
-                else load.reject(new Error("offline"));
-                await new Promise((resume) => setTimeout(resume));
-            };
 
             /** Opens the node again, and asks for the children of its parent. */
             const restart = () => {
@@ -356,6 +369,19 @@ describe("the children of a node", () => {
             // An error of something else is reported as well.
             find("s").reportIfFails(Promise.reject(new Error("other")));
             await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(2));
+
+            // Both answers come at once, before the node goes on and opens.
+            for (const isClosed of [ false, true ]) {
+                void restart();
+                void answer(0, [ leaf("s1") ]);
+                const answered = answer(0, [ unknown ]);
+                if (isClosed) void find("s").setExpanded(false);
+                await answered;
+                expect(requests()).toBe(isClosed ? "" : "s");
+                if (!isClosed) await answer(0);
+                expect([ names(), find("s").isLoaded() ])
+                    .toEqual(isClosed ? [ [ "p", "s" ], false ] : [ [ "p", "s", "s1" ], true ]);
+            }
             report.mockRestore();
 
             // A later request of the node itself knows all that the answer does.
@@ -422,6 +448,65 @@ describe("the children of a node", () => {
             void restart();
             await answer(3, [ closed("s", leaf("s4")) ]);
             expect(names()).toEqual([ "p", "s", "s4" ]);
+        });
+
+    it("do not load again while a node is closed, if an answer for its parent says nothing of it",
+        async () => {
+            const report = vi.spyOn(console, "error").mockReturnValue();
+            const unknown = { ...lazy("s"), isExpanded: undefined };
+            const { find, names, requests, answer } = makeLoads([ open("top",
+                open("p", { ...unknown, children: [ leaf("s1") ] }, closed("f", leaf("f1")))) ]);
+            const reload = (...nodes: string[]) => {
+                for (const name of nodes) void find(name).load(true).catch(() => {});
+            };
+            const change = (name: string) => find(name).sortChildren(() => 0);
+            for (const isParentLate of [ false, true ]) {
+                reload("s", ...isParentLate ? [ "p" ] : []);
+                change("s");
+                await answer(0, [ leaf("s2") ]);
+                expect([ requests(), find("s").isLoaded() ])
+                    .toEqual([ isParentLate ? "p" : "", false ]);
+                if (isParentLate) await answer(0, [ unknown, closed("f", leaf("f1")) ]);
+                void find("s").setExpanded();
+                await answer(0, [ leaf("s2") ]);
+                expect([ names(), requests() ]).toEqual([ [ "top", "p", "s", "s2", "f" ], "" ]);
+                void find("s").setExpanded(false);
+            }
+
+            // One that loaded again while it was open keeps the older children if that fails,
+            // unless the parent loaded after them.
+            for (const isParentLate of [ false, true ]) {
+                void find("s").setExpanded();
+                reload("s", ...isParentLate ? [ "p" ] : []);
+                change("s");
+                await answer(0, [ leaf("s3") ]);
+                expect(requests()).toBe(isParentLate ? "p s" : "s");
+                void find("s").setExpanded(false);
+                if (isParentLate) await answer(0, [ unknown, closed("f", leaf("f1")) ]);
+                await answer(0);
+                expect([ requests(), find("s").isLoaded() ]).toEqual([ "", !isParentLate ]);
+            }
+            find("s").setChildren([ leaf("s1") ]);
+            void find("s").setExpanded();
+            reload("p");
+            await answer(0, [ unknown, closed("f", leaf("f1")) ]);
+            void find("s").setExpanded(false);
+            await answer(0);
+            expect([ requests(), find("s").isLoaded() ]).toEqual([ "", false ]);
+            report.mockRestore();
+
+            // A folder whose parent knows it loads again, as somebody can wait for its children.
+            reload("f", "p");
+            change("f");
+            await answer(0, [ leaf("f2") ]);
+            expect(requests()).toBe("p f");
+            await answer(1, [ leaf("f3") ]);
+            expect(find("f").getChildren()?.map(({ data }) => data)).toEqual([ "f3" ]);
+            await answer(0, [ unknown, lazy("f") ]);
+            reload("f", "p", "top");
+            await answer(1, [ unknown, lazy("f") ]);
+            await answer(0, [ leaf("f4") ]);
+            expect(requests()).toBe("top");
         });
 
     it("stay when a load fails that nobody waits for, which is reported once", async () => {
@@ -1113,6 +1198,28 @@ describe("the keys of a tree", () => {
         expect(toggle).not.toHaveBeenCalled();
     });
 
+    it("open a node only once while held down, also if its parent loads again", async () => {
+        // The clones of a folder share the IDs in it.
+        const clone = (name: string) =>
+            ({ ...open(name, { ...lazy(`${name}1`), id: "inner" }), id: "clone" });
+        const { tree, find } = makeTree([ open("x", clone("a")), open("y", clone("b")) ],
+            { lazyLoad: () => new Promise(() => {}) });
+        find("a1").setActive();
+        press(tree, "ArrowRight", "ArrowLeft");
+        const { key } = find("a1");
+        find("x").setChildren([]);
+        find("x").setChildren([ clone("a") ]);
+        expect(find("a1").key).not.toBe(key);
+        for (const [ name, isOpening ] of [ [ "a1", false ], [ "b1", true ] ] as const) {
+            find(name).setActive();
+            runTreeKey(tree, "ArrowRight", true);
+            expect(find(name).isOpening(), name).toBe(isOpening);
+        }
+        find("a1").setActive();
+        press(tree, "ArrowRight");
+        expect(find("a1").isOpening()).toBe(true);
+    });
+
     it("go from an open node without children to its parent", () => {
         const { tree, find } = makeTree([ open("a", open("a1"), leaf("a2")) ]);
         find("a1").setActive();
@@ -1206,6 +1313,28 @@ interface Folder {
     children: Folder[];
 }
 
+/** A tree whose requests wait for an answer. */
+function makeLoads(inits: NamedInit[]) {
+    const loads: [string, ReturnType<typeof defer<NamedInit[]>>][] = [];
+    const { find, names } = makeTree(inits, {
+        lazyLoad: ({ data }) => {
+            loads.push([ data, defer() ]);
+            return loads[loads.length - 1][1].promise;
+        }
+    });
+    return {
+        find, names,
+        requests: () => loads.map(([ name ]) => name).join(" "),
+        /** Answers the request at `index`, or fails without children. */
+        answer: async (index: number, children?: NamedInit[]) => {
+            const [ [ , load ] ] = loads.splice(index, 1);
+            if (children) load.resolve(children);
+            else load.reject(new Error("offline"));
+            await new Promise((resume) => setTimeout(resume));
+        }
+    };
+}
+
 /**
  * Opens, closes and loads the folders of a tree at random, while the folders on the server change.
  * Each answer has the state at the time of its request, and the answers come in any order.
@@ -1228,7 +1357,9 @@ async function runRandomLoads(seed: number) {
         : { ...lazy(name), isExpanded, children: isExpanded ? children.map(toInit) : undefined });
     const answers: (() => void)[] = [];
     /** The answers, each with the time of its request. */
-    const states: { node: TreeNode<string>; time: number; inits: NamedInit[] }[] = [];
+    const states: {
+        node: TreeNode<string>; time: number; inits: NamedInit[]; isAnswered?: boolean;
+    }[] = [];
     let time = 0;
     /** What the user asked for last, and when it was done. */
     const wishes = new Map<TreeNode<string>, { isOpen: boolean; time: number }>();
@@ -1239,14 +1370,34 @@ async function runRandomLoads(seed: number) {
      * answer for a parent can bring its folder back as it was before.
      */
     const reloaded = new Map<string, TreeNode<string>>();
+    let isAsked = false;
+    /** The folders that the tree asked for by itself although nothing needed it. */
+    const unasked: string[] = [];
+    const isNeeded = (node: TreeNode<string>) => {
+        const last = states.findLast((state) => state.node === node);
+        if (last && !last.isAnswered) {
+            // Only the answer to a later request for a parent takes the place of one on its way.
+            return states.some((state) => state.isAnswered && state.time > last.time
+                && node.isDescendantOf(state.node));
+        }
+        // A search runs again only while it is open, and after it showed its results.
+        return !findFolder(node.data)?.isSearch || node.isOpening() && !last
+            || node.isLoaded() && (node.isExpanded() || node.isOpening());
+    };
     const { tree } = makeTree([ toInit(top) ], {
         hasFixedTopLevel: true,
         describe: ({ data }) => ({ title: data, isFolder: true }),
         lazyLoad: (node) => {
-            const inits = findFolder(node.data)?.children.map(toInit) ?? [];
-            states.push({ node, time: ++time, inits });
+            const folder = findFolder(node.data);
+            const inits = folder?.children.map(toInit) ?? [];
+            if (!isAsked && !isNeeded(node)) unasked.push(node.data);
+            const state: typeof states[number] = { node, time: ++time, inits };
+            states.push(state);
             const answer = defer<NamedInit[]>();
-            answers.push(() => answer.resolve(inits));
+            answers.push(() => {
+                state.isAnswered = true;
+                answer.resolve(inits);
+            });
             return answer.promise;
         },
         toggle: (node) => {
@@ -1346,7 +1497,9 @@ async function runRandomLoads(seed: number) {
     };
     for (let step = 0; step < 40; step++) {
         const name = pick([ ...Object.keys(changes), "click", "answer", "answer" ]) ?? "";
+        isAsked = true;
         steps.push(`${name} ${changes[name]()}`);
+        isAsked = false;
         // Two things can happen before the promises go on.
         if (random() < 0.7) await runPromises();
     }
@@ -1358,6 +1511,7 @@ async function runRandomLoads(seed: number) {
     }
 
     const message = `seed ${seed}: ${steps.join(", ")}`;
+    expect(unasked, message).toEqual([]);
     for (const node of nodes()) {
         expect([ node.isLoading(), node.isOpening() ], message).toEqual([ false, false ]);
         const folder = findFolder(node.data);
@@ -1370,7 +1524,7 @@ async function runRandomLoads(seed: number) {
         if (laterState === undefined || !shownAlone.has(node)) {
             expect(isOpen, `${node.data}, ${message}`).toBe(expected);
         }
-        if (isOpen && (reloaded.get(node.data) ?? node) === node) {
+        if (node.isLoaded() && (reloaded.get(node.data) ?? node) === node) {
             expect(node.children?.map(({ data }) => data), `${node.data}, ${message}`)
                 .toEqual(folder.children.map(({ name }) => name));
         }

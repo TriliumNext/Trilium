@@ -156,7 +156,8 @@ describe("PreactNoteTreeWidget", () => {
 
     it("saves nothing for a folder that a second click closes before its notes come", async () => {
         const { nodeOf, rowOf } = await renderTree([
-            { id: "folder", title: "Folder", children: [ { id: "child", title: "Child" } ] }
+            { id: "folder", title: "Folder", children: [ { id: "child", title: "Child" } ] },
+            { id: "other", title: "Other", children: [ { id: "second", title: "Second" } ] }
         ]);
         const notes = defer<void>();
         vi.mocked(froca.loadSubTree).mockImplementation(async (noteId) => {
@@ -177,15 +178,97 @@ describe("PreactNoteTreeWidget", () => {
         press("ArrowRight");
         press("ArrowLeft");
         press("ArrowRight", true);
+        // Another key opens another folder meanwhile.
+        act(() => nodeOf("other").setFocus());
+        press("+");
+        act(() => nodeOf("folder").setFocus());
+        press("ArrowRight", true);
         await act(async () => {
             notes.resolve();
-            await nodeOf("folder").load();
+            await Promise.all([ "folder", "other" ].map((noteId) => nodeOf(noteId).load()));
         });
         expect([ nodeOf("folder").isLoaded(), nodeOf("folder").isExpanded() ])
             .toEqual([ true, false ]);
-        expect(server.put).not.toHaveBeenCalled();
+        expect(server.put).toHaveBeenCalledExactlyOnceWith("branches/root_other/expanded/1");
         click();
-        expect(server.put).toHaveBeenCalledExactlyOnceWith("branches/root_folder/expanded/1");
+        expect(server.put).toHaveBeenLastCalledWith("branches/root_folder/expanded/1");
+    });
+
+    it("keeps a folder closed that Left closed, although the tree is built again", async () => {
+        const { widget, nodeOf } = await renderTree([
+            { id: "outer", title: "Outer", children: [
+                { id: "inner", title: "Inner", children: [ { id: "child", title: "Child" } ] }
+            ] }
+        ]);
+        const run = (change: () => unknown) => act(async () => {
+            void change();
+            await new Promise((resume) => setTimeout(resume, 5));
+        });
+        const press = (key: string, repeat = false) => run(() =>
+            document.querySelector(".fancytree-container")?.dispatchEvent(
+                new KeyboardEvent("keydown", { key, repeat, bubbles: true })));
+        await run(() => nodeOf("outer").setExpanded());
+        const inner = nodeOf("inner"), notes = defer<FNote>();
+        vi.mocked(froca.loadSubTree).mockReturnValueOnce(notes.promise);
+        act(() => inner.setFocus());
+        await press("ArrowRight");
+        for (let i = 0; i < 3; i++) await press("ArrowLeft");
+        expect([ nodeOf("outer").isExpanded(), nodeOf("outer").hasFocus() ])
+            .toEqual([ false, true ]);
+        await run(() => widget.reloadTreeFromCache());
+        await run(() => notes.resolve(froca.notes.inner));
+        act(() => nodeOf("outer").setFocus());
+        vi.mocked(server.put).mockClear();
+
+        // The Right key is still held down. It opens the outer folder and goes into it.
+        for (let i = 0; i < 4; i++) await press("ArrowRight", true);
+        expect(nodeOf("inner")).not.toBe(inner);
+        expect([ nodeOf("inner").hasFocus(), nodeOf("inner").isExpanded() ])
+            .toEqual([ true, false ]);
+        const saved = () => vi.mocked(server.put).mock.calls.map(([ url ]) => url);
+        expect(saved()).toEqual([ "branches/root_outer/expanded/1" ]);
+        await press("ArrowRight");
+        expect(saved()).toEqual(
+            [ "branches/root_outer/expanded/1", "branches/outer_inner/expanded/1" ]);
+    });
+
+    it("asks once for a folder that opens while the one around it loads again", async () => {
+        const { nodeOf, rowOf } = await renderTree([ { id: "outer", title: "Outer", children: [
+            { id: "inner", title: "Inner", children: [ { id: "child", title: "Child" } ] }
+        ] } ]);
+        await act(async () => { await nodeOf("outer").setExpanded(); });
+        vi.mocked(server.put).mockClear();
+        const loadSubTree = vi.mocked(froca.loadSubTree);
+        const press = (key: string) => document.querySelector(".fancytree-container")
+            ?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        const click = () => rowOf("inner")?.querySelector(".fancytree-expander")
+            ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        for (const { open, close, isSaved } of [
+            { open: () => press("ArrowRight"), close: () => press("ArrowLeft"), isSaved: false },
+            { open: click, close: click, isSaved: false },
+            { open: () => press("ArrowRight"), isSaved: true }
+        ]) {
+            act(() => nodeOf("inner").setFocus());
+            const answers = [ defer<FNote>(), defer<FNote>() ];
+            loadSubTree.mockClear();
+            for (const { promise } of answers) loadSubTree.mockReturnValueOnce(promise);
+            act(() => { void nodeOf("outer").load(true); });
+            act(() => { open(); });
+            for (const [ index, noteId ] of [ "outer", "inner" ].entries()) {
+                await act(async () => {
+                    if (index) close?.();
+                    answers[index].resolve(froca.notes[noteId]);
+                    await new Promise((resume) => setTimeout(resume, 5));
+                });
+                expect(loadSubTree.mock.calls).toEqual([ [ "outer" ], [ "inner" ] ]);
+            }
+            expect([ nodeOf("inner").isExpanded(), nodeOf("inner").isLoaded() ])
+                .toEqual([ isSaved, true ]);
+            expect(vi.mocked(server.put).mock.calls)
+                .toEqual(isSaved ? [ [ "branches/outer_inner/expanded/1" ] ] : []);
+            // The next answer for the folder takes the notes away again.
+            await act(async () => { await nodeOf("outer").load(true); });
+        }
     });
 
     it("leaves the target of a command to the user while its folder loads again", async () => {
@@ -359,6 +442,54 @@ describe("PreactNoteTreeWidget", () => {
         }
     });
 
+    it("keeps the results of a saved search, whenever its folder loads after them", async () => {
+        vi.spyOn(console, "error").mockReturnValue();
+        vi.spyOn(toastService, "showMessage").mockReturnValue(undefined);
+        const { nodeOf, rowOf } = await renderTree([ { id: "folder", title: "Folder", children: [
+            { id: "search", title: "Search", type: "search" }, { id: "result", title: "Result" }
+        ] } ]);
+        /** Faster than a timer, for the many runs below. */
+        const run = (change: () => unknown) => act(async () => {
+            void change();
+            for (let i = 0; i < 100; i++) await Promise.resolve();
+        });
+        await run(() => nodeOf("folder").setExpanded());
+        const get = vi.spyOn(server, "get");
+        for (const [ selector, type ] of [
+            [ ".fancytree-expander", "click" ], [ ".refresh-search-button", "mousedown" ]
+        ]) {
+            // The answers can meet at each step between the results and the open row.
+            for (let delay = 0; delay < 40; delay++) {
+                const searches = [ defer<object>(), defer<object>() ];
+                get.mockReset();
+                for (const { promise } of searches) {
+                    get.mockReturnValueOnce(promise as Promise<never>);
+                }
+                await run(() => rowOf("search")?.querySelector(selector)
+                    ?.dispatchEvent(new MouseEvent(type, { bubbles: true })));
+                const folder = defer<FNote>();
+                vi.mocked(froca.loadSubTree).mockReturnValueOnce(folder.promise);
+                await run(() => nodeOf("folder").load(true));
+                await run(async () => {
+                    searches[0].resolve(
+                        { searchResultNoteIds: [ "result" ], highlightedTokens: [] });
+                    for (let i = 0; i < delay; i++) await Promise.resolve();
+                    folder.resolve(froca.notes.folder);
+                });
+                await run(() => searches[1].reject(new Error("offline")));
+                const search = nodeOf("search");
+                expect([ get.mock.calls.length, search.isExpanded(),
+                    search.getChildren()?.map(({ data }) => data.noteId) ], `${type} ${delay}`)
+                    .toEqual([ 2, true, [ "result" ] ]);
+                expect(rowOf("search")?.className).not.toContain("fancytree-loading");
+
+                await run(() => search.setExpanded(false));
+                await run(() => nodeOf("folder").load(true));
+                expect(search.isLoaded()).toBe(false);
+            }
+        }
+    });
+
     it("shows the results of the refresh button first when the folder loads again", async () => {
         const report = vi.spyOn(console, "error").mockReturnValue();
         const showMessage = vi.spyOn(toastService, "showMessage").mockReturnValue(undefined);
@@ -485,35 +616,46 @@ describe("PreactNoteTreeWidget", () => {
             ?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
         await run(press);
 
+        const folder = defer<FNote>();
         const changes: Record<string, () => unknown> = {
             click,
             press,
             reload: () => nodeOf("folder").load(true),
+            "reload late": () => {
+                vi.mocked(froca.loadSubTree).mockReturnValueOnce(folder.promise);
+                return nodeOf("folder").load(true);
+            },
             reorder: () => {
                 const loadResults = new LoadResults([]);
                 loadResults.addNoteReordering("search", "other");
                 return widget.entitiesReloadedEvent({ loadResults });
             },
             remove: () => {
-                const folder = Object.assign(Object.create(FNote.prototype), froca.notes.folder,
+                const other = Object.assign(Object.create(FNote.prototype), froca.notes.folder,
                     { children: [ "a", "b" ] });
-                vi.mocked(froca.loadSubTree).mockResolvedValueOnce(folder);
+                vi.mocked(froca.loadSubTree).mockResolvedValueOnce(other);
                 return nodeOf("folder").load(true);
             }
         };
         for (const step of steps) await run(changes[step]);
         await run(() => first.resolve(listResults(results)));
-        return { search, rowOf, get, run, click };
+        const answerFolder = () => folder.resolve(froca.notes.folder);
+        return { search, rowOf, get, run, click, answerFolder };
     }
 
     it("runs a search again that was reordered only if it is open", async () => {
         vi.spyOn(toastService, "showMessage").mockReturnValue(undefined);
         for (const steps of [ [ "reorder", "reload", "click" ], [ "reload", "reorder", "click" ],
-            [ "click", "reorder", "reload" ] ]) {
-            const { search, rowOf, get, run, click } = await refreshSearch(steps);
-            expect(get, `${steps}`).toHaveBeenCalledOnce();
-            expect([ search.isExpanded(), search.isLoaded() ]).toEqual([ false, false ]);
-            expect(rowOf("search")?.className).not.toContain("fancytree-loading");
+            [ "click", "reorder", "reload" ], [ "reload late", "reorder", "click" ],
+            [ "reload late", "click", "reorder" ], [ "reorder", "click" ],
+            [ "click", "reorder" ] ]) {
+            const { search, rowOf, get, run, click, answerFolder } = await refreshSearch(steps);
+            for (const change of [ () => {}, answerFolder ]) {
+                await run(change);
+                expect(get, `${steps}`).toHaveBeenCalledOnce();
+                expect([ search.isExpanded(), search.isLoaded() ]).toEqual([ false, false ]);
+                expect(rowOf("search")?.className).not.toContain("fancytree-loading");
+            }
             await run(click);
             expect(get).toHaveBeenCalledTimes(2);
             expect(search.getChildren()).toHaveLength(2);

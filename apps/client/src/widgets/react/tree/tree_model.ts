@@ -16,7 +16,10 @@ export interface TreeNodeInit<T> {
     data: T;
     /** What the nodes of the same item share, such as the clones of a note. */
     refKey?: string;
-    /** Without a value, a node that stays keeps its state, and a new one is closed. */
+    /**
+     * Without a value, a node that stays keeps its state, and a new one is closed. Its children
+     * do not load again while it is closed.
+     */
     isExpanded?: boolean;
     /** Leaves the node and its children out, unless the tree shows only that branch. */
     isHidden?: boolean;
@@ -116,8 +119,8 @@ export class Tree<T = unknown> {
     private readonly selectedNodes = new Set<TreeNode<T>>();
     /** Goes up with each scroll that is requested, and with one of the user. */
     scrollCount = 0;
-    /** The `key` of each node that the last press of a key opened, also while it is held down. */
-    readonly openedByKey = new Set<string>();
+    /** The nodes that the last press of each keyboard key opened, as the path of their `id`s. */
+    readonly openedByKey = new Map<string, Set<string>>();
     private currentRows: TreeNode<T>[] | null = null;
     private time = 0;
     /** The branch that shows, if it is open only for that. */
@@ -398,8 +401,10 @@ export class TreeNode<T = unknown> {
     private expandedTime = 0;
     /** When one of the children was last added, removed or moved. */
     private editedTime = 0;
-    /** When a parent was asked whose answer says nothing of the children that were on their way. */
+    /** When a parent was last asked whose answer says nothing of the children. */
     private outdatedTime = 0;
+    /** Whether the last answer for a parent left out if the node is open. */
+    private keepsState: boolean;
     /** The last load that failed. */
     private failure: LoadFailure | undefined;
 
@@ -410,6 +415,7 @@ export class TreeNode<T = unknown> {
         this.refKey = init.refKey;
         this.data = init.data;
         this.expanded = !!init.isExpanded;
+        this.keepsState = init.isExpanded === undefined;
         this.isHidden = !!init.isHidden;
         this.children = init.children?.map((child) => new TreeNode(tree, this, child));
         if (parent) tree.addNode(this);
@@ -614,12 +620,14 @@ export class TreeNode<T = unknown> {
         if (this.pendingLoad?.requestedAt !== requestedAt) return;
 
         // While its children load, the node can leave the tree, or close and load them later.
-        const isOutdated = this.outdatedTime > requestedAt;
-        const isUnused = isOutdated && !this.opening && !this.expanded;
+        const isEdited = this.editedTime > requestedAt;
+        const isOutdated = this.outdatedTime > (failure ? this.childrenTime : requestedAt);
+        const isUnused = this.keepsState && !this.opening && !this.expanded
+            && (isEdited || isOutdated);
         if (isUnused) this.dropChildren();
         if (failure || !this.parent || isUnused) {
             this.endLoad(failure);
-        } else if (this.editedTime > requestedAt) {
+        } else if (isEdited) {
             // The answer does not know of a later change, so it is out of date.
             void this.load(true);
         } else {
@@ -684,6 +692,7 @@ export class TreeNode<T = unknown> {
     private update(init: TreeNodeInit<T>, requestedAt: number) {
         this.data = init.data;
         this.isHidden = !!init.isHidden;
+        this.keepsState = init.isExpanded === undefined;
         if (this.expandedTime < requestedAt && !this.tree.isOpenedBranch(this)) {
             this.expanded = init.isExpanded ?? this.expanded;
         }
@@ -691,14 +700,18 @@ export class TreeNode<T = unknown> {
         // The children stay if they are newer, or until the answer to a newer request comes.
         const { pendingLoad } = this;
         const isLoadNewer = !!pendingLoad && pendingLoad.requestedAt > requestedAt;
-        if (this.childrenTime > requestedAt || this.children && isLoadNewer) return;
+        if (this.childrenTime > requestedAt) return;
+        if (this.keepsState) this.outdatedTime = requestedAt;
+        if (this.children && isLoadNewer) return;
         const isEdited = this.editedTime > requestedAt;
+        // `setExpanded()` goes on only some promises after the children came.
+        const isOpen = this.expanded || !!this.opening && !!this.children;
         if (init.children && !isEdited) {
             this.setChildren(init.children, requestedAt);
-        } else if (init.isExpanded === undefined && pendingLoad) {
+        } else if (this.keepsState && pendingLoad) {
             // The children on their way show first, and then load again.
-            this.outdatedTime = requestedAt;
-        } else if (this.expanded && (isEdited || !init.isExpanded)) {
+            return;
+        } else if (isOpen && (isEdited || !init.isExpanded)) {
             // The answer has older children, or none, as for a node that was closed then.
             this.reportIfFails(this.load(true));
         } else if (!this.awaitsAnswerAfter(requestedAt)) {

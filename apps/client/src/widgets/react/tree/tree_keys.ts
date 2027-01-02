@@ -7,8 +7,7 @@ import type { Tree, TreeNode } from "./tree_model";
  * whether the key has one.
  */
 export function runTreeKey<T>(tree: Tree<T>, key: string, isRepeated = false) {
-    // Another key can close a folder while the one that opened it is still held down.
-    if (!isRepeated && [ "ArrowRight", "+", "=" ].includes(key)) tree.openedByKey.clear();
+    if (!isRepeated) tree.openedByKey.delete(key);
     const { rows } = tree;
     const node = tree.currentNode ?? rows[0];
     if (!node) return false;
@@ -22,7 +21,7 @@ export function runTreeKey<T>(tree: Tree<T>, key: string, isRepeated = false) {
             return true;
         case "ArrowRight":
             if (!node.isExpanded()) {
-                open(tree, node);
+                open(tree, node, key);
             } else if (node.shownChildren) {
                 goTo(tree.getRelatedRow(node, 1));
             }
@@ -45,7 +44,7 @@ export function runTreeKey<T>(tree: Tree<T>, key: string, isRepeated = false) {
             return true;
         case "+":
         case "=":
-            open(tree, node);
+            open(tree, node, key);
             return true;
         case "-":
             void node.setExpanded(false);
@@ -59,11 +58,21 @@ export function runTreeKey<T>(tree: Tree<T>, key: string, isRepeated = false) {
     }
 }
 
-/** Opens a folder, but only once while the key is held down, even if its children do not load. */
-function open<T>(tree: Tree<T>, node: TreeNode<T>) {
-    if (!node.isFolder() || tree.openedByKey.has(node.key)) return;
-    tree.openedByKey.add(node.key);
+/**
+ * Opens a folder, but only once while the key is held down, even if its children do not load or
+ * another key closes it.
+ */
+function open<T>(tree: Tree<T>, node: TreeNode<T>, key: string) {
+    const opened = tree.openedByKey.get(key) ?? new Set();
+    const path = getPath(node);
+    if (!node.isFolder() || opened.has(path)) return;
+    tree.openedByKey.set(key, opened.add(path));
     node.reportIfFails(node.setExpanded());
+}
+
+/** The IDs down to a node, which stay the same when a parent loads again and makes new nodes. */
+function getPath<T>({ parent, id }: TreeNode<T>): string {
+    return parent ? `${getPath(parent)}/${id}` : id;
 }
 
 function goTo<T>(node: TreeNode<T> | null | undefined) {
