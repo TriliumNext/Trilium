@@ -406,4 +406,18 @@ it("keeps the list of devices in its order", async () => {
     store.addEntries(entries.slice(1));
     expect(store.getEntries()).toEqual(entries);
     expect(new SqliteDeviceStore(database).getEntries()).toEqual(entries);
+    expect(store.getEntries(), "isn't read again").toBe(store.getEntries());
+
+    // The host undoes its transaction, so a retry must find that the entries are missing.
+    const [ undone, next ] = [ (await createTestDevice("c")).entry, (await createTestDevice("d")).entry ];
+    const fail = () => database.transaction(() => {
+        store.addEntries([ undone ]);
+        expect(store.getEntries()).toEqual([ ...entries, undone ]);
+        throw new Error("The pairing failed");
+    });
+    expect(fail).toThrow("pairing failed");
+    expect(store.getEntries()).toEqual(entries);
+    expect(fail).toThrow("pairing failed");
+    store.addEntries([ next ]);
+    expect(store.getEntries()).toEqual([ ...entries, next ]);
 });
