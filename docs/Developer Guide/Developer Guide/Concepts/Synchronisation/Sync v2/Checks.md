@@ -41,6 +41,24 @@ The relay can't check this in blind mode, so such a write is the fault of the de
 
 The device keeps the counter for each other device and scope, as the scopes have separate cursors. For the heads, it keeps the `deviceId` and the `clientChangeId` of the last write in its table of registers.
 
+### The counters of a new device
+
+A new device has received no change yet, so it knows no counter. The snapshot can't tell it either, as the relay could name lower ones. The relay could then send it the creation of an erased note again, until each device has made another change.
+
+The device that invites it therefore sends the last counter of every device in each scope, also of revoked ones, with its two hashes. Its signature covers all of them, and the sequence number at which it had them. How the new device uses them depends on its snapshot:
+
+| The snapshot is | What the new device does |
+| --- | --- |
+| As new as the values of the inviter, or newer | It starts with these counters. |
+| Older | It first receives the changes up to the sequence number of the inviter. Their counters aren't higher than those of the inviter, so it can't compare them yet. At this number, its log hash, its state hash and the last counters it has seen must match the signed values. It then takes over the counters, and is ready. |
+
+Other devices that start from a snapshot have no inviter:
+
+*   **A stale device** keeps the counters that it had, as they never go back.
+*   **A device that subscribes to another scope, or was added with the recovery key**, starts without counters for it.
+
+In these cases, the relay can send an old creation again that the device can't recognize. The other devices refuse it, so the relay can send it only to this one, and its log is then a fork. The log hash in the next change of another device reveals it.
+
 ### What this doesn't check
 
 *   **A deletion of a note that another device edited.** The relay rejects it because of the last read, which the devices don't keep. A relay in bad faith could accept it. The note can still be restored from _Recent changes_.
@@ -60,7 +78,7 @@ logHash(n) = hash( logHash(n - 1), seq, hash of the signed part of the change )
 *   **The sequence number is part of it**, so the relay can't number the changes differently for two devices.
 *   **The signed part holds the hash of each segment**, not the segments. Compaction can therefore drop old segments without changing the chain.
 *   **For its own changes**, which the stream only names, a device uses the hash of what it sent. It keeps this hash until the stream confirms the change.
-*   **A new device** can't compute the chain of changes from before its snapshot. The snapshot holds the log hash at its sequence number, and the device continues from there. The device that invites it also sends it both of its hashes, signed, together with the keys. The new device compares them at the first sequence number that both have reached, so a relay can't give it an old snapshot.
+*   **A new device** can't compute the chain of changes from before its snapshot. The snapshot holds the log hash at its sequence number, and the device continues from there. The device that invites it also sends it both of its hashes and the [counters](#the-counters-of-a-new-device), signed, together with the keys. The new device compares them at the first sequence number that both have reached, so a relay can't give it an old snapshot.
 
 The relay computes the chains too, to give new devices their first value.
 

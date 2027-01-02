@@ -161,7 +161,7 @@ The new device needs the keys of the document, and the other devices need its pu
 4.  The existing device verifies the HMAC, and only then sends a random number, signed with its key.
 5.  The new device shows a **confirmation code** of six digits, computed from the secret, the public keys of both devices and the random number.
 6.  The existing device shows the name and the platform of the device that wants to join. The user types the confirmation code and the password there. If the code matches the keys that it received, the password opens the [owner key](#the-owner-key).
-7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash and its state hash, signed, so that the relay can't give the new device an old snapshot.
+7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash, its state hash and the last counter of each device, signed, so that the relay can't give the new device an old snapshot, or send it an old change as a new one. See <a class="reference-link" href="Checks.md">Checks</a>.
 8.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
 
 The existing device must stay open until the pairing ends. If the confirmation code is wrong, or the user cancels, the invitation ends and nothing was added.
