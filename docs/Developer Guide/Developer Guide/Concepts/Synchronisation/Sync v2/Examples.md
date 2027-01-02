@@ -27,7 +27,7 @@ A few seconds after the last local change, the desktop prepares the push:
 
 1.  The register key consists of the handle of the note and an HMAC of `note:Kx8mW2pQr4Tn/title`, 40 bytes in all. It is shortened to `a41f…` here. See _Register keys_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 2.  A random change key encrypts the value with the name of the register, its time and its `minReaderVersion`, padded to 128 bytes, with the register key, `D` and `c_7Hq2vLm0` as associated data.
-3.  The change key is encrypted with the scope key of `root`, which is in its first generation.
+3.  The change key is encrypted with the public half of the scope key of `root`, which is in its first generation.
 4.  The device key of `D` signs the metadata and the hash of the segment.
 
 ```json
@@ -41,6 +41,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "seen": 341,
     "writes": [ "a41f…" ],
     "scopes": [ "root" ],
+    "changeKeyHashes": [ "91be…" ],
     "changeKeys": [ { "root": { "generation": 1, "key": "…" } } ],
     "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
     "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
@@ -56,7 +57,7 @@ A few seconds after the last local change, the desktop prepares the push:
 The Durable Object of the document:
 
 1.  Checks the signature with the public key of `D`, that `D` can write to the scope `root`, which holds both registers, and that the counter 57 is higher than the last one of `D`.
-2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects. No change after 341, the `seen` of the change, has read `a41f…`.
+2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects. No change after 341, the `seen` of the change, has read `a41f…`. The change also has a key for `root`, the only scope of the note, in its current generation.
 3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` and the last read of `e02c…` to 342.
 4.  Adds the change to the log hash of the scope `root`.
 5.  Answers `D` with `{ "type": "accepted", "clientChangeId": "c_7Hq2vLm0", "seq": 342 }`, and sends the change to the other devices of the scope, here `P`. In the stream of changes of `D`, it puts only the sequence number and the `clientChangeId`.
@@ -73,7 +74,7 @@ The relay never saw the title, the note ID or the field. It compared two registe
 
 1.  Verifies the signature of `D` against the list of paired devices.
 2.  Checks that the relay was right to accept the change: 57 is higher than the last counter of `D`, and the title is at 118 and `existence` at 7 on the phone too.
-3.  Decrypts the change key with the key of the scope, then the segment. A wrong register key in the associated data would make this fail.
+3.  Decrypts the change key with the private half of the scope key, compares it with its hash, and decrypts the segment. A wrong register key in the associated data would make this fail.
 4.  Writes the title to the note, records the head and sets its cursor to 342.
 5.  Emits `ENTITY_CHANGE_SYNCED`, so that Froca and the note tree show the new title.
 6.  Compares the hashes in the change with its own at 341, the `seen` of the change. Both are the same, so the phone and the desktop received the same log and hold the same data.
@@ -110,9 +111,9 @@ The signature is valid, as the desktop really made this change. However, its cou
 Alice loses her tablet, and revokes it from the phone while the desktop is offline with a change in its outbox.
 
 1.  Alice types her password on the phone, which opens the owner key and signs the revocation.
-2.  The phone creates the second generation of the scope key of `root`, encrypted for the phone, for the desktop and for the recovery key, and the first generation encrypted with the second. The owner key signs this too.
+2.  The phone creates the second generation of the scope key of `root`, a new pair, with its private half encrypted for the phone, for the desktop and for the recovery key, and the first generation encrypted with the second. The owner key signs this too.
 3.  The desktop connects, finds the new key on the relay, and opens it with its encryption key.
-4.  It encrypts the change key of its waiting change with the second generation, signs the change and pushes it. The register key `a41f…` and the base 118 are still valid, as the name key didn't change.
+4.  It encrypts the change key of its waiting change with the public half of the second generation, signs the change and pushes it. The register key `a41f…` and the base 118 are still valid, as the name key didn't change.
 
 The tablet can't connect any more. If it got the new change in another way, it couldn't open it. Whoever found it can't revoke the phone or the desktop either, without Alice's password.
 

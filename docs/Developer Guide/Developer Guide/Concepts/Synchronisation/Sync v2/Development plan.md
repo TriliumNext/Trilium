@@ -13,13 +13,17 @@ Sync v2 is built on `main` in small steps behind a flag, not on a branch that li
 
 ## Steps
 
+### Before step 1
+
+A small test page checks which targets support AES-GCM, Ed25519 and X25519 in WebCrypto: Node, Electron, the worker of the standalone version and the WebViews of Android and iOS. Steps 1 and 3 already encrypt and verify signatures, and a target without one of them needs a library, which changes the cost of the standalone bundle.
+
 ### 1\. The protocol library
 
-A new package, such as `packages/sync-protocol`: the format of changes, register keys, encryption, the rules for accepting and rejecting, and the compaction of one document. Plain TypeScript with an interface for storage, without any link to Trilium, under Apache-2.0. See [Licensing](#licensing) below.
+A new package, such as `packages/sync-protocol`: the format of changes, register keys, encryption, the rules for accepting and rejecting, and the compaction of one document. Plain TypeScript with interfaces for storage and for crypto, without any link to Trilium, under Apache-2.0. The crypto interface is asynchronous, and the library never calls it inside a transaction of the storage. See _Crypto in core_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. See [Licensing](#licensing) below.
 
 ### 2\. The simulation
 
-Several devices and a relay in one process, over a network under the control of the test: messages reordered, dropped or repeated, answers that are lost, partitions, clocks that differ, restarts at any point, such as between sending a change and marking it as sent, devices with different versions that maintain and migrate the same data, or can't read each other's values, a relay or a device that goes back to an older state, two copies of the same device, a relay that sends old changes again or accepts conflicting ones. It checks two properties: all devices end up with the same data, and no edit is lost without a record of the conflict. The test compares the whole data itself, and also checks that the hashes of <a class="reference-link" href="Checks.md">Checks</a> find a fork, a replayed change, a skipped change and an incomplete snapshot when the test causes one. Each pair of conflicting changes runs in both orders, as a rule can hold in one order and fail in the other.
+Several devices and a relay in one process, over a network under the control of the test: messages reordered, dropped or repeated, answers that are lost, partitions, clocks that differ, restarts at any point, such as between sending a change and marking it as sent, devices with different versions that maintain and migrate the same data, or can't read each other's values, a relay or a device that goes back to an older state, two copies of the same device, a relay that sends old changes again or accepts conflicting ones, a note in two scopes that are held by different devices, a scope change during an edit. It checks two properties: all devices end up with the same data, and no edit is lost without a record of the conflict. The test compares the whole data itself, and also checks that the hashes of <a class="reference-link" href="Checks.md">Checks</a> find a fork, a replayed change, a skipped change and an incomplete snapshot when the test causes one. Each pair of conflicting changes runs in both orders, as a rule can hold in one order and fail in the other.
 
 Every later step runs against it, so it comes early.
 
@@ -27,9 +31,9 @@ Every later step runs against it, so it comes early.
 
 On top of step 1, in two hosts: `apps/server` behind the flag, as the relay of its own document, and `apps/sync-relay-cloudflare`, the relay of many documents, with Durable Objects and R2. Both pass the same contract tests.
 
-### 4\. Crypto and device keys
+### 4\. Keys and devices
 
-The name key, scope keys with their generations, envelope encryption, device keys, the owner key and the recovery key, pairing and revocation, through `getCrypto()`. The device keys go into the keyring, or into IndexedDB in the standalone version, and anonymized copies leave out the tables of Sync v2. This step also checks which targets support the algorithms in WebCrypto.
+The life of the keys, as the encryption and the signatures of changes are already in step 1: creating and storing the name key and the device keys, new generations of scope keys, the owner key and the recovery key, pairing and revocation, through `getCrypto()`. The device keys go into the keyring, or into IndexedDB in the standalone version, and anonymized copies leave out the tables of Sync v2.
 
 ### 5\. Shadow mode
 

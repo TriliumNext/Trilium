@@ -34,6 +34,14 @@ After it has decrypted a value, the device computes the register key from the na
 
 The relay can't check this in blind mode, so such a write is the fault of the device that signed it, not of the relay. If the devices stopped as they do for the checks above, a person with one shared scope could stop all devices that hold it. The device therefore records the head, doesn't apply the value, continues, and tells the user which device wrote it.
 
+### Keys that don't open
+
+A device can receive a change whose change key doesn't open, doesn't match its hash in the signed part, or doesn't open the segment. It first tries the keys for the other scopes that it holds. If none works, it treats the values like a wrong name: it records the heads, doesn't apply the values, continues, and tells the user. The registers are read-only until a later write replaces them, as described in <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
+
+*   **The relay can't check this**, as it can't open the key. A writer that doesn't hold the scope can't check it either, after it encrypted the key.
+*   **The device can't tell who is at fault**, as the signature doesn't cover the encrypted keys. Either the writer or the relay can have sent a wrong one. The message names both.
+*   **Nobody gains anything from it.** A writer could also have replaced the value, and a relay could have withheld it.
+
 ### Why the base and the counter
 
 *   **The base** finds an old change of a register that was written since: a title based on 100 can't follow one at 118. It also finds a relay that accepted two conflicting changes, because of a bug or on purpose.
@@ -137,6 +145,7 @@ For `content`, only the blob ID is compared, as the rows of the entities don't h
 | --- | --- | --- |
 | [A change](#checking-each-change) | The relay accepted a change that it should have rejected, or sent an old one again. | The device first runs the local check, to rule out a damaged table of registers. If the table is right, it doesn't apply the change, stops at this position, and tells the user. Local edits stay in the outbox. |
 | [The name of a register](#wrong-names) and its key | The device that wrote it has a bug, or acts in bad faith. | The device doesn't apply the value, continues, and tells the user which device wrote it. |
+| [The key of a change](#keys-that-dont-open) | The writer or the relay sent a wrong key. | The device doesn't apply the values, continues, and tells the user. |
 | The log hash of another device, in the same log | The relay showed different logs. | The device stops pushing and applying, and tells the user. Neither device can know which log is right. |
 | The log hash of the relay, when a device connects | The relay lost a part of its log. | The relay starts a new log, and the device brings back what was lost. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>. |
 | The state hash, with the same log hash | One of the two devices applied something wrongly, or its snapshot wasn't complete. | Both devices run the local check, and compare the heads of their registers with those of the relay. |

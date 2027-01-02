@@ -51,6 +51,30 @@ The relay, not the writer, decides which scopes a change reaches.
 *   Writers change the table only with explicit scope changes, which go with moves, clones, and deletions that take a note out of a scope. Those take turns on the `tree` register, so whoever recomputes the membership knows all other moves.
 *   A scope change also writes the `scopes` register of every note that it moves. Creating a note doesn't write `tree`, so a device can add a note to a subtree while another device moves that subtree to a new scope. The new note reads the `scopes` of its parent, so the relay rejects whichever of the two comes second: the new note then gets the scopes of its parent, or the move includes the new note.
 
+### Keys for every scope
+
+A writer might not hold all scopes of a note, and can have missed that the note was added to another one. The relay therefore checks the keys of a change after its heads, without opening them. This is the last check before it accepts the change:
+
+| The change | What must be there |
+| --- | --- |
+| Writes a value | Its change key, encrypted for each scope in which the entity is once the change is accepted |
+| Adds a note to a scope | For each current value of the entities that it adds, the change key encrypted for this scope, in `addedKeys` |
+
+In both cases, the key must have the current generation of the scope. Keys for other scopes are dropped.
+
+If a key is missing or has an old generation, the relay refuses the change and names the scopes. This isn't a conflict, and the user isn't told. The device first receives the stream, which holds the new `scopes` or the newer values, then encrypts the missing keys and sends the change again, with the same `clientChangeId` and a new `counter`, as the relay can have accepted later changes of the device in the meantime. If the `scopes` register doesn't name a scope that the relay asks for, the device doesn't encrypt anything for it, and tells the user that the relay made an invalid request.
+
+An edit that races with a scope change is safe in both orders. _Groceries_ is in the scope _Home_, and the desktop adds it to the scope _Shared_, while the phone, which holds only _Home_, edits its content:
+
+| Accepted first | Refused | What happens |
+| --- | --- | --- |
+| The scope change | The edit, as it has no key for _Shared_ | The phone receives the new `scopes`, encrypts the change key with the public half of _Shared_, and sends the edit again. |
+| The edit | The scope change, as `addedKeys` has no key for the new content | The desktop receives the edit, adds its key and sends the scope change again. |
+
+*   **The edit doesn't read `scopes`.** The check of the keys already finds the race, and a read would also reject changes that have all keys.
+*   **A new entity still reads the `scopes` of its home.** The relay can't know that a scope change lacks a new note, as it doesn't know the tree.
+*   **The rule is the same in trusted mode.** The server could add a missing key by itself, but not for a private subtree.
+
 ### Notes in several scopes
 
 A device that holds only one scope of a note can't see its branches in the others. If it deletes the only branch that it sees, the note must not be deleted for everybody. The `scopes` register of the note, which the device holds, tells it whether there are others:
@@ -72,7 +96,7 @@ The interface says _Remove from this subtree_ instead of _Delete_ when the note 
 
 To share a scope with another person, a device encrypts two keys for each of their devices:
 
-*   **The scope key**, which opens the changes and blobs of this scope, and of no other.
+*   **The private half of the scope key**, which opens the changes and blobs of this scope, and of no other.
 *   **The name key** of the document, which opens nothing, but gives registers the same names for everybody.
 
 Adding their devices, and ending the sharing, needs the password, as for any other device. To end it, the scope gets a new generation of its key, as for a revoked device. The other scopes aren't affected.
@@ -119,7 +143,7 @@ Becca already creates "skeleton" notes when a branch arrives before its note (se
 ## Moves between scopes
 
 *   A device can only move a note between scopes it holds.
-*   Moving a large subtree into a scope encrypts the change keys of its current values for the new scope, and adds the entities to the scope on the relay. No content is encrypted or uploaded again, as the keys of its chunks are inside the values. If a change wrote several notes, only the keys of those that move are added. This is one large change, which needs progress in the interface.
+*   Moving a large subtree into a scope encrypts the change keys of its current values for the new scope, and adds the entities to the scope on the relay. No content is encrypted or uploaded again, as the keys of its chunks are inside the values. If a change wrote several notes, only the keys of those that move are added. They are in the `addedKeys` of the change. This is one large change, which needs progress in the interface.
 *   **The devices of the new scope receive the older values too.** These were written before their cursors, so the relay sends the latest write of each register of the moved notes together with the scope change. A device applies all of them in one transaction. One that is offline receives them when its stream reaches the scope change.
 *   **The devices that hold only the old scope remove the notes**, as when they unsubscribe. They don't mark them as deleted, and push nothing. Edits of these notes that still wait are handled as described under _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   A device can't see the whole tree, so it checks for cycles only across the notes and the context it holds. See <a class="reference-link" href="Open%20questions.md">Open questions</a>.

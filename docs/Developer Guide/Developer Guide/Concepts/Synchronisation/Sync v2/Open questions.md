@@ -12,14 +12,13 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 *   **Cycles on a partial device.** A device that doesn't hold the whole tree can't fully check a move for cycles through clones outside its scopes. Exact checks need either a relay that sees the structure of the tree, which costs privacy, or a full replica that reviews moves.
 *   **The `tree` register across scopes.** One register for the whole document serializes all moves, also those of people who share nothing else.
-*   **An edit while its note changes scope.** The relay sends the edit to the new scope, but the edit carries its change key only for the old one, so the devices of the new scope can't decrypt it. Either every change reads the `scopes` of its note, not only one that adds an entity, or a device that holds both scopes adds the missing key.
 
 ## Encryption
 
-*   **WebCrypto support** for Ed25519 and X25519 in the WebViews of Android and iOS, and which library covers a gap without weighing on the standalone bundle.
+*   **WebCrypto support** for Ed25519 and X25519 in the WebViews of Android and iOS, and which library covers a gap without weighing on the standalone bundle. This is checked before step 1 of the <a class="reference-link" href="Development%20plan.md">Development plan</a>.
 *   **Device keys on mobile.** Whether the Android Keystore and the iOS Keychain should protect them, instead of IndexedDB alone. This needs a native plugin.
 *   **The cost of opening the owner key.** Which function and parameters derive a key from the password, so that guessing is slow, but a phone and the standalone version still have enough memory for it.
-*   **The number of scopes with many grants.** Each note with a grant is the root of a scope, and the change keys of a note are encrypted for every scope that holds it. How many grants inside each other a server can handle needs a measurement.
+*   **The number of scopes with many grants.** Each note with a grant is the root of a scope, and the change keys of a note are encrypted for every scope that holds it. Each scope costs an X25519 exchange when a change is written and when it is opened. How many grants inside each other a server can handle needs a measurement, and so does the time that a phone needs to open a large snapshot.
 *   **Shared scopes in the other person's Trilium.** Whether a received scope is a document of its own, or appears inside theirs, and which built-in notes and options it uses.
 
 ## Interface

@@ -27,7 +27,8 @@ flowchart LR
 | `head_pages` | `prefix` (the first byte of the second part of the register keys, the entity), `page`: the same data as in `heads` for all registers of a file, with the place of each segment in it, the scopes of its entity and the chunks that it names. A row in another table replaces an entry of a page. |
 | `scope_log` | `scopeId`, `seq`, `logHash`, kept until all active devices have passed it |
 | `entity_scopes` | `entityHandle`, `scopeId` |
-| `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey`, and the previous generation encrypted with this one |
+| `scope_generations` | `scopeId`, `generation`, `publicKey`, `previousKey` (the private half of the previous generation, encrypted with this one), `signature` (by the owner key) |
+| `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey` (the private half, encrypted for the device) |
 | `owner_keys` | `publicKey`, `passwordCopy` and `recoveryCopy` (the private half, encrypted twice), `recoveryKeys` (the public halves), `signature` (by the previous owner key). The last one is the current key. |
 | `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days), `connection` and `connectionSecret` (the number and the random value of the last connection), `confirmed`, `counter` (of its last accepted change), `copiedFrom` (the device that it was restored or copied from) |
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |

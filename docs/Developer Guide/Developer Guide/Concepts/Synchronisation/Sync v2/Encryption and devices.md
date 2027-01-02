@@ -6,7 +6,7 @@ In Sync v2, devices encrypt every change and blob before it leaves them, and ide
 | Key | One for each | Changes | Purpose |
 | --- | --- | --- | --- |
 | Name key | Document | Never | Names registers and entities for the relay |
-| Scope key | Scope | With each revocation | Encrypts the change keys of the scope |
+| Scope key | Scope | With each revocation | An encryption pair (X25519). The public half encrypts change keys for the scope, and the private half opens them. |
 | Change key | Note or branch that a change writes | Never, as each change has new ones | Encrypts the values of the change |
 | Chunk key | Chunk | Never | Encrypts one chunk of a blob |
 | Owner key | Document | With each new password | A signing pair (Ed25519) that approves changes to the list of devices and new scope keys. Its private half is stored only encrypted. |
@@ -35,13 +35,23 @@ A change is encrypted once, and its keys are encrypted for each scope:
 
 1.  Each note that the change writes gets a change key. It encrypts all values of the note, its attributes and its attachments, which are always in the same scopes.
 2.  Each branch that the change writes gets a change key of its own. A branch is in the scopes of its parent, and a note can have parents in different scopes. With a single key, somebody who received the note could also open its branches in other scopes. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
-3.  Each change key is encrypted with the current key of each scope that holds the note or the branch.
+3.  Each change key is encrypted with the public half of the current key of each scope that holds the note or the branch, as in HPKE (RFC 9180). The devices of a scope open it with the private half.
 
 Moving a note to another scope therefore encrypts small keys again, not the content.
 
 One key for the whole change would be simpler, but a change can write notes of different scopes. Somebody who holds one of the scopes could then open the values of the others, and only the relay, which doesn't send them, would prevent it.
 
-The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. They need no signature: each is authenticated with the scope key, and its associated data holds the scope, the `deviceId` and the `clientChangeId`. If the relay replaced one, the decryption would fail.
+The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. It covers a hash of each change key instead. Anybody can encrypt something with the public half of a scope key, also the relay, but a key that was replaced doesn't match the hash. The hash also prevents a writer from giving two scopes different keys that open the same segment to different values. The associated data of an encrypted change key holds the scope, the generation, the `deviceId` and the `clientChangeId`.
+
+#### Why the scope key is a pair
+
+A note can be in the scopes _A_ and _B_, and a device that holds only _A_ can edit it. The devices that hold only _B_ must be able to read this edit. With one secret key for each scope, the writer would need the key of _B_, which also opens everything else in _B_. With a pair, it needs only the public half.
+
+*   **The public halves are signed.** Each generation of a scope key is an entry with the scope, the number of the generation and the public half, signed with the [owner key](#the-owner-key). The relay can't replace it with a key of its own. It gives a device the entries of every scope that holds a note that the device can write.
+*   **The device takes the scopes from the `scopes` register** of the note, which another device wrote and signed, never from an answer of the relay. Otherwise, a relay could claim that a note is in a scope of somebody with whom it works together, and the device would encrypt the note for them.
+*   **A relay can still hide a new generation**, as it can withhold any change. A writer that was offline during a revocation would then encrypt for the old generation, which the revoked device can open if the relay gives it the change. This is also true for a scope that the writer holds.
+*   **The relay checks that no key is missing**, as described under _Keys for every scope_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+*   **It costs more than one secret key**: a device computes one X25519 exchange for each scope of a change, when it writes the change and when it opens it. All change keys of the change for the same scope share this exchange.
 
 ### Segments
 
@@ -197,10 +207,10 @@ The relay sends a challenge, and the device signs it with its key. The relay kno
 ## Revoking a device
 
 1.  The user chooses the device on any other one, and types the password. This opens the [owner key](#the-owner-key), which signs the revocation in the list of devices. The relay then refuses the connections of the revoked device.
-2.  It creates a new **generation** of the key of each scope that the revoked device held.
-3.  It encrypts each new key for the encryption key of every remaining device and for the recovery key, and signs the result with the owner key.
-4.  It also encrypts the previous key of the scope with the new one. A device that has the newest key can therefore open all older ones, and a new device needs only the newest.
-5.  From then on, the relay accepts only changes whose keys are encrypted with the new generation.
+2.  It creates a new **generation** of the key of each scope that the revoked device held, which is a new pair.
+3.  It encrypts the private half of each new key for the encryption key of every remaining device and for the recovery key, and signs the result, with the public half, with the owner key.
+4.  It also encrypts the previous private half with the new key. A device that has the newest key can therefore open all older ones, and a new device needs only the newest.
+5.  From then on, the relay accepts only changes whose keys are encrypted with the new generation. This also applies to a writer that doesn't hold the scope, and gets the new public half.
 
 What stays as it is:
 
@@ -283,6 +293,12 @@ The keyring can be locked, for example because its password is missing, or `keyr
 ## Crypto in core
 
 Encryption goes through `getCrypto()`, so that core stays free of Node built-ins. WebCrypto must support AES-GCM, Ed25519 and X25519 on every target: Node, Electron, the worker of the standalone version and the WebViews of Android and iOS. A library loaded on demand covers a target that lacks one of them.
+
+WebCrypto is asynchronous, but `transactional()` isn't, so nothing is encrypted, decrypted, signed or verified inside a transaction of the database:
+
+*   **When a device writes**, the outbox holds the names and the values as they are, like the rest of the database. The device encrypts and signs a change when it sends it.
+*   **When it receives a part of the stream**, it verifies and decrypts all changes first, and then applies them in one transaction. The user can edit a note in between, so the device looks for pending writes inside the transaction.
+*   **Hashes and register keys** are needed inside transactions. `createHash()` and `hmac()` of `getCrypto()` are synchronous.
 
 ## Lost keys
 

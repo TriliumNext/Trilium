@@ -10,6 +10,8 @@ The relay keeps two sequence numbers for each register key: its head, the last a
 
 The reads of the device itself don't count in the second check, as a device knows its own changes. To leave them out, the relay keeps two values for each register: the last read with its device, and the last read by any other device. Without this, editing a note and then deleting it offline would always be rejected.
 
+The relay then checks that the change has a key for every scope that holds what it writes. See _Keys for every scope_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+
 If all of this holds, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
 
 After a rejection, the device receives the changes it missed, finds out which [type of conflict](#types-of-conflicts) it has, and [resolves](#resolving-a-conflict) it. If there is something left to push, it pushes it based on the new heads.
@@ -74,7 +76,7 @@ A change can have several conflicts at once. Two moves of the same note, for exa
 *   **Changes of different registers**, such as the title and the content of the same note. Both are accepted.
 *   **Two new notes under the same parent**, as each writes its own branch.
 *   **A change that is rejected with an earlier one.** A change that names a rejected change in its base is rejected too, but has no conflict of its own. See [Changes while offline](#changes-while-offline).
-*   **Other reasons for a rejection**, such as a missing chunk, an invalid signature, a scope that the device can't write to, or a stale device. Nobody else changed anything, so there is nothing to resolve.
+*   **Other reasons for a rejection**, such as a missing chunk, a missing or outdated key for a scope, an invalid signature, a scope that the device can't write to, or a stale device. Nobody else changed anything, so there is nothing to resolve.
 
 ## Resolving a conflict
 
