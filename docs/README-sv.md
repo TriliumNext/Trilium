@@ -1,16 +1,14 @@
 # Trilium Notes
 
-[![Latest
-release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
-[![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
-[![Docker
-Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
-[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![Senaste
+utgåvan](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub-nedladdningar (alla resurser, alla
+utgåvor)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker-hämtningar](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![Licens](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
 [![GitHub
 Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
-[![LiberaPay
-patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
+[![LiberaPay-patroner](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -27,21 +25,21 @@ patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
-cross-platform hierarchical note taking application with focus on building large
-personal knowledge bases.
+Trilium Notes (ibland felstavat ”Trillium Notes”) är ett fritt och
+plattformsoberoende program för hierarkiska anteckningar med fokus på stora
+personliga kunskapsbaser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
   <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
 </picture>
 
-## Ladda ner
-- [Latest release](https://github.com/TriliumNext/Trilium/releases/latest) –
-  stabil version, rekommenderas för dom flesta användare.
-- [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) -
-  ostabil utvecklings version, uppdaterad dagligen med de senaste funktionerna
-  och fixarna.
+## ⏬ Ladda ner
+- [Senaste utgåvan](https://github.com/TriliumNext/Trilium/releases/latest) –
+  stabil version som rekommenderas för de flesta användare.
+- [Nattbygge](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
+  instabil utvecklingsversion som uppdateras dagligen med de senaste
+  funktionerna och rättningarna.
 
 <a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
 <a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
@@ -52,235 +50,237 @@ personal knowledge bases.
 [docs.triliumnotes.org](https://docs.triliumnotes.org/)**
 
 Vår dokumentation är tillgänglig i flera format:
-- **Webb dokumentation**: Läs hela dokumentationen på
+- **Webbdokumentation**: Läs hela dokumentationen på
   [docs.triliumnotes.org](https://docs.triliumnotes.org/)
-- **I-appen-hjälp**: Tryck `F1` i Trilium för att läsa samma dokumentation inuti
-  programmet
-- **GitHub**: Läs [användarhandboken](./User%20Guide/User%20Guide/) i denna repo
+- **Hjälp i appen**: Tryck på `F1` i Trilium för att läsa samma dokumentation
+  direkt i programmet
+- **GitHub**: Läs [användarhandboken](./User%20Guide/User%20Guide/) i det här
+  kodförrådet
 
 ### Snabblänkar
 - [Snabbstartsguide](https://docs.triliumnotes.org/)
 - [Installationsanvisning](https://docs.triliumnotes.org/user-guide/setup)
-- [Docker
-  Setup](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Docker-konfiguration](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
+- [Uppgradera Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Grundläggande koncept och
   funktioner](https://docs.triliumnotes.org/user-guide/concepts/notes)
 
 ## 🎁 Funktioner
 
-* Notes can be arranged into an arbitrarily deep tree, and a single note can be
-  placed in several places in the tree (see
-  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Rich WYSIWYG [text
-  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
-  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
-  Markdown
-  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* A note type for every kind of content:
-  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
-  highlighting,
+* Anteckningar kan ordnas i ett träd med valfritt djup, och en enda anteckning
+  kan placeras på flera ställen i trädet (se
+  [kloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Avancerad visuell
+  [textredigerare](https://docs.triliumnotes.org/user-guide/note-types/text) med
+  tabeller, bilder,
+  [matematik](https://docs.triliumnotes.org/user-guide/note-types/text) och
+  [automatisk
+  formatering](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+  av Markdown
+* En anteckningstyp för varje slags innehåll.
+  [Kod](https://docs.triliumnotes.org/user-guide/note-types/code) med
+  syntaxmarkering,
   [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
-  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
-  [Mermaid
-  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
-  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
-  based on [Excalidraw](https://excalidraw.com/), [mind
-  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
-  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
-  [relation
-  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
-  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
-  plus files with a built-in [PDF
-  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
-* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
-  group of notes as a
-  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
-  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
-  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
-  with due dates and reminders, a [geo
-  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
-  location pins and GPX tracks, or a
+  [kalkylblad](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid-diagram](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [ritningar](https://docs.triliumnotes.org/user-guide/note-types/canvas)
+  baserade på [Excalidraw](https://excalidraw.com/),
+  [tankekartor](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handstil](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relationskartor](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
+  och
+  [anteckningskartor](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  samt filer med en inbyggd
+  [PDF-visare](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Samlingar](https://docs.triliumnotes.org/user-guide/collections) visar en
+  grupp anteckningar som en
+  [kalender](https://docs.triliumnotes.org/user-guide/collections/calendar), en
+  [tabell](https://docs.triliumnotes.org/user-guide/collections/table), en
+  [Kanban-tavla](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
+  en
+  [uppgiftslista](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  med förfallodatum och påminnelser, en [geografisk
+  karta](https://docs.triliumnotes.org/user-guide/collections/geomap) med
+  platsmarkörer och GPX-spår eller en
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
-* Fast and easy [navigation between
-  notes](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
-  full text search and [note
-  hoisting](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
-* Seamless [note
-  versioning](https://docs.triliumnotes.org/user-guide/concepts/notes/note-revisions)
-* Note
-  [attributes](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
-  can be used for note organization, querying and advanced
-  [scripting](https://docs.triliumnotes.org/user-guide/scripts)
-* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
-  works on your notes with the provider of your choice, including models running
-  on your own hardware, and an [MCP
-  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
-  tools
-* UI translated into many languages by the community
-* Direct [OpenID and TOTP
-  integration](https://docs.triliumnotes.org/user-guide/setup/server/mfa) for
-  more secure login
-* [Synchronization](https://docs.triliumnotes.org/user-guide/setup/synchronization)
-  with self-hosted sync server
-  * there are [3rd party services for hosting synchronisation
-    server](https://docs.triliumnotes.org/user-guide/setup/server/cloud-hosting)
-* [Sharing](https://docs.triliumnotes.org/user-guide/advanced-usage/sharing)
-  (publishing) notes to public internet
-* Strong [note
-  encryption](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
-  with per-note granularity
-* [Scripting](https://docs.triliumnotes.org/user-guide/scripts) - see [Advanced
-  showcases](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
-* [REST API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) for
-  automation
-* Scales well in both usability and performance upwards of 100 000 notes
-* Desktop application, Android app, and a touch optimized [mobile
-  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
-  smartphones and tablets
-* Built-in [dark
-  theme](https://docs.triliumnotes.org/user-guide/concepts/themes), support for
-  user themes
-* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
-  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
-  import &
-  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
-  and [printing and export to
+* Snabb och enkel [navigering mellan
+  anteckningar](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
+  fulltextsökning och [funktion för att lyfta fram
+  anteckningar](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
+* Smidig [versionshantering av
+  anteckningar](https://docs.triliumnotes.org/user-guide/concepts/notes/note-revisions)
+* Anteckningarnas
+  [attribut](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
+  kan användas för att organisera och söka i anteckningar samt för avancerad
+  [skriptning](https://docs.triliumnotes.org/user-guide/scripts)
+* Valfri [AI-assistent](https://docs.triliumnotes.org/user-guide/llm) som
+  arbetar med dina anteckningar via valfri leverantör, även modeller på din egen
+  utrustning, samt en
+  [MCP-server](https://docs.triliumnotes.org/user-guide/llm/mcp) för externa
+  AI-verktyg
+* Gränssnittet översätts till många språk av gemenskapen
+* Direkt [integration med OpenID och
+  TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) för säkrare
+  inloggning
+* [Synkronisering](https://docs.triliumnotes.org/user-guide/setup/synchronization)
+  med en egenhostad synkroniseringsserver
+  * det finns [tjänster från tredje part som är värdar för
+    synkroniseringsservrar](https://docs.triliumnotes.org/user-guide/setup/server/cloud-hosting)
+* [Dela](https://docs.triliumnotes.org/user-guide/advanced-usage/sharing)
+  (publicera) anteckningar på internet
+* Stark [kryptering av
+  anteckningar](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
+  med inställning per anteckning
+* [Skriptning](https://docs.triliumnotes.org/user-guide/scripts) – se
+  [avancerade
+  exempel](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
+* [REST API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) för
+  automatisering
+* Fungerar väl vad gäller både användbarhet och prestanda med över 100 000
+  anteckningar
+* Skrivbordsapp, Android-app och ett beröringsanpassat
+  [mobilgränssnitt](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+  för smarttelefoner och surfplattor
+* Inbyggt [mörkt
+  tema](https://docs.triliumnotes.org/user-guide/concepts/themes), stöd för egna
+  teman
+* [Importera](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  från bland annat OneNote, Notion, Evernote, Google Keep och Obsidian,
+  [importera och exportera
+  Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+  samt [skriv ut och exportera till
   PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
-* [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) for
-  easy saving of web content
-* Customizable UI (sidebar buttons, user-defined widgets, ...)
-* [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
-  along with a Grafana Dashboard.
+* [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) för
+  att enkelt spara webbinnehåll
+* Anpassningsbart gränssnitt (knappar i sidofältet, egna widgetar med mera)
+* [Mätvärden](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
+  tillsammans med en Grafana-instrumentpanel.
 
-✨ Check out the following third-party resources/communities for more
-Trilium-related goodies:
+✨ Fler Trilium-resurser och gemenskaper från tredje part
 
-- [awesome-trilium](https://github.com/Nriver/awesome-trilium) for 3rd party
-  themes, scripts, plugins and more.
-- [TriliumRocks!](https://trilium.rocks/) for tutorials, guides, and much more.
+- [awesome-trilium](https://github.com/Nriver/awesome-trilium) för teman,
+  skript, insticksmoduler och annat från tredje part.
+- [TriliumRocks!](https://trilium.rocks/) för självstudier, guider och mycket
+  mer.
 
-## 💬 Discuss with us
+## 💬 Diskutera med oss
 
-Feel free to join our official conversations. We would love to hear what
-features, suggestions, or issues you may have!
+Delta gärna i våra officiella samtal. Vi vill gärna höra vilka funktioner du
+önskar och vilka förslag eller problem du har!
 
-- [Matrix](https://matrix.to/#/#triliumnext:matrix.org) (For synchronous
-  discussions.)
-  - The `General` Matrix room is also bridged to
+- [Matrix](https://matrix.to/#/#triliumnext:matrix.org) (för direktsamtal.)
+  - Matrix-rummet `General` är också kopplat till
     [XMPP](xmpp:discuss@trilium.thisgreat.party?join)
-- [Github Discussions](https://github.com/TriliumNext/Trilium/discussions) (For
-  asynchronous discussions.)
-- [Github Issues](https://github.com/TriliumNext/Trilium/issues) (For bug
-  reports and feature requests.)
+- [GitHub Discussions](https://github.com/TriliumNext/Trilium/discussions) (för
+  diskussioner i eget tempo.)
+- [GitHub Issues](https://github.com/TriliumNext/Trilium/issues) (för
+  felrapporter och funktionsönskemål.)
 
 ## 🏗 Installation
 
 ### Windows / macOS
 
-Download the installer for your platform from the [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
-Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
-for both.
+Hämta installationsprogrammet för din plattform från [sidan för senaste
+utgåvan](https://github.com/TriliumNext/Trilium/releases/latest). Välj `.exe`
+för Windows eller `.dmg` för macOS. För båda finns även en `.zip` som kan köras
+utan installation.
 
-Trilium is also available through
-[winget](https://github.com/microsoft/winget-pkgs)
-(`winget install TriliumNext.Notes`) and
+Trilium finns också via [winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) och
 [Homebrew](https://formulae.brew.sh/cask/trilium-notes)
 (`brew install --cask trilium-notes`).
 
 ### Linux
 
-If your distribution is listed in the table below, use your distribution's
-package.
+Om din distribution finns i tabellen nedan använder du distributionens paket.
 
-[![Packaging
-status](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
+[![Paketstatus](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
 <a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-The [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
-and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
+På [sidan för senaste
+utgåvan](https://github.com/TriliumNext/Trilium/releases/latest) finns även
+`.deb`- och `.rpm`-paket, en AppImage och en `.zip` som kan köras utan
+installation.
 
-### Browser (any OS)
+### Webbläsare (alla operativsystem)
 
-If you use a server installation (see below), you can directly access the web
-interface (which is almost identical to the desktop app).
+Om du använder en serverinstallation (se nedan) kan du öppna webbgränssnittet
+direkt. Det är nästan identiskt med skrivbordsappen.
 
-Currently only the latest versions of Chrome & Firefox are supported (and
-tested).
+Endast de senaste versionerna av Chrome och Firefox stöds och testas för
+närvarande.
 
-### Mobile
+### Mobil
 
-On Android, install the official app from [Google
+På Android installerar du den officiella appen från [Google
 Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
-It keeps a full copy of your notes on the device, works offline and syncs with a
-server of the same version (see below). The APK is also attached to each
-[release](https://github.com/TriliumNext/Trilium/releases/latest).
+Den behåller en fullständig kopia av dina anteckningar på enheten, fungerar
+offline och synkroniserar med en server av samma version (se nedan). APK-filen
+bifogas också varje
+[utgåva](https://github.com/TriliumNext/Trilium/releases/latest).
 
 <a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
+<sub>Google Play och Google Play-logotypen är varumärken som tillhör Google
+LLC.</sub>
 
-On other devices, use a mobile web browser to access the [mobile
-interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
-server installation (see below).
+På andra enheter kan du använda en mobil webbläsare för att nå
+[mobilgränssnittet](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+i en serverinstallation (se nedan).
 
-The following third-party mobile clients are also available:
+Det finns också följande mobilklienter från tredje part
 
 * [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-  – an independent native Android app
-  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
-  version must match the server's, so consider disabling automatic updates on
-  your server while you use it.
-* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
-  Trilium instance on an Android phone, works offline and syncs with your
-  server.
-* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
-  iOS client for a self-hosted Trilium server that reads and edits all note
-  types and keeps notes available offline
-  ([repository](https://github.com/StephenArg/Trinote),
+  – en fristående inbyggd Android-app
+  ([kodförråd](https://github.com/FliegendeWurst/TriliumDroid)).
+  Synkroniseringsversionen måste stämma med serverns, så överväg att stänga av
+  automatiska uppdateringar på servern medan du använder den.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – kör en
+  fullständig Trilium-instans på en Android-telefon, fungerar offline och
+  synkroniserar med din server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – en öppen
+  iOS-klient för en egenhostad Trilium-server som läser och redigerar alla
+  anteckningstyper och gör dem tillgängliga offline
+  ([kodförråd](https://github.com/StephenArg/Trinote),
   [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-### Coming from zadam/trilium?
+### Kommer du från zadam/trilium?
 
-Install Trilium as usual: it opens your existing data and upgrades the database
-on its first start. Versions up to
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
-sync with the last zadam/trilium release,
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
-cannot, so upgrade the desktop application and the server together. See
-[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+Installera Trilium som vanligt. Det öppnar dina befintliga data och uppgraderar
+databasen vid första starten. Versioner till och med
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) kan
+fortfarande synkronisera med den sista utgåvan av zadam/trilium,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Senare
+versioner kan inte det, så uppgradera skrivbordsappen och servern samtidigt. Se
+[Uppgradera Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
 
-The Flathub version keeps its data in its sandbox and starts empty; [Desktop
-Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
-how to copy existing notes into it.
+Flathub-versionen lagrar sina data i en sandlåda och är tom från början.
+[Skrivbordsinstallation](https://docs.triliumnotes.org/user-guide/setup/desktop)
+beskriver hur du kopierar in befintliga anteckningar.
 
 ### Server
 
-To install Trilium on your own server (including via Docker from
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
-installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
+För att installera Trilium på din egen server (även via Docker från [Docker
+Hub](https://hub.docker.com/r/triliumnext/trilium)) följer du [dokumentationen
+för serverinstallation](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
-## 💻 Contribute
+## 💻 Bidra
 
-### Translations
+### Översättningar
 
-If you are a native speaker, help us translate Trilium by heading over to our
-[Weblate page](https://hosted.weblate.org/engage/trilium/).
+Om du har språket som modersmål kan du hjälpa till att översätta Trilium på vår
+[Weblate-sida](https://hosted.weblate.org/engage/trilium/).
 
-Here's the language coverage we have so far:
+Så här långt täcker våra översättningar följande språk:
 
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/multi-auto.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Översättningsstatus](https://hosted.weblate.org/widget/trilium/multi-auto.svg)](https://hosted.weblate.org/engage/trilium/)
 
-### Code
+### Kod
 
-Download the repository, install dependencies using `pnpm` and then run the
-server (available at http://localhost:8080):
+Hämta kodförrådet, installera beroendena med `pnpm` och kör sedan servern
+(tillgänglig på http://localhost:8080):
 ```shell
 git clone https://github.com/TriliumNext/Trilium.git
 cd Trilium
@@ -288,10 +288,10 @@ pnpm install
 pnpm run server:start
 ```
 
-### Documentation
+### Dokumentation
 
-Download the repository, install dependencies using `pnpm` and then run the
-environment required to edit the documentation:
+Hämta kodförrådet, installera beroendena med `pnpm` och starta sedan miljön som
+krävs för att redigera dokumentationen:
 ```shell
 git clone https://github.com/TriliumNext/Trilium.git
 cd Trilium
@@ -299,20 +299,20 @@ pnpm install
 pnpm edit-docs:edit-docs
 ```
 
-Alternatively, if you have Nix installed:
+Om du har Nix installerat kan du också göra så här
 ```shell
-# Run directly
+# Kör direkt
 nix run .#edit-docs
 
-# Or install to your profile
+# Eller installera i din profil
 nix profile install .#edit-docs
 trilium-edit-docs
 ```
 
 
-### Building the Executable
-Download the repository, install dependencies using `pnpm` and then build the
-desktop app for Windows:
+### Bygga den körbara filen
+Hämta kodförrådet, installera beroendena med `pnpm` och bygg sedan
+skrivbordsappen för Windows:
 ```shell
 git clone https://github.com/TriliumNext/Trilium.git
 cd Trilium
@@ -320,17 +320,17 @@ pnpm install
 pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 ```
 
-For more details, see the [development
-docs](https://github.com/TriliumNext/Trilium/tree/main/docs/Developer%20Guide/Developer%20Guide).
+Mer information finns i
+[utvecklingsdokumentationen](https://github.com/TriliumNext/Trilium/tree/main/docs/Developer%20Guide/Developer%20Guide).
 
-### Developer Documentation
+### Utvecklardokumentation
 
-Please view the [documentation
-guide](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/Developer%20Guide/Environment%20Setup.md)
-for details. If you have more questions, feel free to reach out via the links
-described in the "Discuss with us" section above.
+Läs
+[dokumentationsguiden](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/Developer%20Guide/Environment%20Setup.md)
+för detaljer. Om du har fler frågor kan du använda länkarna i avsnittet ”Delta i
+samtalet” ovan.
 
-## 💖 Sponsors
+## 💖 Sponsorer
 
 <table>
   <tr>
@@ -358,65 +358,67 @@ described in the "Discuss with us" section above.
   </tr>
 </table>
 
-## 👏 Shoutouts
+## 👏 Tack till
 
-* [zadam](https://github.com/zadam) for the original concept and implementation
-  of the application, and for handing the project over to the community.
-* [Sarah Hussein](https://github.com/Sarah-Hussein) for designing the
-  application icon.
-* [nriver](https://github.com/nriver) for his work on internationalization.
-* [Thomas Frei](https://github.com/thfrei) for his original work on the Canvas.
-* [Tabler Icons](https://tabler.io/icons) for the system tray icons.
-*   The application icons in the import dialog are from:
-    *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for
-        OneNote, Google Keep, Evernote.
-    *   [Font Awesome](https://fontawesome.com/) for Notion, Obsidian.
-    *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) for Anytype.
+* [zadam](https://github.com/zadam) för programmets ursprungliga koncept och
+  implementation samt för att ha lämnat över projektet till gemenskapen.
+* [Sarah Hussein](https://github.com/Sarah-Hussein) för utformningen av
+  appikonen.
+* [nriver](https://github.com/nriver) för arbetet med internationalisering.
+* [Thomas Frei](https://github.com/thfrei) för det ursprungliga arbetet med
+  Canvas.
+* [Tabler Icons](https://tabler.io/icons) för ikonerna i systemfältet.
+*   Appikonerna i importdialogen kommer från
+    *   [Material Design Icons](https://pictogrammers.com/library/mdi/) för
+        OneNote, Google Keep och Evernote.
+    *   [Font Awesome](https://fontawesome.com/) för Notion och Obsidian.
+    *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) för Anytype.
     *   [Wikimedia
         Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
-        for Samsung Notes (public domain).
-*  The LLM provider icons are from [Lobe Icons](https://lobehub.com/icons).
+        för Samsung Notes (allmän egendom).
+*  Ikonerna för LLM-leverantörerna kommer från [Lobe
+   Icons](https://lobehub.com/icons).
 
-Trilium would not be possible without the technologies behind it:
+Trilium vore inte möjligt utan tekniken bakom det:
 
-* [CKEditor 5](https://github.com/ckeditor/ckeditor5) - the visual editor behind
-  text notes.
-* [CodeMirror](https://github.com/codemirror/CodeMirror) - code editor with
-  support for huge amount of languages.
-* [Mermaid](https://github.com/mermaid-js/mermaid) - renders the diagrams of
-  Mermaid notes; its parsers are the model for their syntax highlighting.
+* [CKEditor 5](https://github.com/ckeditor/ckeditor5) – den visuella redigeraren
+  för textanteckningar.
+* [CodeMirror](https://github.com/codemirror/CodeMirror) – kodredigerare med
+  stöd för ett stort antal språk.
+* [Mermaid](https://github.com/mermaid-js/mermaid) – visar diagrammen i
+  Mermaid-anteckningar. Dess tolkar ligger till grund för syntaxmarkeringen.
 * [codemirror-lang-mermaid](https://github.com/inspirnathan/codemirror-lang-mermaid)
-  - the base of the Mermaid syntax highlighting.
-* [Excalidraw](https://github.com/excalidraw/excalidraw) - the infinite
-  whiteboard used in Canvas notes.
-* [Mind Elixir](https://github.com/SSShooter/mind-elixir-core) - providing the
-  mind map functionality.
-* [Leaflet](https://github.com/Leaflet/Leaflet) - for rendering geographical
-  maps.
-* [Tabulator](https://github.com/olifolkerd/tabulator) - for the interactive
-  table used in collections.
-* [FancyTree](https://github.com/mar10/fancytree) - feature-rich tree library
-  without real competition.
+  – grunden för syntaxmarkeringen i Mermaid.
+* [Excalidraw](https://github.com/excalidraw/excalidraw) – den oändliga ritytan
+  i Canvas-anteckningar.
+* [Mind Elixir](https://github.com/SSShooter/mind-elixir-core) – ger stöd för
+  tankekartor.
+* [Leaflet](https://github.com/Leaflet/Leaflet) – för att visa geografiska
+  kartor.
+* [Tabulator](https://github.com/olifolkerd/tabulator) – för den interaktiva
+  tabellen i samlingar.
+* [FancyTree](https://github.com/mar10/fancytree) – funktionsrikt trädbibliotek
+  utan någon egentlig konkurrent.
 
-## 🤝 Support
+## 🤝 Stöd
 
-Trilium is built and maintained with [hundreds of hours of
-work](https://github.com/TriliumNext/Trilium/graphs/commit-activity). Your
-support keeps it open-source, improves features, and covers costs such as
-hosting.
+Trilium byggs och underhålls med [hundratals timmars
+arbete](https://github.com/TriliumNext/Trilium/graphs/commit-activity). Ditt
+stöd håller projektet öppet, förbättrar funktionerna och täcker kostnader som
+webbhotell.
 
-Consider supporting the main developer
-([eliandoran](https://github.com/eliandoran)) of the application via:
+Överväg att stödja appens huvudsakliga utvecklare
+([eliandoran](https://github.com/eliandoran)) via
 
 - [GitHub Sponsors](https://github.com/sponsors/eliandoran)
 - [PayPal](https://paypal.me/eliandoran)
 - [Buy Me a Coffee](https://buymeacoffee.com/eliandoran)
 
-## 🔑 License
+## 🔑 Licens
 
-Copyright 2017-2026 zadam, Elian Doran, and other contributors
+Upphovsrätt 2017–2026 zadam, Elian Doran och övriga bidragsgivare
 
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU Affero General Public License as published by the Free
-Software Foundation, either version 3 of the License, or (at your option) any
-later version.
+Det här programmet är fri programvara. Du får vidaredistribuera och/eller ändra
+det enligt villkoren i GNU Affero General Public License, som publiceras av Free
+Software Foundation, antingen version 3 av licensen eller, om du föredrar det,
+en senare version.
