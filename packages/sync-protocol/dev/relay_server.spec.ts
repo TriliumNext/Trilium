@@ -11,17 +11,18 @@ import { createDemoDevice } from "./demo_device.js";
 import { type DemoDocument, openDemoDocument } from "./demo_document.js";
 import { startRelayServer } from "./relay_server.js";
 
-/** Returns how the relay answers a connection that isn't from `SyncClient`. */
-function probe(port: number, path: string, origin?: string, data: Uint8Array = new Uint8Array([ 1 ])) {
+/** Returns why the relay closes a connection that isn't from `SyncClient`. */
+function probe(port: number, data?: Uint8Array, origin?: string) {
     return new Promise<string>((resolve) => {
-        const socket = new NodeWebSocket(`ws://127.0.0.1:${port}${path}`, { origin });
-        socket.on("open", () => socket.send(data));
+        const socket = new NodeWebSocket(`ws://127.0.0.1:${port}`, { origin });
+        socket.on("open", () => data && socket.send(data));
         socket.on("close", (_code, reason) => resolve(reason.toString()));
         socket.on("error", (error) => resolve(error.message));
     });
 }
 
 const KEY = "1".repeat(64);
+const SIGN_IN_TIMEOUT = 300;
 
 describe("the relay for development", () => {
     let server: Awaited<ReturnType<typeof startRelayServer>>;
@@ -38,11 +39,11 @@ describe("the relay for development", () => {
         device.client.start();
         clients.push(device.client);
         await vi.waitFor(() => expect(statuses.at(-1)).toEqual({ type: "upToDate" }));
-        return { ...device, conflicts };
+        return { ...device, conflicts, statuses };
     }
 
     beforeEach(async () => {
-        server = await startRelayServer(0);
+        server = await startRelayServer(0, SIGN_IN_TIMEOUT);
         path = join(tmpdir(), `trilium-sync2-${randomUUID()}.json`);
         document = await openDemoDocument(path);
     });
@@ -91,21 +92,37 @@ describe("the relay for development", () => {
         }
     });
 
-    it("refuses a change that another device signed", async () => {
-        const a = await createDevice("a");
+    it("refuses a revoked device, which then stops", async () => {
+        const [ a, b ] = [ await createDevice("a"), await createDevice("b") ];
+        await vi.waitFor(() => expect(a.getDevices()).toEqual([ "a", "b" ]));
+        await a.revoke("b");
+        await vi.waitFor(() => expect(b.statuses.at(-1)).toMatchObject({ type: "revoked", revocation: { author: "a" } }));
+        expect(a.getDevices()).toEqual([ "a" ]);
+        b.setTitle("Shopping");
         a.setTitle("Groceries");
         await vi.waitFor(() => expect(server.store.getLog().end).toBe(1));
-        a.client.stop();
-        const { change } = server.store.changes[0];
-        const forged = encodeMessage({ type: "push", changes: [ change ] });
-        expect(await probe(server.port, `/?device=a&key=${KEY}`, undefined, forged)).toBe("The signature is wrong");
+        expect(a.getTitle()).toBe("Groceries");
     });
 
-    it("refuses web pages, devices without a name and invalid messages", async () => {
-        expect(await probe(server.port, `/?device=a&key=${KEY}`, "https://example.com")).toContain("401");
-        for (const path of [ "/", "/?device=a", "/?device=a&key=1", `/?key=${KEY}` ]) {
-            expect(await probe(server.port, path)).toBe("The device has no name or no key");
+    it("refuses web pages, invalid messages and whoever doesn't sign in", async () => {
+        expect(await probe(server.port)).toBe("The relay has no document yet");
+        await createDevice("a");
+        expect(await probe(server.port, undefined, "https://example.com")).toContain("401");
+        expect(await probe(server.port, new Uint8Array([ 1 ]))).toContain("Expected a value");
+        expect(await probe(server.port, encodeMessage({ type: "read", cursor: { log: "", seq: 0 } }))).toBe("The device must sign in first");
+        expect(await probe(server.port)).toBe("The device didn't sign in");
+    });
+
+    it("holds one document, which a web page can't create", async () => {
+        const create = async (body: string, headers = {}) => (await fetch(`http://127.0.0.1:${server.port}`, { method: "POST", body, headers })).status;
+        expect(await create(KEY, { origin: "https://example.com" })).toBe(400);
+        for (const body of [ "", "1", `${KEY}1` ]) {
+            expect(await create(body)).toBe(400);
         }
-        expect(await probe(server.port, `/?device=a&key=${KEY}`)).toContain("Expected a value");
+        await createDevice("a");
+        expect(await create(KEY)).toBe(403);
+        rmSync(path);
+        document = await openDemoDocument(path);
+        await expect(createDevice("b")).rejects.toThrow("already has another document");
     });
 });

@@ -143,6 +143,10 @@ export class Replica {
         return outgoing;
     }
 
+    getDeviceId() {
+        return this.options.deviceId;
+    }
+
     /** Keeps the encrypted changes, by their `clientChangeId`. The host sends them only after this. */
     keepSealed(sealed: ReadonlyMap<string, Uint8Array>) {
         this.store.setOutbox(this.store.getOutbox().map((change) => ({ ...change, sealed: sealed.get(change.clientChangeId) ?? change.sealed })));

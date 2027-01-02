@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fromHex, toHex } from "./bytes.js";
 import { createHpkeRecipient, createHpkeSender } from "./hpke.js";
 import { testHasher as hasher } from "./test_encryption.js";
-import { createWebCrypto, importEncryptionKey, type WebCrypto } from "./web_crypto.js";
+import { createWebCrypto, importEncryptionKey, importSigningKey, type WebCrypto } from "./web_crypto.js";
 
 /**
  * The official vector for the base mode with X25519, HKDF-SHA256 and AES-256-GCM, from
@@ -93,6 +93,12 @@ describe("WebCrypto", () => {
         const pair = await crypto.generateSigningKeys();
         const message = utf8("message");
         expect(await crypto.verify(pair.publicKey, await crypto.sign(pair.privateKey, message), message)).toBe(true);
+    });
+
+    it("imports the private half of a pair", async () => {
+        // The same test of RFC 8032.
+        const privateKey = await importSigningKey(webcrypto as unknown as WebCrypto, fromHex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"));
+        expect(toHex(await crypto.sign(privateKey, new Uint8Array([ 0x72 ])))).toMatch(/^92a009a9f0d4cab8720e820b5f642540/);
     });
 
     it("creates private keys that can't leave the device", async () => {

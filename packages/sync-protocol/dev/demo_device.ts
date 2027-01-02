@@ -1,5 +1,6 @@
 import {
-    computeRegisterKey, type Conflict, MemoryReplicaStore, openChange, type RegisterKey, type RegisterName, Replica, sealChange, SyncClient, type SyncStatus
+    computeRegisterKey, type Conflict, DeviceList, type DeviceRecord, MemoryDeviceStore, MemoryReplicaStore, openChange, type RegisterKey, type RegisterName,
+    Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
 } from "../src/index.js";
 import { crypto, type DemoDocument, hasher, SCOPE } from "./demo_document.js";
 import { connectWebSocket } from "./web_socket.js";
@@ -19,10 +20,18 @@ export interface DemoDeviceOptions {
 
 /** A device with one note in memory. */
 export async function createDemoDevice({ port, deviceId, document, onStatus, onConflict }: DemoDeviceOptions) {
-    const log = await (await fetch(`http://127.0.0.1:${port}`)).text();
+    const { ownerKeys } = document;
+    const response = await fetch(`http://127.0.0.1:${port}`, { method: "POST", body: Buffer.from(ownerKeys.publicKey).toString("hex") });
+    const log = await response.text();
+    if (!response.ok) {
+        throw new Error(log);
+    }
+
     const signingKeys = await crypto.generateSigningKeys();
-    document.addDevice(deviceId, signingKeys.publicKey);
-    const query = new URLSearchParams({ device: deviceId, key: Buffer.from(signingKeys.publicKey).toString("hex") });
+    const { publicKey: encryptionKey } = await crypto.generateEncryptionKeys();
+    const devices = new DeviceList(new MemoryDeviceStore(), crypto, ownerKeys.publicKey);
+    const addEntry = async (record: DeviceRecord) => devices.add([ await signDeviceRecord(crypto, ownerKeys.privateKey, record) ]);
+    await addEntry({ type: "added", deviceId, author: deviceId, time: Date.now(), signingKey: signingKeys.publicKey, encryptionKey });
 
     const title = computeRegisterKey(hasher, document.nameKey, TITLE);
     const content = computeRegisterKey(hasher, document.nameKey, CONTENT);
@@ -33,7 +42,9 @@ export async function createDemoDevice({ port, deviceId, document, onStatus, onC
         resolve: (conflict) => resolve(conflict, { title, content }, onConflict)
     });
     const client = new SyncClient(replica, {
-        connect: (handlers) => connectWebSocket(`ws://127.0.0.1:${port}/?${query}`, handlers),
+        connect: (handlers) => connectWebSocket(`ws://127.0.0.1:${port}`, handlers),
+        devices,
+        signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
         seal: (change) => sealChange(change, {
             crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
             describe: (key) => ({ name: key === title ? TITLE : CONTENT, time: Date.now(), minReaderVersion: "0" }),
@@ -42,7 +53,7 @@ export async function createDemoDevice({ port, deviceId, document, onStatus, onC
         open: async (seq, change) => {
             const opened = await openChange(seq, change, {
                 crypto, hasher, nameKey: document.nameKey,
-                getSigningKey: (id) => document.getSigningKey(id),
+                getSigningKey: (id) => devices.getSigningKey(id),
                 getScopeKey: () => document.scopeKeys
             });
             return opened.change;
@@ -60,6 +71,11 @@ export async function createDemoDevice({ port, deviceId, document, onStatus, onC
     };
     return {
         client,
+        getDevices: () => devices.getEntries().flatMap(({ record }) => record.type === "added" && !devices.getRevocation(record.deviceId) ? [ record.deviceId ] : []),
+        async revoke(id: string) {
+            await addEntry({ type: "revoked", deviceId: id, author: deviceId, time: Date.now() });
+            client.push();
+        },
         getTitle: () => replica.getValue(title) ?? "",
         getContent: () => replica.getValue(content) ?? "",
         setTitle: (value: string) => write(title, value),

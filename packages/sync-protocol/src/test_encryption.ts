@@ -1,10 +1,16 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, webcrypto } from "node:crypto";
 
 import type { Change } from "./change.js";
+import { DeviceList, MemoryDeviceStore, signDeviceRecord } from "./device_list.js";
 import type { Hasher, RegisterKey } from "./register_key.js";
 import type { StreamPart } from "./relay.js";
 import type { IncomingChange, OutgoingChange } from "./replica.js";
+import { createWebCrypto, type WebCrypto } from "./web_crypto.js";
 import { encodeSignedPart, hashSegment } from "./wire_format.js";
+
+export const testCrypto = createWebCrypto(webcrypto as unknown as WebCrypto);
+/** The owner key of the document in every test. */
+export const ownerKeys = await testCrypto.generateSigningKeys();
 
 export const testHasher: Hasher = {
     hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message).digest()),
@@ -14,6 +20,26 @@ export const testHasher: Hasher = {
 /** A register key with the right form, which shows its short name to whoever reads a failure. */
 export function createTestKey(name: string) {
     return Buffer.from(name).toString("hex").padEnd(80, "0") as RegisterKey;
+}
+
+/** Creates the keys of a device and its entry for the list. */
+export async function createTestDevice(id: string) {
+    const signingKeys = await testCrypto.generateSigningKeys();
+    const { publicKey: encryptionKey } = await testCrypto.generateEncryptionKeys();
+    const entry = await signDeviceRecord(testCrypto, ownerKeys.privateKey, {
+        type: "added", deviceId: id, author: "first", time: 1_800_000_000_000, signingKey: signingKeys.publicKey, encryptionKey
+    });
+    return { id, signingKeys, entry };
+}
+
+export type TestDevice = Awaited<ReturnType<typeof createTestDevice>>;
+
+export function signTestRevocation(deviceId: string, author = "first") {
+    return signDeviceRecord(testCrypto, ownerKeys.privateKey, { type: "revoked", deviceId, author, time: 1_800_000_000_001 });
+}
+
+export function createDeviceList() {
+    return new DeviceList(new MemoryDeviceStore(), testCrypto, ownerKeys.publicKey);
 }
 
 /**

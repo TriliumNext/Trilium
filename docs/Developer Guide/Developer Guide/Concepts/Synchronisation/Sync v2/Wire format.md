@@ -42,6 +42,9 @@ A message is an array with the number of its type and an object by number:
 | 2 | `read` | Device | 1 `cursor`, as `[log, seq]`. Asks for the stream after the cursor. |
 | 3 | `answer` | Relay | 1 `clientChangeId`, 2 `answer` |
 | 4 | `stream` | Relay | 1 `part`, with 1 `from`, 2 `to`, 3 `entries`, 4 `end` |
+| 5 | `challenge` | Relay | 1 `challenge`, 32 bytes. The first message of each connection. |
+| 6 | `signIn` | Device | 1 `deviceId`, 2 `signature`, 3 `entries` with its own entry of the list of devices |
+| 7 | `devices` | Both | 1 `entries` of the list of devices that the other side can lack |
 
 An answer is an array of the same form, with the number of its type and an object:
 
@@ -53,7 +56,7 @@ An answer is an array of the same form, with the number of its type and an objec
 
 An entry of the stream is `[seq, clientChangeId]` for a change of the device itself, and `[seq, [change]]` for a change of another one.
 
-The messages for signing in, several scopes, chunks and files don't exist yet.
+The messages for pairing, several scopes, chunks and files don't exist yet.
 
 ## Changes
 
@@ -96,6 +99,24 @@ If they did, a device would have to understand every field to verify a signature
 
 The hash of a segment is different. The relay keeps the parts of a segment in columns, so the hash is computed from the segment encoded again. This is why a segment is written by position, and can never get another field.
 
+## The list of devices
+
+An entry is an object by number, with its signed part as a byte string, as in a change:
+
+| Number | Field | Value |
+| --- | --- | --- |
+| 1 | `signedPart` | The encoded record, as bytes |
+| 2 | `signature` | 64 bytes, by the owner key |
+
+The signed part has 0 `format`, which is 1, and 1 `record`. A new kind of record raises `format`, as an older version can't know what it means. The record is an array with the number of its type and an object:
+
+| Number | Type | Fields |
+| --- | --- | --- |
+| 1 | `added` | 1 `deviceId`, 2 `author`, 3 `time`, 4 `signingKey`, 5 `encryptionKey` |
+| 2 | `revoked` | 1 `deviceId`, 2 `author`, 3 `time` |
+
+The `author` is the device on which the user did this, and the `time` is in milliseconds since 1970.
+
 ## Encryption
 
 The reasons are in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>, and the code is in `packages/sync-protocol/src/change_crypto.ts`. A test compares a change that is made from fixed keys with a known hash, so that the format can't change unnoticed.
@@ -104,7 +125,9 @@ Each use of a key or a hash has its own input, which names its purpose. Those in
 
 | Use | Input |
 | --- | --- |
-| Signature | The text `trilium-sync2/change`, a byte 0, and the bytes of the signed part |
+| Signature of a change | The text `trilium-sync2/change`, a byte 0, and the bytes of the signed part |
+| Signature of an entry of the list of devices | The text `trilium-sync2/device`, a byte 0, and the bytes of the signed part |
+| Signature of a challenge | The text `trilium-sync2/sign-in`, a byte 0, and `[deviceId, challenge]` |
 | Associated data of a segment | `["trilium-sync2/segment", registerKey, deviceId, clientChangeId]` |
 | `info` of HPKE for a change key | `["trilium-sync2/change-key", scope, generation, deviceId, clientChangeId]` |
 | Hash of a change key (SHA-256) | `["trilium-sync2/change-key", key]` |

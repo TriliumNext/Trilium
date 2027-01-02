@@ -73,7 +73,7 @@ Each write of a change is a segment of its own, encrypted with the change key an
 
 ### One purpose for each result
 
-The signing key of a device signs changes, and later also the challenge of the relay. Without a difference between the two, a relay could send the metadata of a change as a challenge, and would get a valid signature for it. Each signature, `info`, associated data and hash of a change key therefore starts with a text that names its purpose, such as `trilium-sync2/change`. The exact texts are in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+The signing key of a device signs changes, and also the challenge of the relay. Without a difference between the two, a relay could send the metadata of a change as a challenge, and would get a valid signature for it. Each signature, `info`, associated data and hash of a change key therefore starts with a text that names its purpose, such as `trilium-sync2/change`. The exact texts are in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
 
 ### Protected notes
 
@@ -208,6 +208,15 @@ A guess is therefore right once in a million, and even then, the device still ne
 
 The relay stores the list to check signatures, but the devices don't take it from the relay. Each entry is signed with the owner key, and names the device that added it. Otherwise, the relay could add a device of its own, and the next new scope key would be encrypted for it. An entry with a new owner key is signed by the previous one, back to the first entry of the document.
 
+The entries are a set without an order. An entry either adds a device with its two public keys, or revokes one:
+
+*   **Two copies can always be merged.** Each side keeps every valid entry that it receives. A relay that was restored from a backup gets the entries that it lost from the next device that connects, without the password of the user.
+*   **A revocation is final**, whatever arrives first. A device that returns gets a new ID.
+*   **The keys of a device never change.** An entry that gives a known ID other keys is refused.
+*   **The entry of a revoked device stays**, as the devices need its key to verify its earlier changes.
+
+A list with an order, in which each entry names the previous one, would show that an entry is missing. But after a restore, the relay and the devices could have continued it differently, and only the user could decide with the password which entries count.
+
 A device that was restored from a backup or copied is the one exception: it signs its new entry with its old device key, without the password. Such an entry gives no rights that the old one didn't have. When the user revokes one of the two, Trilium shows the other one, and asks whether to revoke it too, as a thief could have made the copy. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 
 Trilium notifies the user on all devices when a device was added or revoked, or when the owner key or the recovery key was replaced. The notification names the device on which this was done.
@@ -215,6 +224,18 @@ Trilium notifies the user on all devices when a device was added or revoked, or 
 ## Signing in to the relay
 
 The relay sends a challenge, and the device signs it with its key. The relay knows which scopes each device can read and write.
+
+1.  The relay sends 32 random bytes as its first message, different ones for each connection.
+2.  The device signs them together with its ID, and sends the signature with its own entry of the list of devices. A relay that doesn't know the entry yet, because it was restored or the device is new, verifies and adds it.
+3.  The relay verifies the signature with the key in the entry. If the device isn't in the list or the signature is wrong, it closes the connection, with the same answer for both.
+4.  It sends the list of devices, before any change, as the device needs the keys in it to verify the changes of the others. The device sends back the entries that the relay lacks.
+
+The device doesn't wait for an answer: it asks for the stream right after its signature, so signing in costs one round trip.
+
+*   **A name alone has no effect.** The relay closes an older connection of the same device only after the signature was verified. Otherwise, anybody who knows the ID of a device could keep it offline.
+*   **Nothing else is accepted before the signature.** The host closes a connection that doesn't sign in within some seconds.
+*   **The relay doesn't sign in to the device.** TLS protects the address. A false relay could withhold changes, but it can't read, forge or move them, like [any relay in bad faith](#a-relay-in-bad-faith).
+*   **A false relay can pass the challenge of the real one on** to a device that connects to it, and use the answer. It then receives the encrypted changes, but can't push any, as it can't sign them. The signature doesn't name the address of the relay to prevent this, as a server behind a reverse proxy often doesn't know its own.
 
 ## Revoking a device
 
@@ -240,7 +261,7 @@ A new generation names the one that it replaces and the last entry of the list o
 
 It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name key, which opens nothing. See [The name key](#the-name-key).
 
-When it connects, the relay answers with the signed revocation. Trilium then shows when and on which device it was revoked, and that its notes are still there. Before it signs, the revoking device also shows which devices the revoked one has added, so that the user can revoke them too.
+When it connects, the relay answers with the signed revocation, and with no other new entry. The device verifies the signature, so a relay can't only claim that it was revoked, and then doesn't connect again. If it is connected at the moment of the revocation, it gets the same message, and the relay closes the connection. Trilium then shows when and on which device it was revoked, and that its notes are still there. Before it signs, the revoking device also shows which devices the revoked one has added, so that the user can revoke them too.
 
 If the relay is restored from a backup made before the revocation, the device can connect again until another device brings the revocation back. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 

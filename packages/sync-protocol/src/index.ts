@@ -2,6 +2,7 @@ export { WireFormatError } from "./cbor.js";
 export type * from "./change.js";
 export * from "./change_crypto.js";
 export type * from "./crypto.js";
+export * from "./device_list.js";
 export * from "./memory_relay_store.js";
 export * from "./memory_replica_store.js";
 export * from "./register_key.js";

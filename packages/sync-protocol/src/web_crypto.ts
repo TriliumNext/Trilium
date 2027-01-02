@@ -20,8 +20,9 @@ const AES = { name: "AES-GCM" };
 const X25519 = { name: "X25519" };
 const ED25519 = { name: "Ed25519" };
 const SECRET_BITS = 256;
-/** What PKCS #8 has before the 32 bytes of a private key for X25519 (RFC 8410). */
-const X25519_PKCS8_PREFIX = new Uint8Array([ 0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x6e, 4, 0x22, 4, 0x20 ]);
+/** The last byte of the identifiers of both algorithms (RFC 8410). */
+const X25519_ID = 0x6e;
+const ED25519_ID = 0x70;
 
 /** Uses WebCrypto, which needs a secure context in a browser. The private keys can't be exported. */
 export function createWebCrypto(webCrypto: WebCrypto): Crypto {
@@ -63,7 +64,16 @@ export function createWebCrypto(webCrypto: WebCrypto): Crypto {
 
 /** Imports the private half of a scope key, which devices receive as 32 bytes. */
 export function importEncryptionKey({ subtle }: WebCrypto, privateKey: Uint8Array) {
-    return subtle.importKey("pkcs8", concatBytes(X25519_PKCS8_PREFIX, privateKey), X25519, false, [ "deriveBits" ]);
+    return subtle.importKey("pkcs8", toPkcs8(X25519_ID, privateKey), X25519, false, [ "deriveBits" ]);
+}
+
+/** Imports the private half of the owner key, which is stored as 32 bytes, encrypted. */
+export function importSigningKey({ subtle }: WebCrypto, privateKey: Uint8Array) {
+    return subtle.importKey("pkcs8", toPkcs8(ED25519_ID, privateKey), ED25519, false, [ "sign" ]);
+}
+
+function toPkcs8(algorithmId: number, privateKey: Uint8Array) {
+    return concatBytes(new Uint8Array([ 0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, algorithmId, 4, 0x22, 4, 0x20 ]), privateKey);
 }
 
 /** WebCrypto throws an `OperationError` for a wrong key, and others for a mistake in the program. */

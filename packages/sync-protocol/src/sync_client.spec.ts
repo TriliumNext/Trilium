@@ -1,18 +1,29 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { type DeviceList, signChallenge } from "./device_list.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { MemoryReplicaStore } from "./memory_replica_store.js";
 import { RelayHub } from "./relay_hub.js";
 import { type ConflictResolver, Replica } from "./replica.js";
 import { CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus } from "./sync_client.js";
-import { createTestKey, openChange, seal } from "./test_encryption.js";
+import { createDeviceList, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCrypto } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
 const title = createTestKey("title");
 
+const identities = new Map(await Promise.all([ "a", "b", "c" ].map(async (id) => [ id, await createTestDevice(id) ] as const)));
+
 let relay: MemoryRelayStore;
+let relayDevices: DeviceList;
 let hub: RelayHub;
+
+/** Starts a relay without any data, also without the devices. */
+function startRelay() {
+    relay = new MemoryRelayStore(LOG);
+    relayDevices = createDeviceList();
+    hub = new RelayHub(relay, { crypto: testCrypto, devices: relayDevices, findForgery: async () => null });
+}
 
 /** Messages in one direction, which arrive in their order until the connection breaks. */
 type Pipe = (() => unknown)[];
@@ -24,6 +35,7 @@ class Device {
     readonly sent: Message[] = [];
     readonly replica: Replica;
     readonly client: SyncClient;
+    readonly devices = createDeviceList();
     readonly delays: number[] = [];
     isReachable = true;
     /** How many changes were encrypted. */
@@ -41,6 +53,8 @@ class Device {
         this.replica = new Replica(this.store, { deviceId: id, createId: () => `${id}${++this.lastId}`, resolve });
         this.client = new SyncClient(this.replica, {
             connect: (handlers) => this.connect(handlers),
+            devices: this.devices,
+            signIn: async (challenge) => signChallenge(testCrypto, this.identity.signingKeys.privateKey, id, challenge),
             seal: async (change) => {
                 this.sealed++;
                 return seal(change);
@@ -56,6 +70,20 @@ class Device {
             random: () => 0.5,
             onStatus: (status) => this.statuses.push(status)
         });
+    }
+
+    /** Starts the client with its own entry in its list, as after the pairing. */
+    async start() {
+        await this.devices.add([ this.identity.entry ]);
+        this.client.start();
+    }
+
+    private get identity() {
+        const identity = identities.get(this.id);
+        if (!identity) {
+            throw new Error(`The device ${this.id} has no keys`);
+        }
+        return identity;
     }
 
     private connect(handlers: ClientSocketHandlers) {
@@ -74,9 +102,11 @@ class Device {
         };
         this.breakConnection = () => close("lost");
         const connection = this.isReachable
-            ? hub.connect(this.id, { send: (data) => toDevice.push(() => handlers.onMessage(data)), close: (reason) => toDevice.push(() => close(reason)) })
+            ? hub.connect({ send: (data) => toDevice.push(() => handlers.onMessage(data)), close: (reason) => toDevice.push(() => close(reason)) })
             : null;
-        toDevice.push(() => connection ? handlers.onOpen() : close("unreachable"));
+        if (!connection) {
+            toDevice.push(() => close("unreachable"));
+        }
         return {
             send: (data: Uint8Array) => {
                 this.sent.push(decodeMessage(data));
@@ -134,12 +164,11 @@ describe("SyncClient", () => {
     let b: Device;
 
     beforeEach(async () => {
-        relay = new MemoryRelayStore(LOG);
-        hub = new RelayHub(relay, async () => null);
+        startRelay();
         a = new Device("a");
         b = new Device("b");
-        a.client.start();
-        b.client.start();
+        await a.start();
+        await b.start();
         await deliverAll(a, b);
     });
 
@@ -177,9 +206,9 @@ describe("SyncClient", () => {
         await b.deliver("toDevice");
         b.client.push();
         await b.client.whenIdle();
-        expect(b.sent.map(({ type }) => type)).toEqual([ "read" ]);
+        expect(b.sent.map(({ type }) => type)).toEqual([ "signIn", "read" ]);
         await deliverAll(a, b);
-        expect(b.sent.map(({ type }) => type)).toEqual([ "read", "push", "push" ]);
+        expect(b.sent.map(({ type }) => type)).toEqual([ "signIn", "read", "push", "push" ]);
         expect(a.replica.getValue(title)).toBe("Shopping");
     });
 
@@ -189,8 +218,11 @@ describe("SyncClient", () => {
         // The relay never receives the first copy, and the device never receives the answer to the second.
         a.disconnect();
         a.elapse();
+        // The challenge, the answer with the request of the stream, the list with the stream, and the push.
         await a.deliver("toDevice");
         await a.deliver("toRelay");
+        await a.deliver("toRelay");
+        await a.deliver("toDevice");
         await a.deliver("toDevice");
         await a.deliver("toRelay");
         expect(relay.changes).toHaveLength(1);
@@ -357,10 +389,82 @@ describe("SyncClient", () => {
         expect(a.status).toEqual({ type: "failed", error: new Error("Invalid signature") });
     });
 
+    it("learns of the other devices, and sends an entry that is made while it is connected", async () => {
+        expect(a.devices.getSigningKey("b")).toBeDefined();
+        expect(b.devices.getSigningKey("a")).toBeDefined();
+        const { entry } = await createTestDevice("d");
+        await a.devices.add([ entry ]);
+        a.takeSent();
+        b.takeSent();
+        a.client.push();
+        a.client.push();
+        await deliverAll(a, b);
+        expect(a.sent).toEqual([ { type: "devices", entries: [ entry ] } ]);
+        expect(b.sent).toEqual([]);
+
+        // A device presents only its own entry when it returns.
+        b.disconnect();
+        b.elapse();
+        await deliverAll(b);
+        expect(b.sent).toMatchObject([ { type: "signIn", entries: [ { record: { deviceId: "b" } } ] }, { type: "read" } ]);
+        expect(b.devices.getSigningKey("d")).toBeDefined();
+    });
+
+    it("brings back the entries that a restored relay lost", async () => {
+        a.disconnect();
+        b.disconnect();
+        const revocation = await signTestRevocation("b", "a");
+        await a.devices.add([ revocation ]);
+        startRelay();
+        a.elapse();
+        await deliverAll(a);
+        expect(relayDevices.getEntries()).toHaveLength(3);
+        expect(relayDevices.getRevocation("b")).toBeDefined();
+    });
+
+    it("stops for good if the device was revoked", async () => {
+        const revocation = await signTestRevocation("b", "a");
+        await a.devices.add([ revocation ]);
+        a.client.push();
+        await deliverAll(a, b);
+        expect(b.status).toEqual({ type: "revoked", revocation: revocation.record });
+        expect(b.timer).toBeNull();
+        expect(a.status).toEqual({ type: "upToDate" });
+
+        // The connection ends while the device verifies the entry.
+        b = new Device("b");
+        await b.start();
+        await b.deliver("toDevice");
+        await b.deliver("toRelay");
+        b.handlers?.onMessage(encodeMessage({ type: "devices", entries: [ revocation ] }));
+        await Promise.resolve();
+        b.disconnect();
+        expect(b.timer).not.toBeNull();
+        await b.client.whenIdle();
+        expect(b.status).toMatchObject({ type: "revoked" });
+        expect(b.timer).toBeNull();
+
+        // The user stops it during the verification.
+        b = new Device("b");
+        await b.start();
+        b.handlers?.onMessage(encodeMessage({ type: "devices", entries: [ revocation ] }));
+        await Promise.resolve();
+        b.client.stop();
+        await b.client.whenIdle();
+        expect(b.status).toEqual({ type: "stopped" });
+    });
+
+    it("doesn't believe a relay that only claims a revocation", async () => {
+        const revocation = { ...await signTestRevocation("a"), signature: new Uint8Array(64) };
+        a.handlers?.onMessage(encodeMessage({ type: "devices", entries: [ revocation ] }));
+        await a.client.whenIdle();
+        expect(a.status).toMatchObject({ type: "failed" });
+        expect(a.devices.getRevocation("a")).toBeUndefined();
+    });
+
     it("loses nothing when connections break at any point", { timeout: 60_000 }, async () => {
         for (let seed = 1; seed <= 200; seed++) {
-            relay = new MemoryRelayStore(LOG);
-            hub = new RelayHub(relay, async () => null);
+            startRelay();
             let state = seed;
             const below = (limit: number) => {
                 state = Math.imul(state ^ (state >>> 15), 0x2C1B3C6D) + 0x9E3779B9 | 0;
@@ -373,7 +477,7 @@ describe("SyncClient", () => {
                 new Map([ ...writes ].map(([ key, { accepted, local } ]) => [ key, join(accepted, local) ]))));
             const edits: string[] = [];
             for (const device of devices) {
-                device.client.start();
+                await device.start();
             }
             for (let step = 0; step < 120; step++) {
                 const device = devices[below(3)];

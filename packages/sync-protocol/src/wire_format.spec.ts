@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { fromHex, toHex } from "./bytes.js";
 import { WireFormatError } from "./cbor.js";
 import type { Change, ChangeMetadata, Segment } from "./change.js";
+import type { DeviceEntry, DeviceRecord } from "./device_list.js";
 import { type EntityHandle, getEntityHandle } from "./register_key.js";
 import { createTestKey, testHasher } from "./test_encryption.js";
-import { decodeMessage, encodeMessage, encodeSignedPart, hashSegment, type Message, NewerFormatError } from "./wire_format.js";
+import { decodeMessage, encodeDeviceRecord, encodeMessage, encodeSignedPart, hashSegment, type Message, NewerFormatError } from "./wire_format.js";
 
 const title = createTestKey("title");
 const content = createTestKey("content");
@@ -41,6 +42,10 @@ const edit = createChange(metadata, {
     addedKeys: [ { deviceId: "P", clientChangeId: "p1", changeKey: 2, keys: new Map([ [ "s2", { generation: 3, ephemeralKey: filled(32, 12), key: filled(48, 10) } ] ]) } ]
 });
 
+const createEntry = (record: DeviceRecord): DeviceEntry => ({ signedPart: encodeDeviceRecord(record), record, signature: filled(64, 13) });
+const added = createEntry({ type: "added", deviceId: "D", author: "A", time: 5, signingKey: filled(32, 14), encryptionKey: filled(32, 15) });
+const revoked = createEntry({ type: "revoked", deviceId: "D", author: "A", time: 6 });
+
 const messages: Message[] = [
     { type: "push", changes: [ edit, createChange(erasure) ] },
     { type: "read", cursor: { log: "L1", seq: 341 } },
@@ -48,7 +53,11 @@ const messages: Message[] = [
     { type: "answer", clientChangeId: "c1", answer: { type: "conflict", conflicts: [ { registerKey: title, head: 300, lastRead: 0 } ], checkedUpTo: 400 } },
     { type: "answer", clientChangeId: "c1", answer: { type: "refused", reason: "counter" } },
     { type: "stream", part: { from: 341, to: 343, end: 360, entries: [ { seq: 342, clientChangeId: "c1" }, { seq: 343, change: edit } ] } },
-    { type: "stream", part: { from: 341, to: 350, end: 350, entries: [] } }
+    { type: "stream", part: { from: 341, to: 350, end: 350, entries: [] } },
+    { type: "challenge", challenge: filled(32, 16) },
+    { type: "signIn", deviceId: "D", signature: filled(64, 17), entries: [ added ] },
+    { type: "signIn", deviceId: "D", signature: filled(64, 17), entries: [] },
+    { type: "devices", entries: [ added, revoked ] }
 ];
 
 /** Replaces the signed part of a change with other bytes. */
@@ -70,6 +79,11 @@ describe("messages", () => {
             "8203a20162633102" + "8203a10102"
         ]);
         expect(toHex(encodeMessage(messages[6]))).toBe("8204a101a3011901550219015e0419015e");
+        expect(toHex(encodeMessage(messages[7]))).toBe(`8205a1015820${"10".repeat(32)}`);
+        expect(toHex(encodeMessage(messages[9]))).toBe(`8206a2016144025840${"11".repeat(64)}`);
+        expect(toHex(added.signedPart)).toBe(`a20001018201a50161440261410305045820${"0e".repeat(32)}055820${"0f".repeat(32)}`);
+        expect(toHex(revoked.signedPart)).toBe("a20001018202a3016144026141" + "0306");
+        expect(toHex(encodeMessage({ type: "devices", entries: [ revoked ] }))).toBe(`8207a10181a2014f${toHex(revoked.signedPart)}025840${"0d".repeat(64)}`);
         expect(toHex(hashSegment(testHasher, titleSegment))).toBe("d3ff4c832a88ff8a90a887c9dd0c7e8b57a467c23476083ee28ad583232fb42a");
         expect(toHex(encodeSignedPart(metadata))).toBe([
             "ad", "0001", "016144", "02626331", "031839", "04624c31", "05190155",
@@ -114,6 +128,11 @@ describe("messages", () => {
             }
         }
     });
+});
+
+it("refuses an entry of the list of devices with a newer format", () => {
+    const entry = { ...revoked, signedPart: fromHex("a2000201f5") };
+    expect(() => decodeMessage(encodeMessage({ type: "devices", entries: [ entry ] }))).toThrow(NewerFormatError);
 });
 
 describe("the signed part", () => {

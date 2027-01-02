@@ -1,5 +1,6 @@
 import { WireFormatError } from "./cbor.js";
 import type { Change } from "./change.js";
+import { type DeviceEntry, type DeviceList, type DeviceRevocation, getEntryId } from "./device_list.js";
 import type { StreamPart } from "./relay.js";
 import type { IncomingChange, OutgoingChange, Replica } from "./replica.js";
 import { decodeChange, decodeMessage, encodeChange, encodeMessage, type Message } from "./wire_format.js";
@@ -11,7 +12,6 @@ export interface ClientSocket {
 }
 
 export interface ClientSocketHandlers {
-    onOpen(): void;
     onMessage(data: Uint8Array): void;
     /** Called once at the end, also if the connection never opened. */
     onClose(reason: string): void;
@@ -25,10 +25,16 @@ export type SyncStatus =
     | { type: "disconnected", reason: string }
     /** An error that a new connection wouldn't solve. The client doesn't connect again. */
     | { type: "failed", error: unknown }
+    /** The user revoked the device on another one. Its notes stay, but it can't connect any more. */
+    | { type: "revoked", revocation: DeviceRevocation }
     | { type: "stopped" };
 
 export interface SyncClientOptions {
     connect(handlers: ClientSocketHandlers): ClientSocket;
+    /** The copy of the device, which holds its own entry. */
+    devices: DeviceList;
+    /** Signs the challenge of the relay, by `signChallenge()`. */
+    signIn(challenge: Uint8Array): Promise<Uint8Array>;
     /** Encrypts and signs a change. */
     seal(change: OutgoingChange): Promise<Change>;
     /** Verifies and decrypts a change of another device. */
@@ -43,6 +49,8 @@ export interface SyncClientOptions {
 interface Connection {
     socket: ClientSocket;
     isUpToDate: boolean;
+    /** The entries of the list of devices that the relay has, by their IDs, or `null` until it has sent them. */
+    relayEntries: Set<string> | null;
 }
 
 /** The number of changes in one push. */
@@ -75,11 +83,14 @@ export class SyncClient {
         }
     }
 
-    /** Sends the changes that wait. Without a connection, they are sent once there is one. */
+    /** Sends the changes that wait, and new entries of the list of devices. Without a connection, they are sent once there is one. */
     push() {
         const { connection } = this;
         if (connection) {
-            this.enqueue(connection, () => this.sendOutgoing(connection));
+            this.enqueue(connection, async () => {
+                this.sendEntries(connection);
+                await this.sendOutgoing(connection);
+            });
         }
     }
 
@@ -98,8 +109,8 @@ export class SyncClient {
         // The handlers only use `connection` once it exists, as the host calls them later.
         const connection: Connection = {
             isUpToDate: false,
+            relayEntries: null,
             socket: this.options.connect({
-                onOpen: () => this.enqueue(connection, async () => this.requestStream(connection)),
                 onMessage: (data) => this.enqueue(connection, () => this.receive(connection, decodeMessage(data))),
                 onClose: (reason) => this.reconnectLater(connection, reason)
             })
@@ -148,7 +159,11 @@ export class SyncClient {
     }
 
     private async receive(connection: Connection, message: Message) {
-        if (message.type === "stream") {
+        if (message.type === "challenge") {
+            await this.signIn(connection, message.challenge);
+        } else if (message.type === "devices") {
+            await this.receiveEntries(connection, message.entries);
+        } else if (message.type === "stream") {
             await this.receiveStream(connection, message.part);
         } else if (message.type === "answer") {
             this.replica.receiveAnswer(message.clientChangeId, message.answer);
@@ -158,6 +173,44 @@ export class SyncClient {
 
         // An answer or the stream can have resolved a conflict, which leaves a new change to send.
         await this.sendOutgoing(connection);
+    }
+
+    private async signIn(connection: Connection, challenge: Uint8Array) {
+        const deviceId = this.replica.getDeviceId();
+        const signature = await this.options.signIn(challenge);
+        const entries = this.options.devices.getEntries().filter(({ record }) => record.type === "added" && record.deviceId === deviceId);
+        this.send(connection, { type: "signIn", deviceId, signature, entries });
+        // The relay handles this only if it accepts the signature.
+        this.requestStream(connection);
+    }
+
+    private async receiveEntries(connection: Connection, entries: DeviceEntry[]) {
+        const { devices } = this.options;
+        await devices.add(entries);
+        connection.relayEntries = new Set([ ...connection.relayEntries ?? [], ...entries.map(getEntryId) ]);
+
+        // The relay closes the connection of a revoked device, which must not connect again.
+        const revocation = devices.getRevocation(this.replica.getDeviceId());
+        if (revocation && this.isRunning) {
+            this.end({ type: "revoked", revocation });
+            return;
+        }
+
+        this.sendEntries(connection);
+    }
+
+    /** Sends the entries that the relay lacks: new ones, and those that it lost when it was restored. */
+    private sendEntries(connection: Connection) {
+        const { relayEntries } = connection;
+        if (!relayEntries) {
+            return;
+        }
+
+        const entries = this.options.devices.getEntries().filter((entry) => !relayEntries.has(getEntryId(entry)));
+        if (entries.length > 0) {
+            this.send(connection, { type: "devices", entries });
+            connection.relayEntries = new Set([ ...relayEntries, ...entries.map(getEntryId) ]);
+        }
     }
 
     private async receiveStream(connection: Connection, part: StreamPart) {

@@ -2,6 +2,7 @@ import { fromHex, toHex } from "./bytes.js";
 import { WireFormatError } from "./cbor.js";
 import type { AddedKey, BaseEntry, Change, ChangeMetadata, EncryptedKey, LogPosition, ScopeChecks, Segment } from "./change.js";
 import { array, bytes, type Codec, convert, decode, either, encode, type Field, integer, map, names, positional, struct, text, variants } from "./codec.js";
+import type { DeviceEntry, DeviceRecord } from "./device_list.js";
 import type { EntityHandle, Hasher, RegisterKey } from "./register_key.js";
 import type { OwnEntry, PushAnswer, RegisterConflict, StreamEntry, StreamPart } from "./relay.js";
 
@@ -10,6 +11,8 @@ import type { OwnEntry, PushAnswer, RegisterConflict, StreamEntry, StreamPart } 
  * for a field that it can ignore.
  */
 export const CHANGE_FORMAT = 1;
+/** The same for an entry of the list of devices. */
+export const DEVICE_RECORD_FORMAT = 1;
 
 /** A message between a device and its relay. */
 export type Message =
@@ -20,15 +23,22 @@ export type Message =
     /** From the relay: the answer to one change of a push. */
     | { type: "answer", clientChangeId: string, answer: PushAnswer }
     /** From the relay. */
-    | { type: "stream", part: StreamPart };
+    | { type: "stream", part: StreamPart }
+    /** From the relay, as its first message. */
+    | { type: "challenge", challenge: Uint8Array }
+    /** From the device: its signature of the challenge, and its own entries, which the relay can lack. */
+    | { type: "signIn", deviceId: string, signature: Uint8Array, entries: DeviceEntry[] }
+    /** From both: entries of the list of devices that the other side can lack. */
+    | { type: "devices", entries: DeviceEntry[] };
 
-/** A device with a newer version of Trilium made the change, so this one must be updated first. */
+/** A device with a newer version of Trilium made the change or the entry, so this one must be updated first. */
 export class NewerFormatError extends Error {}
 
 const HASH_BYTES = 32;
 const SIGNATURE_BYTES = 64;
 const NONCE_BYTES = 12;
 const PUBLIC_KEY_BYTES = 32;
+export const CHALLENGE_BYTES = 32;
 /** A key of 32 bytes, and the tag of AES-GCM. */
 const ENCRYPTED_KEY_BYTES = 48;
 const REGISTER_KEY_BYTES = 40;
@@ -60,19 +70,19 @@ const baseEntry = either(integer, text, (entry): entry is number => typeof entry
 export const logPosition = positional<LogPosition>({ log: text, seq: integer });
 const scopeChecks = positional<ScopeChecks>({ log: hash, state: hash });
 
-const format = convert(integer, (value: number) => value, (value) => {
-    // This is the first field, so it is checked before the others, which can have another meaning.
-    if (value > CHANGE_FORMAT) {
-        throw new NewerFormatError(`The change has the format ${value}, but this version knows only ${CHANGE_FORMAT}`);
+/** This is always the first field, so it is checked before the others, which can have another meaning. */
+const formatField = (known: number, subject: string) => field(0, convert(integer, (value: number) => value, (value) => {
+    if (value > known) {
+        throw new NewerFormatError(`${subject} has the format ${value}, but this version knows only ${known}`);
     }
 
     return value;
-});
+}));
 
 const wireWrite = positional<WireWrite>({ base: baseEntry, segmentHash: bytes() });
 
 const wireMetadata = struct<WireMetadata>({
-    format: field(0, format),
+    format: formatField(CHANGE_FORMAT, "The change"),
     deviceId: field(1, text),
     clientChangeId: field(2, text),
     counter: field(3, integer),
@@ -146,6 +156,35 @@ const answer = variants<PushAnswer>({
     refused: { id: 3, codec: struct({ reason: field(1, names({ log: 1, counter: 2, invalid: 3 })) }) }
 });
 
+const publicKey = bytes(PUBLIC_KEY_BYTES);
+
+const deviceRecord = convert(
+    struct<{ format: number, record: DeviceRecord }>({
+        format: formatField(DEVICE_RECORD_FORMAT, "An entry of the list of devices"),
+        record: field(1, variants<DeviceRecord>({
+            added: {
+                id: 1,
+                codec: struct({
+                    deviceId: field(1, text),
+                    author: field(2, text),
+                    time: field(3, integer),
+                    signingKey: field(4, publicKey),
+                    encryptionKey: field(5, publicKey)
+                })
+            },
+            revoked: { id: 2, codec: struct({ deviceId: field(1, text), author: field(2, text), time: field(3, integer) }) }
+        }))
+    }),
+    (record: DeviceRecord) => ({ format: DEVICE_RECORD_FORMAT, record }),
+    ({ record }) => record
+);
+
+const deviceEntry = convert(
+    struct<Omit<DeviceEntry, "record">>({ signedPart: field(1, bytes()), signature: field(2, bytes(SIGNATURE_BYTES)) }),
+    (value: DeviceEntry) => value,
+    (value) => ({ ...value, record: decode(deviceRecord, value.signedPart) })
+);
+
 const message = variants<Message>({
     push: { id: 1, codec: struct({ changes: field(1, array(change)) }) },
     read: { id: 2, codec: struct({ cursor: field(1, logPosition) }) },
@@ -160,7 +199,13 @@ const message = variants<Message>({
                 end: field(4, integer)
             }))
         })
-    }
+    },
+    challenge: { id: 5, codec: struct({ challenge: field(1, bytes(CHALLENGE_BYTES)) }) },
+    signIn: {
+        id: 6,
+        codec: struct({ deviceId: field(1, text), signature: field(2, bytes(SIGNATURE_BYTES)), entries: listField(3, deviceEntry) })
+    },
+    devices: { id: 7, codec: struct({ entries: field(1, array(deviceEntry)) }) }
 });
 
 export function encodeMessage(value: Message): Uint8Array {
@@ -187,6 +232,11 @@ export function decodeChange(data: Uint8Array): Change {
  */
 export function encodeSignedPart(value: ChangeMetadata): Uint8Array {
     return encode(metadata, value);
+}
+
+/** Returns the bytes that the owner key signs. They are kept as they are, like those of a change. */
+export function encodeDeviceRecord(record: DeviceRecord): Uint8Array {
+    return encode(deviceRecord, record);
 }
 
 /** The hash that the signed part holds for a segment, and that outlives it after a compaction. */
