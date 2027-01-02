@@ -5,7 +5,10 @@ import type { RegisterKey } from "./register_key.js";
 export interface RegisterState {
     /** The last accepted write, or `null` if the register was only read. */
     head: { seq: SequenceNumber, deviceId: string, clientChangeId: string } | null;
-    /** The last accepted change that depends on the register without writing it. */
+    /**
+     * The last accepted change that depends on the register. This includes its writes, as a change
+     * that restores a note can also write its content, which a later deletion has to know.
+     */
     lastRead: { seq: SequenceNumber, deviceId: string } | null;
     /** The last read by any device other than the one of `lastRead`, or 0. */
     lastReadOther: SequenceNumber;
@@ -23,6 +26,26 @@ export interface RelayStore {
     setRegister(key: RegisterKey, state: RegisterState): void;
     /** Adds an accepted change to the end of the log, and keeps its counter and its `clientChangeId`. */
     append(seq: SequenceNumber, change: Change): void;
+    /** The accepted changes after a sequence number, in their order. */
+    getChanges(after: SequenceNumber): { seq: SequenceNumber, change: Change }[];
+}
+
+/** A part of the stream of accepted changes, which holds everything after `from` up to `to`. */
+export interface StreamPart<Entry = StreamEntry> {
+    from: SequenceNumber;
+    to: SequenceNumber;
+    entries: (OwnEntry | Entry)[];
+}
+
+/** A change of the device that receives the stream, which has the values already. */
+export interface OwnEntry {
+    seq: SequenceNumber;
+    clientChangeId: string;
+}
+
+export interface StreamEntry {
+    seq: SequenceNumber;
+    change: Change;
 }
 
 export interface RegisterConflict {
@@ -36,8 +59,11 @@ export interface RegisterConflict {
 export type PushResult =
     /** `isNew` is false for a change that was sent again, which the other devices already receive. */
     | { type: "accepted", seq: SequenceNumber, isNew: boolean }
-    /** Another device changed something that the change depends on, or depends on something it changes. */
-    | { type: "conflict", conflicts: RegisterConflict[] }
+    /**
+     * Another device changed something that the change depends on, or depends on something it changes.
+     * `checkedUpTo` is the end of the log at this moment. The answer knows nothing of later changes.
+     */
+    | { type: "conflict", conflicts: RegisterConflict[], checkedUpTo: SequenceNumber }
     | { type: "refused", reason: RefusalReason };
 
 /**
@@ -67,13 +93,24 @@ export function pushChange(store: RelayStore, change: Change): PushResult {
 
     const conflicts = findConflicts(store, metadata);
     if (conflicts.length > 0) {
-        return { type: "conflict", conflicts };
+        return { type: "conflict", conflicts, checkedUpTo: store.getLog().end };
     }
 
     const seq = store.getLog().end + 1;
     store.append(seq, change);
     updateRegisters(store, metadata, seq);
     return { type: "accepted", seq, isNew: true };
+}
+
+/** Returns what a device has to apply after its cursor. */
+export function readStream(store: RelayStore, deviceId: string, after: SequenceNumber): StreamPart {
+    return {
+        from: after,
+        to: store.getLog().end,
+        entries: store.getChanges(after).map(({ seq, change }) => change.metadata.deviceId === deviceId
+            ? { seq, clientChangeId: change.metadata.clientChangeId }
+            : { seq, change })
+    };
 }
 
 function findRefusal(store: RelayStore, { log, counter, seen, base, writes, deviceId }: ChangeMetadata): RefusalReason | null {
@@ -128,8 +165,10 @@ function updateRegisters(store: RelayStore, { base, writes, deviceId, clientChan
     const written = new Set(writes);
     for (const key of base.keys()) {
         const state = store.getRegister(key) ?? { head: null, lastRead: null, lastReadOther: 0 };
-        store.setRegister(key, written.has(key)
-            ? { ...state, head: { seq, deviceId, clientChangeId } }
-            : { ...state, lastRead: { seq, deviceId }, lastReadOther: getLastReadByOthers(state, deviceId) });
+        store.setRegister(key, {
+            head: written.has(key) ? { seq, deviceId, clientChangeId } : state.head,
+            lastRead: { seq, deviceId },
+            lastReadOther: getLastReadByOthers(state, deviceId)
+        });
     }
 }

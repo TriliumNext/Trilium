@@ -58,7 +58,8 @@ describe("pushChange", () => {
         push("A", "a1", { writes: { title: 1 }, seen: 1 });
         expect(push("B", "b1", { writes: { title: 1, content: 1 }, seen: 1 })).toEqual({
             type: "conflict",
-            conflicts: [ { registerKey: title, head: 2, lastRead: 0 } ]
+            conflicts: [ { registerKey: title, head: 2, lastRead: 2 } ],
+            checkedUpTo: 2
         });
         expect(store.getLog().end).toBe(2);
         expect(store.getRegister(content)?.head?.seq).toBe(1);
@@ -82,9 +83,18 @@ describe("pushChange", () => {
         it("rejects the deletion if the edit came first", () => {
             expect(push("B", "edit", { writes: { title: 1 }, reads: { existence: 1 }, seen: 1 })).toEqual(accepted(2));
             expect(push("A", "delete", { writes: { existence: 1 }, seen: 1 })).toEqual({
-                type: "conflict", conflicts: [ { registerKey: existence, head: 1, lastRead: 2 } ]
+                type: "conflict", conflicts: [ { registerKey: existence, head: 1, lastRead: 2 } ], checkedUpTo: 2
             });
             expect(push("A", "delete anyway", { writes: { existence: 1 }, seen: 2 })).toEqual(accepted(3));
+        });
+
+        it("rejects a deletion that knows a restored note, but not the content restored with it", () => {
+            push("A", "delete", { writes: { existence: 1 }, seen: 1 });
+            expect(push("B", "restore", { writes: { existence: 2, content: 1 }, seen: 2 })).toEqual(accepted(3));
+            expect(push("A", "delete again", { writes: { existence: 3 }, seen: 2 })).toEqual({
+                type: "conflict", conflicts: [ { registerKey: existence, head: 3, lastRead: 3 } ], checkedUpTo: 3
+            });
+            expect(push("A", "delete anyway", { writes: { existence: 3 }, seen: 3 })).toEqual(accepted(4));
         });
 
         it("accepts a deletion after edits of the device itself", () => {

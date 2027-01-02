@@ -31,6 +31,10 @@ export class MemoryRelayStore implements RelayStore {
         this.registers.set(key, state);
     }
 
+    getChanges(after: SequenceNumber) {
+        return this.changes.slice(after);
+    }
+
     append(seq: SequenceNumber, change: Change) {
         this.changes.push({ seq, change });
         this.counters.set(change.metadata.deviceId, change.metadata.counter);

@@ -1,0 +1,319 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { MemoryRelayStore } from "./memory_relay_store.js";
+import { MemoryReplicaStore } from "./memory_replica_store.js";
+import type { RegisterKey } from "./register_key.js";
+import { type PushResult, pushChange, readStream } from "./relay.js";
+import { type Conflict, type ConflictResolver, type OutgoingChange, Replica } from "./replica.js";
+import { open, seal } from "./test_encryption.js";
+
+const LOG = "L1";
+const title = "title" as RegisterKey;
+const content = "content" as RegisterKey;
+const existence = "existence" as RegisterKey;
+
+let relay: MemoryRelayStore;
+
+/** A device whose messages arrive only when the test says so. */
+class Device {
+    readonly store = new MemoryReplicaStore(LOG);
+    readonly conflicts: Conflict[] = [];
+    /** Pushes everything that the change wrote. */
+    resolve: ConflictResolver = ({ writes }) => new Map([ ...writes ].map(([ key, { local } ]) => [ key, local ]));
+    readonly replica: Replica;
+    private lastId = 0;
+
+    constructor(readonly id: string) {
+        this.replica = new Replica(this.store, {
+            deviceId: id,
+            createId: () => `${id}${++this.lastId}`,
+            resolve: (conflict) => {
+                this.conflicts.push(conflict);
+                return this.resolve(conflict);
+            }
+        });
+    }
+
+    write(values: Partial<Record<"title" | "content" | "existence", string>>, reads: RegisterKey[] = []) {
+        this.replica.write(new Map(Object.entries(values) as [ RegisterKey, string ][]), reads);
+    }
+
+    /** Sends the waiting changes in the given order, and returns the answers without delivering them. */
+    send(order = (outgoing: OutgoingChange[]) => outgoing) {
+        return order(this.replica.takeOutgoing()).map((outgoing) => ({
+            id: outgoing.metadata.clientChangeId, answer: pushChange(relay, seal(outgoing))
+        }));
+    }
+
+    receiveAnswers(answers: { id: string, answer: PushResult }[]) {
+        for (const { id, answer } of answers) {
+            this.replica.receiveAnswer(id, answer);
+        }
+    }
+
+    receiveStream(after = this.store.getCursor().seq) {
+        return this.replica.receiveStream(open(readStream(relay, this.id, after)));
+    }
+
+    sync() {
+        const answers = this.send();
+        this.receiveAnswers(answers);
+        this.receiveStream();
+        return answers.map(({ answer }) => answer.type);
+    }
+
+    getOutbox() {
+        return this.store.getOutbox().map(({ clientChangeId, status }) => [ clientChangeId, status ]);
+    }
+}
+
+describe("Replica", () => {
+    let a: Device;
+    let b: Device;
+
+    beforeEach(() => {
+        relay = new MemoryRelayStore(LOG);
+        a = new Device("a");
+        b = new Device("b");
+        // Seq 1: both devices know a note.
+        a.write({ existence: "exists", title: "Groceries", content: "Milk" });
+        expect(a.sync()).toEqual([ "accepted" ]);
+        b.receiveStream();
+    });
+
+    it("shows a local change at once, and keeps it in the outbox until the stream confirms it", () => {
+        b.write({ title: "Shopping" }, [ existence ]);
+        expect(b.replica.getValue(title)).toBe("Shopping");
+        expect(b.store.getAccepted(title)?.value).toBe("Groceries");
+
+        const answers = b.send();
+        expect(b.getOutbox()).toEqual([ [ "b1", "sent" ] ]);
+        b.receiveAnswers(answers);
+        expect(b.getOutbox()).toEqual([ [ "b1", "accepted" ] ]);
+        expect(b.store.getCursor().seq).toBe(1);
+
+        b.receiveStream();
+        expect(b.getOutbox()).toEqual([]);
+        expect(b.store.getCursor().seq).toBe(2);
+        expect(b.store.getAccepted(title)).toEqual({ seq: 2, deviceId: "b", clientChangeId: "b1", value: "Shopping" });
+
+        a.receiveStream();
+        expect(a.replica.getValue(title)).toBe("Shopping");
+    });
+
+    it("resolves two different titles", () => {
+        a.write({ title: "Shopping" }, [ existence ]);
+        b.write({ title: "Food" }, [ existence ]);
+        b.resolve = ({ writes }) => new Map([ [ title, `${writes.get(title)?.accepted} (${writes.get(title)?.local})` ] ]);
+        a.sync();
+
+        expect(b.sync()).toEqual([ "conflict" ]);
+        expect(b.conflicts).toEqual([ {
+            writes: new Map([ [ title, { base: "Groceries", accepted: "Shopping", local: "Food" } ] ]),
+            changedByOthers: new Set([ title ]),
+            readByOthers: new Set([ title ])
+        } ]);
+        expect(b.sync()).toEqual([ "accepted" ]);
+        a.receiveStream();
+        expect([ a, b ].map(({ replica }) => replica.getValue(title))).toEqual([ "Shopping (Food)", "Shopping (Food)" ]);
+    });
+
+    it("pushes nothing if the resolution keeps what was accepted", () => {
+        a.write({ title: "Shopping" });
+        b.write({ title: "Food" });
+        b.resolve = ({ writes }) => new Map([ [ title, writes.get(title)?.accepted ?? "" ] ]);
+        a.sync();
+        b.sync();
+        expect(b.getOutbox()).toEqual([]);
+        expect(b.replica.getValue(title)).toBe("Shopping");
+    });
+
+    it("merges a chain of changes once, and leaves the others alone", () => {
+        b.write({ title: "Food" });
+        b.write({ content: "Bread" });
+        b.write({ title: "Food and drinks" });
+        b.write({ existence: "exists, shared" });
+        a.write({ title: "Shopping" });
+        a.sync();
+
+        expect(b.sync()).toEqual([ "conflict", "accepted", "conflict", "accepted" ]);
+        expect(b.conflicts.map(({ writes }) => writes)).toEqual([
+            new Map([ [ title, { base: "Groceries", accepted: "Shopping", local: "Food and drinks" } ] ])
+        ]);
+        expect(b.getOutbox()).toEqual([ [ "b5", "waiting" ] ]);
+    });
+
+    it("tells the resolver what others changed or read, for the whole chain", () => {
+        b.write({ title: "Food" });
+        b.write({ title: "Food and drinks", existence: "deleted" }, [ content ]);
+        a.write({ title: "Shopping", content: "Bread" }, [ existence ]);
+        a.sync();
+        b.sync();
+        expect(b.conflicts).toMatchObject([ {
+            changedByOthers: new Set([ title, content ]),
+            readByOthers: new Set([ title, existence ])
+        } ]);
+    });
+
+    it("doesn't tell the resolver that others changed or read what only the device itself wrote", () => {
+        b.write({ title: "Food" }, [ existence ]);
+        b.write({ title: "Food and drinks" }, [ existence ]);
+        a.write({ existence: "deleted" });
+        a.sync();
+        b.sync();
+        expect(b.conflicts).toMatchObject([ { changedByOthers: new Set([ existence ]), readByOthers: new Set() } ]);
+    });
+
+    it("keeps a write that the resolution drops as a dependency", () => {
+        a.write({ existence: "deleted" });
+        a.sync();
+        b.write({ existence: "restored", content: "Bread" });
+        b.write({ existence: "deleted again" });
+        b.resolve = ({ writes }) => new Map([ [ content, writes.get(content)?.local ?? "" ] ]);
+
+        b.sync();
+        const [ change ] = b.store.getOutbox();
+        expect([ ...change.writes.keys() ]).toEqual([ content ]);
+        expect(change.reads).toEqual(new Map([ [ existence, 2 ] ]));
+    });
+
+    describe("what a change has seen", () => {
+        it("doesn't include a change that a pending write hides", () => {
+            b.write({ title: "Food" }, [ existence ]);
+            a.write({ title: "Shopping" }, [ existence ]);
+            a.sync();
+            b.receiveStream();
+            // The user still sees their own title, so the deletion must not claim to know the other one.
+            expect(b.replica.getValue(title)).toBe("Food");
+            b.write({ existence: "deleted" });
+            expect(b.store.getOutbox().map(({ seen }) => seen)).toEqual([ 1, 1 ]);
+            expect(b.sync()).toEqual([ "conflict", "conflict" ]);
+            expect(b.conflicts[1]).toMatchObject({ changedByOthers: new Set(), readByOthers: new Set([ existence ]) });
+        });
+
+        it("isn't limited by a pending write that hides nothing", () => {
+            b.write({ content: "Bread" }, [ existence ]);
+            a.write({ title: "Shopping" }, [ existence ]);
+            a.sync();
+            b.receiveStream();
+            b.write({ existence: "deleted" });
+            expect(b.store.getOutbox().map(({ seen }) => seen)).toEqual([ 1, 2 ]);
+            expect(b.sync()).toEqual([ "accepted", "accepted" ]);
+        });
+
+        it("isn't limited by a pending write that only depends on what others changed", () => {
+            b.write({ content: "Bread" }, [ existence ]);
+            a.write({ existence: "deleted" });
+            a.sync();
+            b.receiveStream();
+            // The user sees that the note was deleted.
+            b.write({ title: "Food" });
+            expect(b.store.getOutbox().map(({ seen }) => seen)).toEqual([ 1, 2 ]);
+        });
+
+        it("ends where the relay looked, if a resolution is pushed", () => {
+            a.write({ title: "Shopping" }, [ existence ]);
+            a.sync();
+            b.write({ existence: "deleted" });
+            const answers = b.send();
+            a.write({ content: "Bread" }, [ existence ]);
+            a.sync();
+            b.receiveStream();
+            b.receiveAnswers(answers);
+            // The relay knew nothing of the new content when it answered, so neither did the resolution.
+            expect(b.store.getCursor().seq).toBe(3);
+            expect(b.store.getOutbox()).toMatchObject([ { seen: 2, status: "waiting" } ]);
+            expect(b.sync()).toEqual([ "conflict" ]);
+        });
+
+        it("is that of the rejected change, if the resolution writes other registers", () => {
+            a.write({ existence: "deleted" });
+            a.sync();
+            b.write({ title: "Food" }, [ existence ]);
+            b.resolve = () => new Map([ [ title, "Food" ], [ existence, "restored" ] ]);
+            b.sync();
+            expect(b.store.getOutbox()).toMatchObject([ { seen: 1, status: "waiting" } ]);
+        });
+    });
+
+    it("waits for the stream before it resolves a conflict", () => {
+        a.write({ title: "Shopping" });
+        a.sync();
+        b.write({ title: "Food" });
+        b.receiveAnswers(b.send());
+        expect(b.getOutbox()).toEqual([ [ "b1", "rejected" ] ]);
+        expect(b.conflicts).toEqual([]);
+        b.receiveStream();
+        expect(b.conflicts).toHaveLength(1);
+    });
+
+    it("sends a change with the same ID again if it only overtook the one before it", () => {
+        b.write({ title: "Food" });
+        b.write({ title: "Food and drinks" });
+        const answers = b.send((outgoing) => outgoing.toReversed());
+        expect(answers.map(({ id, answer }) => [ id, answer.type ])).toEqual([ [ "b2", "conflict" ], [ "b1", "accepted" ] ]);
+        b.receiveAnswers(answers);
+        expect(b.getOutbox()).toEqual([ [ "b1", "accepted" ], [ "b2", "rejected" ] ]);
+        b.receiveStream();
+        expect(b.conflicts).toEqual([]);
+        expect(b.getOutbox()).toEqual([ [ "b2", "waiting" ] ]);
+        expect(b.sync()).toEqual([ "accepted" ]);
+        expect(b.replica.getValue(title)).toBe("Food and drinks");
+    });
+
+    it("gives a change that was overtaken a new counter", () => {
+        b.write({ title: "Food" });
+        b.write({ content: "Bread" });
+        const answers = b.send((outgoing) => outgoing.toReversed());
+        expect(answers[1]).toEqual({ id: "b1", answer: { type: "refused", reason: "counter" } });
+        b.receiveAnswers(answers);
+        const [ outgoing ] = b.replica.takeOutgoing();
+        expect(outgoing.metadata).toMatchObject({ clientChangeId: "b1", counter: 3 });
+        expect(pushChange(relay, seal(outgoing)).type).toBe("accepted");
+    });
+
+    it("sends the same change again after a lost connection", () => {
+        b.write({ title: "Food" });
+        const first = b.replica.takeOutgoing();
+        expect(b.replica.takeOutgoing()).toEqual([]);
+        // An edit in between has no influence on the change that was sent.
+        b.write({ title: "Food and drinks" });
+        expect(b.replica.takeOutgoing(true)[0]).toEqual(first[0]);
+    });
+
+    it("ignores an answer that comes too late", () => {
+        b.write({ title: "Food" });
+        const answers = b.send();
+        b.receiveAnswers(answers);
+        b.receiveAnswers([ { id: "b1", answer: { type: "refused", reason: "counter" } } ]);
+        expect(b.getOutbox()).toEqual([ [ "b1", "accepted" ] ]);
+        b.receiveStream();
+        b.receiveAnswers(answers);
+        expect(b.getOutbox()).toEqual([]);
+    });
+
+    it("applies each part of the stream once, and none after a gap", () => {
+        a.write({ title: "Shopping" });
+        a.sync();
+        a.write({ title: "Food" });
+        a.sync();
+        expect(b.receiveStream(2)).toBe(false);
+        expect(b.store.getCursor().seq).toBe(1);
+        expect(b.replica.getValue(title)).toBe("Groceries");
+
+        expect(b.receiveStream(0)).toBe(true);
+        expect(b.store.getCursor().seq).toBe(3);
+        const old = open({ ...readStream(relay, "b", 0), to: 2, entries: readStream(relay, "b", 0).entries.slice(0, 2) });
+        expect(b.replica.receiveStream(old)).toBe(true);
+        expect(b.store.getCursor().seq).toBe(3);
+        expect(b.replica.getValue(title)).toBe("Food");
+    });
+
+    it("stops if the relay refuses a change for good, or names one that the device doesn't have", () => {
+        b.write({ title: "Food" });
+        b.replica.takeOutgoing();
+        expect(() => b.replica.receiveAnswer("b1", { type: "refused", reason: "invalid" })).toThrow("b1: invalid");
+        expect(() => b.replica.receiveStream({ from: 1, to: 2, entries: [ { seq: 2, clientChangeId: "b9" } ] })).toThrow("b9");
+        expect(b.store.getCursor().seq).toBe(1);
+    });
+});

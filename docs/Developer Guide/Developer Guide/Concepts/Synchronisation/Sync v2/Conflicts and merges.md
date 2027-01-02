@@ -3,7 +3,7 @@ A conflict in Sync v2 is found by the relay and resolved by the device whose cha
 
 ## Accepting and rejecting
 
-The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that the `counter` of the change is higher than that of the last accepted change of this device, that the device [can name](#which-registers-a-change-can-name) each register in it, and that:
+The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base, whether it wrote it or not. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that the `counter` of the change is higher than that of the last accepted change of this device, that the device [can name](#which-registers-a-change-can-name) each register in it, and that:
 
 1.  Every entry of `base` is the head of its register, as a sequence number or as the name of an earlier change of the same device. Otherwise, another device wrote a register that the change depends on.
 2.  For every register that the change writes, the last read by another device isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
@@ -12,11 +12,13 @@ The relay also refuses a change whose `seen` is later than the end of the log, a
 
 The reads of the device itself don't count in the second check, as a device knows its own changes. To leave them out, the relay keeps two values for each register: the last read with its device, and the last read by any other device. Without this, editing a note and then deleting it offline would always be rejected.
 
+A write also counts as a read, as one change can restore a note and write its content. A device can know the restored note while an edit of its own hides the new content. If it then deletes the note, its base is right, and only the second check finds that the user never saw this content.
+
 The relay then checks that the change has a key for every scope that holds what it writes. See _Keys for every scope_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 
-If all of this holds, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
+If all of this holds, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads, and with the last sequence number of its log.
 
-After a rejection, the device receives the changes it missed, finds out which [type of conflict](#types-of-conflicts) it has, and [resolves](#resolving-a-conflict) it. If there is something left to push, it pushes it based on the new heads.
+After a rejection, the device receives the changes it missed up to this number, finds out which [type of conflict](#types-of-conflicts) it has, and [resolves](#resolving-a-conflict) it. If there is something left to push, it pushes it based on the new heads.
 
 ### Which registers a change can name
 
@@ -223,6 +225,8 @@ The edit wins because a deletion can be repeated with one click, and because a s
 
 `seen` is recorded when the change enters the outbox, not when it is pushed. A device that was offline receives the missed changes before it pushes, so a `seen` from the time of the push would claim that the user knew about them.
 
+For the same reason, `seen` can be lower than the cursor. If the user has changed a title, and another device changes it too, the user still sees their own title until the conflict is resolved. A deletion made in this time must not claim to know the other title. As long as a waiting change writes a register that another device has written in the meantime, a new change therefore takes the `seen` of this waiting change.
+
 ### Two deletions of the same note
 
 Each deletion gives one `deleteId` to everything that it deletes, and restoring a note brings back what has the same ID. See _Deletions_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. If two deletions overlap, the one that is accepted first keeps its ID, and the second device deletes only what is left:
@@ -391,6 +395,12 @@ When several rejected changes write the same register, the device doesn't merge 
 | Local | The last change of the chain |
 
 The user wrote only the last version to be kept, and a merge for each step could save every version in between as a conflict. If changes between the first and the last depend on one and are needed by the other, they are joined too, so that the order stays valid.
+
+The joined change must not claim to know more than the relay checked:
+
+*   **Its `seen` is where the relay looked**, the lowest end of the log among the rejections of the chain. The cursor can already be later, but the device doesn't know which registers were read since then. If a change of the chain wasn't rejected, or the result writes registers that the chain didn't write, its own `seen` counts instead. The relay then finds these reads, and the device resolves them in a second exchange.
+*   **It reads every register that the chain read or wrote**, and that it doesn't write itself. For example, the user restores a note, edits it and deletes it again, while another device deletes it. If the result kept the edit without naming `existence`, the relay would accept an edit of a deleted note.
+*   **Edits don't outlive their deletion.** If the note stays deleted because both devices deleted it, the edits that the chain made before go into a revision.
 
 The `tree` register has no value to merge, so moves aren't joined because of it. If another device moved a note in the meantime, all waiting moves are rejected at once. The device checks each of them for a cycle against the new tree, and pushes them again in order. This costs one more exchange, not one for each move.
 

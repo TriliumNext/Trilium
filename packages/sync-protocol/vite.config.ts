@@ -18,7 +18,7 @@ export default defineConfig(() => ({
             reportsDirectory: "./test-output/vitest/coverage",
             provider: "v8" as const,
             include: [ "src/**/*.ts" ],
-            exclude: [ "**/*.spec.ts" ],
+            exclude: [ "**/*.spec.ts", "src/test_*.ts" ],
             thresholds: {
                 lines: 100,
                 functions: 100,

@@ -51,15 +51,22 @@ A push that was sent over the old connection can still arrive during these steps
 
 *   **The relay recognizes a change that it accepted**, by its `deviceId` and `clientChangeId`. It answers with the sequence number of the first time, and does nothing else. It checks this before the base, as the change itself has moved the heads, and would otherwise look like a conflict.
 *   **A copy that the relay no longer recognizes is rejected.** Its `counter` isn't higher than that of the last accepted change of the device. The device already has its answer, and ignores a second one.
-*   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old.
-
-With the HTTP fallback, two pushes can also arrive in the wrong order. The relay then refuses the one with the lower `counter`. This isn't a conflict: the device gives the change a new `counter`, signs it again, and sends it with the same `clientChangeId`.
+*   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old. A change that was rejected only because it [overtook another one](#changes-that-overtake-each-other) isn't replaced.
 
 A change that was rejected isn't remembered by the relay. If the rejection was lost, the relay checks the change again, with the same result.
 
 The exception is a change that was refused because the user doesn't have the right to make it, as this right can come back. The relay remembers its `clientChangeId`, and refuses each copy, until it accepts a change of the device with a higher `counter`. From then on, the `counter` prevents it. See _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 
 The relay remembers the `clientChangeId` of an accepted change until the cursor of its device has passed the change. From then on, the device knows that it was accepted, and never sends it again.
+
+### Changes that overtake each other
+
+With the HTTP fallback, two pushes can arrive in the wrong order. What happens depends on whether the second one builds on the first:
+
+*   **It doesn't.** The relay accepts the second, and refuses the first because of its lower `counter`. The device gives the first a new `counter`, signs it again, and sends it with the same `clientChangeId`.
+*   **It does.** The relay rejects the second, as its base names a change that the relay doesn't have yet. The device sees that no other device wrote or read anything in between, and sends the second again after the first was accepted, with the same `clientChangeId`.
+
+Neither is a conflict, so nothing is merged and the user isn't told. The second change must not be replaced by a new one: a copy of it that is still on its way could still be accepted after the first. The stream would then name a change that the device no longer has, and the new change would conflict with the device's own edit.
 
 ### When a device is up to date
 
