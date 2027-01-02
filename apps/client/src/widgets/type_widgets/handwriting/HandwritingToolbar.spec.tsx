@@ -86,9 +86,8 @@ describe("HandwritingToolbar", () => {
 
     it("marks the tool in use and picks another", async () => {
         await show();
-        const buttons = TOOLS.map(({ tool }) => {
-            const found = host.querySelector<HTMLElement>(
-                `button[aria-label="handwriting.${tool}"]`);
+        const buttons = TOOLS.map(({ tool, title }) => {
+            const found = host.querySelector<HTMLElement>(`button[aria-label="${title()}"]`);
             if (!found) throw new Error(`expected ${tool}`);
             return found;
         });

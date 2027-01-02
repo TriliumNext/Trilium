@@ -4685,6 +4685,7 @@
     "page_counter": "{{current}} / {{total}}",
     "pan": "Hand (panning tool)",
     "select": "Select",
+    "insert_space": "Insert space",
     "insert": "Insert",
     "insert_image": "Image...",
     "duplicate_selection": "Duplicate",
