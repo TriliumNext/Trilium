@@ -488,7 +488,7 @@
     "custom_resource_provider": "通过 HTTP 在 <code>/custom/</code> 后接此值来提供此笔记的内容，该值作为正则表达式与请求路径进行匹配。不运行脚本——笔记按原样发送，字体或图片等文件即以此方式获得稳定 URL。",
     "widget": "将此笔记标记为自定义小组件，该小组件将被添加到 Trilium 组件树中。",
     "workspace": "将此笔记标记为工作区，从而支持便捷聚焦。",
-    "workspace_icon_class": "定义框图标 CSS 类，当聚焦至该笔记时，此类将用于标签页。",
+    "workspace_icon_class": "工作区中标签 iconClass 的旧名称。仅当笔记没有 iconClass 时，它才会为笔记提供图标。请改用 iconClass。",
     "workspace_tab_background_color": "聚焦至该笔记时，用于笔记标签页的 CSS 颜色。",
     "workspace_calendar_root": "定义每个工作区的日历根。",
     "workspace_template": "此笔记将出现在新建笔记时的可用模板列表中，但仅当聚焦到包含此模板的工作区时。",
@@ -747,7 +747,10 @@
     "due": "在任务到期时提醒你。留空时，它使用任务的 <code>#dueDate</code> 和 <code>#dueTime</code>，在任务列表上设为可继承时，则对每个任务生效。 <code>off</code> 会关闭任务继承来的通知。其他值则是它自己的一条截止日期，例如 <code>2026-12-28 09:00 | 付账单</code>。",
     "due_notify_before_start": "截止日期的通知何时发出：写 <code>on</code> 表示就在截止日期当天，写一段提前量（例如 <code>1d</code> 或 <code>1h30m</code>），或写 <code>off</code> 表示不通知。该名称的每个标签都会增加一条通知。",
     "due_description": "通知的文本。没有它时，通知会显示截止日期。",
-    "task_series": "记录重复任务的第一个日期，使它的截止日期移到下一个日期时仍是同一条提醒。由 Trilium 保存。"
+    "task_series": "记录重复任务的第一个日期，使它的截止日期移到下一个日期时仍是同一条提醒。由 Trilium 保存。",
+    "annotated_attachment": "这篇手写笔记所批注的 PDF 附件的 ID。由 Trilium 设置。",
+    "translation_language_title": "要翻译某个标签，请再添加一个同名并带语言的标签。",
+    "translation_language_default": "默认"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -2697,7 +2700,9 @@
     "note_completion_link_targets_enabled": "建议可链接到的标题和锚点",
     "note_completion_link_targets_description": "选择一篇笔记后，还会建议目标笔记中的标题或锚点作为链接目标。",
     "scroll_rail_highlights_enabled": "在滚动条上显示高亮文本",
-    "scroll_rail_highlights_description": "在滚动条上显示彩色标记，让你看出笔记中哪些位置有高亮文本。"
+    "scroll_rail_highlights_description": "在滚动条上显示彩色标记，让你看出笔记中哪些位置有高亮文本。",
+    "word_count_enabled": "字数统计",
+    "word_count_description": "在状态栏中显示文字数量，适用于文本笔记、Markdown 笔记和纯文本笔记。点击它可在词数与字符数之间切换。"
   },
   "table_view": {
     "new-row": "新增行",
@@ -3355,7 +3360,11 @@
     "syntax_help": "Mermaid 语法帮助",
     "sample_event_modeling": "事件建模",
     "sample_use_case": "用例",
-    "sample_agentflow": "Agentflow"
+    "sample_agentflow": "Agentflow",
+    "sample_c4_beta": "C4 Beta",
+    "sample_zenuml": "ZenUML",
+    "sample_json": "JSON",
+    "sample_yaml": "YAML"
   },
   "llm_chat": {
     "placeholder": "输入消息…",
@@ -4844,7 +4853,8 @@
     "sort_by_date_created": "创建日期",
     "no_items": "未找到活动内容。",
     "no_items_hint": "你创建的脚本、主题、模板和代码片段将在此处列出。",
-    "category_notification_channels": "通知渠道"
+    "category_notification_channels": "通知渠道",
+    "category_canvas_libraries": "Excalidraw 素材库"
   },
   "attribute_list_panel": {
     "no_attributes": "无属性",
@@ -4880,7 +4890,8 @@
     "delete_selection_confirm": "删除所选的 {{count}} 个属性？",
     "clear_clipboard": "清空剪贴板",
     "to_copy_other": "要复制的 {{count}} 个属性",
-    "select_all": "全选"
+    "select_all": "全选",
+    "add_translation": "添加译文"
   },
   "attribute_names": {
     "system": "系统",
@@ -5499,7 +5510,8 @@
       "downloads_one": "{{formatted}} download",
       "downloads_other": "{{formatted}} 次下载",
       "created": "创建于 {{date}}",
-      "updated": "更新于 {{date}}"
+      "updated": "更新于 {{date}}",
+      "manage": "在扩展管理中管理素材库"
     },
     "insert_image": "图片…",
     "insert_note": "笔记…",
@@ -6598,5 +6610,17 @@
     "create": "创建快捷方式",
     "created": "已在桌面上创建快捷方式。",
     "failed": "无法创建快捷方式。请确保 Trilium 有权限写入桌面。"
+  },
+  "word_count": {
+    "words_one": "{{number}} word",
+    "words_other": "{{number}} 词",
+    "characters_one": "{{number}} character",
+    "characters_other": "{{number}} 字符",
+    "selected_words_one": "Selected: {{number}} word",
+    "selected_words_other": "已选：{{number}} 词",
+    "selected_characters_one": "Selected: {{number}} character",
+    "selected_characters_other": "已选：{{number}} 字符",
+    "show_words": "显示词数",
+    "show_characters": "显示字符数"
   }
 }
