@@ -93,6 +93,7 @@ Only the newest version therefore maintains these notes. The synced option `buil
 *   **A device that was offline can be wrong about the newest version.** As its change writes or reads the option, the relay rejects it if the option was raised in the meantime. The device then drops its change and takes the accepted values.
 *   **Two devices with the same version write the same values**, so nothing is left to push for the second one. Built-in notes, their branches and their attributes have fixed IDs.
 *   **An older device doesn't repair a damaged built-in note.** The repair waits until a device with the newest version runs. In the same way, built-in notes get their titles in a new display language from such a device.
+*   **With several users, only the server and the devices of admins maintain these notes**, as members can't write the common scope. The server also maintains the launch bar of each user. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
 
 ### Migrations
 
