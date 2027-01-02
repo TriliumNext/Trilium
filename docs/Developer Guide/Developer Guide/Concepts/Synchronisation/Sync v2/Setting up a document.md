@@ -82,20 +82,26 @@ The first device then creates the document on the relay and uploads its state, a
 
 ### The conversion record
 
-With its first upload, the first device stores a record that tells the other devices which of their data is old:
+As the last change of its first upload, the first device stores a record that tells the other devices which of their data is old:
 
 *   The `documentId` of the v1 document. A device with another one can't pair in this way.
 *   The instance ID of the sync server.
-*   For each entity, the ID of its last change on the server.
+*   For each entity, the ID of its last change on the server. This includes the entities that were erased in v1.
 
 The record is encrypted like any other value, and is small: one number for each entity. With it, the other devices don't need the v1 server, which can be switched off after the conversion.
+
+The position of the record in the log separates the two versions: every write up to it comes from v1, and every later one was made in v2. Edits that the user makes on the first device during the upload therefore wait in the outbox until the record is accepted.
 
 ### Comparing the data
 
 A device that pairs already holds the data. It makes a backup, downloads the snapshot and the record, and answers two questions for each entity:
 
 *   **Did this device change it?** v1 knows the changes that wait for a push: those after `lastSyncedPush` that don't come from the server, as in `pushChanges()`.
-*   **Did somebody else change it?** They did if its change ID in the record is higher than the `lastSyncedPull` of this device.
+*   **Did somebody else change it?** They did in one of these cases:
+    *   **In v1**, if its change ID in the record is higher than the `lastSyncedPull` of this device.
+    *   **In v2**, if the head of the register in the snapshot is later than the record. This is answered for each register, not for the whole entity.
+
+The second case matters for a device that pairs late. Without it, an old edit would be pushed with the newest head as its base, although the device never saw that value. The relay would accept it, and it would replace the newer edit without a conflict.
 
 Registers with the same value on both sides take their head from the snapshot, and nothing else happens. This is almost always the case. For the others, the answers decide:
 
@@ -111,7 +117,8 @@ An entity that only one side holds follows the same answers:
 | The entity | Changed here | What happens |
 | --- | --- | --- |
 | Exists only in the document | No | It is new, and the device downloads it. |
-| Exists only on the device | Yes | It is new, and the device adds it to the outbox. |
+| Exists only on the device, and isn't in the record | Yes | It is new, and the device adds it to the outbox. |
+| Exists only on the device, and is in the record | Yes | It was erased elsewhere. This is a dependency conflict. |
 | Exists only on the device | No | It was erased elsewhere, and the device erases it. |
 
 *   **A conflict has no base.** v1 doesn't keep the value that both edits started from, or which field of an entity changed. The device therefore can't merge. The value of the document stays, and a title or content of the device becomes a revision marked as a conflict. A note that one side deleted and the other edited is a dependency conflict. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
@@ -130,6 +137,7 @@ The laptop was offline for a week, while the desktop converted the document:
 | _Recipes_ | Unchanged | Edited on the phone before the conversion | The laptop takes the edit of the phone. |
 | _Holiday_ | Edited offline | Edited on the phone before the conversion | The content of the phone stays. The content of the laptop becomes a revision marked as a conflict. |
 | _Ideas_ | Created offline | Missing | The note is pushed as a new one. |
+| _Budget_ | Edited offline | Edited on the phone after the conversion | The same as for _Holiday_, as the head of the content is later than the record. |
 
 With a comparison of values alone, the laptop would see that _Groceries_ and _Recipes_ differ, but not which side is newer. Taking the value of the document would lose the edit of _Groceries_.
 

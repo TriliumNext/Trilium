@@ -22,7 +22,7 @@ Each log has a random ID. A relay that went back closes its log and starts a new
 | `L1` | Nothing, as it is the first one |
 | `L2` | `L1`, from 450 |
 
-A cursor is therefore a log ID and a sequence number. Each change also names the log that its base and its `seen` belong to, so a push that was sent before the restore is refused, and sent again for the new log. Up to the point where the new log starts, the numbers mean the same in both, so the heads that a device keeps need no log ID.
+A cursor is therefore a log ID and a sequence number. Each change also names the log that its base and its `seen` belong to, so a push that was sent before the restore is refused, and sent again for the new log. Up to the point where the new log starts, the numbers mean the same in both, so the heads that a device keeps need no log ID. Later heads belong to the lost part, and are [reset](#resetting-the-heads).
 
 The ID of the new log is added to the chain of each log hash. See <a class="reference-link" href="Checks.md">Checks</a>.
 
@@ -41,14 +41,14 @@ If there is no common point, for example because the device wasn't connected for
 
 ### Bringing back what was lost
 
-The device moves its cursor back to the common point, and downloads the register keys of its scopes with their heads on the relay. It compares them with its own table of registers:
+The device moves its cursor back to the common point, and downloads the register keys of its scopes with their heads and the hashes of their segments on the relay. It compares them with its own table of registers:
 
 | The register | What the device does |
 | --- | --- |
 | Has the same head on both sides, up to the common point | Nothing. This is almost always the case. |
-| Has a later head on the device, or exists only there | The relay lost a write. The device adds its value to the outbox, based on the head of the relay. |
+| Has a head after the common point on the device | The relay lost a write. The device adds its value to the outbox, and resets the head. |
 | Exists only on the relay, up to the common point | The device had erased it, as it had applied everything up to this point. It erases the entity again, unless it was edited after the restore. |
-| Was written on the relay after the common point | The device receives this write with the stream. |
+| Was written on the relay after the common point | The device receives this write with the stream. If the relay also lost a write of this register, both rows apply. |
 
 For a lost write, the device also downloads the value of the relay, which is the base value for a merge. The database isn't changed, so the user keeps seeing the newest version during the whole procedure.
 
@@ -56,7 +56,7 @@ The lost values are now changes that wait in the outbox, as if the device had be
 
 *   **If nobody wrote the register after the restore**, the change is accepted.
 *   **If another device wrote it after the restore**, this is a conflict, and is resolved as one. The relay can have dropped the value that both started from. Without it, a merge isn't possible, and the lost value becomes a revision marked as a conflict.
-*   **Changes that already waited in the outbox** are still based on the same values. If such a change is based on a lost write, it now names the change that brings this write back. A change that was already sent is signed again for the new log, with a new `counter`, as another device can have received it in the lost part.
+*   **Changes that already waited in the outbox** are still based on the same values. If such a change is based on a lost write, it now names the change that brings this write back. A change that was already sent is signed again for the new log, with a new `counter`, as another device can have received it in the lost part. This includes a change that was accepted in the lost part, but that the stream hadn't brought yet: it waits for an answer again.
 
 The changes are sent in this order:
 
@@ -65,6 +65,23 @@ The changes are sent in this order:
 3.  The other values, in one change for each note.
 
 The device then tells the user: _The sync server was restored from an older state. 38 changes were brought back from this device._ It asks nothing, as this loses nothing.
+
+### Resetting the heads
+
+A head from the lost part must not stay in the table of registers. A device with a title at 490 would skip a new write at 451, as it skips every write that isn't later than its head. See _Deliveries of the stream_ in <a class="reference-link" href="Transport.md">Transport</a>.
+
+In the same transaction that fills the outbox and moves the cursor back, the device replaces each head after the common point. The old position goes into `recovers`, described below. The new head depends on the relay:
+
+| The head on the relay | The head on the device | The base of the lost value |
+| --- | --- | --- |
+| Up to the common point | The head of the relay, with the hash of its segment | The same head |
+| The register doesn't exist there | None | 0 |
+| After the common point | Unknown, until the stream brings the first write | None, as this is a conflict |
+
+*   **The device doesn't take a head from after the common point.** It would skip this write in the stream, and push the lost value as if it had seen the new one. The newer edit would be replaced without a conflict.
+*   **The first write to a register with an unknown head** sets it. The device can't check the base of this write, but still makes all other checks.
+*   **Nothing is pushed until the stream has reached the end of the log**, as after any connection. By then, each register has a head again.
+*   **The hashes go back too.** The log hash continues from the one that the device stored for the common point. The state hash is computed again from the table of registers at the end of the stream, and isn't compared before that.
 
 ### Several devices bring back the same change
 

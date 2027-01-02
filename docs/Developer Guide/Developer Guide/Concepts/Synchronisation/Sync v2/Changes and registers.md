@@ -69,7 +69,8 @@ The text extracted from a file, by OCR or from a document, is the `extractedText
 
 *   **It isn't a register of the blob.** The name of such a register would be made from a hash of the content, and would reveal to somebody who holds the name key whether the document contains a known file. A register of the note also follows the note to its scopes.
 *   **The value holds the `blobId` of the file it was extracted from.** If the file was replaced in the meantime, a device ignores the text, and extracts it again.
-*   **The database stays as it is.** A device stores the text in `blobs.textRepresentation`, and writes the register of every note and attachment that has this blob.
+*   **The database stays as it is.** A device stores the text in `blobs.textRepresentation`. When it extracts a text itself, it writes the register of every note and attachment that has this blob.
+*   **Registers that share a blob can hold different texts.** Two devices with different scopes can each extract the text of the same file for another note, without a conflict. The column then holds the text of the register with the highest head, among those that the device holds and that name this blob. The result doesn't depend on the order in which a device receives them, also from a snapshot. The other registers keep their values on the relay, and nothing is pushed to make them equal.
 *   **A revision has no such register**, as search doesn't read the text of revisions.
 *   **It is encrypted with the key of protected notes** when the note is protected, like the content.
 
@@ -146,6 +147,7 @@ With one ciphertext for the whole change, the relay couldn't drop an old value w
 *   **A protected title is compared decrypted.** `getPojoToSave()` encrypts the title again at each save, with a new random IV, so the stored title differs even if the user only edited the content. If the decrypted title is the same, the old ciphertext must be kept. Otherwise, every save of a protected note would write `title`, and conflict with a new title on another device.
 *   **A transaction is one change.** Everything saved in one transaction goes into the same change. `moveBranchToNote()` saves the new branch and deletes the old one separately, and a script can call it without a transaction, so it must open one of its own.
 *   **A table of registers.** The device keeps the head of each register and two hashes, from which it takes the base of a change and computes the checks. See <a class="reference-link" href="Checks.md">Checks</a>.
+*   **An accepted change stays in the outbox until the stream names it.** It is no longer pending, but the device needs its copy to check the stream. See _The cursor_ in <a class="reference-link" href="Transport.md">Transport</a>.
 *   **The outbox keeps the base values.** Each pending write stores the value it replaced, not only the sequence number it is based on. The database already holds the local edit, so a merge after a rejection needs the base from the outbox.
 *   **The outbox keeps its base blobs.** `deleteBlobIfNotUsed()` deletes a blob once no note, attachment or revision refers to it, which happens to the old content as soon as a note is saved. It must also count the base blobs of the outbox, or a merge of content after a rejection has no base.
 *   **A pending write isn't overwritten.** If an accepted change writes a register that also has a write in the outbox, the device keeps the local value in the database, and stores the accepted value and its sequence number in the outbox, for the merge.
@@ -194,7 +196,7 @@ A device keeps working while its changes wait, offline or for the answer of the 
 An entry of `base` is one of these:
 
 *   **A sequence number**, if the last write of the register that the device knows is accepted.
-*   **The `clientChangeId` of a change of the same device**, if that change wrote the register and is still waiting.
+*   **The `clientChangeId` of a change of the same device**, if that change wrote the register and isn't accepted yet.
 
 ```
 c1: creates a note      base { note/existence: 0, … }

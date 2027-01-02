@@ -66,7 +66,7 @@ The relay never saw the title, the note ID or the field. It compared two registe
 
 ### 4\. The desktop confirms
 
-`D` removes the change from its outbox, and records 342 as the head of the title. The acceptance doesn't move its cursor: `D` sets it to 342 when it reaches that number in its stream of changes, after any earlier change of another device. See _The cursor_ in <a class="reference-link" href="Transport.md">Transport</a>.
+`D` marks the change in its outbox as accepted at 342, and doesn't send it again. The acceptance doesn't move its cursor. When `D` reaches 342 in its stream of changes, after any earlier change of another device, it checks the entry against its copy, records 342 as the head of the title, sets its cursor to 342, and removes the change from its outbox. See _The cursor_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
 ### 5\. The phone applies it
 
@@ -95,7 +95,7 @@ Meanwhile, Alice changes the title again, to _Groceries for Sunday_. As the firs
 
 1.  `D` connects and sends its cursor, 341.
 2.  The relay sends the part of the stream from 341 to 342. It holds only the entry `{ "seq": 342, "clientChangeId": "c_7Hq2vLm0" }`, as the change comes from `D` itself.
-3.  `D` removes `c_7Hq2vLm0` from its outbox, and records 342 as the head of the title. The database keeps _Groceries for Sunday_.
+3.  `D` checks the entry against its copy of `c_7Hq2vLm0`, records 342 as the head of the title, and removes the change from its outbox. The database keeps _Groceries for Sunday_.
 4.  `D` pushes `c_9Tz4kRw1`, now based on 342. It is accepted as 343.
 
 If the relay had never received the first push, the stream would be empty, and `D` would send both changes, with the same `clientChangeId` as before. If the first push then arrived twice, the relay would answer the second one with 342 again.

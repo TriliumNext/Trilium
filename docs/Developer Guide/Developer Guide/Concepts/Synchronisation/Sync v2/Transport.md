@@ -17,6 +17,13 @@ An acceptance can arrive before an earlier change. With the [HTTP fallback](#htt
 
 The stream therefore also names the changes of the device itself, with only their sequence number and `clientChangeId`. The device moves its cursor past them without writing anything, so a newer local edit isn't overwritten. If the acceptance was lost, this entry confirms the change instead.
 
+An accepted change therefore leaves the outbox in two steps:
+
+1.  **The acceptance** marks the change as accepted, with its sequence number. The change isn't sent again, and counts as synchronized in the interface. A later edit uses this number as its base.
+2.  **The stream** names the change. The device checks it against its copy in the outbox, as described in <a class="reference-link" href="Checks.md">Checks</a>. In one transaction, it then records the new heads, updates both hashes, moves its cursor and removes the change from the outbox.
+
+The heads and the hashes therefore always match the cursor.
+
 ### Deliveries of the stream
 
 The relay sends the stream in parts. Each part names its range, `from` and `to`, and holds all changes in this range that the device can receive. A part can be empty: the changes in its range then belong to scopes that the device doesn't hold.
@@ -36,7 +43,7 @@ If the cursor doesn't fit the log of the relay, the relay was restored from a ba
 A connection can break after a push was sent and before its answer arrives. The device then doesn't know whether the relay received the push, accepted it or rejected it. It finds out as follows:
 
 1.  It connects, and receives the stream from its cursor up to the last sequence number that the relay has at that moment. The relay marks this point.
-2.  Its own changes that the stream names were accepted. It removes them from the outbox.
+2.  Its own changes that the stream names were accepted. It checks them, and removes them from the outbox.
 3.  If the stream brought a change that conflicts with one of the remaining changes, it resolves the conflict. The result is a new change with a new `clientChangeId`.
 4.  It sends the remaining changes again, with the same `clientChangeId` and the same values.
 

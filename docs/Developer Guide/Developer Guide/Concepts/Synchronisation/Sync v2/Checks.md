@@ -21,10 +21,10 @@ Before a device applies a change, it checks that the relay was right to accept i
 1.  **The signature** is valid, and comes from a device in the list of devices.
 2.  **The log** that the change names is the current one, or the one that was current at this position. Its sequence number is later than its `seen`.
 3.  **The `counter`** is higher than that of the last change that it received from the same device in the same scope.
-4.  **The base** of each register that the change writes is the head that the device has for it. A base that names a change by its `clientChangeId` must be the change that wrote this head.
+4.  **The base** of each register that the change writes is the head that the device has for it. A base that names a change by its `clientChangeId` must be the change that wrote this head. Only the first write to a register whose head was reset after a restore of the relay isn't checked in this way. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 5.  **The base** of each register that the change only reads is also the head, if the device holds the register. A relation can have a target in a scope that it doesn't hold.
 
-For its own changes, which the stream only names, the device checks that the change is still waiting in its outbox, and uses its own copy for the other checks.
+For its own changes, which the stream only names, the device checks that the change is still in its outbox, and uses its own copy for the other checks. An accepted change stays there until the stream names it, and the sequence number in the stream must be that of the acceptance. See _The cursor_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
 Writes up to the head that the device already has are skipped, not checked. This happens with a part of the stream that arrives twice, and after a restore.
 
@@ -95,7 +95,7 @@ The stored hashes also show how far the device and the relay had the same log. T
 
 ## The local check
 
-Each device keeps a table with the head, the change that wrote it, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox, and those that need a newer version of Trilium, are left out.
+Each device keeps a table with the head, the change that wrote it, the hash of the encrypted segment and the hash of the decrypted value of each register. In the background, from time to time and with the consistency checks, it reads the rows of the entities and compares them with this table. Registers with a write in the outbox, and those that need a newer version of Trilium, are left out. So is `extractedText`, as several registers can share one column. See _Extracted text_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 
 A difference has one of these causes:
 
