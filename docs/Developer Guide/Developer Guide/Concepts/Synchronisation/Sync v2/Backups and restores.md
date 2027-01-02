@@ -115,8 +115,27 @@ After a restore, the relay compares the chunks that its segments name with those
 
 For the values that they bring back, devices first upload the blobs, as for any change.
 
+### Forwarded notifications
+
+A server in trusted mode also forwards notifications by email or to a webhook. Its table of deliveries, `notification_deliveries`, is never synchronized, so after a restore no device can tell it what it has already sent. As in v1, it therefore pauses the forwarding, and the user chooses in the notification settings whether to send or to skip what is due.
+
+| v1 pauses when | Sync v2 pauses when |
+| --- | --- |
+| A device logs in with a `pullCursor` above the newest entity change (`rollback`) | The server starts a new log because of the cursor or the log hash of a device. This also finds a server that has already accepted new changes after the restore, whose numbers are as high as before. |
+| The database is behind the mark in the delivery record, a file outside the database (`restore`) | The same. The mark is the ID of the log with the last sequence number and its log hash. |
+| The delivery record is missing (`move`) | The same |
+
+*   **The pause is stored before the device gets its answer**, so the marks and notifications that it brings back can't trigger a delivery.
+*   **Each new log pauses once.** A device that connects later with the old log isn't a new sign of a restore, as the server knows where this log ended. The 48 hours in which v1 ignores the confirmed cursor aren't needed.
+*   **The user should wait for the other devices** before sending what is due. They bring back which notifications were seen or dismissed, and which channels were disabled. The settings show which devices haven't connected since the restore.
+*   **Until the first device connects, the server can't notice** that its whole data directory went back, as the delivery record went back too. It can send a notification twice in this time, as in v1.
+*   **A blind relay forwards nothing**, so its restore pauses nothing. The devices still have their own data.
+
+A device that forwards notifications itself does the same when it is [restored or copied](#a-restored-or-copied-device), and gets a new ID.
+
 ### What can't be brought back
 
+*   **Which notifications were already forwarded.** See [Forwarded notifications](#forwarded-notifications).
 *   **A change that no device received**, except the one that made it, if that device never returns.
 *   **A change in a scope that no remaining device can write.** A device that can only read the scope takes the value of the relay, and keeps the lost content of a note as a copy. See _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   **The author.** The change is signed by the device that brings it back.
@@ -177,7 +196,7 @@ It is an ordinary edit, made by one device that is up to date:
 *   **The relay doesn't go back.** The other devices receive these changes like any others, and no log is replaced.
 *   **Edits made at the same time aren't lost.** A device that was offline finds a conflict when it returns, as with any other edit.
 *   **It can be undone**, by returning to the backup of step 1.
-*   **Devices, keys and the password stay as they are.** Otherwise, a revoked device or a deleted ETAPI token would work again. The registers of erased notifications stay too, so that old ones aren't shown again.
+*   **Devices, keys and the password stay as they are.** Otherwise, a revoked device or a deleted ETAPI token would work again. The registers of erased notifications stay too, so that old ones aren't shown again, and so do the records of notification channels, so that a disabled channel isn't enabled again. Forwarding isn't paused, as the server keeps its table of deliveries.
 *   **Registers that need a newer version of Trilium stay as they are**, and the user is told how many.
 *   **It covers only what the device can read and write**, so a device with some of the scopes returns only these to the backup.
 

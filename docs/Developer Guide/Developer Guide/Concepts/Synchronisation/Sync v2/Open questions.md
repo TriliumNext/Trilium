@@ -28,6 +28,7 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 ## Relay
 
+*   **Who forwards notifications with a blind relay.** In v1, it is the instance without a sync server (`isForwardingInstance()`). With a blind relay, every device has one, and the relay can't read the notifications. The user could choose one device, which must then run all the time.
 *   **Moving a document** between a self-hosted relay and the Cloudflare relay, and whether a document can have two relays at different times.
 *   **A revoked device after a restore.** It can connect to a restored relay until a device that knows of the revocation connects. The relay could accept only the device of the person who restores it until the list of devices was checked, but a host that went back by itself isn't noticed in time.
 *   **The largest change.** A large change is uploaded as a file, so that it can still be accepted as a whole. How large it can be needs a measurement on the Cloudflare relay. Above that, a return to a backup or the protection of a large subtree would need several changes, and other devices would see states in between.
