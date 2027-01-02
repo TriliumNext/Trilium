@@ -1563,7 +1563,7 @@
     "custom_resource_provider": "このノートの内容は、HTTP 経由で <code>/custom/</code> に続くこの値で配信されます。この値は、パスに対して正規表現として照合されます。スクリプトは実行されません — ノートはそのまま送信されます。これは、フォントや画像などのファイルに安定した URL が割り当てられる仕組みと同じです。",
     "widget": "このノートをカスタムウィジェットとしてマークし、Trilium コンポーネントツリーに追加します。",
     "workspace": "このノートをワークスペースとしてマークし、簡単にホイストできるようにします。",
-    "workspace_icon_class": "このノートにホイストされたときにタブで使用されるボックスアイコンのCSSクラスを定義します。",
+    "workspace_icon_class": "ワークスペースのラベル iconClass の旧称です。iconClass が設定されていない場合にのみノートにアイコンを付与します。代わりに iconClass を使用してください。",
     "workspace_tab_background_color": "このノートにホイストされたときにノートタブで使用される CSS での色。",
     "workspace_calendar_root": "ワークスペースごとのカレンダールートを定義する。",
     "workspace_template": "このノートは、新しいノートを作成するときに利用可能なテンプレートの選択肢に表示されますが、このテンプレートを含むワークスペースにホイストされた場合にのみ表示されます。",
@@ -1822,7 +1822,10 @@
     "due": "タスクの期限が来ると通知します。値を指定しないとタスクの <code>#dueDate</code> と <code>#dueTime</code> が使用され、タスクリスト側で継承可能（inheritable）に設定するとすべてのタスクに適用されます。<code>off</code> を指定すると継承された通知をオフにできます。それ以外の値を入力すると、独自の期限日時として扱われます（例: <code>2026-12-28 09:00 | 請求書の支払い</code>）。",
     "due_notify_before_start": "期限に関する通知のタイミング: 期限当日なら <code>on</code>、それより前なら <code>1d</code> や <code>1h30m</code> のように指定し、通知しない場合は <code>off</code> にします。このラベルを複数追加することで、複数の通知を設定することも可能です。",
     "due_description": "通知に表示されるテキストです。指定しない場合は期限日時が表示されます。",
-    "task_series": "繰り返しタスクの最初の日付を記録し、次の日付へ移動しても期限日のリマインダーが維持されるようにします。Trilium によって自動的に管理されます。"
+    "task_series": "繰り返しタスクの最初の日付を記録し、次の日付へ移動しても期限日のリマインダーが維持されるようにします。Trilium によって自動的に管理されます。",
+    "annotated_attachment": "この手書きノートが注釈を付けている PDF 添付ファイルの ID。Trilium によって自動設定されます。",
+    "translation_language_title": "ラベルを翻訳するには、同じ名前で言語を指定した別のラベルを追加してださい。",
+    "translation_language_default": "デフォルト"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -3341,7 +3344,11 @@
     "syntax_help": "マーメイド構文に関するヘルプ",
     "sample_event_modeling": "イベントモデリング",
     "sample_use_case": "ユースケース",
-    "sample_agentflow": "エージェントフロー"
+    "sample_agentflow": "エージェントフロー",
+    "sample_c4_beta": "C4 ベータ",
+    "sample_zenuml": "ZenUML 図",
+    "sample_json": "JSON",
+    "sample_yaml": "YAML"
   },
   "llm_chat": {
     "placeholder": "メッセージを入力してください…",
@@ -4867,7 +4874,8 @@
     "delete_selection_confirm": "選択した {{count}} 件の属性を削除しますか？",
     "clear_clipboard": "クリップボードをクリア",
     "to_copy_other": "コピーする属性 {{count}} 件",
-    "select_all": "すべて選択"
+    "select_all": "すべて選択",
+    "add_translation": "翻訳を追加"
   },
   "attribute_names": {
     "system": "システム",

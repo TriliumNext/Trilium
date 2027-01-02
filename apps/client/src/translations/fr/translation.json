@@ -741,7 +741,10 @@
     "due": "Vous avertit lorsqu'une tâche arrive à échéance. Si ce champ est laissé vide, il utilise les paramètres <code>#dueDate</code> et <code>#dueTime</code> de la tâche ; s'il est défini comme héritable dans une liste de tâches, il s'applique à toutes les tâches de cette liste. <code>off</code> désactive une notification dont la tâche hérite. Toute autre valeur correspond à une date d'échéance distincte, telle que <code>2026-12-28 09:00 | Pay the invoice</code>.",
     "due_notify_before_start": "Lorsque la notification concernant la date d'échéance est envoyée : <code>on</code> pour la date d'échéance elle-même, un délai avant celle-ci tel que <code>1d</code> ou <code>1h30m</code>, ou <code>off</code> pour aucune notification. Chaque étiquette portant ce nom ajoute une notification.",
     "due_description": "Le texte de la notification. En l'absence de celui-ci, la notification indique la date d'échéance.",
-    "task_series": "Enregistre la première date d'une tâche récurrente, afin que sa date d'échéance reste la même lorsque la tâche passe à la date suivante. Géré par Trilium."
+    "task_series": "Enregistre la première date d'une tâche récurrente, afin que sa date d'échéance reste la même lorsque la tâche passe à la date suivante. Géré par Trilium.",
+    "annotated_attachment": "Identifiant du PDF joint sur laquelle porte cette annotation manuscrite. Défini par Trilium.",
+    "translation_language_title": "Pour traduire un label, ajoutez-en un autre portant le même nom et précisez la langue.",
+    "translation_language_default": "Par défaut"
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
@@ -911,7 +914,26 @@
       "daily": "Quotidien",
       "skipped_dates": "Dates sautées",
       "restore_occurrence": "Rétablir cette occurence",
-      "on_days": "Sur les jours"
+      "on_days": "Sur les jours",
+      "ends": "Fin",
+      "never": "Jamais",
+      "until": "A jour",
+      "count": "Après",
+      "times": "fois",
+      "custom_hint": "Une règle de récurrence iCalendar (RRULE) qui contient davantage d'informations que les champs ci-dessus. La désactiver met fin à la récurrence.",
+      "count_years_locked": "Cet événement dispose déjà d'un modèle de titre, défini dans la note ou hérité de celle-ci. Modifiez-le dans les attributs de la note.",
+      "every_days_one": "Tous les {{count}} jours",
+      "every_days_other": "Tous les {{count}} jours",
+      "every_days_many": "Tous les {{count}} jours",
+      "every_weeks_one": "Toutes les {{count}} semaine",
+      "every_weeks_other": "Toutes les {{count}} semaines",
+      "every_weeks_many": "Toutes les {{count}} semaines",
+      "every_months_one": "Tous les {{count}} mois",
+      "every_months_other": "Tous les {{count}} mois",
+      "every_months_many": "Tous les {{count}} mois",
+      "every_years_one": "Tous les {{count}} an",
+      "every_years_other": "Tous les {{count}} ans",
+      "every_years_many": "Tous les {{count}} ans"
     },
     "day": "Jour",
     "day_previous": "Jour Précédent",
@@ -934,7 +956,49 @@
       "title": "Occurence",
       "date": "Occurence survenue le {{date}}",
       "series_hint": "Les modifications apportées à la date, à l'heure et à la périodicité s'appliquent à chaque occurrence."
-    }
+    },
+    "reminders": {
+      "title": "Rappel",
+      "remind": "Rappeller",
+      "remind_at_end": "Rappeller à la fin",
+      "more_options": "Plus d'options",
+      "no_end_hint": "Cet événement n'a pas de date d'échéance. Veuillez d'abord définir une date ou une heure de fin.",
+      "off_elsewhere_hint": "Ce rappel est désactivé par un label dont l'événement hérite, par exemple de son calendrier.",
+      "inherited_hint": "Cette heure est définie par un label dont l'événement hérite, par exemple de son calendrier.",
+      "several_hint": "Cet événement comporte plusieurs heures de rappel. Pour les modifier, modifiez les attributs de la note."
+    },
+    "select_month": "Sélectionnez un mois",
+    "select_year": "Sélectionnez une année",
+    "years_previous": "Les années précédentes",
+    "years_next": "Prochaines années",
+    "months_short": {
+      "january": "Jan",
+      "february": "Fév",
+      "march": "Mars",
+      "april": "Avr",
+      "may": "Mai",
+      "june": "Juin",
+      "july": "Juil",
+      "august": "Août",
+      "september": "Sept",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Déc"
+    },
+    "time_picker": {
+      "hour": "Heure",
+      "minute": "Minute",
+      "period": "Matin ou Après-midi",
+      "clear": "Temps libre",
+      "not_set": "Non défini"
+    },
+    "edited_notes_month": "Notes modifiées ce mois-ci",
+    "edited_notes_year": "Notes modifiées cette année",
+    "reminders_day": "Rappels pour aujourd'hui",
+    "reminders_month": "Rappels pour ce mois-ci",
+    "reminders_year": "Rappels pour cette année",
+    "select_today": "Aller à aujourd'hui",
+    "jump_to_selected_date": "Aller à la date sélectionnée"
   },
   "close_pane_button": {
     "close_this_pane": "Fermer ce volet"
@@ -973,7 +1037,8 @@
     "show_deleted_notes": "Notes supprimées",
     "show_space_usage": "Utilisation de l'espace",
     "fullscreen": "Plein écran",
-    "theme": "Thème"
+    "theme": "Thème",
+    "reminders": "Rappels"
   },
   "zen_mode": {
     "button_exit": "Sortir du mode zen"
@@ -987,23 +1052,25 @@
     "in_progress": "La synchronisation avec le serveur est en cours."
   },
   "left_pane_toggle": {
-    "hide_panel": "Masquer le panneau"
+    "hide_panel": "Masquer le panneau",
+    "toggle": "Afficher/masquer l'onglet de l'arborescence",
+    "peek_panel": "Onglet aperçu de l'arborescence"
   },
   "move_pane_button": {
     "move_left": "Déplacer vers la gauche",
     "move_right": "Déplacer à droite"
   },
   "note_actions": {
-    "convert_into_attachment": "Convertir en pièce jointe",
+    "convert_into_attachment": "Convertir en pièce jointe...",
     "re_render_note": "Re-rendre la note",
     "search_in_note": "Rechercher dans la note",
     "note_source": "Code source",
     "note_attachments": "Pièces jointes",
-    "open_note_externally": "Ouvrir la note en externe",
+    "open_note_externally": "Ouvrir avec",
     "open_note_externally_title": "Le fichier sera ouvert dans une application externe et les modifications apportées seront surveillées. Vous pourrez ensuite téléverser la version modifiée dans Trilium.",
-    "open_note_custom": "Ouvrir la note avec",
-    "import_files": "Importer des fichiers",
-    "delete_note": "Supprimer la note",
+    "open_note_custom": "Ouvrir avec...",
+    "import_files": "Importer des fichiers...",
+    "delete_note": "Supprimer la note...",
     "save_revision": "Enregistrer une révision",
     "convert_into_attachment_failed": "La conversion de la note '{{title}}' a échoué.",
     "convert_into_attachment_successful": "La note '{{title}}' a été convertie en pièce jointe.",
@@ -1020,14 +1087,35 @@
     "print_or_export_to_pdf": "Imprimer/exporter en PDF...",
     "save_named_revision": "Enregistrer une révision nommée…",
     "word_wrap_on": "Activé",
-    "word_wrap_off": "Désactivé"
+    "word_wrap_off": "Désactivé",
+    "note_attributes": "Attributs de la note...",
+    "note_attributes_title": "Attributs de la note",
+    "print": "Imprimer...",
+    "convert_to_markdown": "Convertir en note Markdown...",
+    "convert_to_text": "Convertir en note textuelle...",
+    "convert_format_warning": "Il se peut que certains éléments de mise en forme soient perdus lors de la conversion et que vous deviez apporter quelques corrections par la suite. Une version de sauvegarde de la note actuelle sera enregistrée au préalable afin que vous puissiez la restaurer. Souhaitez-vous continuer ?",
+    "convert_format_warning_risky": "Vous effectuez une conversion entre deux formats dont les fonctionnalités ne sont pas identiques ; il est donc possible que certaines mises en forme soient perdues et que certains éléments non pris en charge soient supprimés.<br><br>Acceptez-vous pleinement ce risque et souhaitez-vous poursuivre la conversion ?<br><br>Une version de sauvegarde de la note actuelle sera enregistrée au préalable, ce qui vous permettra de revenir au format d'origine.",
+    "convert_to_markdown_successful": "La note a été convertie au format Markdown.",
+    "convert_to_text_successful": "La note a été convertie en note texte.",
+    "convert_to_handwriting": "Convertir en note manuscrite...",
+    "annotate_pdf": "Annoter à la main",
+    "convert_to_handwriting_warning": "Les traits dessinés à main levée, le texte et les images de la toile sont conservés, avec leurs couleurs et leurs tailles. Les formes, les lignes et les flèches se transforment en images, qui peuvent être déplacées mais ne peuvent plus être modifiées. Tous les autres éléments sont supprimés, et le texte ainsi que les images perdent leur orientation.\n\nUne version de sauvegarde de la note actuelle sera enregistrée au préalable afin que vous puissiez restaurer la toile. Voulez-vous continuer ?",
+    "convert_to_handwriting_successful": "La note a été convertie en note manuscrite.",
+    "convert_to_handwriting_skipped_one": "{{count}} élément qu'une note manuscrite ne peut pas contenir a été omis. La révision enregistrée avant la conversion conserve le canvas tel qu'il était.",
+    "convert_to_handwriting_skipped_other": "{{count}} éléments, que la note manuscrite ne pouvait pas contenir, ont été omis. La révision enregistrée avant la conversion conserve le canvas tel qu'il était.",
+    "convert_to_handwriting_skipped_many": "{{count}} éléments, qui ne peuvent pas être inclus dans une note manuscrite, ont été omis. La révision enregistrée avant la conversion conserve le canvas tel quel.",
+    "search_in_note_short": "Chercher",
+    "note_attachments_short": "Pièces jointes",
+    "note_settings": "Paramètres des notes",
+    "convert_block_references_changed": "Références à des blocs de cette note qui ne fonctionnent plus : {{lost}} perdu, {{moved}} pointant vers un autre bloc. La révision enregistrée avant la conversion conserve la note telle qu'elle était.",
+    "create_desktop_shortcut": "Créer un raccourci sur le bureau..."
   },
   "protected_session_status": {
     "active": "La session protégée est active. Cliquez pour quitter la session protégée.",
     "inactive": "Cliquez pour accéder à une session protégée"
   },
   "note_launcher": {
-    "this_launcher_doesnt_define_target_note": "Ce raccourci ne définit pas de note cible."
+    "this_launcher_doesnt_define_target_note": "Ce lanceur n'a pas de note cible configurée, donc il n'y à rien à ouvrir. Configurer sa relation \"cible\" pour qu'elle pointe vers une note."
   },
   "code_buttons": {
     "execute_button_title": "Exécuter le script",
@@ -1040,7 +1128,8 @@
   "relation_map_buttons": {
     "create_child_note_title": "Créer une note enfant et l'ajouter à la carte",
     "create_child_note_cancel_text": "Annuler",
-    "create_child_note_cancel_title": "Annuler l'ajout de la note"
+    "create_child_note_cancel_title": "Annuler l'ajout de la note",
+    "create_child_note_text": "Ajouter une note"
   },
   "mobile_detail_menu": {
     "delete_this_note": "Supprimer cette note",
@@ -1048,7 +1137,10 @@
     "error_unrecognized_command": "Commande non reconnue {{command}}",
     "note_revisions": "Révision de la note",
     "backlinks": "Rétro-liens",
-    "content_language_switcher": "Langue du contenu : {{language}}"
+    "content_language_switcher": "Langue du contenu : {{language}}",
+    "insert_child_note_short": "Note enfant",
+    "create_new_split_short": "Nouvelle séparation",
+    "note_panel": "Panneau des notes"
   },
   "note_icon": {
     "change_note_icon": "Changer l'icône de note",
@@ -1062,7 +1154,8 @@
     "search_placeholder_one": "{{number}} icône recherchées parmi {{count}} packs.",
     "search_placeholder_many": "{{number}} icônes recherchées parmi {{count}} packs.",
     "search_placeholder_other": "{{number}} icônes recherchées parmi {{count}} packs.",
-    "search_placeholder_filtered": "Rechercher {{number}} icônes dans {{name}}"
+    "search_placeholder_filtered": "Rechercher {{number}} icônes dans {{name}}",
+    "insert_icon": "Insérer une icône"
   },
   "basic_properties": {
     "note_type": "Type de note",
@@ -1094,7 +1187,11 @@
     "open_all_confirm_many": "Cela ouvrira {{count}} notes dans de nouveaux onglets. Continuer ?",
     "open_all_confirm_other": "Cela ouvrira {{count}} notes dans de nouveaux onglets. Continuer ?",
     "open_all_in_tabs": "Tout ouvrir",
-    "dashboard": "Tableau de bord"
+    "dashboard": "Tableau de bord",
+    "search-preview": "Aperçu de la recherche",
+    "tasks": "Liste des tâches",
+    "open_all_limit_exceeded": "Il y a trop de notes à ouvrir en même temps ({{count}}). Le nombre maximal est de {{max}} ; essayez d'abord d'affiner votre recherche.",
+    "included_notes": "Notes incluses"
   },
   "edited_notes": {
     "no_edited_notes_found": "Aucune note modifiée ce jour-là..."
@@ -1108,7 +1205,7 @@
   },
   "image_properties": {
     "copy_reference_to_clipboard": "Copier la référence dans le presse-papiers",
-    "upload_new_revision": "Téléverser une nouvelle version",
+    "upload_new_revision": "Téléverser une nouvelle version...",
     "upload_success": "Une nouvelle version d'image a été téléversée.",
     "upload_failed": "Échec de l'importation d'une nouvelle version d'image : {{message}}"
   },
@@ -1127,18 +1224,37 @@
     "subtree_size_one": "(taille du sous-arbre : {{size}} pour {{count}} note)",
     "subtree_size_many": "(taille du sous-arbre : {{size}} pour {{count}} notes)",
     "subtree_size_other": "(taille du sous-arbre : {{size}} pour {{count}} notes)",
-    "title": "Infos sur la Note",
+    "title": "Infos sur la note",
     "mime": "type MIME",
     "show_similar_notes": "Afficher des notes similaires"
   },
   "note_map": {
-    "title": "Carte des notes",
+    "title": "Carte des liens",
     "fix-nodes": "Réparer les nœuds",
     "link-distance": "Longueur des liens",
     "too-many-notes_one": "Il y a {{count}} note ici. L'afficher pourrait ralentir l'application.",
     "too-many-notes_many": "Il y a {{count}} notes ici. Les afficher toutes pourrait ralentir l'application.",
     "too-many-notes_other": "Il y a {{count}} notes ici. Les afficher toutes pourrait ralentir l'application.",
-    "show-anyway": "Afficher la carte"
+    "show-anyway": "Afficher la carte",
+    "expand": "Agrandir la carte",
+    "fit-to-view": "Ajuster à l'écran",
+    "scope-linked": "Notes liées",
+    "scope-linked-description": "Les notes qui renvoient vers « {{title}} » ou qui y sont liées",
+    "scope-subtree": "Sous-arborescence",
+    "scope-subtree-description": "Les notes figurant sous « {{title}} » et les liens qui les relient.",
+    "depth": "Profondeur",
+    "depth-direct": "Lié directement",
+    "depth-up-to": "Jusqu'à {{count}} liens plus loin",
+    "layout-progress": "Disposition des notes ({{percent}} %)",
+    "technical_info_drawing": "Affichage de la carte : {{time}} ms",
+    "technical_info_notes": "Notes : {{count}}",
+    "technical_info_relations": "Relations : {{count}}",
+    "technical_info_zoom": "Zoom : {{zoom}}",
+    "always-show": "Toujours afficher",
+    "always-show-title": "Afficher systématiquement la carte de cette note, quel que soit le nombre de notes qu'elle contient.",
+    "note-limit": "Limiter les notes",
+    "note-limit-description": "Demande la confirmation avant de générer une carte comportant plus de 4 000 notes, ce qui peut ralentir l'application.",
+    "scope": "Champ d'application"
   },
   "note_paths": {
     "title": "Chemins de la Note",
@@ -1157,7 +1273,24 @@
     "unknown_attribute_type": "Type d'attribut inconnu '{{type}}'",
     "add_new_attribute": "Ajouter un nouvel attribut",
     "remove_this_attribute": "Retirer cet attribut",
-    "remove_color": "Supprimer l’étiquette de couleur"
+    "remove_color": "Supprimer l’étiquette de couleur",
+    "create_attribute": "Créer un nouvel attribut...",
+    "label_name": "Label : {{name}}",
+    "relation_name": "Lien : {{name}}",
+    "edit_attribute": "Modifier cet attribut",
+    "delete_attribute": "Supprimer cet attribut",
+    "delete_confirmation": "Supprimer <strong>{{name}}</strong> et ses valeurs de toutes les notes de cette collection ? Cette action ne peut pas être annulée.",
+    "send_email": "Envoyez un e-mail à cette adresse",
+    "call_phone": "Appeler ce numéro",
+    "create_option": "Créer « {{- option}} »",
+    "remove_value": "Supprimer cette valeur",
+    "select_values_placeholder": "Sélectionnez une option ou créez-en une",
+    "values_placeholder": "Saisissez une valeur, puis appuyez sur Entrée",
+    "add_value": "Ajouter cette valeur",
+    "drawn_by_collection": "La collection est classée selon ce critère, afin qu'aucun élément ne se répète",
+    "display_on_items": "Afficher l'attribut sur les éléments de la collection",
+    "conflicting": "Défini plusieurs fois",
+    "conflicting_tooltip": "Les éléments définissent cet attribut de plusieurs façons différentes ; il est donc classé comme du texte et ne peut pas être configuré à partir du menu des éléments."
   },
   "search_definition": {
     "add_search_option": "Ajouter une option de recherche :",
@@ -2964,7 +3097,15 @@
     "next": "Image suivante : {{- title}}"
   },
   "image_viewer": {
-    "loading_error": "Erreur lors du chargement de l'image."
+    "loading_error": "Erreur lors du chargement de l'image.",
+    "hints": {
+      "navigation": "Navigation",
+      "next_image": "Image suivante",
+      "previous_image": "Image précédente",
+      "first_image": "Première image",
+      "last_image": "Dernière image"
+    },
+    "viewport": "Affichage de l'image"
   },
   "security": {
     "backend_scripting_title": "Scripting backend",
@@ -3062,7 +3203,9 @@
     "back": "Retour à toutes les options",
     "search_clear": "Effacer la recherche",
     "search_placeholder": "Paramètres de la recherche",
-    "search_hint": "Tapez un mot clé pour rechercher dans tous les paramètres."
+    "search_hint": "Tapez un mot clé pour rechercher dans tous les paramètres.",
+    "search_title": "Recherche par critères",
+    "search_no_results": "Aucun paramètre ne correspond à ce que vous recherchez."
   },
   "full_content_width_switch": {
     "title": "Pleine largeur"
@@ -3271,7 +3414,8 @@
     "to_copy_one": "{{count}} attribut à copier",
     "to_copy_other": "{{count}} attributs à copier",
     "to_copy_many": "{{count}} attributs à copier",
-    "select_all": "Tout sélectionner"
+    "select_all": "Tout sélectionner",
+    "add_translation": "Ajouter une traduction"
   },
   "attribute_names": {
     "system": "Système",
@@ -3290,5 +3434,30 @@
     "warning": "Il se peut que certains éléments de mise en forme soient perdus lors de la conversion des notes et que vous deviez apporter quelques corrections par la suite. Une version de chaque note convertie sera enregistrée au préalable afin que vous puissiez la restaurer. Souhaitez-vous continuer ?",
     "warning_risky": "Vous effectuez une conversion entre deux formats dont les fonctionnalités ne sont pas identiques ; il est donc possible que certaines mises en forme soient perdues et que certains éléments non pris en charge soient supprimés.<br><br>Acceptez-vous pleinement ce risque et souhaitez-vous poursuivre la conversion ?<br><br>Une version de chaque note convertie sera enregistrée au préalable, ce qui vous permettra de revenir au format d'origine.",
     "description": "Convertit les notes textuelles en Markdown, ou les notes au format Markdown en texte, en enregistrant au préalable une version de chaque. Les notes d'autres types ne sont pas modifiées."
+  },
+  "lightbox": {
+    "image": "Image",
+    "pdf": "PDF",
+    "open_original": "Ouvrir l'original dans un nouvel onglet"
+  },
+  "shortcut_hints": {
+    "show_button": "Afficher les astuces de raccourcis",
+    "esc_hint": "pour fermer"
+  },
+  "zpetne_odkazy": {
+    "no_backlinks": "Aucune note n'est associée à celle-ci."
+  },
+  "note_picker": {
+    "title": "Choisissez une note",
+    "label": "Note",
+    "ok": "Choisir"
+  },
+  "sidebar_help": {
+    "attributes_what": "Les labels et les relations définies sur cette note elle-même. Un label attribue un nom à la note et, si vous le souhaitez, une valeur ; une relation la relie à une autre note.",
+    "attributes_inheritable": "Le fait de marquer un élément comme « héritable » le transmet à l'ensemble de la sous-arborescence située sous la note, où il apparaît comme « hérité » plutôt que comme « possédé ».",
+    "attributes_inherited_what": "Labels et relations parvenant à cette note depuis un autre endroit : un label héritable défini sur une note située au-dessus, ou un label intégré par un modèle.",
+    "attributes_inherited_source": "Ici, ces données sont en lecture seule. Chaque ligne indique le nom de la note dont elle provient ; c'est à ce niveau que vous pouvez la modifier ou la supprimer.",
+    "attributes_definitions_what": "Une définition correspond au schéma qui sous-tend le nom d'un attribut : le type de valeur qu'il peut prendre, s'il peut être renseigné plusieurs fois et s'il est promu.",
+    "attributes_definitions_promoted": "Un attribut mis en avant s'affiche directement dans la note sous la forme d'un champ de formulaire, plutôt que d'apparaître dans ce panneau. Les définitions proviennent généralement d'un modèle, et chaque ligne indique le nom de la note à laquelle elle se rapporte."
   }
 }

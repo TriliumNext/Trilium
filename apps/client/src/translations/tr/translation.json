@@ -69,7 +69,11 @@
     "format_share_name": "Web için HTML",
     "preparing_export": "Dışa aktarım hazırlanıyor…",
     "export_in_progress_with_total": "{{totalCount}} nottan {{progressCount}} tanesi dışa aktarıldı",
-    "format_docx_name": "Word belgesi"
+    "format_docx_name": "Word belgesi",
+    "export_as_pdf": "PDF olarak dışa aktar…",
+    "format_pdf_name": "PDF…",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV"
   },
   "import": {
     "chooseImportFile": "İçe aktarılacak dosyayı seçin",
@@ -1951,7 +1955,27 @@
       "count_years_locked": "Bu etkinliğin notta ayarlanmış veya devralınmış bir başlık şablonu zaten var. Bunu notun özelliklerinden değiştirin."
     },
     "expand_details": "Etkinliği pencereyi dolduracak şekilde genişletin",
-    "restore_details": "Etkinliği takvimdeki yerine geri koyun"
+    "restore_details": "Etkinliği takvimdeki yerine geri koyun",
+    "years_previous": "Önceki yıllar",
+    "years_next": "Sonraki yıllar",
+    "months_short": {
+      "january": "Oca",
+      "february": "Şub",
+      "march": "Mar",
+      "april": "Nis",
+      "may": "May",
+      "june": "Haz",
+      "july": "Tem",
+      "august": "Ağu",
+      "september": "Eyl",
+      "october": "Eki",
+      "november": "Kas",
+      "december": "Ara"
+    },
+    "time_picker": {
+      "hour": "Saat",
+      "minute": "Dakika"
+    }
   },
   "close_pane_button": {
     "close_this_pane": "Bu bölmeyi kapat"
@@ -5493,7 +5517,19 @@
     "thin_stroke_description": "Kalem çizgilerini el yazısına uygun olarak daha ince çizer. Önceden çizilmiş çizgiler genişliklerini korur.",
     "no_tool": "Araç yok",
     "zoom": "Yakınlaştır",
-    "zoom_to_fit": "Sığdırmak için yakınlaştır"
+    "zoom_to_fit": "Sığdırmak için yakınlaştır",
+    "properties": "Özellikler",
+    "hints": {
+      "tools": "Araçlar",
+      "all_shortcuts": "Excalidraw’ın tüm klavye kısayolları"
+    },
+    "insert": "Ekle",
+    "library_browser": {
+      "add": "Ekle",
+      "added": "Eklendi",
+      "retry": "Tekrar dene"
+    },
+    "insert_note": "Not..."
   },
   "youtube_video": {
     "title": "Ortam ekle",
@@ -5573,5 +5609,26 @@
   "unsupported_note": {
     "missing-plugin": "Bu not bir eklentiyle oluşturuldu ve kurulu eklentilerin hiçbiri onu görüntüleyemiyor.\nMIME türü \"{{mime}}\".",
     "unknown-type": "Trilium'un bu sürümü \"{{type}}\" türündeki notları görüntüleyemez."
+  },
+  "samsung_notes_import": {
+    "import": "İçe aktar"
+  },
+  "tasks_view": {
+    "hints": {
+      "title": "Görev listesi"
+    }
+  },
+  "handwriting_settings": {
+    "add_color": "Renk ekle",
+    "remove_color": "Rengi kaldır"
+  },
+  "date_input": {
+    "format_year": "YYYY"
+  },
+  "notifications": {
+    "title": "Bildirimler",
+    "bell-label-pending_one": "Bildirimler: {{count}} yeni",
+    "bell-label-pending_other": "Bildirimler: {{count}} yeni",
+    "mark-all-read": "Tümünü okundu olarak işaretle"
   }
 }

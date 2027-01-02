@@ -80,7 +80,10 @@
     "focus-formatting-toolbar": "Bogann sé an fócas idir an barra uirlisí formáidithe seasta agus an t-eagarthóir",
     "peek-left-pane": "Breathnaigh ar chrann na nótaí mar phainéal sealadach a bhíonn ar snámh os cionn an ábhair",
     "move-tab-left": "Bog an cluaisín gníomhach áit amháin ar chlé",
-    "move-tab-right": "Bog an cluaisín gníomhach áit amháin ar dheis"
+    "move-tab-right": "Bog an cluaisín gníomhach áit amháin ar dheis",
+    "copy-note-link": "Cóipeáil nasc chuig an nóta gníomhach ar féidir le feidhmchláir eile é a oscailt",
+    "show-reminder-list": "Oscail an leathanach \"Meabhrúcháin\"",
+    "toggle-notification-panel": "Oscail nó dún an painéal fógraí"
   },
   "keyboard_action_names": {
     "back-in-note-history": "Ar ais i Stair na Nótaí",
@@ -193,7 +196,10 @@
     "toggle-similar-notes": "Scoránaigh Nótaí Cosúla",
     "peek-left-pane": "Pána Réamhamhairc Crann",
     "move-tab-left": "Bog an Cluaisín ar Chlé",
-    "move-tab-right": "Bog an Cluaisín ar Dheis"
+    "move-tab-right": "Bog an Cluaisín ar Dheis",
+    "copy-note-link": "Cóipeáil an nasc chuig an nóta",
+    "show-reminder-list": "Taispeáin Meabhrúcháin",
+    "toggle-notification-panel": "Scoránaigh an Painéal Fógraí"
   },
   "login": {
     "title": "Logáil Isteach",
@@ -340,7 +346,8 @@
     "handwriting-title": "Lámhscríbhneoireacht",
     "notifications-title": "Fógraí",
     "resources-folder-title": "Acmhainní",
-    "notification-sound-title": "Fuaim Fógra"
+    "notification-sound-title": "Fuaim Fógra",
+    "reminder-list-title": "Meabhrúcháin"
   },
   "notes": {
     "new-note": "Nóta nua",
@@ -452,7 +459,8 @@
     "markdown-snippet": "Sleachta Marcála",
     "code-snippet": "Sleachta Cód",
     "dashboard": "Dashboard",
-    "ai-quick-action": "Gníomh Tapa AI"
+    "ai-quick-action": "Gníomh Tapa AI",
+    "tasks": "Liosta Tascanna"
   },
   "sql_init": {
     "db_not_initialized_desktop": "Níl an bunachar sonraí tosaithe, lean na treoracha ar an scáileán le do thoil.",
@@ -472,7 +480,15 @@
       "regex-not-allowed": "Níl an t-oibreoir slonn rialta \"%=\" ar fáil anseo.",
       "reminder-end-before-start": "Críochnaíonn an raon \"{{- value}}\" sula dtosaíonn sé.",
       "reminder-not-available": "Ní féidir cuardach a dhéanamh ar mheabhrúcháin anseo.",
-      "not-empty": "Teastaíonn coinníoll taobh istigh de na lúibíní ag \"not()\". Sampla: #book and not(#read)"
+      "not-empty": "Teastaíonn coinníoll taobh istigh de na lúibíní ag \"not()\". Sampla: #book and not(#read)",
+      "due-date-not-available": "Ní féidir dátaí dlite a chuardach anseo.",
+      "function-unknown": "Ní feidhm chuardaigh é \"{{- name}}\". Seo iad na feidhmeanna cuardaigh: {{- functions}}.",
+      "function-not-called": "Is feidhm charda é \"{{- name}}\", mar sin cuirtear a luach i lúibíní. Sampla: {{- example}}",
+      "function-compared": "Ní dhéantar feidhm chuardaigh a chur i gcomparáid le luach. Bain \"{{- token}}\" tar éis \"{{- name}}(...)\".",
+      "function-parentheses": "Ní féidir lúibíní a bheith i luach \"{{- name}}\".",
+      "function-one-date": "Glacann \"{{- name}}\" luach amháin. Chun cuardach a dhéanamh thar raon dátaí, cuir saighead eatarthu. Sampla: {{- example}}",
+      "function-date-missing": "Cuir dáta nó raon dátaí idir na lúibíní i \"{{- name}}\". Sampla: {{- example}}",
+      "function-dates": "Ní dáta ná raon dátaí é \"{{- value}}\". Sampla: {{- example}}"
     }
   },
   "password": {
@@ -763,7 +779,7 @@
     "native-detail": "Taispeánann an fhuinneog taobh thiar den dialóg seo cad a dhéanann an t-athrú seo (ticéad {{ticketId}}).\n\nMura n-iarr tú é, brúigh Cealaigh."
   },
   "reminders": {
-    "snooze": "Codladh gairid",
+    "snooze": "Codladh beag",
     "dismiss": "Diúltaigh",
     "default-text": "Sceidealta le haghaidh {{- start}}.",
     "starts-at": "Tosaíonn ag {{- start}}.",
@@ -776,6 +792,17 @@
     "withdrawn": "Athraíodh an meabhrúchán seo",
     "fault-unreadable": "Níorbh fhéidir meabhrúchán faoin nóta seo a léamh",
     "fault-unsupported": "Ní thacaítear go fóill le meabhrúchán athfhillteach a bhaineann leis an nóta seo",
-    "more-due": "Tá tuilleadh meabhrúchán dlite"
+    "more-due": "Tá tuilleadh meabhrúchán dlite",
+    "due-text": "Dlite faoin {{- start}}.",
+    "mark-as": "Marcáil mar..."
+  },
+  "note_shortcuts": {
+    "description": "Osclaíonn sé an nóta i Trilium Notes.",
+    "untitled": "Nóta",
+    "approve_title": "Cruthaigh aicearra ar an deasc",
+    "approve_message": "Cruthaigh an aicearra \"{{- name}}\" ar an deasc?",
+    "approve_detail": "Mura raibh tú ag súil go gcuirfí ceist ort, cealaigh é: d’fhéadfadh sé gur iarr nóta nó script é sin.",
+    "approve_cancel": "Cealaigh",
+    "approve_create": "Cruthaigh"
   }
 }

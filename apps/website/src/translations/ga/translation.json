@@ -95,7 +95,9 @@
         "presentation_description": "Eagraigh faisnéis i sleamhnáin agus cuir i láthair iad i lánscáileán le haistrithe réidhe. Is féidir na sleamhnáin a onnmhairiú go PDF freisin le go mbeidh sé éasca iad a roinnt.",
         "subtitle": "Tugann bailiúcháin radharc saindeartha do ghrúpa nótaí. Taispeáin na nótaí céanna mar fhéilire, tábla, bord Kanban, léarscáil idirghníomhach agus níos mó, agus ansin aistrigh idir leagan amach aon uair a athraíonn do riachtanais.",
         "dashboard_title": "Painéal Rialaithe",
-        "dashboard_description": "Socraigh do nótaí mar thíleanna intarraingthe agus inathraithe ar eangach. Bíonn giuirléidí beo de Nótaí a thaispeánann a n-ábhar go hachomair; idéalach chun leathanach baile pearsanta nó forbhreathnú tionscadail a thógáil a thugann gach rud in aon áit amháin."
+        "dashboard_description": "Socraigh do nótaí mar thíleanna intarraingthe agus inathraithe ar eangach. Bíonn giuirléidí beo de Nótaí a thaispeánann a n-ábhar go hachomair; idéalach chun leathanach baile pearsanta nó forbhreathnú tionscadail a thógáil a thugann gach rud in aon áit amháin.",
+        "tasks_title": "Liosta Tascanna",
+        "tasks_description": "Coinnigh do chuid tascanna le déanamh in aon liosta amháin, grúpáilte de réir an dáta dlite nó na tosaíochta. Is féidir tascanna a shocrú chun athdhéanamh, cur i gcuimhne duit nuair a bhíonn siad dlite, agus iad a mharcáil mar chríochnaithe ón méarchlár. Is nóta é gach tasc, rud a chiallaíonn go bhfanann a shonraí, a naisc agus a cheangaltáin leis."
     },
     "faq": {
         "title": "Ceisteanna Coitianta",
