@@ -13,6 +13,12 @@ export const experimentalFeatures = [
         name: "AI / LLM Chat",
         description: "Enable the AI chat sidebar and LLM chat notes powered by large language "
             + "models."
+    },
+    {
+        id: "preact-note-tree",
+        name: "New note tree",
+        description: "Show the notes in a new tree component, which stays fast with thousands of "
+            + "notes."
     }
 ] as const satisfies ExperimentalFeature[];
 

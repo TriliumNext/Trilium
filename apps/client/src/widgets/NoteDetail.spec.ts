@@ -421,11 +421,14 @@ describe("shouldFocusOnNoteChange", () => {
         split.append(title);
         const treeTitle = document.createElement("span");
         treeTitle.className = "fancytree-title";
+        const treeList = document.createElement("ul");
+        treeList.className = "tn-tree fancytree-container";
         const elsewhere = document.createElement("button");
 
         expect(shouldFocusOnNoteChange(elsewhere, split, false)).toBe(true);
         expect(shouldFocusOnNoteChange(elsewhere, split, true)).toBe(false);
         expect(shouldFocusOnNoteChange(treeTitle, split, false)).toBe(false);
+        expect(shouldFocusOnNoteChange(treeList, split, false)).toBe(false);
         expect(shouldFocusOnNoteChange(title, split, false)).toBe(false);
     });
 });

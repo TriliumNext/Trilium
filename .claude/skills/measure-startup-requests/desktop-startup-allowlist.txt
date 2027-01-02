@@ -250,6 +250,7 @@
 /src/widgets/containers/scrolling_container.ts
 /src/widgets/containers/split_note_container.ts
 /src/widgets/dialogs/call_to_action_definitions.ts
+/src/widgets/fancytree_note_tree.ts
 /src/widgets/find.ts
 /src/widgets/hold_context_menu.ts
 /src/widgets/launch_bar/BookmarkButtons.css
@@ -299,6 +300,7 @@
 /src/widgets/note_title.tsx
 /src/widgets/note_tree.css
 /src/widgets/note_tree.ts
+/src/widgets/note_tree_view.ts
 /src/widgets/note_types.tsx
 /src/widgets/note_wrapper.ts
 /src/widgets/notifications/BellIcon.css

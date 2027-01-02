@@ -24,6 +24,16 @@ interface SearchNoteResponse {
     error: string | null;
 }
 
+type SearchOutcome = Pick<SearchNoteResponse, "error"> | undefined;
+
+/** A run of a saved search. */
+interface SearchRun {
+    /** Settles once the results are the children of the note. */
+    load?: Promise<SearchOutcome>;
+    /** The run that started after this one, whose results count. */
+    next?: SearchRun;
+}
+
 /**
  * Froca (FROntend CAche) keeps a read only cache of note tree structure in frontend's memory.
  * - notes are loaded lazily when unknown noteId is requested
@@ -45,6 +55,8 @@ class FrocaImpl implements Froca {
     private source: FrocaSource = SERVER_SOURCE;
     /** The load each note `getNotes()` asked for is waiting on, until it finishes. */
     #noteLoads = new Map<string, Promise<void>>();
+    /** The last run of each saved search, by the ID of its note, until it has an answer. */
+    private readonly searchRuns = new Map<string, SearchRun>();
     /** The notes `getNotes()` was asked for in the current task, which it loads in one request. */
     #queuedNoteIds: Set<string> | undefined;
     /** The load of {@link #queuedNoteIds}. */
@@ -222,6 +234,10 @@ class FrocaImpl implements Froca {
         appContext.triggerEvent("notesReloaded", { noteIds });
     }
 
+    /**
+     * Runs a saved search, and keeps its results as the children of the note. If it runs again
+     * before the results arrive, both calls settle with those of the last one.
+     */
     async loadSearchNote(noteId: string) {
         const note = await this.getNote(noteId);
 
@@ -229,12 +245,30 @@ class FrocaImpl implements Froca {
             return;
         }
 
+        const run: SearchRun = {};
+        const previous = this.searchRuns.get(noteId);
+        if (previous) previous.next = run;
+        this.searchRuns.set(noteId, run);
+        run.load = this.#runSearch(note, run);
+        return run.load;
+    }
+
+    async #runSearch(searchNote: FNote, run: SearchRun): Promise<SearchOutcome> {
+        const { noteId } = searchNote;
+        const request = server.get<SearchNoteResponse>(`search-note/${noteId}`);
+        await Promise.allSettled([ request ]);
+        if (this.searchRuns.get(noteId) === run) this.searchRuns.delete(noteId);
+        if (run.next) return run.next.load;
+
         const { searchResultNoteIds, highlightedTokens, highlightedTokenInfos, error } =
-            await server.get<SearchNoteResponse>(`search-note/${note.noteId}`);
+            await request;
 
         if (!Array.isArray(searchResultNoteIds)) {
-            throw new Error(`Search note '${note.noteId}' failed: ${searchResultNoteIds}`);
+            throw new Error(`Search note '${noteId}' failed: ${searchResultNoteIds}`);
         }
+
+        // A reload of froca replaces the note, for example with its unlocked title.
+        const note = this.notes[noteId] ?? searchNote;
 
         // reset all the virtual branches from old search results
         if (note.noteId in froca.notes) {
@@ -244,16 +278,20 @@ class FrocaImpl implements Froca {
 
         const branches: FBranchRow[] = [...note.getParentBranches(), ...note.getChildBranches()];
 
-        searchResultNoteIds.forEach((resultNoteId, index) =>
+        for (const [ index, resultNoteId ] of searchResultNoteIds.entries()) {
+            // branchId should be repeatable since sometimes we reload some notes without
+            // rerendering the tree
+            const branchId = `virt-${note.noteId}-${resultNoteId}`;
             branches.push({
-                // branchId should be repeatable since sometimes we reload some notes without rerendering the tree
-                branchId: `virt-${note.noteId}-${resultNoteId}`,
+                branchId,
                 noteId: resultNoteId,
                 parentNoteId: note.noteId,
                 notePosition: (index + 1) * 10,
+                // The server does not know whether a result is open in the tree.
+                isExpanded: this.branches[branchId]?.isExpanded,
                 fromSearchNote: true
-            })
-        );
+            });
+        }
 
         // update this note with standard (parent) branches + virtual (children) branches
         this.addResp({

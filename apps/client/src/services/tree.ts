@@ -4,6 +4,7 @@ import froca from "./froca.js";
 import hoistedNoteService from "./hoisted_note.js";
 import appContext from "../components/app_context.js";
 import type FNote from "../entities/fnote.js";
+import type { NoteTreeNode } from "../widgets/note_tree_view.js";
 import { t } from "./i18n.js";
 import { getNoteIdAndParentIdFromUrl, getNoteIdFromUrl } from "./navigation_state.js";
 
@@ -126,8 +127,8 @@ ws.subscribeToMessages((message) => {
     }
 });
 
-function getParentProtectedStatus(node: Fancytree.FancytreeNode) {
-    return hoistedNoteService.isHoistedNode(node) ? false : node.getParent().data.isProtected;
+function getParentProtectedStatus(node: NoteTreeNode) {
+    return hoistedNoteService.isHoistedNode(node) ? false : node.getParent()?.data.isProtected;
 }
 
 async function getBranchIdFromUrl(urlOrNotePath: string) {
@@ -139,7 +140,7 @@ async function getBranchIdFromUrl(urlOrNotePath: string) {
     return await froca.getBranchId(parentNoteId, noteId);
 }
 
-function getNotePath(node: Fancytree.FancytreeNode) {
+function getNotePath(node: NoteTreeNode) {
     if (!node) {
         logError("Node is null");
         return "";
@@ -147,12 +148,10 @@ function getNotePath(node: Fancytree.FancytreeNode) {
 
     const path: string[] = [];
 
-    while (node) {
-        if (node.data.noteId) {
-            path.push(node.data.noteId);
+    for (let current: NoteTreeNode | null = node; current; current = current.getParent()) {
+        if (current.data.noteId) {
+            path.push(current.data.noteId);
         }
-
-        node = node.getParent();
     }
 
     return path.reverse().join("/");

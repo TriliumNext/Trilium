@@ -6,6 +6,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "pre
 
 import appContext from "../../components/app_context";
 import ShowAllNotesButton from "../buttons/show_all_notes_button";
+import { loadNoteTree, type NoteTreeWidgetClass } from "../note_tree_view";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useLegacyWidget } from "../react/hooks/legacy";
 import { useActiveNoteContext } from "../react/hooks/tree";
@@ -135,8 +136,6 @@ export default function LeftPane({ pane, between }: {
     );
 }
 
-const loadNoteTree = () => import("../note_tree");
-
 /** Set while the pane asked to focus the tree before the tree was loaded. */
 let treeFocusRequested = false;
 
@@ -154,7 +153,7 @@ function NoteTree() {
     return noteTree ? <LoadedNoteTree NoteTreeWidget={noteTree.default} /> : null;
 }
 
-function LoadedNoteTree({ NoteTreeWidget }: { NoteTreeWidget: typeof import("../note_tree").default }) {
+function LoadedNoteTree({ NoteTreeWidget }: { NoteTreeWidget: NoteTreeWidgetClass }) {
     // The tabs can be restored before the tree loads, so it would miss `activeContextChanged`.
     const { noteContext } = useActiveNoteContext();
     const [ tree, widget ] = useLegacyWidget(() => {

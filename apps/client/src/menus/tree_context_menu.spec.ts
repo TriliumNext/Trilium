@@ -20,6 +20,7 @@ import utils from "../services/utils";
 import { buildNote } from "../test/easy-froca";
 import { showImageCompressionDialog } from "../widgets/dialogs/image_compression/image_compression_dialog";
 import type NoteTreeWidget from "../widgets/note_tree";
+import type { NoteTreeNode } from "../widgets/note_tree_view";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu";
 import NoteColorPicker from "./custom-items/NoteColorPicker";
 import TreeContextMenu, {
@@ -170,6 +171,9 @@ describe("buildTreeContextMenuItems", () => {
         };
 
         expect(await enabledStates({ selectedOrActiveNoteIds: [ child.noteId, "other" ] }))
+            .toStrictEqual([ false, [ false, false ] ]);
+        // A selected parent takes the note along, so only the parent is a target.
+        expect(await enabledStates({ selectedOrActiveNoteIds: [ "parent" ] }))
             .toStrictEqual([ false, [ false, false ] ]);
         const help = buildNote({ id: "_help_reminders", title: "Help" });
         expect(await enabledStates({ note: help })).toStrictEqual([ false, [ false, false ] ]);
@@ -627,17 +631,18 @@ describe("handleTreeContextMenuSelect commands", () => {
 });
 
 describe("TreeContextMenu", () => {
-    function fancytree(noteId: string, branchId: string, extraClasses = "") {
-        return { data: { noteId, branchId }, span: document.createElement("span"), extraClasses } as unknown as Fancytree.FancytreeNode;
+    function treeNode(noteId: string, branchId: string, extraClasses = "") {
+        return { data: { noteId, branchId }, extraClasses } as unknown as NoteTreeNode;
     }
 
-    function treeWidget(selectedNodes: Fancytree.FancytreeNode[] = []) {
+    function treeWidget(selectedNodes: NoteTreeNode[] = []) {
         return {
             triggerCommand: vi.fn(),
+            markMenuTarget: vi.fn(),
             noteContext: undefined,
             getSelectedNodes: () => selectedNodes,
-            getSelectedOrActiveBranchIds: (node: Fancytree.FancytreeNode) => [ node.data.branchId ],
-            getSelectedOrActiveNoteIds: (node: Fancytree.FancytreeNode) => [ node.data.noteId ]
+            getSelectedOrActiveBranchIds: (node: NoteTreeNode) => [ node.data.branchId ],
+            getSelectedOrActiveNoteIds: (node: NoteTreeNode) => [ node.data.noteId ]
         };
     }
 
@@ -647,27 +652,27 @@ describe("TreeContextMenu", () => {
         vi.spyOn(treeService, "getNotePath").mockReturnValue("path");
         const { child, branch } = family();
         const widget = treeWidget();
-        const node = fancytree(child.noteId, branch.branchId, "spotlighted-node");
+        const node = treeNode(child.noteId, branch.branchId, "spotlighted-node");
 
         await new TreeContextMenu(widget as unknown as NoteTreeWidget, node).show({ pageX: 10, pageY: 20 } as PointerEvent);
         const options = show.mock.lastCall?.[0];
         if (!options || !("x" in options)) throw new Error("expected the menu to be shown at a point");
         expect([ options.x, options.y ]).toStrictEqual([ 10, 20 ]);
         expect(rowWith(options.items as MenuItem<TreeCommandNames>[], byCommand("insertChildNote")).enabled).toBe(false);
-        expect(node.span.classList.contains("fancytree-menu-target")).toBe(true);
+        expect(widget.markMenuTarget).toHaveBeenCalledExactlyOnceWith(node);
 
         await options.selectMenuItemHandler?.({ title: "row", command: "sortChildNotes" } as never, fakeEvent);
         expect(widget.triggerCommand).toHaveBeenCalledWith("sortChildNotes", expect.objectContaining({ node, notePath: "path" }));
         options.onHide?.();
-        expect(node.span.classList.contains("fancytree-menu-target")).toBe(false);
+        expect(widget.markMenuTarget).toHaveBeenLastCalledWith(null);
 
-        const other = fancytree(child.noteId, branch.branchId);
-        node.span.classList.add("fancytree-menu-target");
+        const other = treeNode(child.noteId, branch.branchId);
+        // A menu that is still open hides as the next one shows, and takes its mark away.
+        show.mockImplementation(async () => options.onHide?.());
         await new TreeContextMenu(widget as unknown as NoteTreeWidget, other).show({} as PointerEvent);
         const second = show.mock.lastCall?.[0];
         expect(second && "x" in second && [ second.x, second.y ]).toStrictEqual([ 0, 0 ]);
-        expect(node.span.classList.contains("fancytree-menu-target")).toBe(false);
-        expect(other.span.classList.contains("fancytree-menu-target")).toBe(true);
+        expect(widget.markMenuTarget).toHaveBeenLastCalledWith(other);
     });
 
     it("adds the target to the selected notes, as the color picker for one note shows", async () => {
@@ -677,11 +682,11 @@ describe("TreeContextMenu", () => {
         const selected = family();
         const hasPicker = () => (show.mock.lastCall?.[0].items ?? []).some((item) => "kind" in item && item.kind === "custom");
 
-        const node = fancytree(child.noteId, branch.branchId);
+        const node = treeNode(child.noteId, branch.branchId);
         await new TreeContextMenu(treeWidget([ node ]) as unknown as NoteTreeWidget, node).show({} as PointerEvent);
         expect(hasPicker()).toBe(true);
 
-        const selectedNode = fancytree(selected.child.noteId, selected.branch.branchId);
+        const selectedNode = treeNode(selected.child.noteId, selected.branch.branchId);
         await new TreeContextMenu(treeWidget([ selectedNode ]) as unknown as NoteTreeWidget, node).show({} as PointerEvent);
         expect(hasPicker()).toBe(false);
     });
@@ -691,10 +696,10 @@ describe("TreeContextMenu", () => {
         const { child, branch } = family();
         const widget = treeWidget();
 
-        await new TreeContextMenu(widget as unknown as NoteTreeWidget, fancytree("", branch.branchId)).show({} as PointerEvent);
+        await new TreeContextMenu(widget as unknown as NoteTreeWidget, treeNode("", branch.branchId)).show({} as PointerEvent);
         vi.spyOn(froca, "getBranch").mockReturnValueOnce(undefined);
-        await new TreeContextMenu(widget as unknown as NoteTreeWidget, fancytree(child.noteId, "gone")).show({} as PointerEvent);
-        await new TreeContextMenu(widget as unknown as NoteTreeWidget, fancytree("", branch.branchId))
+        await new TreeContextMenu(widget as unknown as NoteTreeWidget, treeNode(child.noteId, "gone")).show({} as PointerEvent);
+        await new TreeContextMenu(widget as unknown as NoteTreeWidget, treeNode("", branch.branchId))
             .selectMenuItemHandler({ title: "row", command: "sortChildNotes" });
 
         expect(show).not.toHaveBeenCalled();
@@ -705,7 +710,7 @@ describe("TreeContextMenu", () => {
         vi.spyOn(noteCreateService, "createNote").mockResolvedValue({ note: null, branch: undefined });
         const isMobile = vi.spyOn(utils, "isMobile");
         const { child, branch } = family();
-        const node = fancytree(child.noteId, branch.branchId);
+        const node = treeNode(child.noteId, branch.branchId);
 
         isMobile.mockReturnValue(false);
         const desktop = treeWidget();

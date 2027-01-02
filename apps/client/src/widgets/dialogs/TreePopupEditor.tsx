@@ -7,13 +7,14 @@ import NoteContext from "../../components/note_context";
 import { t } from "../../services/i18n";
 import utils from "../../services/utils";
 import TitleRow from "../layout/TitleRow";
-import NoteTreeWidget from "../note_tree";
+import { loadNoteTree, type NoteTreeWidgetClass } from "../note_tree_view";
 import NoteDetail from "../NoteDetail";
 import PromotedAttributes from "../PromotedAttributes";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useDetachedNoteContext } from "../react/hooks/note_context";
 import { useLegacyWidget } from "../react/hooks/legacy";
 import { useContainedLinkNavigation } from "../react/hooks/content";
+import { WithLazyModule } from "../react/LazyComponent";
 import Modal from "../react/Modal";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 
@@ -116,6 +117,21 @@ export default function TreePopupEditor() {
 }
 
 function TreeSidebar({ noteContext }: { noteContext: NoteContext }) {
-    const [ treeEl ] = useLegacyWidget(() => new NoteTreeWidget(), { noteContext });
-    return <div className="tree-popup-sidebar">{treeEl}</div>;
+    return (
+        <div className="tree-popup-sidebar">
+            <WithLazyModule load={loadNoteTree}>
+                {({ default: NoteTreeWidget }) => (
+                    <PopupNoteTree NoteTreeWidget={NoteTreeWidget} noteContext={noteContext} />
+                )}
+            </WithLazyModule>
+        </div>
+    );
+}
+
+function PopupNoteTree({ NoteTreeWidget, noteContext }: {
+    NoteTreeWidget: NoteTreeWidgetClass;
+    noteContext: NoteContext;
+}) {
+    const [ tree ] = useLegacyWidget(() => new NoteTreeWidget(), { noteContext });
+    return tree;
 }

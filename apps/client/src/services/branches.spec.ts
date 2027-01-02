@@ -99,6 +99,26 @@ describe("moveBeforeBranch", () => {
         expect(toastService.showError).toHaveBeenCalledWith("nope");
     });
 
+    it("keeps the order of branches that the destination is one of", async () => {
+        for (const id of [ "m1", "m2", "m3", "dest" ]) {
+            makeBranch(id, buildNote({ title: id }).noteId);
+        }
+        const requests = async (...branchIds: string[]) => {
+            vi.mocked(server.put).mockClear();
+            await expect(branches.moveBeforeBranch(branchIds, "dest")).resolves.toBe(true);
+            return vi.mocked(server.put).mock.calls.map(([ url ]) => url);
+        };
+        expect(await requests("m1", "dest", "m2", "m3")).toEqual([
+            "branches/m1/move-before/dest", "branches/m3/move-after/dest",
+            "branches/m2/move-after/dest"
+        ]);
+        expect(await requests("m1", "dest")).toEqual([ "branches/m1/move-before/dest" ]);
+        expect(await requests("dest")).toEqual([]);
+
+        server.put = vi.fn(async () => ({ success: false, message: "nope" })) as typeof server.put;
+        await expect(branches.moveBeforeBranch([ "dest", "m1" ], "dest")).resolves.toBe(false);
+    });
+
     it("returns early when before-branch is missing", async () => {
         await expect(branches.moveBeforeBranch(["a1"], "does-not-exist")).resolves.toBe(false);
         expect(server.put).not.toHaveBeenCalled();

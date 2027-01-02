@@ -53,22 +53,26 @@ vi.mock("../../services/utils", async (importActual) => {
 
 interface ModalStubProps {
     children?: ComponentChildren;
+    sidebar?: ComponentChildren;
     show?: boolean;
     customTitleBarButtons?: { onClick: () => void }[];
 }
 
 vi.mock("../react/Modal", () => ({
-    default: ({ children, show, customTitleBarButtons }: ModalStubProps) => (
+    default: ({ children, sidebar, show, customTitleBarButtons }: ModalStubProps) => (
         <div className="modal-stub" data-shown={String(!!show)}>
             {customTitleBarButtons?.map((button) => (
                 <button key="maximize" className="maximize-stub" onClick={() => button.onClick()} />
             ))}
+            {sidebar}
             {children}
         </div>
     )
 }));
 
-vi.mock("../react/hooks/legacy", () => ({ useLegacyWidget: () => [ <div />, {} ] }));
+vi.mock("../react/hooks/legacy", () => ({
+    useLegacyWidget: () => [ <div className="tree-stub" />, {} ]
+}));
 vi.mock("../react/hooks/content", () => ({
     useContainedLinkNavigation: (_ref: unknown, navigate: typeof mocks.navigate) => {
         mocks.navigate = navigate;
@@ -77,7 +81,7 @@ vi.mock("../react/hooks/content", () => ({
 vi.mock("../layout/TitleRow", () => ({ default: () => null }));
 vi.mock("../NoteDetail", () => ({ default: () => null }));
 vi.mock("../PromotedAttributes", () => ({ default: () => null }));
-vi.mock("../note_tree", () => ({ default: class {} }));
+vi.mock("../note_tree_view", () => ({ loadNoteTree: async () => ({ default: class {} }) }));
 
 import appContext from "../../components/app_context";
 import Component from "../../components/component";
@@ -124,6 +128,7 @@ describe("TreePopupEditor", () => {
     it("maximizes into a tab hoisted to the same subtree, on the note in view", async () => {
         mount();
         await openLaunchBarConfig();
+        expect(container.querySelector(".tree-popup-sidebar > .tree-stub")).not.toBeNull();
 
         const maximize = container.querySelector<HTMLElement>(".maximize-stub");
         expect(maximize).not.toBeNull();

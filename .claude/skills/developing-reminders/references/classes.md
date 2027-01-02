@@ -20,7 +20,8 @@ One row per class in each:
   are the roles of the dates, and also the labels of the class `reminder`.
 - **`classes.ts` imports no code** and loads at the client's start, through
   `builtin_attributes.ts`. The captions load with the first view that shows a reminder:
-  `note_tree.ts` gets its tooltip text from `services/reminders.ts`, which it imports lazily.
+  the note tree gets its tooltip text from `services/reminders.ts`, which `loadReminders()` in
+  `note_tree.ts` imports lazily.
 - **The default class is left out** of every answer and result (`class` is absent for `reminder`,
   and the key has no class part), so an instance and a program that know one class read them as
   before. Only a card's view has it always, and `null` while the instance lacks the reminder:

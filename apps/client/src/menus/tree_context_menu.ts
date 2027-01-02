@@ -21,6 +21,7 @@ import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
 import { showImageCompressionDialog } from "../widgets/dialogs/image_compression/image_compression_dialog.jsx";
 import type NoteTreeWidget from "../widgets/note_tree.js";
+import type { NoteTreeNode } from "../widgets/note_tree_view.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
 import { buildExportMenuItems } from "./export_menu_items.js";
 import NoteColorPicker from "./custom-items/NoteColorPicker.jsx";
@@ -29,8 +30,6 @@ import NoteColorPicker from "./custom-items/NoteColorPicker.jsx";
 interface ConvertToAttachmentResponse {
     attachment?: FAttachment;
 }
-
-let lastTargetNode: HTMLElement | null = null;
 
 // This will include all commands that implement ContextMenuCommandData, but it will not work if it additional options are added via the `|` operator,
 // so they need to be added manually.
@@ -80,12 +79,12 @@ export interface TreeContextMenuContext {
      */
     onRevealNote?: () => void;
     /**
-     * Fancytree node for the target, when available. A handful of tree
+     * Tree node for the target, when available. A handful of tree
      * commands (cut/paste/export/expand/collapse/sort) read `node.data` or call
-     * tree-service helpers that expect a Fancytree node, so we forward it
-     * through the command payload for Fancytree callers. Omitted by mobile.
+     * tree-service helpers that expect a tree node, so we forward it
+     * through the command payload for callers that have one. Omitted by mobile.
      */
-    node?: Fancytree.FancytreeNode;
+    node?: NoteTreeNode;
 }
 
 /**
@@ -119,8 +118,8 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
     const isArchived = selectedNotes.every((n) => n.isArchived);
     const canToggleArchived = !selectedNotes.some((n) => n.isArchived !== isArchived);
 
-    // Single-note actions are disabled when more than one note is selected.
-    const noSelectedNotes = resolved.selectedOrActiveNoteIds.length <= 1;
+    // Single-note actions are disabled when another note is selected, such as a parent of this one.
+    const noSelectedNotes = resolved.selectedOrActiveNoteIds.every((id) => id === note.noteId);
 
     const notSearch = note.type !== "search";
     const hasSubtreeHidden = note.isLabelTruthy("subtreeHidden");
@@ -554,9 +553,9 @@ function parentNotePathOf(notePath: string): string {
 
 export default class TreeContextMenu implements SelectMenuItemEventListener<TreeCommandNames> {
     private treeWidget: NoteTreeWidget;
-    private node: Fancytree.FancytreeNode;
+    private node: NoteTreeNode;
 
-    constructor(treeWidget: NoteTreeWidget, node: Fancytree.FancytreeNode) {
+    constructor(treeWidget: NoteTreeWidget, node: NoteTreeNode) {
         this.treeWidget = treeWidget;
         this.node = node;
     }
@@ -570,14 +569,10 @@ export default class TreeContextMenu implements SelectMenuItemEventListener<Tree
             y: e.pageY ?? 0,
             items: await buildTreeContextMenuItems(ctx),
             selectMenuItemHandler: (item) => handleTreeContextMenuSelect(item, ctx),
-            onHide: () => {
-                lastTargetNode?.classList.remove("fancytree-menu-target");
-            }
+            onHide: () => this.treeWidget.markMenuTarget(null)
         });
         // It's placed after show to ensure the old target is cleared before showing the context menu again on repeated right-clicks.
-        lastTargetNode?.classList.remove("fancytree-menu-target");
-        lastTargetNode = this.node.span;
-        lastTargetNode.classList.add("fancytree-menu-target");
+        this.treeWidget.markMenuTarget(this.node);
     }
 
     // Kept so callers using `selectMenuItemHandler` on this instance still work

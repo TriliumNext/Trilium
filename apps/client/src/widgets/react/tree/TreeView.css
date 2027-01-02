@@ -1,0 +1,232 @@
+:where(:root) {
+    --tree-row-height: calc(1lh + 14px);
+    --tree-row-padding: 4px;
+    --tree-row-border-radius: 6px;
+    --tree-indent: 10px;
+
+    --tree-item-icon-color: var(--left-pane-icon-color, currentColor);
+    --tree-item-hover-background: var(
+        --left-pane-item-hover-background, var(--hover-item-background-color)
+    );
+    --tree-item-active-color: var(
+        --left-pane-item-selected-color, var(--active-item-text-color)
+    );
+    --tree-item-active-background: var(
+        --left-pane-item-selected-background, var(--active-item-background-color)
+    );
+    --tree-item-active-shadow: var(--left-pane-item-selected-shadow, none);
+    --tree-item-selected-background: var(--selection-background-color);
+
+    --tree-drop-marker-color: var(--muted-text-color);
+    --tree-drop-marker-background: var(--main-background-color);
+}
+
+.tn-tree {
+    outline: none;
+    padding-inline-start: 0;
+    /* `TreeViewport` keeps the rows in their place. */
+    overflow-anchor: none;
+
+    ul {
+        padding-inline-start: var(--tree-indent);
+    }
+
+    li {
+        list-style: none;
+        contain: layout paint;
+    }
+
+    /* The rest of the rows is below the view, which the animation leaves out. */
+    .fancytree-animating > ul {
+        padding-bottom: 0 !important;
+        overflow: clip;
+    }
+
+    .fancytree-node {
+        display: flex;
+        align-items: center;
+        border-radius: var(--tree-row-border-radius);
+        padding: var(--tree-row-padding);
+        height: var(--tree-row-height);
+        color: var(--custom-color, inherit);
+        white-space: nowrap;
+        user-select: none;
+        cursor: default;
+        overflow: hidden;
+
+        &:hover {
+            background: var(--tree-item-hover-background);
+        }
+    }
+
+    .fancytree-active {
+        --tree-item-active-inset: 2px;
+
+        position: relative;
+        color: var(--custom-color, var(--tree-item-active-color));
+
+        &:hover {
+            background: transparent;
+        }
+
+        &::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            inset: var(--tree-item-active-inset);
+            box-shadow: var(--tree-item-active-shadow);
+            border-radius: var(--tree-row-border-radius);
+            background: var(--custom-bg-color, var(--tree-item-active-background));
+            animation: tree-item-highlight 200ms ease-out;
+        }
+    }
+
+    .fancytree-selected {
+        --tree-item-active-inset: 4px;
+
+        position: relative;
+        border-radius: 0;
+
+        &::after {
+            content: "";
+            position: absolute;
+            z-index: -2;
+            inset: 0;
+            background: var(--tree-item-selected-background);
+            animation: tree-item-highlight 100ms ease-out;
+        }
+    }
+
+    /* The parents of the only branch that shows. */
+    .fancytree-submatch:not(.fancytree-match) {
+        display: none;
+
+        + ul {
+            padding: 0;
+        }
+    }
+
+    .fancytree-expander {
+        visibility: hidden;
+        text-align: center;
+        opacity: .65;
+        transition: opacity 150ms ease-in;
+
+        &:hover {
+            opacity: 1;
+            transition: opacity 300ms ease-out;
+        }
+
+        &::before {
+            content: "\ea50"; /* bx-chevron-right */
+            position: relative;
+            top: .08em;
+            margin-inline-end: 5px;
+            font-family: "boxicons";
+            font-size: 1.5em;
+            line-height: 1;
+        }
+
+        body[dir=rtl] &::before {
+            content: "\ea4d"; /* bx-chevron-left */
+        }
+
+        :is(body, body[dir=rtl]) .fancytree-expanded > &::before {
+            content: "\ea4a"; /* bx-chevron-down */
+        }
+    }
+
+    .fancytree-folder > .fancytree-expander {
+        visibility: visible;
+    }
+
+    .fancytree-loading > .fancytree-expander {
+        margin: 4px 8px 2px 5px;
+        width: 16px;
+        height: 16px;
+
+        &::before {
+            display: none;
+        }
+
+        &::after {
+            content: "";
+            display: block;
+            margin-top: 2px;
+            margin-inline-start: 1px;
+            border: 1px solid;
+            border-color: var(--main-text-color) transparent;
+            border-radius: 50%;
+            width: 12px;
+            height: 12px;
+            animation: tree-loading 1.2s linear infinite;
+        }
+    }
+
+    .fancytree-custom-icon {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 1em;
+        height: 1em;
+        color: var(--custom-color, var(--tree-item-icon-color));
+        font-size: 1.2em;
+    }
+
+    .fancytree-title {
+        flex: 1 1 0;
+        margin-inline-start: 7px;
+        overflow: hidden;
+    }
+
+    .fancytree-active-clone:not(.fancytree-active) > .fancytree-title {
+        font-weight: bold;
+    }
+}
+
+/* An icon whose font has no such glyph. */
+:where(.tn-tree .fancytree-custom-icon)::before {
+    content: "?";
+}
+
+.tn-tree + #fancytree-drop-marker {
+    position: absolute;
+    z-index: 1;
+    width: 100px;
+    height: 0;
+    pointer-events: none;
+
+    &.fancytree-drop-over {
+        display: none;
+    }
+
+    &::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        top: -1px;
+        border-radius: 1px;
+        height: 2px;
+        background: var(--tree-drop-marker-color);
+    }
+
+    &::after {
+        content: "";
+        position: absolute;
+        inset-inline-start: -2px;
+        top: -4px;
+        border: 2px solid var(--tree-drop-marker-color);
+        border-radius: 50%;
+        width: 8px;
+        height: 8px;
+        background: var(--tree-drop-marker-background);
+    }
+}
+
+@keyframes tree-item-highlight {
+    from { opacity: 0; }
+}
+
+@keyframes tree-loading {
+    to { transform: rotate(360deg); }
+}

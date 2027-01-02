@@ -374,6 +374,13 @@ describe("loadSearchNote", () => {
         expect(search.children).toContain(result.noteId);
         expect(search.children).not.toContain("stale");
         expect(appContext.triggerEvent).toHaveBeenCalledWith("notesReloaded", { noteIds: [ search.noteId ] });
+
+        // A result that is open in the tree stays open when the search runs again.
+        const branchOf = () => froca.branches[`virt-${search.noteId}-${result.noteId}`];
+        expect(branchOf().isExpanded).toBe(false);
+        branchOf().isExpanded = true;
+        await froca.loadSearchNote(search.noteId);
+        expect(branchOf().isExpanded).toBe(true);
     });
 
     it("stores the server's structured highlightedTokenInfos as-is when present", async () => {
@@ -392,6 +399,102 @@ describe("loadSearchNote", () => {
             { token: "ktory", type: "plain" },
             { token: "ba.", type: "regex" }
         ]);
+    });
+
+    it("keeps the results of the last request, in whatever order the answers come", async () => {
+        const search = buildNote({ id: "ls-race", title: "Search", type: "search" });
+        for (const id of [ "ls-older", "ls-newer" ]) buildNote({ id, title: id });
+        const names = [ "older", "newer" ];
+        for (const order of [ [ 1, 0 ], [ 0, 1 ] ]) {
+            const answers: ((response: object) => void)[] = [];
+            server.get = vi.fn(() => new Promise<object>((resolve) => answers.push(resolve))) as
+                unknown as typeof server.get;
+            vi.mocked(appContext.triggerEvent).mockClear();
+
+            const loads = names.map(() => froca.loadSearchNote(search.noteId));
+            await vi.waitFor(() => expect(answers).toHaveLength(2));
+            for (const index of order) {
+                const name = names[index];
+                answers[index]({
+                    searchResultNoteIds: [ `ls-${name}` ], highlightedTokens: [ name ], error: name
+                });
+                await new Promise((resume) => setTimeout(resume));
+            }
+            // A caller reads the results from the note once its load is done.
+            expect(await Promise.all(loads)).toEqual([ { error: "newer" }, { error: "newer" } ]);
+            expect(search.getChildNoteIds()).toEqual([ "ls-newer" ]);
+            expect(search.highlightedTokens).toEqual([ "newer" ]);
+            expect(appContext.triggerEvent).toHaveBeenCalledOnce();
+        }
+
+        // Nor does an earlier request that fails matter.
+        server.get = vi.fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({
+                searchResultNoteIds: [ "ls-older" ], highlightedTokens: [], error: null
+            });
+        const loads = [ 1, 2 ].map(() => froca.loadSearchNote(search.noteId));
+        expect(await Promise.all(loads)).toEqual([ { error: null }, { error: null } ]);
+        expect(search.getChildNoteIds()).toEqual([ "ls-older" ]);
+    });
+
+    it("lets go of a request once it is answered, also after a reload of the cache", async () => {
+        const { searchRuns } = froca as unknown as { searchRuns: Map<string, unknown> };
+        const answers: { resolve: (response: object) => void; reject: (e: Error) => void }[] = [];
+        server.get = vi.fn(() => new Promise<object>((resolve, reject) =>
+            answers.push({ resolve, reject }))) as unknown as typeof server.get;
+        const response = (noteId: string) => ({
+            searchResultNoteIds: [ noteId ], highlightedTokens: [], error: null
+        });
+        const build = (title: string) => {
+            buildNote({ id: "ls-older", title: "Older" });
+            buildNote({ id: "ls-newer", title: "Newer" });
+            return buildNote({ id: "ls-runs", title, type: "search" });
+        };
+        build("Search");
+
+        const loads = [ 1, 2, 3 ].map(() => froca.loadSearchNote("ls-runs"));
+        await vi.waitFor(() => expect(answers).toHaveLength(3));
+        answers[1].reject(new Error("offline"));
+        answers[2].resolve(response("ls-newer"));
+        await loads[2];
+        expect(searchRuns.size).toBe(0);
+        // An answer that comes later still changes nothing.
+        answers[0].resolve(response("ls-older"));
+        await Promise.all(loads);
+        expect(froca.notes["ls-runs"].getChildNoteIds()).toEqual([ "ls-newer" ]);
+        expect(searchRuns.size).toBe(0);
+
+        // A run that starts after an earlier one is answered is still the last one.
+        const early = [ 1, 2 ].map(() => froca.loadSearchNote("ls-runs"));
+        await vi.waitFor(() => expect(answers).toHaveLength(5));
+        answers[3].resolve(response("ls-older"));
+        await new Promise((resume) => setTimeout(resume));
+        const last = froca.loadSearchNote("ls-runs");
+        await vi.waitFor(() => expect(answers).toHaveLength(6));
+        answers[5].resolve(response("ls-newer"));
+        await last;
+        answers[4].resolve(response("ls-older"));
+        await Promise.all(early);
+        expect(froca.notes["ls-runs"].getChildNoteIds()).toEqual([ "ls-newer" ]);
+        expect(searchRuns.size).toBe(0);
+
+        const failing = froca.loadSearchNote("ls-runs");
+        await vi.waitFor(() => expect(answers).toHaveLength(7));
+        answers[6].reject(new Error("offline"));
+        await expect(failing).rejects.toThrow("offline");
+        expect(searchRuns.size).toBe(0);
+
+        // As with a protected session, the cache gets new notes while the search runs.
+        const pending = froca.loadSearchNote("ls-runs");
+        await vi.waitFor(() => expect(answers).toHaveLength(8));
+        delete froca.notes["ls-runs"];
+        build("Unlocked");
+        answers[7].resolve(response("ls-older"));
+        await pending;
+        expect(froca.notes["ls-runs"].getChildNoteIds()).toEqual([ "ls-older" ]);
+        expect(froca.notes["ls-runs"].title).toBe("Unlocked");
+        expect(searchRuns.size).toBe(0);
     });
 
     it("tolerates the note disappearing from the cache mid-load", async () => {

@@ -9,7 +9,9 @@ import { normalizePath } from "vite";
 export const STARTUP_AREAS = {
     // The handlers and components that `desktop.ts` starts after the first render of the layout.
     "startup": [ "desktop_startup.ts" ],
-    "tree": [ "widgets/note_tree.ts" ],
+    // In place of `tree` for a user who turned on the experimental feature `preact-note-tree`.
+    "preact-tree": [ "widgets/preact_note_tree.tsx" ],
+    "tree": [ "widgets/fancytree_note_tree.ts" ],
     "status-bar": [
         "widgets/layout/StatusBarPanels.tsx",
         "widgets/layout/StatusBarAttributes.tsx",
@@ -40,9 +42,11 @@ export type StartupArea = keyof typeof STARTUP_AREAS;
 
 /**
  * The areas a page loads only for some users or notes: the script API for a user with `#widget` or
- * startup scripts. The areas after one cannot count on its modules.
+ * startup scripts, and the new note tree. The areas after one cannot count on its modules.
  */
-export const OPTIONAL_AREAS: ReadonlySet<StartupArea> = new Set<StartupArea>([ "script-api" ]);
+export const OPTIONAL_AREAS: ReadonlySet<StartupArea> = new Set<StartupArea>([
+    "preact-tree", "script-api"
+]);
 
 export interface StartupPage {
     /** The module `importEntry()` in `index.ts` loads for the page. Its imports are the page's `shell`. */
@@ -55,7 +59,10 @@ export interface StartupPage {
 export const STARTUP_PAGES: Record<string, StartupPage> = {
     desktop: {
         entry: "desktop.ts",
-        areas: [ "startup", "tree", "status-bar", "launch-bar", "right-pane", "note", "script-api", "editor" ]
+        areas: [
+            "startup", "preact-tree", "tree", "status-bar", "launch-bar", "right-pane", "note",
+            "script-api", "editor"
+        ]
     },
     mobile: { entry: "mobile.ts", areas: [ "launch-bar" ] },
     login: { entry: "login.tsx", areas: [] },

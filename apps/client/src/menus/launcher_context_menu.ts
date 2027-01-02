@@ -6,15 +6,16 @@ import { t } from "../services/i18n.js";
 import server from "../services/server.js";
 import treeService from "../services/tree.js";
 import type NoteTreeWidget from "../widgets/note_tree.js";
+import type { NoteTreeNode } from "../widgets/note_tree_view.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
 
 type LauncherCommandNames = FilteredCommandNames<ContextMenuCommandData>;
 
 export default class LauncherContextMenu implements SelectMenuItemEventListener<LauncherCommandNames> {
     private treeWidget: NoteTreeWidget;
-    private node: Fancytree.FancytreeNode;
+    private node: NoteTreeNode;
 
-    constructor(treeWidget: NoteTreeWidget, node: Fancytree.FancytreeNode) {
+    constructor(treeWidget: NoteTreeWidget, node: NoteTreeNode) {
         this.treeWidget = treeWidget;
         this.node = node;
     }
@@ -30,7 +31,7 @@ export default class LauncherContextMenu implements SelectMenuItemEventListener<
 
     async getMenuItems(): Promise<MenuItem<LauncherCommandNames>[]> {
         const note = this.node.data.noteId ? await froca.getNote(this.node.data.noteId) : null;
-        const parentNoteId = this.node.getParent().data.noteId;
+        const parentNoteId = this.node.getParent()?.data.noteId;
 
         const isVisibleRoot = note?.noteId === "_lbVisibleLaunchers" || note?.noteId === "_lbMobileVisibleLaunchers";
         const isAvailableRoot = note?.noteId === "_lbAvailableLaunchers" || note?.noteId === "_lbMobileAvailableLaunchers";

@@ -1,6 +1,7 @@
 import appContext from "../components/app_context.js";
 import froca from "./froca.js";
 import type NoteContext from "../components/note_context.js";
+import type { NoteTreeNode } from "../widgets/note_tree_view.js";
 import { t } from "./i18n.js";
 
 function getHoistedNoteId() {
@@ -17,11 +18,12 @@ async function unhoist() {
     }
 }
 
-function isTopLevelNode(node: Fancytree.FancytreeNode) {
-    return isHoistedNode(node.getParent());
+function isTopLevelNode(node: NoteTreeNode) {
+    const parent = node.getParent();
+    return !!parent && isHoistedNode(parent);
 }
 
-function isHoistedNode(node: Fancytree.FancytreeNode) {
+function isHoistedNode(node: NoteTreeNode) {
     // even though check for 'root' should not be necessary, we keep it just in case
     return node.data.noteId === "root" || node.data.noteId === getHoistedNoteId();
 }
