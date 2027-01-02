@@ -1,9 +1,9 @@
-import { decodeUtf8, encodeUtf8 } from "./bytes.js";
+import { compareBytes, decodeUtf8, encodeUtf8 } from "./bytes.js";
 
 /**
  * The part of CBOR (RFC 8949) that the protocol uses: unsigned integers, byte strings, text, arrays and
  * maps. Each value has one valid encoding, by the rules of "Core Deterministic Encoding" (section
- * 4.2.1), and the reader refuses any other. `codec.ts` checks the order of the keys in a map.
+ * 4.2.1), and the reader refuses any other, also in a value that it skips.
  */
 
 /** The types of CBOR, as the first 3 bits of a value give them. */
@@ -93,11 +93,6 @@ export class CborReader {
         return this.position;
     }
 
-    /** Returns what was read since an earlier position. */
-    getBytesSince(position: number) {
-        return this.bytes.subarray(position, this.position);
-    }
-
     /** Returns the type of the next value without reading it. */
     peekType(): number {
         if (this.position >= this.bytes.length) {
@@ -147,7 +142,23 @@ export class CborReader {
         return text;
     }
 
-    /** Skips a value that this version doesn't know. */
+    /** Reads a map. Its keys must be sorted by their bytes, and none can appear twice. */
+    readMap<K>(readKey: () => K, readValue: (key: K) => void) {
+        let previous: Uint8Array | undefined;
+        for (let left = this.readHead(CborType.map); left > 0; left--) {
+            const start = this.position;
+            const key = readKey();
+            const current = this.bytes.subarray(start, this.position);
+            if (previous && compareBytes(previous, current) >= 0) {
+                throw new WireFormatError("The keys of a map must be sorted, and none can appear twice");
+            }
+
+            previous = current;
+            readValue(key);
+        }
+    }
+
+    /** Skips a value that this version doesn't know. A newer version would refuse what isn't valid in it. */
     skip(depth = 0) {
         if (depth > MAX_SKIPPED_DEPTH) {
             throw new WireFormatError("The values are nested too deeply");
@@ -159,14 +170,18 @@ export class CborReader {
                 this.readHead(type);
                 break;
             case CborType.bytes:
-            case CborType.text:
                 this.take(this.readHead(type));
                 break;
+            case CborType.text:
+                this.readText();
+                break;
             case CborType.array:
-            case CborType.map:
-                for (let left = this.readHead(type) * (type === CborType.map ? 2 : 1); left > 0; left--) {
+                for (let left = this.readHead(type); left > 0; left--) {
                     this.skip(depth + 1);
                 }
+                break;
+            case CborType.map:
+                this.readMap(() => this.skip(depth + 1), () => this.skip(depth + 1));
                 break;
             default:
                 throw new WireFormatError(`The protocol doesn't use values of type ${type}`);

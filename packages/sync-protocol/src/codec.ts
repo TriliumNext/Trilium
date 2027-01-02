@@ -120,7 +120,7 @@ export function map<K, V>(key: Codec<K>, value: Codec<V>): Codec<ReadonlyMap<K, 
         },
         read(reader) {
             const entries = new Map<K, V>();
-            readEntries(reader, key, (name) => entries.set(name, value.read(reader)));
+            reader.readMap(() => key.read(reader), (name) => entries.set(name, value.read(reader)));
             return entries;
         }
     };
@@ -170,7 +170,7 @@ export function struct<T extends object>(fields: { [K in keyof T]-?: Field<T[K]>
         },
         read(reader) {
             const value: Partial<T> = {};
-            readEntries(reader, integer, (id) => {
+            reader.readMap(() => integer.read(reader), (id) => {
                 const field = byId.get(id);
                 if (!field) {
                     reader.skip();
@@ -230,21 +230,6 @@ export function either<A, B>(first: Codec<A>, second: Codec<B>, isFirst: (value:
         write: (writer, value) => isFirst(value) ? first.write(writer, value) : second.write(writer, value as B),
         read: (reader) => reader.peekType() === first.type ? first.read(reader) : second.read(reader)
     };
-}
-
-function readEntries<K>(reader: CborReader, key: Codec<K>, readValue: (key: K) => void) {
-    let previous: Uint8Array | undefined;
-    for (let left = reader.readHead(CborType.map); left > 0; left--) {
-        const start = reader.getPosition();
-        const name = key.read(reader);
-        const current = reader.getBytesSince(start);
-        if (previous && compareBytes(previous, current) >= 0) {
-            throw new WireFormatError("The keys of a map must be sorted, and none can appear twice");
-        }
-
-        previous = current;
-        readValue(name);
-    }
 }
 
 function isEmpty(value: unknown) {

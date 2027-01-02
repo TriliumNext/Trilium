@@ -114,6 +114,8 @@ describe("fields of a newer version", () => {
     it("must be valid too", () => {
         // A negative number, a tag, `true`, a missing value, and arrays inside each other without an end.
         expectInvalid(numbers, "a201050320", "a2010503c100", "a2010503f5", "a201050382" + "01", `a2010503${"81".repeat(100)}00`);
+        // Text that isn't UTF-8, and maps whose keys appear twice or aren't sorted, also inside an array.
+        expectInvalid(numbers, "a201050361ff", "a2010503a201000100", "a2010503a202000100", "a201050381a202000100");
     });
 
     it("can be nested to some depth", () => {
