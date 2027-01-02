@@ -122,7 +122,8 @@ Today, `migrate()` runs all migrations in the order of their numbers, in one tra
 The changes are pushed once the device connects. They differ from those of an edit:
 
 *   **One change for each note**, with its branches, attributes, attachments and revisions, and one for each option. Otherwise, a transaction is one change, and an edit of one note would reject the migration of all others. A migration that must change several notes together names them as one group.
-*   **Each value is marked as migrated**, inside the encryption. If a migrated value is joined with an edit in the outbox, the mark is removed.
+*   **Each value is marked as migrated**, inside the encryption. The mark, `migratedFrom`, is the log and the sequence number of the last edit of the register. If the value that is migrated has a mark itself, the new value takes it over. If a migrated value is joined with an edit in the outbox, the mark is removed.
+*   **A migration of an edit that was sent, but not yet answered, waits for the answer**, as the edit has no sequence number before.
 *   **Each value keeps the time of the value it replaces.** Otherwise, every migrated note would look as if it had just been modified.
 
 Without Sync v2, steps 2 and 4 are left out.
@@ -144,7 +145,17 @@ The title and the content of a protected note can't be migrated without the prot
 | The deletion of the note | The migration | The migration is dropped. |
 | The migration | The deletion of the note | The device pushes the deletion again, as the user doesn't miss anything. |
 
-The mark tells a device that only migrations changed the register since its edit. This works for an older device too, even if it can't read the migrated value: it replaces a value that says the same as the one that the edit is based on. If there was also an edit in between, it is an ordinary conflict.
+The second row applies only if nobody else edited the register in the meantime. The mark tells the device whether this is so, even if the relay has already dropped the values in between, or the device is too old to read the migrated value. For an edit based on 100:
+
+| What was accepted | The mark of the current value | Result |
+| --- | --- | --- |
+| A migration at 101 | 100 | The mark isn't later than the base, so only migrations changed the register. The device pushes its edit again. |
+| A migration at 101, and another one at 102 | 100, taken over from 101 | The same |
+| An edit at 101, and its migration at 102 | 101 | The mark is later than the base, so there was an edit in between. This is an ordinary conflict. |
+
+It wouldn't be enough to say only that the latest value was migrated. In the last row, the device would then replace the edit at 101 without telling anybody.
+
+If the base is itself a migrated value, such as 101 in the second row, the same comparison applies. If the relay was restored, and the mark is from the part of the log that was lost, the numbers can't be compared. The device then treats it as a conflict.
 
 An edit that waited in the outbox during the update has an older `dataVersion`. If it conflicts with another edit, the device first migrates the three versions to its own format, and then merges them.
 
