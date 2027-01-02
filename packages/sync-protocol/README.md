@@ -57,6 +57,17 @@ another port than 8765.
 > secret. It also holds the owner key without a password, so only it can add and revoke others. All notes
 > are lost at the end. The relay accepts only connections from the same computer.
 
+### Measuring with a real database
+
+```bash
+pnpm --filter sync-protocol dev:benchmark /path/to/copy-of-document.db
+```
+
+This starts a relay on this computer, uploads the registers of the database from one device, and downloads
+them on a second one. It opens the file read-only, keeps everything in memory, and prints only numbers.
+Use a copy, as Trilium can write to the original at the same time. The contents of notes and files aren't
+synchronized yet, so their encryption is measured without a network.
+
 ## License
 
 [Apache-2.0](LICENSE)

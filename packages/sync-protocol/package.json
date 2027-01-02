@@ -12,7 +12,8 @@
   "scripts": {
     "test": "vitest",
     "dev:relay": "tsx dev/relay.ts",
-    "dev:device": "tsx dev/device.ts"
+    "dev:device": "tsx dev/device.ts",
+    "dev:benchmark": "tsx dev/benchmark.ts"
   },
   "devDependencies": {
     "@types/ws": "8.18.2",
