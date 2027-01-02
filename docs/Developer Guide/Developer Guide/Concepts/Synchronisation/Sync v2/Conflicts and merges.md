@@ -231,6 +231,12 @@ A position set by ETAPI or by a script is written as it is, and reads nothing.
 
 Two devices that insert at the same place can choose the same position. Branches with the same position are ordered by their note ID, so all devices show the same order.
 
+*   **Today, the order of such branches depends on the device.** The code compares only positions, so they stay in the order in which they were loaded, which is usually the order in which the device received them.
+*   **The note ID has no meaning for the user**, but every device has it, and it never changes. A creation date depends on the clock, and isn't the date at which a clone was placed. The order of the relay isn't known yet for a branch that waits in the outbox, so the note would jump once it is accepted.
+*   **Nothing is written.** A user who wants another order moves one of the notes, which gives it a position of its own.
+
+This needs a change of the code, which is listed under _In the meantime_ in <a class="reference-link" href="Development%20plan.md">Development plan</a>.
+
 ### Moves
 
 A move deletes one branch and creates another, as described in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. A move is part of a tree conflict if the other change also writes `tree`, and can have an edit or a dependency conflict as well. A move that meets another change of the same note is resolved as follows:

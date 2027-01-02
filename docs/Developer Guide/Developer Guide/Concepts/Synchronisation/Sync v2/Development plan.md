@@ -71,4 +71,22 @@ A license protects the code, not the protocol: anybody can write another relay f
 
 ## In the meantime
 
-One small change to v1 is worth making anyway: start a sync a few seconds after a local change, instead of waiting for the 60-second timer. A notice of new changes from the server over long polling isn't worth building, as v2 replaces it.
+Two small changes to v1 are worth making anyway.
+
+### Syncing sooner
+
+Start a sync a few seconds after a local change, instead of waiting for the 60-second timer. A notice of new changes from the server over long polling isn't worth building, as v2 replaces it.
+
+### The order of siblings
+
+Order branches with the same position by their note ID, as described under _Positions_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. In v1, two devices can already show such notes in a different order. These places compare only positions:
+
+| Code | What it orders |
+| --- | --- |
+| `BNote.sortChildren()`, and the sorting of the branches in `becca_loader.ts` | The children in Becca, and so in exports, ETAPI and scripts |
+| `FNote.sortChildren()` | The children in Froca |
+| `sortChildren()` in `note_tree.ts` | The nodes of the note tree |
+| `ORDER BY notePosition` in `shaca_loader.ts` | The children on shared pages |
+
+*   **All of them compare the IDs with `<`**, and the SQL adds `noteId` to its `ORDER BY`, which gives the same order. `localeCompare()`, which `space_usage.ts` uses for this, depends on the language of the device.
+*   **The order of some notes can change once** after the update, where a document already has notes with the same position.
