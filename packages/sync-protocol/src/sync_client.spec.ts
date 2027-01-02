@@ -549,6 +549,40 @@ describe("SyncClient", () => {
         expect([ await b.readContent(), await b.readContent(revision) ]).toEqual([ "milk", "bread" ]);
     });
 
+    it("sends an edit that needs a chunk which is already on its way", async () => {
+        let finish = () => {};
+        a.beforeUpload = () => new Promise((resolve) => {
+            finish = resolve;
+        });
+        a.writeContent("milk");
+        await expect.poll(() => a.contents.findPending(a.replica.getWaiting().map(({ values }) => values)).length).toBe(1);
+        a.writeContent("milk", revision);
+        // Lets the client see that the second change has to wait too.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        finish();
+        await deliverAll(a, b);
+        expect(a.store.getOutbox()).toEqual([]);
+        expect(await b.readContent(revision)).toBe("milk");
+    });
+
+    it("sends each change as soon as its own chunks are uploaded", async () => {
+        let finish = () => {};
+        a.writeContent("large");
+        const large = parseContent(a.replica.getValue(content) ?? "")?.chunks[0].chunkId;
+        a.beforeUpload = async (chunkId) => {
+            if (chunkId === large) {
+                await new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+            }
+        };
+        a.writeContent("milk", revision);
+        await expect.poll(() => a.store.getOutbox().map(({ status }) => status)).toEqual([ "waiting", "sent" ]);
+        finish();
+        await deliverAll(a, b);
+        expect([ await b.readContent(), await b.readContent(revision) ]).toEqual([ "large", "milk" ]);
+    });
+
     it("uploads several chunks at once", async () => {
         let [ running, most ] = [ 0, 0 ];
         a.beforeUpload = async () => {
@@ -587,7 +621,7 @@ describe("SyncClient", () => {
         await b.client.whenIdle();
         await b.deliver("toRelay");
         void a.deliver("toDevice");
-        const waiting = () => a.contents.findPending(a.replica.getWaiting()).length;
+        const waiting = () => a.contents.findPending(a.replica.getWaiting().map(({ values }) => values)).length;
         await expect.poll(waiting).toBe(0);
         finish();
         await deliverAll(a, b);
@@ -701,7 +735,7 @@ describe("SyncClient", () => {
             throw error;
         };
         a.beforeUpload = async () => {
-            a.replica.getWaiting = fail;
+            a.replica.getWaiting = (except) => except ? [] : fail();
         };
         a.writeContent("milk");
         await a.client.whenIdle();

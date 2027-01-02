@@ -58,6 +58,12 @@ export interface ReplicaStore {
     setOutbox(outbox: readonly OutboxChange[]): void;
 }
 
+/** A change that wasn't sent yet. */
+export interface WaitingChange {
+    clientChangeId: string;
+    values: ReadonlyMap<RegisterKey, string>;
+}
+
 /** A change to send. */
 export interface OutgoingChange {
     metadata: Pick<ChangeMetadata, "deviceId" | "clientChangeId" | "counter" | "log" | "base" | "seen" | "writes">;
@@ -134,18 +140,18 @@ export class Replica {
      * only after the transaction, as a change that was sent must never be altered.
      *
      * @param again also returns those that were sent before, as after a lost connection.
-     * @param isReady tells whether the relay has the chunks of a change. Changes that build on one that
-     * isn't ready wait with it, and the others overtake it.
+     * @param held are the IDs of changes whose chunks the relay doesn't have yet. Changes that build on
+     * them wait too, and the others overtake them.
      */
-    takeOutgoing(again = false, isReady: (values: ReadonlyMap<RegisterKey, string>) => boolean = () => true): OutgoingChange[] {
+    takeOutgoing(again = false, held: ReadonlySet<string> = new Set()): OutgoingChange[] {
         const outgoing: OutgoingChange[] = [];
-        const held: OutboxChange[] = [];
+        const skipped = new Set<BaseEntry>(held);
         this.store.setOutbox(this.store.getOutbox().map((change) => {
             if (change.status !== "waiting" && !(again && change.status === "sent")) {
                 return change;
             }
-            if (held.some((other) => dependsOn(change, other)) || !isReady(getValues(change))) {
-                held.push(change);
+            if (skipped.has(change.clientChangeId) || dependsOn(change, skipped)) {
+                skipped.add(change.clientChangeId);
                 return change;
             }
 
@@ -156,9 +162,11 @@ export class Replica {
         return outgoing;
     }
 
-    /** Returns the values of the changes that weren't sent yet. */
-    getWaiting(): ReadonlyMap<RegisterKey, string>[] {
-        return this.store.getOutbox().filter(({ status }) => status === "waiting").map(getValues);
+    /** Returns the changes that weren't sent yet, except those with the given IDs. */
+    getWaiting(except: ReadonlySet<string> = new Set()): WaitingChange[] {
+        return this.store.getOutbox()
+            .filter(({ status, clientChangeId }) => status === "waiting" && !except.has(clientChangeId))
+            .map((change) => ({ clientChangeId: change.clientChangeId, values: getValues(change) }));
     }
 
     getDeviceId() {
@@ -266,7 +274,7 @@ export class Replica {
     private canResolve(change: OutboxChange, outbox: readonly OutboxChange[]) {
         return change.status === "rejected"
             && change.checkedUpTo <= this.store.getCursor().seq
-            && !outbox.some((other) => dependsOn(change, other));
+            && !dependsOn(change, getIds(outbox));
     }
 
     private resolveChange(change: OutboxChange, outbox: readonly OutboxChange[]): OutboxChange[] | null {
@@ -306,10 +314,10 @@ export class Replica {
     }
 
     private findChangedByOthers(changes: readonly OutboxChange[], outbox: readonly OutboxChange[]) {
-        const pending = new Set<BaseEntry>(outbox.map(({ clientChangeId }) => clientChangeId));
+        const pending = getIds(outbox);
         return new Set(changes
             .flatMap((change) => [ ...getBase(change) ])
-            .filter(([ key, base ]) => !pending.has(base) && !this.isHead(key, base))
+            .filter(([ key, base ]) => this.isChangedByOthers(key, base, pending))
             .map(([ key ]) => key));
     }
 
@@ -348,10 +356,8 @@ export class Replica {
     }
 
     private findSeen(outbox: readonly OutboxChange[]) {
-        const hiding = outbox.filter((change) => {
-            const changed = this.findChangedByOthers([ change ], outbox);
-            return [ ...change.writes.keys() ].some((key) => changed.has(key));
-        });
+        const pending = getIds(outbox);
+        const hiding = outbox.filter(({ writes }) => [ ...writes ].some(([ key, { base } ]) => this.isChangedByOthers(key, base, pending)));
         return Math.min(this.store.getCursor().seq, ...hiding.map(({ seen }) => seen));
     }
 
@@ -363,6 +369,10 @@ export class Replica {
 
         const accepted = this.store.getAccepted(key);
         return { base: accepted?.seq ?? 0, value: accepted?.value };
+    }
+
+    private isChangedByOthers(key: RegisterKey, base: BaseEntry, pending: ReadonlySet<BaseEntry>) {
+        return !pending.has(base) && !this.isHead(key, base);
     }
 
     private isHead(key: RegisterKey, base: BaseEntry) {
@@ -389,6 +399,10 @@ export class Replica {
     }
 }
 
+function getIds(changes: readonly OutboxChange[]) {
+    return new Set<BaseEntry>(changes.map(({ clientChangeId }) => clientChangeId));
+}
+
 function getValues({ writes }: OutboxChange) {
     return new Map([ ...writes ].map(([ key, { value } ]) => [ key, value ]));
 }
@@ -404,16 +418,29 @@ function findReadByOthers(changes: readonly OutboxChange[]) {
         .map(({ registerKey }) => registerKey)));
 }
 
-function dependsOn(change: OutboxChange, other: OutboxChange) {
-    return [ ...getBase(change).values() ].includes(other.clientChangeId);
+function dependsOn({ writes, reads }: OutboxChange, clientChangeIds: ReadonlySet<BaseEntry>) {
+    for (const { base } of writes.values()) {
+        if (clientChangeIds.has(base)) {
+            return true;
+        }
+    }
+    for (const base of reads.values()) {
+        if (clientChangeIds.has(base)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** Returns a change and everything in the outbox that builds on it, in order. */
 function collectDependents(change: OutboxChange, outbox: readonly OutboxChange[]) {
     const collected = [ change ];
+    const ids = new Set<BaseEntry>([ change.clientChangeId ]);
     for (const candidate of outbox.slice(outbox.indexOf(change) + 1)) {
-        if (collected.some((earlier) => dependsOn(candidate, earlier))) {
+        if (dependsOn(candidate, ids)) {
             collected.push(candidate);
+            ids.add(candidate.clientChangeId);
         }
     }
 

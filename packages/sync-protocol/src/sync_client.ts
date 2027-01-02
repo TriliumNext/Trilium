@@ -58,6 +58,12 @@ interface Connection {
     relayEntries: Set<string> | null;
 }
 
+interface Upload {
+    chunk: PendingChunk;
+    /** The changes that name the chunk. */
+    changeIds: string[];
+}
+
 /** The number of changes in one push. */
 export const CHANGES_PER_PUSH = 100;
 /** Most blobs are small, so the time of an upload is mostly the wait for the answer. */
@@ -73,6 +79,8 @@ export class SyncClient {
     private attempts = 0;
     /** The current uploads, or `null`. They don't hold up the messages. */
     private uploads: Promise<void> | null = null;
+    /** The IDs of changes whose chunks aren't uploaded yet, so that they aren't checked again for each message. */
+    private readonly held = new Set<string>();
     private uploadAttempts = 0;
     private cancelUploadRetry: (() => void) | null = null;
     private inviter: Inviter | null = null;
@@ -288,7 +296,13 @@ export class SyncClient {
             return;
         }
 
-        const outgoing = this.replica.takeOutgoing(again, (values) => this.options.contents.areUploaded(values));
+        for (const { clientChangeId, values } of this.replica.getWaiting(this.held)) {
+            if (!this.options.contents.areUploaded(values)) {
+                this.held.add(clientChangeId);
+            }
+        }
+
+        const outgoing = this.replica.takeOutgoing(again, this.held);
         for (let start = 0; start < outgoing.length; start += CHANGES_PER_PUSH) {
             const changes: Change[] = [];
             const sealed = new Map<string, Uint8Array>();
@@ -320,22 +334,29 @@ export class SyncClient {
         }
     }
 
-    private findPendingChunks(failed: ReadonlySet<string> = new Set()) {
-        return this.connection?.isUpToDate
-            ? this.options.contents.findPending(this.replica.getWaiting()).filter(({ chunkId }) => !failed.has(chunkId))
-            : [];
+    private findPendingChunks(failed: ReadonlySet<string> = new Set()): Upload[] {
+        const uploads = new Map<string, Upload>();
+        for (const { clientChangeId, values } of this.connection?.isUpToDate ? this.replica.getWaiting() : []) {
+            for (const chunk of this.options.contents.findPending([ values ])) {
+                const upload = uploads.get(chunk.chunkId) ?? { chunk, changeIds: [] };
+                upload.changeIds.push(clientChangeId);
+                uploads.set(chunk.chunkId, upload);
+            }
+        }
+
+        return [ ...uploads.values() ].filter(({ chunk }) => !failed.has(chunk.chunkId));
     }
 
-    private async uploadAll(pending: PendingChunk[]) {
+    private async uploadAll(pending: Upload[]) {
         const failed = new Set<string>();
         try {
             // An edit can add chunks at any time, and a new connection continues the uploads of the last one.
-            for (let chunks = pending; chunks.length > 0; chunks = this.findPendingChunks(failed)) {
-                const next = chunks.values();
+            for (let uploads = pending; uploads.length > 0; uploads = this.findPendingChunks(failed)) {
+                const next = uploads.values();
                 await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, async () => {
-                    for (const chunk of next) {
+                    for (const upload of next) {
                         if (this.connection?.isUpToDate) {
-                            await this.upload(chunk, failed);
+                            await this.upload(upload, failed);
                         }
                     }
                 }));
@@ -345,6 +366,11 @@ export class SyncClient {
         }
 
         this.uploads = null;
+        // A change can name a chunk that was already on its way, so all are checked again at the end.
+        if (this.held.size > 0) {
+            this.held.clear();
+            this.push();
+        }
         if (failed.size === 0) {
             this.uploadAttempts = 0;
         } else if (this.connection?.isUpToDate) {
@@ -355,7 +381,7 @@ export class SyncClient {
         }
     }
 
-    private async upload(chunk: PendingChunk, failed: Set<string>) {
+    private async upload({ chunk, changeIds }: Upload, failed: Set<string>) {
         try {
             await this.options.contents.upload(chunk);
         } catch (error) {
@@ -364,6 +390,9 @@ export class SyncClient {
             return;
         }
 
+        for (const changeId of changeIds) {
+            this.held.delete(changeId);
+        }
         // The uploads that end while the queue is busy share one push.
         this.push();
     }

@@ -164,7 +164,7 @@ class Simulation {
     }
 
     private upload(device: Device) {
-        for (const { chunkId } of this.contents(device).findPending(this.replica(device).getWaiting())) {
+        for (const { chunkId } of this.contents(device).findPending(this.replica(device).getWaiting().map(({ values }) => values))) {
             this.network.push({ deviceId: device.id, deliver: () => {
                 addChunk(this.relay, chunkId, { deviceId: device.id, hash: new Uint8Array() }, this.now);
                 this.network.push({ deviceId: device.id, deliver: () => device.contents.setPending(chunkId, false) });
@@ -276,7 +276,9 @@ class Simulation {
     }
 
     private push(device: Device, again: boolean) {
-        for (const outgoing of this.replica(device).takeOutgoing(again, (values) => this.contents(device).areUploaded(values))) {
+        const replica = this.replica(device);
+        const held = replica.getWaiting().filter(({ values }) => !this.contents(device).areUploaded(values));
+        for (const outgoing of replica.takeOutgoing(again, new Set(held.map(({ clientChangeId }) => clientChangeId)))) {
             this.sendToRelay(device, { type: "push", changes: [ seal(outgoing, findChunks) ] });
         }
     }

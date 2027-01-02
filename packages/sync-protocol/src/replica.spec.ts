@@ -341,10 +341,11 @@ describe("Replica", () => {
         a.write({ title: "Groceries" });
         a.write({ content: "larger" });
         a.write({ existence: "exists" }, [ content ]);
-        const isReady = (values: ReadonlyMap<RegisterKey, string>) => values.get(content) !== "large";
+        const held = new Set([ "a2" ]);
         const ids = (outgoing: OutgoingChange[]) => outgoing.map(({ metadata }) => metadata.clientChangeId);
-        expect(ids(a.replica.takeOutgoing(false, isReady))).toEqual([ "a3" ]);
-        expect(a.replica.getWaiting().map((values) => [ ...values.values() ])).toEqual([ [ "large" ], [ "larger" ], [ "exists" ] ]);
+        expect(ids(a.replica.takeOutgoing(false, held))).toEqual([ "a3" ]);
+        expect(a.replica.getWaiting().map(({ values }) => [ ...values.values() ])).toEqual([ [ "large" ], [ "larger" ], [ "exists" ] ]);
+        expect(a.replica.getWaiting(held).map(({ clientChangeId }) => clientChangeId)).toEqual([ "a4", "a5" ]);
         expect(ids(a.replica.takeOutgoing())).toEqual([ "a2", "a4", "a5" ]);
         expect(a.replica.getWaiting()).toEqual([]);
     });
