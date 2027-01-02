@@ -12,7 +12,7 @@ Since v0.107.0, clicking an internal link while editing a text note shows its po
 
 In a note being edited, right-clicking a link also opens this menu. For a link to a note, the menu of a right-click also has <span class="tn-icon bx bx-alarm"></span> _Set reminder…_ after _Quick edit_, which opens the reminders of that note (see <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>). That menu ends with _Copy link_ as well. The copied link also works when pasted into another application (see <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>).
 
-To follow the link without the popup, <kbd>Ctrl</kbd>+click or double-click it, which does what the first button of the popup does, or place the cursor in it and press <kbd>Alt</kbd>+<kbd>Enter</kbd>. On a touch device, touch and hold the link, then choose the first entry of its menu, such as _Open note_ or _Jump to heading_. To open the note in a new tab, click it with the middle mouse button. The preview does not show while the popup is open.
+To follow the link without the popup, double-click it, which does what the first button of the popup does, or place the cursor in it and press <kbd>Alt</kbd>+<kbd>Enter</kbd>. On a touch device, touch and hold the link, then choose the first entry of its menu, such as _Open note_ or _Jump to heading_. To open the note in a new tab, <kbd>Ctrl</kbd>+click it or click it with the middle mouse button. The preview does not show while the popup is open.
 
 A link in an [included note](../Include%20Note.md) that is not _Editable_ opens on a click, as in a read-only note.
 
