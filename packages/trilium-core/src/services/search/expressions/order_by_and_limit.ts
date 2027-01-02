@@ -78,16 +78,29 @@ class OrderByAndLimitExp extends Expression {
     }
 }
 
+/** The words a date can contain, such as `5 March 2024 10:00 PM` or `2024-03-05T10:00:00Z`. */
+const DATE_WORD = new RegExp(
+    "^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    + "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+    + "|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?"
+    + "|sat(?:urday)?|sun(?:day)?|am|pm|t|z|utc|gmt|[ecmp][sd]t)$",
+    "i"
+);
+
 /**
- * Compares two values an `orderBy` found on both notes: values that both read as dates compare
- * chronologically and values that both read as numbers numerically, anything else as text.
+ * Compares two values an `orderBy` found on both notes: two plain numbers compare numerically,
+ * two dates chronologically and two values that start with a number by that number, anything else
+ * as text.
  */
 function compareValues(a: string | number, b: string | number) {
     let valA: string | number | Date = a;
     let valB: string | number | Date = b;
 
     if (typeof valA === "string" && typeof valB === "string") {
-        if (isDate(valA) && isDate(valB)) {
+        if (isPlainNumber(valA) && isPlainNumber(valB)) {
+            valA = Number(valA);
+            valB = Number(valB);
+        } else if (isDate(valA) && isDate(valB)) {
             valA = new Date(valA);
             valB = new Date(valB);
         } else if (isNumber(valA) && isNumber(valB)) {
@@ -104,8 +117,20 @@ function compareValues(a: string | number, b: string | number) {
     return valA < valB ? -1 : valA > valB ? 1 : 0;
 }
 
+function isPlainNumber(text: string) {
+    return text.trim() !== "" && !isNaN(Number(text));
+}
+
 function isDate(date: number | string) {
-    return !isNaN(new Date(date).getTime());
+    const text = String(date);
+    // V8 reads "40" as 2040 and "60" as 1960. A year still compares with a full date.
+    if (isPlainNumber(text)) {
+        return /^\d{4}$/.test(text);
+    }
+
+    // V8 skips words it does not know: `new Date("Chapter 5")` is 1 May 2001.
+    const words = text.match(/\p{L}+/gu) ?? [];
+    return words.every((word) => DATE_WORD.test(word)) && !isNaN(new Date(date).getTime());
 }
 
 function isNumber(x: number | string) {
