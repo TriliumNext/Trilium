@@ -13,7 +13,11 @@
         "sign_in_with_sso": "Logga in med {{ssoIssuerName}}",
         "sso-wrong-account": "Det valda kontot är inte kopplat till den här Trilium-instansen. Logga in med det kopplade kontot.",
         "sso-not-enrolled": "Enkel inloggning har inte ställts in ännu. Logga först in med ditt lösenord och koppla sedan ditt konto i inställningarna.",
-        "sso-connection-failed": "Det gick inte att nå inloggningstjänsten. Försök igen eller läs mer i serverloggarna."
+        "sso-connection-failed": "Det gick inte att nå inloggningstjänsten. Försök igen eller läs mer i serverloggarna.",
+        "totp-wait": "För många felaktiga koder. Försök igen efter {{time}}.",
+        "totp-step-ahead": "En kod användes när serverns klocka gick före. Koder fungerar igen efter {{time}}.",
+        "factor-unreadable": "Den andra faktorn kan inte kontrolleras på den här servern. Starta om servern med variabeln TRILIUM_RESET_SECOND_FACTOR för att ta bort den.",
+        "factor-removed": "Den andra faktorn har tagits bort. Starta om servern med variabeln TRILIUM_RESET_SECOND_FACTOR och ange dess ord som kod tills en ny andra faktor har ställts in."
     },
     "set_password": {
         "heading": "Ange lösenord",
@@ -23,7 +27,10 @@
         "button": "Ange lösenord",
         "password-too-short": "Lösenordet måste innehålla minst {{length}} tecken.",
         "passwords-dont-match": "Lösenorden stämmer inte överens.",
-        "desktop-description": "Skrivbordsappen har ännu inget lösenord. För att kunna öppna Trilium i webbläsaren behöver du först ange ett lösenord i skrivbordsappen under Inställningar (Options) → Lösenord och autentisering (Password & Auth). Ladda sedan om den här sidan och logga in."
+        "desktop-description": "Skrivbordsappen har ännu inget lösenord. För att kunna öppna Trilium i webbläsaren behöver du först ange ett lösenord i skrivbordsappen under Inställningar (Options) → Lösenord och autentisering (Password & Auth). Ladda sedan om den här sidan och logga in.",
+        "restore-description": "Lösenordet för kunskapsbasen har tagits bort, men de skyddade anteckningarna är fortfarande låsta med det. Ange det tidigare lösenordet, så blir det lösenordet igen.",
+        "restore-refused": "Det är inte lösenordet som den här kunskapsbasen hade.",
+        "refused": "Lösenordet godkändes inte."
     },
     "setup": {
         "heading": "Kom igång med Trilium",
@@ -164,6 +171,9 @@
         "restore-stage-swapping": "Lägger den återställda databasen på plats",
         "restore-stage-migrating": "Öppnar databasen",
         "restore-do-not-close": "Stäng inte det här fönstret.",
-        "backup-saved-to": "Säkerhetskopian har sparats på {{- location}}. Välj ”Slutför” för att återgå till appen."
+        "backup-saved-to": "Säkerhetskopian har sparats på {{- location}}. Välj ”Slutför” för att återgå till appen.",
+        "unlock-no-password": "Den här kunskapsbasen saknar lösenord, så konfigurationen kan inte låsas upp via nätverket. Starta om Trilium för att återgå till appen.",
+        "local-network-blocked": "Android hindrar Trilium från att ansluta till enheter i ditt lokala nätverk. Tillåt behörigheten ”Enheter i närheten” i Androids inställningar för Trilium och försök igen.",
+        "open-android-settings": "Öppna Android-inställningarna"
     }
 }
