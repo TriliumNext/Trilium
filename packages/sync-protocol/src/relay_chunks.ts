@@ -8,6 +8,7 @@ import { addChunk, canUseChunk, type RelayStore } from "./relay.js";
 
 /** Where a relay keeps the bytes of the chunks, such as a folder or R2. */
 export interface ChunkStorage {
+    /** A power loss after its end must not undo it, as the relay then accepts changes that name the chunk. */
     write(chunkId: string, data: Uint8Array): Promise<void>;
     read(chunkId: string): Promise<Uint8Array | null>;
     delete(chunkId: string): Promise<void>;
@@ -60,10 +61,12 @@ export class RelayChunks {
      */
     async deleteUnused() {
         const unused = this.store.getUnusedChunks(this.options.now() - UNUSED_CHUNK_LIFETIME);
-        for (const chunkId of unused) {
-            // From here on, no change can name it.
-            this.store.deleteChunk(chunkId);
-        }
+        // From here on, no change can name them.
+        this.store.transaction(() => {
+            for (const chunkId of unused) {
+                this.store.deleteChunk(chunkId);
+            }
+        });
 
         const deletion = (async () => {
             for (const chunkId of unused) {

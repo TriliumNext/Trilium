@@ -2,14 +2,22 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
+/** They run a second time with the stores in SQLite, by `src/test_stores.ts`. */
+const SPECS_WITH_STORES = [ "contents", "relay", "relay_chunks", "relay_hub", "replica", "simulation", "snapshot", "sync_client" ];
+
 export default defineConfig(() => ({
     root: import.meta.dirname,
     cacheDir: "../../node_modules/.vite/packages/sync-protocol",
     test: {
         watch: false,
         passWithNoTests: true,
-        environment: "node",
-        include: [ "{src,dev}/**/*.spec.ts" ],
+        projects: [
+            { extends: true as const, test: { name: "memory", environment: "node", include: [ "{src,dev}/**/*.spec.ts" ] } },
+            {
+                extends: true as const,
+                test: { name: "sqlite", environment: "node", include: SPECS_WITH_STORES.map((name) => `src/${name}.spec.ts`), env: { TEST_STORES: "sqlite" } }
+            }
+        ],
         reporters: [
             "default",
             [ "junit", { outputFile: "./test-output/vitest/junit.xml", addFileAttribute: true } ]

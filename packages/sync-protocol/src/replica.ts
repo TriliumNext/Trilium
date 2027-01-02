@@ -1,5 +1,6 @@
 import { isSameBytes } from "./bytes.js";
 import type { BaseEntry, ChangeMetadata, LogPosition, SequenceNumber } from "./change.js";
+import type { WriteDetails } from "./change_crypto.js";
 import type { RegisterKey } from "./register_key.js";
 import type { PushAnswer, RegisterConflict, StreamPart } from "./relay.js";
 import { InvalidSnapshotError } from "./snapshot.js";
@@ -15,6 +16,8 @@ export interface AcceptedWrite {
      * can't read it, or if the relay had already dropped it for a later one.
      */
     value: string | undefined;
+    /** What was encrypted together with the value. Unlike the value, a snapshot needs it, but no check covers it. */
+    details: WriteDetails | undefined;
 }
 
 /** A change that the stream hasn't confirmed yet. */
@@ -47,10 +50,15 @@ export interface PendingWrite {
     /** The value that the write replaced, for a merge. */
     baseValue: string | undefined;
     value: string;
+    details: WriteDetails;
 }
 
 /** The data of a device for one document. */
 export interface ReplicaStore {
+    /** Keeps everything that the action writes, or nothing if it throws. Inside another transaction, it is a part of that one. */
+    transaction<T>(action: () => T): T;
+    /** A power loss after its end undoes neither this transaction nor one before it. */
+    durableTransaction<T>(action: () => T): T;
     getCursor(): LogPosition;
     setCursor(cursor: LogPosition): void;
     /** Returns a higher counter each time, also after a restart. */
@@ -84,10 +92,13 @@ export interface SnapshotLoading {
     blocks: number;
 }
 
-/** Everything that the relay has accepted up to the cursor. */
-export interface ReplicaState {
+export interface ReplicaPosition {
     cursor: LogPosition;
     stateHash: Uint8Array;
+}
+
+/** Everything that the relay has accepted up to the cursor. */
+export interface ReplicaState extends ReplicaPosition {
     accepted: Iterable<[ RegisterKey, AcceptedWrite ]>;
 }
 
@@ -101,6 +112,8 @@ export interface WaitingChange {
 export interface OutgoingChange {
     metadata: Pick<ChangeMetadata, "deviceId" | "clientChangeId" | "counter" | "log" | "base" | "seen" | "writes">;
     values: ReadonlyMap<RegisterKey, string>;
+    /** One for each value. */
+    details: ReadonlyMap<RegisterKey, WriteDetails>;
     /** What was sent before, or `null` if the host has to encrypt the change. */
     sealed: Uint8Array | null;
 }
@@ -111,6 +124,8 @@ export interface IncomingChange {
     metadata: Pick<ChangeMetadata, "deviceId" | "clientChangeId" | "writes">;
     /** Without the values that the device can't read, and those that the relay has dropped. */
     values: ReadonlyMap<RegisterKey, string>;
+    /** One for each value. */
+    details: ReadonlyMap<RegisterKey, WriteDetails>;
 }
 
 /** A rejected change, together with the changes that depend on it. */
@@ -143,6 +158,8 @@ export interface ReplicaOptions {
     deviceId: string;
     createId(): string;
     resolve: ConflictResolver;
+    /** What is encrypted together with a value that the device writes now. */
+    describe(key: RegisterKey): WriteDetails;
     /** By `createWriteHasher()`. */
     hashWrite: WriteHasher;
     /** Replaces chunks that the relay doesn't have, by `Contents.renew()`. Returns the values that changed. */
@@ -151,7 +168,7 @@ export interface ReplicaOptions {
 
 /**
  * The device side of the protocol. It keeps everything in its store, so it can be created again at
- * any time. The host calls each method in one transaction.
+ * any time. Each method is one transaction, and a part of that of the host if there is one.
  */
 export class Replica {
     constructor(private readonly store: ReplicaStore, private readonly options: ReplicaOptions) {}
@@ -166,8 +183,10 @@ export class Replica {
     }
 
     write(values: ReadonlyMap<RegisterKey, string>, reads: Iterable<RegisterKey> = []) {
-        const outbox = this.store.getOutbox();
-        this.store.setOutbox([ ...outbox, this.createChange(values, reads, outbox) ]);
+        this.store.transaction(() => {
+            const outbox = this.store.getOutbox();
+            this.store.setOutbox([ ...outbox, this.createChange(values, reads, outbox) ]);
+        });
     }
 
     /**
@@ -181,7 +200,7 @@ export class Replica {
     takeOutgoing(again = false, held: ReadonlySet<string> = new Set()): OutgoingChange[] {
         const outgoing: OutgoingChange[] = [];
         const skipped = new Set<BaseEntry>(held);
-        this.store.setOutbox(this.store.getOutbox().map((change) => {
+        this.updateOutbox((change) => {
             if (change.status !== "waiting" && !(again && change.status === "sent")) {
                 return change;
             }
@@ -192,8 +211,8 @@ export class Replica {
 
             const counter = change.counter ?? this.store.takeCounter();
             outgoing.push(this.toOutgoing(change, counter));
-            return { ...change, counter, status: "sent" };
-        }));
+            return change.status === "sent" ? change : { ...change, counter, status: "sent" };
+        });
         return outgoing;
     }
 
@@ -208,54 +227,46 @@ export class Replica {
         return this.options.deviceId;
     }
 
-    /** Keeps the encrypted changes, by their `clientChangeId`. The host sends them only after this. */
+    /**
+     * Keeps the encrypted changes, by their `clientChangeId`. The host sends them only after this. If the
+     * device forgot them, it would use their counters again for something else.
+     */
     keepSealed(sealed: ReadonlyMap<string, Uint8Array>) {
-        this.store.setOutbox(this.store.getOutbox().map((change) => ({ ...change, sealed: sealed.get(change.clientChangeId) ?? change.sealed })));
+        this.store.durableTransaction(() => this.updateOutbox((change) => {
+            const bytes = sealed.get(change.clientChangeId);
+            return bytes && !change.sealed ? { ...change, sealed: bytes } : change;
+        }));
     }
 
     /** Handles the answer to a push. An answer for a change that is no longer in the outbox is ignored. */
     receiveAnswer(clientChangeId: string, answer: PushAnswer) {
-        this.store.setOutbox(this.store.getOutbox().map((change) => {
-            if (change.clientChangeId !== clientChangeId || change.status === "accepted") {
-                return change;
-            }
-            if (answer.type === "accepted") {
-                return { ...change, status: "accepted" };
-            }
-            if (answer.type === "conflict") {
-                return { ...change, status: "rejected", conflicts: answer.conflicts, checkedUpTo: answer.checkedUpTo };
-            }
-            if (answer.type === "missingChunks") {
-                return this.renewChange(change, answer.chunks);
-            }
-            if (answer.reason !== "counter") {
-                throw new Error(`The relay refused the change ${clientChangeId}: ${answer.reason}`);
-            }
-
-            return { ...change, status: "waiting", counter: null, sealed: null };
-        }));
-        this.resolveConflicts();
+        this.store.transaction(() => {
+            this.updateOutbox((change) => change.clientChangeId === clientChangeId ? this.applyAnswer(change, answer) : change);
+            this.resolveConflicts();
+        });
     }
 
     /** Applies a part of the stream. Returns `false` if a part before it is missing. */
     receiveStream({ from, to, entries }: StreamPart<IncomingChange>): boolean {
-        const { log, seq: cursor } = this.store.getCursor();
-        if (from > cursor) {
-            return false;
-        }
-
-        this.cancelSnapshot();
-        for (const entry of entries) {
-            if (entry.seq > cursor) {
-                this.checkState(entry.seq - 1);
-                this.applyEntry("clientChangeId" in entry ? this.confirmOwnChange(entry.seq, entry.clientChangeId) : entry);
+        return this.store.transaction(() => {
+            const { log, seq: cursor } = this.store.getCursor();
+            if (from > cursor) {
+                return false;
             }
-        }
 
-        this.checkState(to);
-        this.store.setCursor({ log, seq: Math.max(cursor, to) });
-        this.resolveConflicts();
-        return true;
+            this.cancelSnapshot();
+            for (const entry of entries) {
+                if (entry.seq > cursor) {
+                    this.checkState(entry.seq - 1);
+                    this.applyEntry("clientChangeId" in entry ? this.confirmOwnChange(entry.seq, entry.clientChangeId) : entry);
+                }
+            }
+
+            this.checkState(to);
+            this.store.setCursor({ log, seq: Math.max(cursor, to) });
+            this.resolveConflicts();
+            return true;
+        });
     }
 
     /**
@@ -268,41 +279,47 @@ export class Replica {
 
     /** Returns the number of blocks that the device already has of this snapshot. What it has of another one is deleted. */
     startSnapshot(signedPart: Uint8Array): number {
-        const loading = this.store.getLoading();
-        if (loading && isSameBytes(loading.signedPart, signedPart)) {
-            return loading.blocks;
-        }
+        return this.store.transaction(() => {
+            const loading = this.store.getLoading();
+            if (loading && isSameBytes(loading.signedPart, signedPart)) {
+                return loading.blocks;
+            }
 
-        this.cancelSnapshot();
-        this.store.setLoading({ signedPart, blocks: 0 });
-        return 0;
+            this.cancelSnapshot();
+            this.store.setLoading({ signedPart, blocks: 0 });
+            return 0;
+        });
     }
 
     /** Stores the next block. The values aren't complete until the end, so the host doesn't show them yet. */
     addSnapshotBlock(writes: Iterable<[ RegisterKey, AcceptedWrite ]>) {
-        const loading = this.store.getLoading();
-        if (!loading) {
-            throw new Error("No snapshot is being loaded");
-        }
+        this.store.transaction(() => {
+            const loading = this.store.getLoading();
+            if (!loading) {
+                throw new Error("No snapshot is being loaded");
+            }
 
-        this.accept(writes);
-        this.store.setLoading({ ...loading, blocks: loading.blocks + 1 });
+            this.accept(writes);
+            this.store.setLoading({ ...loading, blocks: loading.blocks + 1 });
+        });
     }
 
     /** Ends the loading, if the device now has the state that the snapshot promises. Throws `InvalidSnapshotError` otherwise. */
     finishSnapshot({ log, seq }: LogPosition, stateHash: Uint8Array) {
-        if (log !== this.store.getCursor().log || !isSameBytes(this.store.getStateHash(), stateHash)) {
-            throw new InvalidSnapshotError("The snapshot isn't complete, or belongs to another log");
-        }
+        this.store.transaction(() => {
+            if (log !== this.store.getCursor().log || !isSameBytes(this.store.getStateHash(), stateHash)) {
+                throw new InvalidSnapshotError("The snapshot isn't complete, or belongs to another log");
+            }
 
-        const expected = this.store.getExpectedState();
-        if (expected && expected.seq < seq) {
-            // The device never had the state that the other one knew. Later changes can still reveal a difference.
-            this.store.setExpectedState(null);
-        }
-        this.checkState(seq);
-        this.store.setLoading(null);
-        this.store.setCursor({ log, seq });
+            const expected = this.store.getExpectedState();
+            if (expected && expected.seq < seq) {
+                // The device never had the state that the other one knew. Later changes can still reveal a difference.
+                this.store.setExpectedState(null);
+            }
+            this.checkState(seq);
+            this.store.setLoading(null);
+            this.store.setCursor({ log, seq });
+        });
     }
 
     /** Deletes what was loaded, as the stream or another snapshot takes its place. */
@@ -314,13 +331,42 @@ export class Replica {
         }
     }
 
-    /** Returns what the device holds, for a snapshot or for a device that it invites. */
-    getState(): ReplicaState {
-        return { cursor: this.store.getCursor(), stateHash: this.store.getStateHash(), accepted: this.store.readAccepted() };
+    /** Returns what a device compares that this one invites. */
+    getPosition(): ReplicaPosition {
+        return { cursor: this.store.getCursor(), stateHash: this.store.getStateHash() };
     }
 
-    private applyEntry({ seq, metadata: { deviceId, clientChangeId, writes }, values }: IncomingChange) {
-        this.accept(writes.map((key) => [ key, { seq, deviceId, clientChangeId, value: values.get(key) } ]));
+    /** Returns everything that the device holds, for a snapshot. */
+    readState(): ReplicaState {
+        return { ...this.getPosition(), accepted: this.store.readAccepted() };
+    }
+
+    private updateOutbox(update: (change: OutboxChange) => OutboxChange) {
+        this.store.transaction(() => this.store.setOutbox(this.store.getOutbox().map(update)));
+    }
+
+    private applyAnswer(change: OutboxChange, answer: PushAnswer): OutboxChange {
+        if (change.status === "accepted") {
+            return change;
+        }
+        if (answer.type === "accepted") {
+            return { ...change, status: "accepted" };
+        }
+        if (answer.type === "conflict") {
+            return { ...change, status: "rejected", conflicts: answer.conflicts, checkedUpTo: answer.checkedUpTo };
+        }
+        if (answer.type === "missingChunks") {
+            return this.renewChange(change, answer.chunks);
+        }
+        if (answer.reason !== "counter") {
+            throw new Error(`The relay refused the change ${change.clientChangeId}: ${answer.reason}`);
+        }
+
+        return { ...change, status: "waiting", counter: null, sealed: null };
+    }
+
+    private applyEntry({ seq, metadata: { deviceId, clientChangeId, writes }, values, details }: IncomingChange) {
+        this.accept(writes.map((key) => [ key, { seq, deviceId, clientChangeId, value: values.get(key), details: details.get(key) } ]));
     }
 
     private accept(writes: Iterable<[ RegisterKey, AcceptedWrite ]>) {
@@ -359,14 +405,16 @@ export class Replica {
         }
 
         this.store.setOutbox(outbox.filter((candidate) => candidate !== change));
-        return { seq, metadata: { deviceId: this.options.deviceId, clientChangeId, writes: [ ...change.writes.keys() ] }, values: getValues(change) };
+        return { seq, metadata: { deviceId: this.options.deviceId, clientChangeId, writes: [ ...change.writes.keys() ] }, values: getValues(change), details: getDetails(change) };
     }
 
     /** Resolves the conflicts whose other side has arrived. The host calls this after it has downloaded a content. */
     resolveConflicts() {
-        while (this.resolveNext()) {
-            // Each resolution can make another one possible.
-        }
+        this.store.transaction(() => {
+            while (this.resolveNext()) {
+                // Each resolution can make another one possible.
+            }
+        });
     }
 
     private resolveNext() {
@@ -463,7 +511,7 @@ export class Replica {
         const writes = new Map<RegisterKey, PendingWrite>();
         for (const [ key, value ] of values) {
             const last = this.findLastWrite(key, outbox);
-            writes.set(key, { base: last.base, baseValue: last.value, value });
+            writes.set(key, { base: last.base, baseValue: last.value, value, details: this.options.describe(key) });
         }
 
         return {
@@ -518,6 +566,7 @@ export class Replica {
                 writes: [ ...change.writes.keys() ]
             },
             values: getValues(change),
+            details: getDetails(change),
             sealed: change.sealed
         };
     }
@@ -529,6 +578,10 @@ function getIds(changes: readonly OutboxChange[]) {
 
 function getValues({ writes }: OutboxChange) {
     return new Map([ ...writes ].map(([ key, { value } ]) => [ key, value ]));
+}
+
+function getDetails({ writes }: OutboxChange) {
+    return new Map([ ...writes ].map(([ key, { details } ]) => [ key, details ]));
 }
 
 function getBase({ writes, reads }: OutboxChange) {

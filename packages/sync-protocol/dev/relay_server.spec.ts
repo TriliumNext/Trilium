@@ -96,7 +96,7 @@ describe("the relay for development", () => {
         const [ a, b ] = [ await createDevice("a"), await createDevice("b") ];
         a.setTitle("Groceries");
         await vi.waitFor(() => expect(b.getTitle()).toBe("Groceries"));
-        const [ { change } ] = server.store.changes;
+        const [ { change } ] = server.store.getChanges(0);
         const stored = Buffer.from(encodeMessage({ type: "push", changes: [ change ] }));
         expect(stored.length).toBeGreaterThan(500);
         a.addLine("Milk");
@@ -112,7 +112,7 @@ describe("the relay for development", () => {
         a.addLine(line);
         a.addLine("Milk");
         await vi.waitFor(() => expect(b.getContent() === `${line}\nMilk`).toBe(true), { timeout: 5000 });
-        const chunks = server.store.changes.map(({ change }) => change.segments[0].chunks);
+        const chunks = [ ...server.store.getChanges(0) ].map(({ change }) => change.segments[0].chunks);
         // The second version has the same first chunk.
         expect(chunks.map(({ length }) => length)).toEqual([ 2, 2 ]);
         expect(chunks[1][0]).toBe(chunks[0][0]);

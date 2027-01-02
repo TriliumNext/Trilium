@@ -5,7 +5,7 @@ import { addHashes, createWriteHasher, EMPTY_STATE_HASH, subtractHashes } from "
 import { createTestKey, hashTestWrite, testHasher } from "./test_encryption.js";
 
 const title = createTestKey("title");
-const write = { seq: 118, deviceId: "D", clientChangeId: "c1", value: "Groceries" };
+const write = { seq: 118, deviceId: "D", clientChangeId: "c1", value: "Groceries", details: undefined };
 
 it("depends on everything that a device applied, and on the name key", () => {
     const hashes = [

@@ -46,11 +46,11 @@ export interface SyncClientOptions {
     contents: Contents;
     /** An upload failed. The client tries it again by itself, and sends the changes that don't need it. */
     onUploadFailed(error: unknown): void;
-    /** Calls a function later. Returns a function that cancels this. */
     /** Without it, a new device reads the stream from its start. */
     snapshots?: Snapshots;
     /** Called for a snapshot that couldn't be made, or that the device can't use. It goes on without one. */
     onSnapshotFailed?(error: unknown): void;
+    /** Calls a function later. Returns a function that cancels this. */
     schedule(callback: () => void, delay: number): () => void;
     /** A number from 0 up to, but not including, 1. */
     random(): number;
@@ -339,8 +339,7 @@ export class SyncClient {
                 return false;
             }
 
-            snapshots.remember(rows);
-            this.options.contents.remember(new Map(rows.map(({ registerKey, write }) => [ registerKey, write.value ])));
+            this.options.contents.remember(rows.map(({ write: { details, value } }) => [ details.name, value ]));
             this.replica.addSnapshotBlock(rows.map(({ registerKey, write }) => [ registerKey, write ]));
             startNext();
         }
@@ -360,7 +359,7 @@ export class SyncClient {
 
     private async makeSnapshot(snapshots: Snapshots) {
         try {
-            const snapshot = await snapshots.make(this.replica.getState(), () => !this.isRunning);
+            const snapshot = await snapshots.make(this.replica.readState(), () => !this.isRunning);
             const { connection } = this;
             if (snapshot && connection?.isUpToDate) {
                 this.send(connection, { type: "publishSnapshot", snapshot });
@@ -409,7 +408,8 @@ export class SyncClient {
 
         for (const entry of entries) {
             if ("values" in entry) {
-                this.options.contents.remember(entry.values);
+                const { values } = entry;
+                this.options.contents.remember([ ...entry.details ].map(([ key, { name } ]) => [ name, values.get(key) ]));
             }
         }
 

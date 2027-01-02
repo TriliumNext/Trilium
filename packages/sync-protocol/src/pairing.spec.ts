@@ -15,7 +15,7 @@ import { Replica } from "./replica.js";
 import { createWriteHasher } from "./state_hash.js";
 import { type ClientSocketHandlers, SyncClient, type SyncStatus } from "./sync_client.js";
 import {
-    createDeviceList, createTestDevice, openChange, ownerKeys, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher as hasher
+    createDeviceList, createTestDevice, describeTestWrite, openChange, ownerKeys, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher as hasher
 } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message, NewerFormatError } from "./wire_format.js";
 
@@ -110,7 +110,7 @@ beforeEach(async () => {
     devices = createDeviceList();
     await devices.add([ laptop.entry ]);
     hub = new RelayHub(new MemoryRelayStore("L1"), { crypto: testCrypto, devices: createDeviceList(), findForgery: async () => null });
-    client = new SyncClient(new Replica(new MemoryReplicaStore("L1"), { deviceId: "laptop", createId: () => "c", resolve: () => new Map(), hashWrite: createWriteHasher(hasher, keys.nameKey), renew: () => new Map() }), {
+    client = new SyncClient(new Replica(new MemoryReplicaStore("L1"), { deviceId: "laptop", createId: () => "c", resolve: () => new Map(), hashWrite: createWriteHasher(hasher, keys.nameKey), describe: describeTestWrite, renew: () => new Map() }), {
         connect(handlers) {
             clientHandlers = handlers;
             return connect(handlers);

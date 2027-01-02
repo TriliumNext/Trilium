@@ -68,6 +68,7 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
         hashWrite: createWriteHasher(hasher, keys.nameKey),
+        describe: (key) => ({ name: getName(key), time: Date.now(), minReaderVersion: "0" }),
         resolve: (conflict) => resolve(conflict, { title, content }, { readText, createText, onConflict }),
         renew: (values, missing) => contents.renew(values, missing)
     });
@@ -79,7 +80,6 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
         signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
         seal: (change) => sealChange(change, {
             crypto, hasher, compressor, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
-            describe: (key) => ({ name: getName(key), time: Date.now(), minReaderVersion: "0" }),
             getScopeKeys: () => [ { scope, generation, publicKey } ]
         }),
         open: async (seq, change) => {
@@ -116,7 +116,7 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
             inviter = new Inviter({
                 crypto, hasher, invitation, deviceId, signingKeys, devices, schedule, 
                 getKeys() {
-                    const { cursor, stateHash } = replica.getState();
+                    const { cursor, stateHash } = replica.getPosition();
                     return { ...keys, state: { seq: cursor.seq, stateHash } };
                 },
                 now: Date.now, onStatus: onInviterStatus

@@ -37,7 +37,6 @@ export interface ScopePublicKey {
 export interface SealOptions extends Algorithms {
     compressor: Compressor;
     signingKey: PrivateKey;
-    describe(key: RegisterKey): WriteDetails;
     /**
      * The current keys of all scopes that hold the entity of a register. They come from its `scopes`
      * register, never from the relay, which could otherwise name a scope of somebody else.
@@ -71,7 +70,6 @@ export interface ValueFault {
 
 export interface OpenedChange {
     change: IncomingChange;
-    details: ReadonlyMap<RegisterKey, WriteDetails>;
     faults: ValueFault[];
 }
 
@@ -113,20 +111,24 @@ const sealedValue = struct<Omit<WriteDetails, "name" | "migratedFrom"> & { name:
 });
 
 /** Encrypts the values of a change for its scopes, and signs it. Each call gives another result. */
-export async function sealChange({ metadata, values }: Pick<OutgoingChange, "metadata" | "values">, options: SealOptions): Promise<Change> {
+export async function sealChange({ metadata, values, details }: Omit<OutgoingChange, "sealed">, options: SealOptions): Promise<Change> {
     const { crypto, hasher, compressor } = options;
     const groups = new Map<string, { key: Uint8Array, index: number, scopeKeys: ScopePublicKey[] }>();
     const segments: Segment[] = [];
     for (const [ registerKey, value ] of values) {
-        const details = options.describe(registerKey);
-        const groupId = getKeyGroup(registerKey, details.name);
+        const described = details.get(registerKey);
+        if (!described) {
+            throw new Error(`The write of the register ${registerKey} has no name`);
+        }
+
+        const groupId = getKeyGroup(registerKey, described.name);
         const group = groups.get(groupId)
-            ?? { key: crypto.getRandomBytes(KEY_BYTES), index: groups.size, scopeKeys: options.getScopeKeys(details.name) };
+            ?? { key: crypto.getRandomBytes(KEY_BYTES), index: groups.size, scopeKeys: options.getScopeKeys(described.name) };
         groups.set(groupId, group);
 
         const nonce = crypto.getRandomBytes(NONCE_BYTES);
-        const ciphertext = await crypto.encrypt(group.key, nonce, encodeValue(value, details, compressor), getSegmentContext(registerKey, metadata));
-        segments.push({ registerKey, changeKey: group.index, chunks: findChunks(value, details), nonce, ciphertext });
+        const ciphertext = await crypto.encrypt(group.key, nonce, encodeValue(value, described, compressor), getSegmentContext(registerKey, metadata));
+        segments.push({ registerKey, changeKey: group.index, chunks: findChunks(value, described), nonce, ciphertext });
     }
 
     const complete: ChangeMetadata = {
@@ -214,7 +216,7 @@ export async function openChange(seq: SequenceNumber, change: Change, options: O
         }
     }
 
-    return { change: { seq, metadata, values }, details, faults };
+    return { change: { seq, metadata, values, details }, faults };
 }
 
 /**

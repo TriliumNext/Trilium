@@ -1,11 +1,15 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { statSync } from "node:fs";
+import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import {
     type ChunkTransport, type Content, Contents, computeRegisterKey, createWriteHasher, decodeMessage, DeviceList, formatContent, importEncryptionKey, isContentRegister, MemoryContentStore, MemoryDeviceStore,
-    MemoryReplicaStore, openChange, type OutboxChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, Snapshots, SyncClient, type WriteDetails
+    MemoryReplicaStore, openChange, parseContent, type RegisterKey, type RegisterName, Replica, type ReplicaStore, sealChange, signChallenge, signDeviceRecord, Snapshots, SqliteContentStore, SqliteReplicaStore,
+    SyncClient, type WriteDetails
 } from "../src/index.js";
+import { openDatabase } from "./node_database.js";
 import { compressor, createDocument, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
 import { readBlob, readRegisters } from "./trilium_database.js";
 import { connectWebSocket, createHttpTransport } from "./web_socket.js";
@@ -16,15 +20,18 @@ const TEXT_PER_CHANGE = 64 * 1024;
 const CHANGES_PER_STEP = 50;
 const DOWNLOADS_AT_ONCE = 6;
 
-/** A replica in memory that tells when its outbox is empty. */
-class WaitingStore extends MemoryReplicaStore {
+/** Tells when the outbox of a store is empty. */
+class OutboxWatcher {
     private waiting: { resolve: () => void, reject: (error: unknown) => void } | null = null;
 
-    setOutbox(outbox: readonly OutboxChange[]) {
-        super.setOutbox(outbox);
-        if (outbox.length === 0) {
-            this.waiting?.resolve();
-        }
+    constructor(store: ReplicaStore) {
+        const setOutbox = store.setOutbox.bind(store);
+        store.setOutbox = (outbox) => {
+            setOutbox(outbox);
+            if (outbox.length === 0) {
+                this.waiting?.resolve();
+            }
+        };
     }
 
     whenSent() {
@@ -61,6 +68,8 @@ await once(relay.stdout, "data");
 /** The speed up and down in Mbit/s and the round trip in milliseconds, such as `20,100,30`. */
 const linkSpeed = process.env.LINK?.split(",");
 const relayPort = linkSpeed ? await startLink(linkSpeed) : port;
+/** An empty folder for the databases of the relay and the devices. Without it, they are in memory. */
+const storage = process.env.STORAGE;
 /** Takes only one of so many notes, always the same ones. */
 const sample = Number(process.env.SAMPLE ?? 1);
 
@@ -102,7 +111,7 @@ await measure("First device: encrypt and upload all blobs, sign and push all cha
             first.replica.write(change);
         }
         first.client.push();
-        await first.store.whenSent();
+        await first.outbox.whenSent();
     }
     return `${changes.length.toLocaleString("en")} changes, ${formatSize(first.traffic.sent)} of changes, ${formatSize(first.traffic.uploaded)} of chunks`;
 });
@@ -126,7 +135,7 @@ const third = await measure("Third device: start from the snapshot", async (repo
 });
 third.client.stop();
 await measure("Second device: download, decrypt and check all blobs", async () => {
-    const waiting = new Map([ ...second.store.accepted ].filter(([ key ]) => isContentRegister(getName(key)))
+    const waiting = new Map([ ...second.store.readAccepted() ].filter(([ key ]) => isContentRegister(getName(key)))
         .map(([ , { value } ]) => parseContent(value ?? "")).map((content) => [ content?.blobId, content ])).values();
     let [ count, size ] = [ 0, 0 ];
     await Promise.all(Array.from({ length: DOWNLOADS_AT_ONCE }, async () => {
@@ -143,7 +152,18 @@ await measure("Second device: download, decrypt and check all blobs", async () =
 });
 second.client.stop();
 const different = [ second, third ].flatMap(({ replica }) => [ ...values ].filter(([ key, value ]) => replica.getValue(key) !== value)).length;
-console.log(different === 0 && [ second, third ].every(({ store }) => store.accepted.size === values.size) ? "All devices have the same data." : `${different} registers differ!`);
+console.log(different === 0 && [ second, third ].every(({ store }) => [ ...store.readAccepted() ].length === values.size) ? "All devices have the same data." : `${different} registers differ!`);
+for (const { file } of [ first, second, third ]) {
+    if (file) {
+        // The part that is still in the WAL counts too.
+        const size = [ file, `${file}-wal` ].reduce((total, path) => total + statSync(path).size, 0);
+        console.log(`${basename(file)}: ${formatSize(size)}`);
+        const copy = openDatabase(file);
+        for (const row of copy.all<{ name: string, size: number }>("SELECT name, SUM(pgsize) AS size FROM dbstat GROUP BY name ORDER BY size DESC LIMIT 4")) {
+            console.log(`    ${row.name}: ${formatSize(row.size)}`);
+        }
+    }
+}
 
 process.exit();
 
@@ -196,7 +216,10 @@ async function connectDevice(membership: Membership, { usesSnapshots = false } =
     await devices.add([ entry ]);
     const [ { scope, generation, publicKey, privateKey } ] = keys.scopeKeys;
     const scopeKeys = { publicKey, privateKey: await importEncryptionKey(nodeCrypto, privateKey) };
-    const store = new WaitingStore(keys.log);
+    const file = storage ? join(storage, `${deviceId}.db`) : null;
+    const ownDatabase = file ? openDatabase(file) : null;
+    const store = ownDatabase ? new SqliteReplicaStore(ownDatabase, keys.log) : new MemoryReplicaStore(keys.log);
+    const outbox = new OutboxWatcher(store);
     const traffic = { sent: 0, received: 0, uploaded: 0, downloaded: 0 };
     const httpTransport = createHttpTransport(membership);
     const transport: ChunkTransport = {
@@ -210,23 +233,16 @@ async function connectDevice(membership: Membership, { usesSnapshots = false } =
             return data;
         }
     };
-    const details = new Map<RegisterKey, WriteDetails>();
     const snapshots = new Snapshots({
         crypto, hasher, compressor, transport, devices, deviceId, signingKey: signingKeys.privateKey, nameKey: keys.nameKey,
-        scopeKey: { scope, generation, publicKey }, getScopeKey: () => scopeKeys,
-        describe: (key) => details.get(key) ?? describe(key),
-        remember(rows) {
-            for (const row of rows) {
-                details.set(row.registerKey, row.details);
-            }
-        }
+        scopeKey: { scope, generation, publicKey }, getScopeKey: () => scopeKeys
     });
     let onSnapshotEnd = (_error?: unknown) => {};
     const snapshotMade = new Promise<void>((resolve, reject) => {
         onSnapshotEnd = (error) => error ? reject(error) : resolve();
     });
     snapshotMade.catch(() => {});
-    const contents = new Contents(new DatabaseContentStore(), {
+    const contents = new Contents(ownDatabase ? new SqliteContentStore(ownDatabase, async (...part) => readBlob(database, ...part)) : new DatabaseContentStore(), {
         crypto, hasher, compressor, getName, transport
     });
     let lastId = 0;
@@ -235,6 +251,7 @@ async function connectDevice(membership: Membership, { usesSnapshots = false } =
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
         hashWrite: createWriteHasher(hasher, keys.nameKey),
+        describe,
         resolve: () => {
             throw new Error("There can't be a conflict");
         },
@@ -265,12 +282,11 @@ async function connectDevice(membership: Membership, { usesSnapshots = false } =
             },
             devices,
             contents,
-            onUploadFailed: (error) => store.fail(error),
+            onUploadFailed: (error) => outbox.fail(error),
             ...((usesSnapshots || membership.ownerKey) && { snapshots, onSnapshotFailed: onSnapshotEnd }),
             signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
             seal: (change) => sealChange(change, {
                 crypto, hasher, compressor, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
-                describe,
                 getScopeKeys: () => [ { scope, generation, publicKey } ]
             }),
             async open(seq, change) {
@@ -290,13 +306,13 @@ async function connectDevice(membership: Membership, { usesSnapshots = false } =
                 } else if (status.type === "failed" || status.type === "disconnected") {
                     const error = status.type === "failed" ? status.error : new Error(status.reason);
                     reject(error);
-                    store.fail(error);
+                    outbox.fail(error);
                 }
             }
         });
         client.start();
     });
-    return { client, replica, contents, store, traffic, snapshotMade };
+    return { client, replica, contents, store, outbox, traffic, snapshotMade, file };
 }
 
 function describe(key: RegisterKey): WriteDetails {

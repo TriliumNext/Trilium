@@ -21,6 +21,33 @@ Each document has one **log**, kept by its relay. Accepting a change adds it to 
 
 A relay of many documents has a separate log for each of them.
 
+## Storage
+
+The protocol library keeps its data in the SQLite database of its host, through a small interface. A server uses the same database for its relay and its replica. The tables of the Cloudflare relay are different, as each row written counts there. See <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>.
+
+| Table | What it holds |
+| --- | --- |
+| `sync2_replica` | One row: the cursor, the last counter, the state hash, the state to compare after the pairing, and how far a snapshot is loaded |
+| `sync2_registers` | The last accepted write of each register: its number, its author, its value, its name, and the time and version that were encrypted with it |
+| `sync2_outbox`, `sync2_outbox_registers`, `sync2_outbox_sealed` | The changes that wait: their status, their writes with the base values, and their encrypted bytes |
+| `sync2_contents`, `sync2_pending_chunks` | The chunks of the larger blobs, and those that aren't uploaded yet |
+| `sync2_devices` | The signed list of devices, which a relay and a replica share |
+| `sync2_relay_log`, `sync2_relay_changes`, `sync2_relay_counters` | The ID of the log, its changes as they were received, and the last counter of each device |
+| `sync2_relay_registers` | The head, the last reads and the chunks of each register |
+| `sync2_relay_chunks`, `sync2_relay_snapshots` | Who uploaded a chunk and how many registers and snapshots name it, and the current snapshots. The bytes of the chunks are files. |
+
+*   **Each step is one transaction**, and a part of the transaction of the host if there is one. An edit therefore enters the outbox together with the note, or not at all.
+*   **The names are stored**, as nobody can find the entity of a register from its key.
+
+### After a power loss
+
+Trilium's database doesn't wait for the disk after each transaction. A power loss can therefore undo the last ones, but never one in between. Sync v2 waits for the disk at only two moments:
+
+*   **A device, before it sends a change.** Otherwise, it could forget the change, and use its counter again for something else.
+*   **A relay, before it answers that it accepted a change.** The device then relies on the relay. The chunks that the change names must be on the disk too.
+
+Everything else repairs itself. A device that lost its cursor reads the same part of the stream again, one that forgot an upload repeats it, and a relay that forgot a chunk asks for it. Waiting after every transaction made the first upload of a part of a real database take 38 s instead of 17 s, and would also slow down every save of a note.
+
 ## Trust modes
 
 A relay works in one of two modes. Both speak the same protocol.

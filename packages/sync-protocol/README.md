@@ -20,7 +20,8 @@ their encryption, and the rules by which a relay accepts or rejects them.
   `@triliumnext/core`. Both are under the AGPL, and this package is under Apache-2.0, so that other
   clients can use it. Core depends on it, never the reverse.
 - **It doesn't know its platform.** It runs in Node, Electron, browser workers and Cloudflare Workers,
-  so storage and crypto are interfaces that the host implements. `tsconfig.lib.json` leaves out the
+  so storage and crypto are interfaces that the host implements. For storage, the host only passes its
+  SQLite connection as a `SqlDatabase`. `tsconfig.lib.json` leaves out the
   types of Node and of the DOM to enforce this.
 - **The rules of Trilium's features stay in core**, such as the merge of reminder labels.
 
@@ -35,6 +36,9 @@ CI runs them with `--coverage`, and fails below 100%.
 `src/simulation.spec.ts` lets three devices edit and delete notes over a network that loses, repeats and
 reorders messages, while a fourth one joins later, mostly from a snapshot. It checks that they end with
 the same data and that no edit disappears silently. A failure names its seed, which repeats the same run.
+The specs of everything that uses a store run twice, in memory and in SQLite. To run only one of them, add
+`--project memory` or `--project sqlite`.
+
 After a change to the rules, raise `SEEDS` to 20,000 once, which takes about a minute: some faults appear
 in fewer than one of 10,000 runs.
 
@@ -70,10 +74,13 @@ This starts a relay on this computer, uploads the registers and the blobs of the
 and downloads them on a second one, which reads the stream from its start. A third one starts from a
 snapshot, so the two can be compared. It opens the file read-only and prints only numbers. Use a copy, as
 Trilium can write to the original at the same time. The relay keeps the encrypted chunks in the folder for
-temporary files until the end, which needs up to as much space as the blobs. Everything else stays in memory.
+temporary files until the end, which needs up to as much space as the blobs. Everything else stays in memory, unless `STORAGE` is set.
 
-Two variables change what is measured:
+Three variables change what is measured:
 
+- `STORAGE=/path/to/folder` keeps the data of the relay and of each device in SQLite databases in this folder,
+  which must be empty. **They hold the titles and texts of the database without encryption**, so delete them
+  afterwards. Use a real disk, as a folder in memory hides the time that writing takes.
 - `LINK=20,100,30` puts a slower network between the devices and the relay: the speed up and down in
   Mbit/s, and the time of a round trip in milliseconds. It has neither TLS nor lost packets, so a real
   network is a little slower.

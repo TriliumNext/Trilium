@@ -1,23 +1,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { MemoryRelayStore } from "./memory_relay_store.js";
-import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
 import { type PushAnswer, pushChange, readStream } from "./relay.js";
 import { type Conflict, type ConflictResolver, type OutgoingChange, Replica } from "./replica.js";
 import { addHashes, EMPTY_STATE_HASH, StateMismatchError } from "./state_hash.js";
-import { createTestKey, hashTestWrite, open, seal } from "./test_encryption.js";
+import { createTestKey, describeTestWrite, hashTestWrite, open, seal } from "./test_encryption.js";
+import { createRelayStore, createReplicaStore, type TestRelayStore } from "./test_stores.js";
 
 const LOG = "L1";
 const title = createTestKey("title");
 const content = createTestKey("content");
 const existence = createTestKey("existence");
 
-let relay: MemoryRelayStore;
+let relay: TestRelayStore;
 
 /** A device whose messages arrive only when the test says so. */
 class Device {
-    readonly store = new MemoryReplicaStore(LOG);
+    readonly store = createReplicaStore(LOG);
     readonly conflicts: Conflict[] = [];
     /** Pushes everything that the change wrote. */
     resolve: ConflictResolver = ({ writes }) => new Map([ ...writes ].map(([ key, { local } ]) => [ key, local ]));
@@ -31,6 +30,7 @@ class Device {
             deviceId: id,
             createId: () => `${id}${++this.lastId}`,
             hashWrite: hashTestWrite,
+            describe: describeTestWrite,
             resolve: (conflict) => {
                 this.conflicts.push(conflict);
                 return this.resolve(conflict);
@@ -77,7 +77,7 @@ describe("Replica", () => {
     let b: Device;
 
     beforeEach(() => {
-        relay = new MemoryRelayStore(LOG);
+        relay = createRelayStore(LOG);
         a = new Device("a");
         b = new Device("b");
         // Seq 1: both devices know a note.
@@ -97,7 +97,7 @@ describe("Replica", () => {
     });
 
     it("loads a snapshot in steps, and starts again with another one", () => {
-        const { cursor, stateHash, accepted } = a.replica.getState();
+        const { cursor, stateHash, accepted } = a.replica.readState();
         const [ first, ...others ] = accepted;
         const c = new Device("c");
         expect(() => c.replica.addSnapshotBlock([])).toThrow("No snapshot is being loaded");
@@ -113,7 +113,7 @@ describe("Replica", () => {
         expect(() => c.replica.finishSnapshot({ ...cursor, log: "L0" }, stateHash)).toThrow("another log");
         expect(c.store.getLoading()).toEqual({ signedPart: two, blocks: 2 });
         c.replica.finishSnapshot(cursor, stateHash);
-        expect(c.replica.getState()).toEqual(a.replica.getState());
+        expect(c.replica.readState()).toEqual(a.replica.readState());
         expect(c.store.getLoading()).toBeNull();
         // Nothing is deleted once the snapshot is complete.
         c.receiveStream();
@@ -123,11 +123,11 @@ describe("Replica", () => {
     it("forgets a part of a snapshot when it reads the stream", () => {
         const c = new Device("c");
         c.replica.startSnapshot(new Uint8Array([ 1 ]));
-        c.replica.addSnapshotBlock([ [ createTestKey("old"), { seq: 1, deviceId: "a", clientChangeId: "a1", value: "x" } ] ]);
+        c.replica.addSnapshotBlock([ [ createTestKey("old"), { seq: 1, deviceId: "a", clientChangeId: "a1", value: "x", details: undefined } ] ]);
         expect(c.replica.receiveStream({ from: 1, to: 1, end: 1, entries: [] })).toBe(false);
         expect(c.store.getLoading()).not.toBeNull();
         c.receiveStream();
-        expect(c.replica.getState()).toEqual(a.replica.getState());
+        expect(c.replica.readState()).toEqual(a.replica.readState());
         expect(c.store.getLoading()).toBeNull();
     });
 
@@ -142,7 +142,7 @@ describe("Replica", () => {
         const sum = [ ...a.store.accepted ].reduce((hash, [ key, write ]) => addHashes(hash, hashTestWrite(key, write)), EMPTY_STATE_HASH);
         expect(a.store.getStateHash()).toEqual(sum);
         // A view of the state doesn't change with later writes.
-        const { accepted } = a.replica.getState();
+        const { accepted } = a.replica.readState();
         a.write({ title: "Later" });
         a.sync();
         expect(new Map(accepted).get(title)?.value).toBe("Shopping");
@@ -182,7 +182,7 @@ describe("Replica", () => {
         b.receiveStream();
         expect(b.getOutbox()).toEqual([]);
         expect(b.store.getCursor().seq).toBe(2);
-        expect(b.store.getAccepted(title)).toEqual({ seq: 2, deviceId: "b", clientChangeId: "b1", value: "Shopping" });
+        expect(b.store.getAccepted(title)).toEqual({ seq: 2, deviceId: "b", clientChangeId: "b1", value: "Shopping", details: describeTestWrite(title) });
 
         a.receiveStream();
         expect(a.replica.getValue(title)).toBe("Shopping");
@@ -377,9 +377,9 @@ describe("Replica", () => {
 
     it("records a write whose value it can't read", () => {
         b.replica.receiveStream({
-            from: 1, to: 2, end: 2, entries: [ { seq: 2, metadata: { deviceId: "a", clientChangeId: "a9", writes: [ title ] }, values: new Map() } ]
+            from: 1, to: 2, end: 2, entries: [ { seq: 2, metadata: { deviceId: "a", clientChangeId: "a9", writes: [ title ] }, values: new Map(), details: new Map() } ]
         });
-        expect(b.store.getAccepted(title)).toEqual({ seq: 2, deviceId: "a", clientChangeId: "a9", value: undefined });
+        expect(b.store.getAccepted(title)).toEqual({ seq: 2, deviceId: "a", clientChangeId: "a9", value: undefined, details: undefined });
         b.write({ title: "Food" });
         expect(b.replica.takeOutgoing()[0].metadata.base).toEqual(new Map([ [ title, 2 ] ]));
     });

@@ -1,22 +1,21 @@
 import { describe, expect, it } from "vitest";
 
+import { isSameBytes } from "./bytes.js";
 import { type Content, formatContent, getChunkIds, MAX_INLINE_BYTES, parseContent } from "./content.js";
 import { Contents } from "./contents.js";
 import type { Crypto } from "./crypto.js";
-import { MemoryContentStore } from "./memory_content_store.js";
-import { MemoryRelayStore } from "./memory_relay_store.js";
-import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
 import { addChunk, canUseChunk, publishSnapshot, pushChange, readStream } from "./relay.js";
 import { type AcceptedWrite, type Conflict, Replica } from "./replica.js";
-import type { Snapshot } from "./snapshot.js";
-import { createNoise, createTestKey, hashTestWrite, open, seal, testCompressor, testHasher } from "./test_encryption.js";
+import { encodeSnapshotRecord, type Snapshot } from "./snapshot.js";
+import { createNoise, createTestKey, describeTestWrite, hashTestWrite, open, seal, testCompressor, testHasher } from "./test_encryption.js";
+import { createContentStore, createRelayStore, createReplicaStore, isSqlite, reopen, type TestContentStore, type TestReplicaStore } from "./test_stores.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 interface Device {
     id: string;
-    store: MemoryReplicaStore;
-    contents: MemoryContentStore;
+    store: TestReplicaStore;
+    contents: TestContentStore;
     /** The snapshot that the relay last offered. */
     snapshot?: Snapshot;
 }
@@ -28,7 +27,8 @@ interface SimulatedSnapshot {
 }
 
 const LOG = "L1";
-const SEEDS = 1500;
+/** Each one takes longer in SQLite. */
+const SEEDS = isSqlite ? 500 : 1500;
 const STEPS = 150;
 /** In steps of the simulation. It is short, so that chunks often disappear before a change names them. */
 const CHUNK_LIFETIME = 20;
@@ -39,6 +39,7 @@ const NAMES = new Map(NOTES.flatMap((note) => [ "existence", "title", "content" 
 const key = (note: string, field: string) => createTestKey(`${note}/${field}`);
 const noteOf = (register: RegisterKey) => NAMES.get(register)?.note;
 const fieldOf = (register: RegisterKey) => NAMES.get(register)?.field;
+const nameOf = (register: RegisterKey) => ({ entity: { home: "n", type: "note", id: "n" }, field: String(fieldOf(register)) });
 
 /** A value is the set of the edits that it contains, so a lost edit is a missing element. */
 const toEdits = (value: string | undefined) => new Set(value ? value.split(",") : []);
@@ -66,8 +67,8 @@ function createRandom(seed: number) {
 }
 
 class Simulation {
-    readonly relay = new MemoryRelayStore(LOG);
-    readonly devices: Device[] = [ "A", "B", "C" ].map((id) => ({ id, store: new MemoryReplicaStore(LOG), contents: new MemoryContentStore() }));
+    readonly relay = createRelayStore(LOG);
+    readonly devices: Device[] = [ "A", "B", "C" ].map((id) => ({ id, store: createReplicaStore(LOG), contents: createContentStore() }));
     /** How often the relay missed a chunk, a conflict waited for a download, and a snapshot was loaded or replaced meanwhile. */
     readonly counts = { missing: 0, waiting: 0, loaded: 0, replaced: 0 };
     /** The edits that a resolution left out, and told the user about. */
@@ -76,7 +77,7 @@ class Simulation {
     readonly random: ReturnType<typeof createRandom>;
     /** Messages on their way. The network delivers them in any order, more than once, or never. */
     private network: { deviceId: string, deliver: () => void }[] = [];
-    /** By the ID in their `signedPart`. */
+    /** By the ID in the `index` of their record. */
     private readonly snapshots: SimulatedSnapshot[] = [];
     private lastId = 0;
     private lastChunk = 0;
@@ -90,11 +91,13 @@ class Simulation {
 
     /** A new object for each call, as if the app had been restarted since the last one. */
     replica(device: Device) {
+        device.store = reopen(device.store);
         return new Replica(device.store, {
             deviceId: device.id,
             createId: () => `c${++this.lastId}`,
             resolve: (conflict) => this.resolve(device, conflict),
             hashWrite: hashTestWrite,
+            describe: (register) => ({ ...describeTestWrite(register), name: nameOf(register) }),
             renew: (values, missing) => this.contents(device).renew(values, missing)
         });
     }
@@ -104,7 +107,7 @@ class Simulation {
         const crypto = { getRandomBytes: (length: number) => new Uint8Array(new Uint32Array(length / 4).fill(++this.lastChunk).buffer) } as Crypto;
         return new Contents(contents, {
             crypto, hasher: testHasher, compressor: testCompressor,
-            getName: (register) => ({ entity: { home: "n", type: "note", id: "n" }, field: String(fieldOf(register)) }),
+            getName: nameOf,
             transport: { upload: () => Promise.reject(), download: () => Promise.reject() }
         });
     }
@@ -171,20 +174,18 @@ class Simulation {
     /** A new device, which another one invited. It compares its state with that of the other one. */
     private join() {
         if (this.devices.length === 3 && this.relay.getLog().end > 0) {
-            const { cursor, stateHash } = this.replica(this.random.pick(this.devices)).getState();
-            this.devices.push({ id: "D", store: new MemoryReplicaStore(LOG, { seq: cursor.seq, stateHash }), contents: new MemoryContentStore() });
+            const { cursor, stateHash } = this.replica(this.random.pick(this.devices)).getPosition();
+            this.devices.push({ id: "D", store: createReplicaStore(LOG, { seq: cursor.seq, stateHash }), contents: createContentStore() });
         }
     }
 
     private makeSnapshot(device: Device) {
-        const { cursor, stateHash, accepted } = this.replica(device).getState();
+        const { cursor, stateHash, accepted } = this.replica(device).readState();
         const blocks = [ ...accepted ];
         const id = this.snapshots.push({ stateHash, blocks }) - 1;
         const chunks = blocks.map((_, index) => `s${id}-${index}`);
-        const snapshot: Snapshot = {
-            signedPart: new Uint8Array([ id >> 8, id ]), signature: new Uint8Array(),
-            record: { deviceId: device.id, scope: "root", generation: 1, position: cursor, chunks, ephemeralKey: new Uint8Array(), index: new Uint8Array() }
-        };
+        const record = { deviceId: device.id, scope: "root", generation: 1, position: cursor, chunks, ephemeralKey: new Uint8Array(32), index: new Uint8Array([ id >> 8, id ]) };
+        const snapshot: Snapshot = { signedPart: encodeSnapshotRecord(record), signature: new Uint8Array(64), record };
         this.network.push({ deviceId: device.id, deliver: () => {
             for (const chunkId of chunks) {
                 addChunk(this.relay, chunkId, { deviceId: device.id, hash: new Uint8Array() }, this.now);
@@ -202,15 +203,16 @@ class Simulation {
         }
 
         const { signedPart, record } = device.snapshot;
-        this.counts.replaced += Number(!!device.store.getLoading() && device.store.getLoading()?.signedPart !== signedPart);
-        const { stateHash, blocks } = this.snapshots[signedPart[0] * 256 + signedPart[1]];
+        const loading = device.store.getLoading();
+        this.counts.replaced += Number(loading !== null && !isSameBytes(loading.signedPart, signedPart));
+        const { stateHash, blocks } = this.snapshots[record.index[0] * 256 + record.index[1]];
         const first = replica.startSnapshot(signedPart);
         for (const [ index, row ] of blocks.slice(first, first + this.random.below(3)).entries()) {
             if (!canUseChunk(this.relay.getChunk(record.chunks[first + index]), device.id)) {
                 device.snapshot = undefined;
                 return;
             }
-            this.contents(device).remember(new Map([ [ row[0], row[1].value ?? "" ] ]));
+            this.contents(device).remember([ [ nameOf(row[0]), row[1].value ?? "" ] ]);
             replica.addSnapshotBlock([ row ]);
         }
         if (device.store.getLoading()?.blocks === blocks.length) {
@@ -389,7 +391,7 @@ class Simulation {
             const part = open(message.part);
             for (const entry of part.entries) {
                 if ("values" in entry) {
-                    this.contents(device).remember(entry.values);
+                    this.contents(device).remember([ ...entry.values ].map(([ register, value ]) => [ nameOf(register), value ]));
                 }
             }
             this.replica(device).receiveStream(part);

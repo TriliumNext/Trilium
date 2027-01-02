@@ -34,14 +34,15 @@ let scopes: Record<"home" | "shared", KeyPair>;
 let sealOptions: SealOptions;
 let openOptions: OpenOptions;
 
-const outgoing = (values: Partial<Record<keyof typeof NAMES, string>>) => {
+const outgoing = (values: Partial<Record<keyof typeof NAMES, string>>, describe = (key: RegisterKey) => details.get(key) ?? { name: NAMES.title, time: 0, minReaderVersion: "" }) => {
     const entries = Object.entries(values).map(([ name, value ]): [ RegisterKey, string ] => [ keyOf(NAMES[name as keyof typeof NAMES]), value ]);
     return {
         metadata: {
             deviceId: "D", clientChangeId: "c1", counter: 1, log: "L1", seen: 0,
             base: new Map(entries.map(([ key ]) => [ key, 0 ])), writes: entries.map(([ key ]) => key).sort()
         },
-        values: new Map(entries)
+        values: new Map(entries),
+        details: new Map(entries.map(([ key ]) => [ key, describe(key) ]))
     };
 };
 
@@ -63,7 +64,6 @@ beforeAll(async () => {
     scopes = { home: await crypto.generateEncryptionKeys(), shared: await crypto.generateEncryptionKeys() };
     sealOptions = {
         crypto, hasher, compressor, signingKey: author.privateKey, checks: new Map(), dataVersion: 251,
-        describe: (key) => details.get(key) ?? { name: NAMES.title, time: 0, minReaderVersion: "" },
         // The note is in both scopes, and its branch and the tree only in the first.
         getScopeKeys: ({ entity }) => ([ "home", "shared" ] as const)
             .filter((scope) => scope === "home" || (entity !== null && entity.type !== "branch"))
@@ -177,11 +177,12 @@ describe("a change", () => {
 
     it("arrives with what belongs to each value", async () => {
         const migrated = { name: NAMES.title, time: 5, minReaderVersion: "0.113.0", migratedFrom: { log: "L0", seq: 9 } };
-        const change = await sealChange(outgoing({ title: "Groceries" }), { ...sealOptions, describe: () => migrated });
+        const change = await sealChange(outgoing({ title: "Groceries" }, () => migrated), sealOptions);
         const opened = await openChange(3, change, holding("home"));
         expect(opened.change).toMatchObject({ seq: 3, metadata: { deviceId: "D", writes: [ keyOf(NAMES.title) ] } });
-        expect(opened.details).toEqual(new Map([ [ keyOf(NAMES.title), migrated ] ]));
-        expect((await openChange(3, await sealChange(outgoing({ title: "" }), sealOptions), holding("home"))).details).toEqual(new Map([ [ keyOf(NAMES.title), details.get(keyOf(NAMES.title)) ] ]));
+        expect(opened.change.details).toEqual(new Map([ [ keyOf(NAMES.title), migrated ] ]));
+        expect((await openChange(3, await sealChange(outgoing({ title: "" }), sealOptions), holding("home"))).change.details).toEqual(new Map([ [ keyOf(NAMES.title), details.get(keyOf(NAMES.title)) ] ]));
+        await expect(sealChange({ ...outgoing({ title: "a" }), details: new Map() }, sealOptions)).rejects.toThrow("has no name");
     });
 
     it("shows the relay neither values nor names, and not when a value is written twice", async () => {
@@ -305,7 +306,7 @@ describe("a value that its author wrote wrongly", () => {
 
     it("is a fault of this value only", async () => {
         const wrongName = (key: RegisterKey) => ({ name: key === keyOf(NAMES.label) ? NAMES.title : NAMES.label, time: 0, minReaderVersion: "" });
-        const renamed = await sealChange(outgoing({ title: "a", label: "b" }), { ...sealOptions, describe: wrongName });
+        const renamed = await sealChange(outgoing({ title: "a", label: "b" }, wrongName), sealOptions);
         expect(await readValues(renamed, holding("home"))).toEqual({ values: {}, faults: [ [ "title", "name" ], [ "label", "name" ] ] });
 
         const change = await sealChange(outgoing({ title: "Groceries", label: "red" }), sealOptions);

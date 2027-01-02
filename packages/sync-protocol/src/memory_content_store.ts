@@ -7,6 +7,11 @@ export class MemoryContentStore implements ContentStore {
     private readonly contents = new Map<string, Content>();
     private readonly pending = new Set<string>();
 
+    /** It can't undo anything, so an error leaves what was written before it. */
+    transaction<T>(action: () => T) {
+        return action();
+    }
+
     getContent(blobId: string) {
         return this.contents.get(blobId);
     }

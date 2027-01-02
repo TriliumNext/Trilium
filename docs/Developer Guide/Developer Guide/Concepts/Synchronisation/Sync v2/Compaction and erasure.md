@@ -46,7 +46,7 @@ A desktop or a server makes it ahead of time, so that no other device needs to b
 *   **Only a device that is up to date** and can read every value makes a snapshot. One unreadable value would otherwise be missing on every new device.
 *   **The log must have grown** by at least 100 changes and by a quarter since the last snapshot. A new device reads the rest from the stream.
 *   **Each device waits a random time** before it asks the relay for the current snapshot, so that one usually makes it for all.
-*   **Changes aren't held up.** The device reads its state in one transaction and uploads the blocks in the background. Later changes aren't part of the snapshot.
+*   **Changes aren't held up.** The device reads its registers in small parts and uploads the blocks in the background. If a change replaces a value that wasn't read yet, the device remembers the old one until then. Later changes therefore aren't part of the snapshot.
 
 The relay replaces the old snapshot only with one that isn't older, whose chunks it has. It counts a snapshot like a register that names chunks, so the old blocks are deleted after the grace period. Only the chunks of the current snapshot can be downloaded by other devices.
 

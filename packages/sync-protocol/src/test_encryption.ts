@@ -2,6 +2,7 @@ import { createCipheriv, createHash, createHmac, webcrypto } from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import type { Change } from "./change.js";
+import type { WriteDetails } from "./change_crypto.js";
 import type { Compressor } from "./content.js";
 import { DeviceList, MemoryDeviceStore, signDeviceRecord } from "./device_list.js";
 import type { Hasher, RegisterKey } from "./register_key.js";
@@ -45,6 +46,11 @@ export function createTestKey(name: string) {
     return Buffer.from(name).toString("hex").padEnd(80, "0") as RegisterKey;
 }
 
+/** What a test device encrypts with a value if the test doesn't look at it. */
+export function describeTestWrite(key: RegisterKey): WriteDetails {
+    return { name: { entity: { home: "n", type: "note", id: "n" }, field: Buffer.from(key, "hex").toString().replace(/[^a-z]/g, "") || "title" }, time: 1_800_000_000_000, minReaderVersion: "0.112.0" };
+}
+
 /** Creates the keys of a device and its entry for the list. */
 export async function createTestDevice(id: string) {
     const signingKeys = await testCrypto.generateSigningKeys();
@@ -71,9 +77,9 @@ export function createDeviceList() {
  *
  * @param findChunks returns the chunks that a value names.
  */
-export function seal({ metadata, values }: Pick<OutgoingChange, "metadata" | "values">, findChunks: (value: string) => string[] = () => []): Change {
+export function seal({ metadata, values, details }: Pick<OutgoingChange, "metadata" | "values"> & Partial<Pick<OutgoingChange, "details">>, findChunks: (value: string) => string[] = () => []): Change {
     const segments = [ ...values ].map(([ registerKey, value ]) => ({
-        registerKey, changeKey: 0, chunks: findChunks(value), nonce: new Uint8Array(12), ciphertext: new TextEncoder().encode(value)
+        registerKey, changeKey: 0, chunks: findChunks(value), nonce: new Uint8Array(12), ciphertext: new TextEncoder().encode(JSON.stringify([ value, details?.get(registerKey) ?? describeTestWrite(registerKey) ]))
     }));
     const complete = {
         ...metadata, erases: [], scopes: [ "root" ], changeKeyHashes: [ new Uint8Array(32) ], checks: new Map(), recovers: new Map(), dataVersion: 1,
@@ -86,10 +92,12 @@ export function seal({ metadata, values }: Pick<OutgoingChange, "metadata" | "va
 }
 
 export function openChange(seq: number, { metadata, segments }: Change): IncomingChange {
+    const opened = segments.map(({ registerKey, ciphertext }) => [ registerKey, JSON.parse(new TextDecoder().decode(ciphertext)) as [ string, WriteDetails ] ] as const);
     return {
         seq,
         metadata,
-        values: new Map(segments.map(({ registerKey, ciphertext }) => [ registerKey, new TextDecoder().decode(ciphertext) ]))
+        values: new Map(opened.map(([ registerKey, [ value ] ]) => [ registerKey, value ])),
+        details: new Map(opened.map(([ registerKey, [ , details ] ]) => [ registerKey, details ]))
     };
 }
 

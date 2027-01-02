@@ -3,17 +3,17 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type DeviceList, signChallenge } from "./device_list.js";
 import type { RegisterKey } from "./register_key.js";
 import { BYTES_PER_PART, CHANGES_PER_PART, RelayHub } from "./relay_hub.js";
-import { MemoryRelayStore } from "./memory_relay_store.js";
 import { type SignedSnapshot, Snapshots } from "./snapshot.js";
 import {
     createDeviceList, createTestDevice, createTestKey, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher, testNameKey
 } from "./test_encryption.js";
+import { createRelayStore, type TestRelayStore } from "./test_stores.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
 const title = createTestKey("title");
 
-let store: MemoryRelayStore;
+let store: TestRelayStore;
 let hub: RelayHub;
 /** What the host says about the signature of every change. */
 let forgery: string | null;
@@ -74,7 +74,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-    store = new MemoryRelayStore(LOG);
+    store = createRelayStore(LOG);
     forgery = null;
     devices = createDeviceList();
     await devices.add(Object.values(known).map(({ entry }) => entry));
@@ -88,7 +88,7 @@ describe("snapshots", () => {
         const snapshots = new Snapshots({
             crypto: testCrypto, hasher: testHasher, compressor: testCompressor, devices, deviceId, signingKey: device.signingKeys.privateKey, nameKey: testNameKey,
             transport: { upload: async () => {}, download: async () => null }, scopeKey: { scope: "root", generation: 1, publicKey },
-            getScopeKey: () => undefined, describe: () => ({ name: { entity: null, field: "tree" }, time: 0, minReaderVersion: "" }), remember: () => {}
+            getScopeKey: () => undefined
         });
         return await snapshots.make({ cursor: { log: LOG, seq: 0 }, stateHash: new Uint8Array(32), accepted: [] }, () => false) as SignedSnapshot;
     };

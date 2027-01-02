@@ -51,8 +51,7 @@ export interface SnapshotIndex {
 /** The current value of one register. */
 export interface SnapshotRow {
     registerKey: RegisterKey;
-    details: WriteDetails;
-    write: AcceptedWrite & { value: string };
+    write: AcceptedWrite & { value: string, details: WriteDetails };
 }
 
 export interface SnapshotsOptions {
@@ -68,10 +67,6 @@ export interface SnapshotsOptions {
     scopeKey: ScopePublicKey;
     /** A scope key that the device holds, or `undefined`. */
     getScopeKey(scope: string, generation: number): KeyPair | undefined;
-    /** What was encrypted together with the accepted value of a register. */
-    describe(key: RegisterKey): WriteDetails;
-    /** Keeps the details of a block for `describe()`, before its values are stored. */
-    remember(rows: readonly SnapshotRow[]): void;
 }
 
 /** The snapshot isn't what its author made, or its author isn't trusted. The stream takes its place. */
@@ -157,9 +152,8 @@ export class Snapshots {
 
         const context = { scope, generation, deviceId, position: cursor };
         const sender = await createHpkeSender({ crypto, hasher }, publicKey, getIndexContext(context));
-        const signedPart = encode(snapshotRecord, {
+        const signedPart = encodeSnapshotRecord({
             ...context,
-            format: SNAPSHOT_FORMAT,
             chunks: blocks.flatMap(getChunkIds),
             ephemeralKey: sender.ephemeralKey,
             index: await sender.seal(0, encode(snapshotIndex, { stateHash, blocks }))
@@ -205,19 +199,15 @@ export class Snapshots {
         return encoded && asInvalid(() => decode(rows, encoded)).map(this.createRowReader(position));
     }
 
-    remember(block: readonly SnapshotRow[]) {
-        this.options.remember(block);
-    }
-
     private* encodeBlocks(accepted: ReplicaState["accepted"]) {
         let pending: WireRow[] = [];
         let size = 0;
-        for (const [ registerKey, { value, ...write } ] of accepted) {
-            const { name, migratedFrom, time, minReaderVersion } = this.options.describe(registerKey);
-            if (value === undefined) {
-                throw new Error(`The device can't read the value of ${formatRegisterName(name)}, so it can't make a snapshot`);
+        for (const [ registerKey, { value, details, ...write } ] of accepted) {
+            if (value === undefined || !details) {
+                throw new Error(`The device can't read the value of the register ${registerKey}, so it can't make a snapshot`);
             }
 
+            const { name, migratedFrom, time, minReaderVersion } = details;
             pending.push({
                 registerKey, ...write, value, time, minReaderVersion, name: formatRegisterName(name), migratedFrom: migratedFrom ? [ migratedFrom ] : []
             });
@@ -242,11 +232,15 @@ export class Snapshots {
 
             return {
                 registerKey,
-                details: { name, time, minReaderVersion, ...(migratedFrom && { migratedFrom }) },
-                write: { seq, deviceId, clientChangeId, value }
+                write: { seq, deviceId, clientChangeId, value, details: { name, time, minReaderVersion, ...(migratedFrom && { migratedFrom }) } }
             };
         };
     }
+}
+
+/** Returns the bytes that the device signs. */
+export function encodeSnapshotRecord(record: SnapshotRecord): Uint8Array {
+    return encode(snapshotRecord, { ...record, format: SNAPSHOT_FORMAT });
 }
 
 /** Returns `null` if this version can't read the snapshot. Everybody can do without one. */

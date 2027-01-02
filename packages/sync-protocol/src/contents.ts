@@ -6,6 +6,8 @@ import type { RegisterName } from "./register_name.js";
 
 /** The blobs of a device, and what it knows of their chunks. */
 export interface ContentStore {
+    /** Keeps everything that the action writes, or nothing if it throws. Inside another transaction, it is a part of that one. */
+    transaction<T>(action: () => T): T;
     /** The content that the device last saw for a blob. */
     getContent(blobId: string): Content | undefined;
     setContent(content: Content): void;
@@ -29,6 +31,7 @@ export interface ContentsOptions {
     hasher: Hasher;
     compressor: Compressor;
     transport: ChunkTransport;
+    /** Names a register that the device has written. */
     getName(key: RegisterKey): RegisterName;
 }
 
@@ -66,12 +69,15 @@ export class Contents {
     }
 
     /** Remembers the contents of other devices, so that a copy of a note names the same chunks. */
-    remember(values: Values) {
-        for (const content of this.getContents(values)) {
-            if (!content.data) {
-                this.store.setContent(content);
+    remember(written: Iterable<readonly [ RegisterName, string | undefined ]>) {
+        this.store.transaction(() => {
+            for (const [ name, value ] of written) {
+                const content = value !== undefined && isContentRegister(name) ? parseContent(value) : null;
+                if (content && !content.data) {
+                    this.store.setContent(content);
+                }
             }
-        }
+        });
     }
 
     /** Whether the relay has all chunks that the values name, as far as the device knows. */
@@ -128,13 +134,14 @@ export class Contents {
 
     /** Stores a content, and marks the chunks that are new in it for the upload. */
     private keep(content: Content, old: ReadonlySet<string>) {
-        this.store.setContent(content);
-        for (const chunkId of getChunkIds(content)) {
-            if (!old.has(chunkId)) {
-                this.store.setPending(chunkId, true);
+        this.store.transaction(() => {
+            this.store.setContent(content);
+            for (const chunkId of getChunkIds(content)) {
+                if (!old.has(chunkId)) {
+                    this.store.setPending(chunkId, true);
+                }
             }
-        }
-
+        });
         return content;
     }
 

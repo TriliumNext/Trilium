@@ -1,18 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { BaseEntry, Change } from "./change.js";
-import { MemoryRelayStore } from "./memory_relay_store.js";
-import type { RegisterKey } from "./register_key.js";
 import { addChunk, canUseChunk, publishSnapshot, pushChange, readStream } from "./relay.js";
-import type { Snapshot } from "./snapshot.js";
+import { encodeSnapshotRecord } from "./snapshot.js";
+import { createTestKey } from "./test_encryption.js";
+import { createRelayStore, type TestRelayStore } from "./test_stores.js";
+import { encodeSignedPart } from "./wire_format.js";
 
 const LOG = "L1";
-const title = "title" as RegisterKey;
-const content = "content" as RegisterKey;
-const existence = "existence" as RegisterKey;
-const tree = "tree" as RegisterKey;
+const [ title, content, existence, tree ] = [ "title", "content", "existence", "tree" ].map(createTestKey);
+const [ k1, k2, k3, k9 ] = [ "01", "02", "03", "09" ].map((byte) => byte.repeat(16));
 
-let store: MemoryRelayStore;
+let store: TestRelayStore;
 const counters = new Map<string, number>();
 
 interface ChangeOptions {
@@ -29,17 +28,19 @@ interface ChangeOptions {
 function change(deviceId: string, clientChangeId: string, { writes = {}, reads = {}, seen = 0, counter, log = LOG, chunks = {} }: ChangeOptions): Change {
     counter ??= (counters.get(deviceId) ?? 0) + 1;
     counters.set(deviceId, counter);
+    const metadata = {
+        deviceId, clientChangeId, counter, log, seen,
+        base: new Map(Object.entries({ ...reads, ...writes }).map(([ name, base ]) => [ createTestKey(name), base ])),
+        writes: Object.keys(writes).map(createTestKey),
+        segmentHashes: new Map(Object.keys(writes).map((name) => [ createTestKey(name), new Uint8Array(32) ])), erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1
+    };
     return {
-        metadata: {
-            deviceId, clientChangeId, counter, log, seen,
-            base: new Map(Object.entries({ ...reads, ...writes }) as [ RegisterKey, BaseEntry ][]),
-            writes: Object.keys(writes) as RegisterKey[],
-            segmentHashes: new Map(), erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1
-        },
-        signedPart: new Uint8Array(),
-        segments: Object.keys(writes).map((key) => ({
-            registerKey: key as RegisterKey, changeKey: 0, chunks: chunks[key] ?? [], nonce: new Uint8Array(), ciphertext: new Uint8Array()
-        })), changeKeys: [], addedKeys: [], signature: new Uint8Array()
+        metadata,
+        // Numbers that can't be encoded are refused before the change is stored.
+        signedPart: [ counter, seen ].every(Number.isSafeInteger) ? encodeSignedPart(metadata) : new Uint8Array(),
+        segments: Object.keys(writes).map((name) => ({
+            registerKey: createTestKey(name), changeKey: 0, chunks: chunks[name] ?? [], nonce: new Uint8Array(12), ciphertext: new Uint8Array()
+        })), changeKeys: [], addedKeys: [], signature: new Uint8Array(64)
     };
 }
 
@@ -49,7 +50,7 @@ const accepted = (seq: number) => ({ type: "accepted", seq, isNew: true });
 describe("pushChange", () => {
     beforeEach(() => {
         counters.clear();
-        store = new MemoryRelayStore(LOG);
+        store = createRelayStore(LOG);
         // Seq 1: device A creates a note, and both devices receive it.
         expect(push("A", "create", { writes: { existence: 0, title: 0, content: 0 } })).toEqual(accepted(1));
     });
@@ -188,107 +189,107 @@ describe("pushChange", () => {
 
     it("accepts a content only when the relay has its chunks", () => {
         const upload = (chunkId: string, deviceId: string) => addChunk(store, chunkId, { deviceId, hash: new Uint8Array() }, 0);
-        upload("k1", "A");
-        const edit = { writes: { content: 1, title: 1 }, seen: 1, chunks: { content: [ "k1", "k2", "k3", "k2" ] } };
-        upload("k3", "B");
+        upload(k1, "A");
+        const edit = { writes: { content: 1, title: 1 }, seen: 1, chunks: { content: [ k1, k2, k3, k2 ] } };
+        upload(k3, "B");
         // Nobody can name the chunk of another device before this one does.
-        expect(push("A", "a1", edit)).toEqual({ type: "missingChunks", chunks: [ "k2", "k3" ] });
+        expect(push("A", "a1", edit)).toEqual({ type: "missingChunks", chunks: [ k2, k3 ] });
         expect(store.getLog().end).toBe(1);
-        upload("k2", "A");
-        expect(push("A", "a2", { ...edit, chunks: { content: [ "k1", "k2" ] } })).toEqual(accepted(2));
-        expect(push("B", "b1", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ "k1" ] } })).toEqual(accepted(3));
+        upload(k2, "A");
+        expect(push("A", "a2", { ...edit, chunks: { content: [ k1, k2 ] } })).toEqual(accepted(2));
+        expect(push("B", "b1", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ k1 ] } })).toEqual(accepted(3));
         // A conflict comes first, as its result can name other chunks.
-        expect(push("B", "b2", { ...edit, chunks: { content: [ "k9" ] } })).toMatchObject({ type: "conflict" });
+        expect(push("B", "b2", { ...edit, chunks: { content: [ k9 ] } })).toMatchObject({ type: "conflict" });
     });
 
     it("counts the registers that name a chunk", () => {
         const pushAt = (now: number, ...args: Parameters<typeof change>) => pushChange(store, change(...args), now).type;
         const getState = (chunkId: string) => [ store.getChunk(chunkId)?.uses, store.getChunk(chunkId)?.unusedSince ];
-        for (const chunkId of [ "k1", "k2" ]) {
+        for (const chunkId of [ k1, k2 ]) {
             addChunk(store, chunkId, { deviceId: "A", hash: new Uint8Array() }, 5);
         }
-        expect(getState("k1")).toEqual([ 0, 5 ]);
-        pushAt(10, "A", "a1", { writes: { content: 1 }, seen: 1, chunks: { content: [ "k1", "k1", "k2" ] } });
-        expect([ getState("k1"), getState("k2") ]).toEqual([ [ 1, null ], [ 1, null ] ]);
+        expect(getState(k1)).toEqual([ 0, 5 ]);
+        pushAt(10, "A", "a1", { writes: { content: 1 }, seen: 1, chunks: { content: [ k1, k1, k2 ] } });
+        expect([ getState(k1), getState(k2) ]).toEqual([ [ 1, null ], [ 1, null ] ]);
         // A revision keeps one chunk, and the new content the other one.
-        pushAt(20, "A", "a2", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ "k1" ] } });
-        pushAt(30, "A", "a3", { writes: { content: 2 }, seen: 3, chunks: { content: [ "k2" ] } });
-        expect([ getState("k1"), getState("k2") ]).toEqual([ [ 1, null ], [ 1, null ] ]);
+        pushAt(20, "A", "a2", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ k1 ] } });
+        pushAt(30, "A", "a3", { writes: { content: 2 }, seen: 3, chunks: { content: [ k2 ] } });
+        expect([ getState(k1), getState(k2) ]).toEqual([ [ 1, null ], [ 1, null ] ]);
         // A change that only reads a register leaves its chunks.
         pushAt(40, "B", "b1", { writes: { title: 1 }, reads: { content: 4 }, seen: 4 });
-        expect(store.getRegister(content)?.chunks).toEqual([ "k2" ]);
+        expect(store.getRegister(content)?.chunks).toEqual([ k2 ]);
         // The chunk moves to another register in one change, and the last use ends.
-        pushAt(50, "A", "a4", { writes: { content: 4, revision: 3 }, seen: 5, chunks: { content: [ "k1" ] } });
-        expect([ getState("k1"), getState("k2") ]).toEqual([ [ 1, null ], [ 0, 50 ] ]);
-        expect([ store.getUnusedChunks(50), store.getUnusedChunks(51) ]).toEqual([ [], [ "k2" ] ]);
+        pushAt(50, "A", "a4", { writes: { content: 4, revision: 3 }, seen: 5, chunks: { content: [ k1 ] } });
+        expect([ getState(k1), getState(k2) ]).toEqual([ [ 1, null ], [ 0, 50 ] ]);
+        expect([ store.getUnusedChunks(50), store.getUnusedChunks(51) ]).toEqual([ [], [ k2 ] ]);
 
         // An erasure has no segments, and needs no chunks.
-        pushAt(55, "A", "a5", { writes: { revision: 6 }, seen: 6, chunks: { revision: [ "k2" ] } });
-        expect(getState("k2")).toEqual([ 1, null ]);
+        pushAt(55, "A", "a5", { writes: { revision: 6 }, seen: 6, chunks: { revision: [ k2 ] } });
+        expect(getState(k2)).toEqual([ 1, null ]);
         expect(pushChange(store, { ...change("A", "a6", { writes: { revision: 7 }, seen: 7 }), segments: [] }, 57).type).toBe("accepted");
-        expect(getState("k2")).toEqual([ 0, 57 ]);
+        expect(getState(k2)).toEqual([ 0, 57 ]);
 
         // The storage can have lost a chunk that a register still names.
-        store.deleteChunk("k1");
+        store.deleteChunk(k1);
         expect(pushAt(60, "A", "a7", { writes: { content: 6 }, seen: 8 })).toBe("accepted");
-        expect(store.getChunk("k1")).toBeUndefined();
+        expect(store.getChunk(k1)).toBeUndefined();
     });
 });
 
 describe("publishSnapshot", () => {
-    const publish = (deviceId: string, seq: number, chunks: string[], { scope = "root", log = LOG } = {}, now = 100) => publishSnapshot(store, {
-        signedPart: new Uint8Array(), signature: new Uint8Array(),
-        record: { deviceId, scope, generation: 1, position: { log, seq }, chunks, ephemeralKey: new Uint8Array(), index: new Uint8Array() }
-    } satisfies Snapshot, now);
-    const getSnapshots = () => store.getSnapshots().map(({ record: { deviceId, scope, position } }) => [ deviceId, scope, position.seq ]);
+    const publish = (deviceId: string, seq: number, chunks: string[], { scope = "root", log = LOG } = {}, now = 100) => {
+        const record = { deviceId, scope, generation: 1, position: { log, seq }, chunks, ephemeralKey: new Uint8Array(32), index: new Uint8Array() };
+        return publishSnapshot(store, { signedPart: encodeSnapshotRecord(record), signature: new Uint8Array(64), record }, now);
+    };
+    const getSnapshots = () => store.getSnapshots().map(({ record: { deviceId, scope, position } }) => [ deviceId, scope, position.seq ]).sort();
 
     beforeEach(() => {
         counters.clear();
-        store = new MemoryRelayStore(LOG);
+        store = createRelayStore(LOG);
         for (let index = 0; index < 5; index++) {
             push("A", `a${index}`, { writes: { [`r${index}`]: 0 } });
         }
-        for (const chunkId of [ "k1", "k2", "k3" ]) {
+        for (const chunkId of [ k1, k2, k3 ]) {
             addChunk(store, chunkId, { deviceId: "A", hash: new Uint8Array() }, 5);
         }
     });
 
     it("keeps the newest snapshot of each scope, and the chunks of it", () => {
-        const getUses = () => [ "k1", "k2", "k3" ].map((chunkId) => [ store.getChunk(chunkId)?.uses, store.getChunk(chunkId)?.unusedSince ]);
-        expect(canUseChunk(store.getChunk("k1"), "B")).toBe(false);
-        expect(publish("A", 3, [ "k1", "k2", "k2" ])).toBe(true);
+        const getUses = () => [ k1, k2, k3 ].map((chunkId) => [ store.getChunk(chunkId)?.uses, store.getChunk(chunkId)?.unusedSince ]);
+        expect(canUseChunk(store.getChunk(k1), "B")).toBe(false);
+        expect(publish("A", 3, [ k1, k2, k2 ])).toBe(true);
         expect(getUses()).toEqual([ [ 1, null ], [ 1, null ], [ 0, 5 ] ]);
-        expect(canUseChunk(store.getChunk("k1"), "B")).toBe(true);
-        expect(publish("A", 2, [ "k3" ], { scope: "other" })).toBe(true);
-        expect(publish("A", 4, [ "k2" ], {}, 200)).toBe(true);
-        expect(getSnapshots()).toEqual([ [ "A", "root", 4 ], [ "A", "other", 2 ] ]);
+        expect(canUseChunk(store.getChunk(k1), "B")).toBe(true);
+        expect(publish("A", 2, [ k3 ], { scope: "other" })).toBe(true);
+        expect(publish("A", 4, [ k2 ], {}, 200)).toBe(true);
+        expect(getSnapshots()).toEqual([ [ "A", "other", 2 ], [ "A", "root", 4 ] ]);
         expect(getUses()).toEqual([ [ 0, 200 ], [ 1, null ], [ 1, null ] ]);
         // Another one at the same position can replace that of a device that was revoked.
-        expect(publish("A", 4, [ "k3" ])).toBe(true);
+        expect(publish("A", 4, [ k3 ])).toBe(true);
         expect(getUses()).toEqual([ [ 0, 200 ], [ 0, 100 ], [ 2, null ] ]);
     });
 
     it("refuses one that is older, from another log, or not complete", () => {
-        expect(publish("A", 5, [ "k1" ])).toBe(true);
-        expect([ publish("A", 4, [ "k2" ]), publish("A", 6, [ "k2" ]), publish("A", 5, [ "k2" ], { log: "L0" }) ]).toEqual([ false, false, false ]);
+        expect(publish("A", 5, [ k1 ])).toBe(true);
+        expect([ publish("A", 4, [ k2 ]), publish("A", 6, [ k2 ]), publish("A", 5, [ k2 ], { log: "L0" }) ]).toEqual([ false, false, false ]);
         // A chunk that the relay doesn't have, and one of another device that nothing names.
-        expect([ publish("A", 5, [ "k2", "k9" ]), publish("B", 5, [ "k2" ]) ]).toEqual([ false, false ]);
+        expect([ publish("A", 5, [ k2, k9 ]), publish("B", 5, [ k2 ]) ]).toEqual([ false, false ]);
         expect(getSnapshots()).toEqual([ [ "A", "root", 5 ] ]);
-        expect(store.getChunk("k2")).toMatchObject({ uses: 0, unusedSince: 5 });
+        expect(store.getChunk(k2)).toMatchObject({ uses: 0, unusedSince: 5 });
     });
 
     it("replaces a snapshot of a log that a restored relay has left", () => {
-        expect(publish("A", 5, [ "k1" ])).toBe(true);
+        expect(publish("A", 5, [ k1 ])).toBe(true);
         store.getLog = () => ({ id: "L2", end: 1 });
-        expect(publish("A", 1, [ "k2" ], { log: "L2" })).toBe(true);
+        expect(publish("A", 1, [ k2 ], { log: "L2" })).toBe(true);
         expect(getSnapshots()).toEqual([ [ "A", "root", 1 ] ]);
     });
 });
 
 describe("readStream", () => {
     it("ends a part before it gets too large", () => {
-        store = new MemoryRelayStore(LOG);
-        const sizes = [ 40, 40, 40, 500, 500, 10 ];
+        store = createRelayStore(LOG);
+        const sizes = [ 400, 400, 400, 5000, 5000, 10 ];
         for (const [ index, size ] of sizes.entries()) {
             const deviceId = index === 4 ? "B" : "A";
             const large = change(deviceId, `c${index}`, { writes: { [`r${index}`]: 0 }, counter: index + 1 });
@@ -296,7 +297,7 @@ describe("readStream", () => {
             pushChange(store, large);
         }
         const read = (after: number, limit?: number) => {
-            const { from, to, end, entries } = readStream(store, "B", after, limit, 100);
+            const { from, to, end, entries } = readStream(store, "B", after, limit, 1500);
             return [ from, to, end, entries.length ];
         };
         expect(read(0)).toEqual([ 0, 2, 6, 2 ]);

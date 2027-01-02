@@ -13,6 +13,15 @@ export class MemoryRelayStore implements RelayStore {
 
     constructor(private readonly logId: string) {}
 
+    /** It can't undo anything, so an error leaves what was written before it. */
+    transaction<T>(action: () => T) {
+        return action();
+    }
+
+    durableTransaction<T>(action: () => T) {
+        return action();
+    }
+
     getLog() {
         return { id: this.logId, end: this.changes.length };
     }
@@ -58,8 +67,8 @@ export class MemoryRelayStore implements RelayStore {
         this.snapshots.set(snapshot.record.scope, snapshot);
     }
 
-    getChanges(after: SequenceNumber, limit: number) {
-        return this.changes.slice(after, after + limit);
+    getChanges(after: SequenceNumber) {
+        return this.changes.slice(after);
     }
 
     append(seq: SequenceNumber, change: Change) {

@@ -7,8 +7,9 @@ import { join } from "node:path";
 
 import { WebSocketServer } from "ws";
 
-import { type ChunkStorage, DeviceList, findForgery, MAX_ENCRYPTED_CHUNK_BYTES, MemoryDeviceStore, MemoryRelayStore, RelayChunks, RelayHub } from "../src/index.js";
+import { type ChunkStorage, DeviceList, findForgery, MAX_ENCRYPTED_CHUNK_BYTES, MemoryDeviceStore, MemoryRelayStore, RelayChunks, RelayHub, type RelayStore, SqliteRelayStore } from "../src/index.js";
 import { crypto, hasher } from "./demo_document.js";
+import { openDatabase } from "./node_database.js";
 
 /** Close code for a device that broke the protocol, from the range for applications. */
 const REFUSED = 4000;
@@ -22,13 +23,13 @@ const CHUNKS = "/chunks/";
 const MAX_REASON_BYTES = 123;
 
 /**
- * Starts a relay for development. It keeps its data in memory, and the chunks in a folder that it deletes
- * at the end. The first device that comes creates
- * the document, without a secret, so the relay accepts only connections from this computer, and none
- * from a web page.
+ * Starts a relay for development. It keeps its data in memory or in a new database, and the chunks in a
+ * folder that it deletes at the end. The first device that comes creates the document, without a secret, so
+ * the relay accepts only connections from this computer, and none from a web page.
  */
-export async function startRelayServer(port: number, signInTimeout = SIGN_IN_TIMEOUT) {
-    const store = new MemoryRelayStore(randomBytes(6).toString("hex"));
+export async function startRelayServer(port: number, signInTimeout = SIGN_IN_TIMEOUT, databasePath?: string) {
+    const log = randomBytes(6).toString("hex");
+    const store = databasePath ? new SqliteRelayStore(openDatabase(databasePath), log) : new MemoryRelayStore(log);
     const folder = await mkdtemp(join(tmpdir(), "sync-relay-"));
     let document: ReturnType<typeof createRelay> | null = null;
     // A device sends the public half of the owner key. It gets the ID of the log, which a snapshot will hold later.
@@ -110,7 +111,7 @@ export async function startRelayServer(port: number, signInTimeout = SIGN_IN_TIM
 
 const REFUSAL = { status: 403, body: new Uint8Array() };
 
-function createRelay(store: MemoryRelayStore, ownerKey: string, storage: ChunkStorage) {
+function createRelay(store: RelayStore, ownerKey: string, storage: ChunkStorage) {
     const devices = new DeviceList(new MemoryDeviceStore(), crypto, new Uint8Array(Buffer.from(ownerKey, "hex")));
     return {
         ownerKey,

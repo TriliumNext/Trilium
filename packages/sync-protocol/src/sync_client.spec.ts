@@ -4,14 +4,12 @@ import { createChunkTransport } from "./chunk_requests.js";
 import { CHUNK_BYTES, formatContent, getChunkIds, MAX_INLINE_BYTES, parseContent } from "./content.js";
 import { Contents } from "./contents.js";
 import { type DeviceList, signChallenge } from "./device_list.js";
-import { MemoryContentStore } from "./memory_content_store.js";
-import { MemoryRelayStore } from "./memory_relay_store.js";
-import { MemoryReplicaStore } from "./memory_replica_store.js";
 import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_chunks.js";
 import { RelayHub } from "./relay_hub.js";
 import { type ConflictResolver, Replica } from "./replica.js";
 import { BYTES_PER_PUSH, CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus, UPLOADS_AT_ONCE } from "./sync_client.js";
-import { createDeviceList, createNoise, createTestDevice, createTestKey, hashTestWrite, openChange, seal, signTestRevocation, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
+import { createDeviceList, createNoise, createTestDevice, createTestKey, describeTestWrite, hashTestWrite, openChange, seal, signTestRevocation, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
+import { createContentStore, createRelayStore, createReplicaStore, type TestRelayStore } from "./test_stores.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
@@ -21,7 +19,7 @@ const revision = createTestKey("revision");
 
 const identities = new Map(await Promise.all([ "a", "b", "c" ].map(async (id) => [ id, await createTestDevice(id) ] as const)));
 
-let relay: MemoryRelayStore;
+let relay: TestRelayStore;
 let relayDevices: DeviceList;
 let hub: RelayHub;
 let relayChunks: RelayChunks;
@@ -29,7 +27,7 @@ let now: number;
 
 /** Starts a relay without any data, also without the devices. */
 function startRelay() {
-    relay = new MemoryRelayStore(LOG);
+    relay = createRelayStore(LOG);
     relayDevices = createDeviceList();
     hub = new RelayHub(relay, { crypto: testCrypto, devices: relayDevices, findForgery: async () => null });
     now = Date.now();
@@ -41,10 +39,10 @@ type Pipe = (() => unknown)[];
 
 /** A device whose connection to the relay moves only when the test says so. */
 class Device {
-    readonly store = new MemoryReplicaStore(LOG);
+    readonly store = createReplicaStore(LOG);
     readonly statuses: SyncStatus[] = [];
     readonly sent: Message[] = [];
-    readonly blobs = new MemoryContentStore();
+    readonly blobs = createContentStore();
     readonly contents: Contents;
     readonly uploadErrors: unknown[] = [];
     /** Runs before each upload, which fails if this does. */
@@ -81,7 +79,7 @@ class Device {
             }
         });
         this.replica = new Replica(this.store, {
-            deviceId: id, createId: () => `${id}${++this.lastId}`, resolve, hashWrite: hashTestWrite, renew: (values, missing) => this.contents.renew(values, missing)
+            deviceId: id, createId: () => `${id}${++this.lastId}`, resolve, hashWrite: hashTestWrite, describe: describeTestWrite, renew: (values, missing) => this.contents.renew(values, missing)
         });
         this.client = new SyncClient(this.replica, {
             connect: (handlers) => this.connect(handlers),

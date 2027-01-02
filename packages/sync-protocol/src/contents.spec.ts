@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { CHUNK_BYTES, type Content, formatContent, getChunkIds, parseContent } from "./content.js";
 import { Contents, InvalidChunkError } from "./contents.js";
-import { MemoryContentStore } from "./memory_content_store.js";
 import type { RegisterKey } from "./register_key.js";
 import { createNoise, createTestKey, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
+import { createContentStore, type TestContentStore } from "./test_stores.js";
 
 const noteContent = createTestKey("content");
 const revisionContent = createTestKey("revision");
@@ -13,13 +13,15 @@ const title = createTestKey("title");
 /** The chunks on the relay. */
 let chunks: Map<string, Uint8Array>;
 let uploads: string[];
-let store: MemoryContentStore;
+let store: TestContentStore;
 let contents: Contents;
 
-function createContents(contentStore: MemoryContentStore) {
+const getName = (key: RegisterKey) => ({ entity: { home: "n", type: "note", id: "n" }, field: key === title ? "title" : "content" });
+
+function createContents(contentStore: TestContentStore) {
     return new Contents(contentStore, {
         crypto: testCrypto, hasher: testHasher, compressor: testCompressor,
-        getName: (key) => ({ entity: { home: "n", type: "note", id: "n" }, field: key === title ? "title" : "content" }),
+        getName,
         transport: {
             async upload(chunkId, data) {
                 uploads.push(chunkId);
@@ -46,7 +48,7 @@ async function uploadAll(...changes: ReadonlyMap<RegisterKey, string>[]) {
 beforeEach(() => {
     chunks = new Map();
     uploads = [];
-    store = new MemoryContentStore();
+    store = createContentStore();
     contents = createContents(store);
 });
 
@@ -63,7 +65,7 @@ describe("Contents", () => {
         expect(contents.areUploaded(values)).toBe(true);
         expect(uploads).toEqual(getChunkIds(content));
 
-        const received = await createContents(new MemoryContentStore()).download(content);
+        const received = await createContents(createContentStore()).download(content);
         expect(Buffer.from(received ?? []).equals(blob)).toBe(true);
     });
 
@@ -71,9 +73,9 @@ describe("Contents", () => {
         const blob = new Uint8Array([ 1, 2, 3 ]);
         const values = toValues(create("b", blob));
         expect(contents.findPending([ values ])).toEqual([]);
-        const otherStore = new MemoryContentStore();
+        const otherStore = createContentStore();
         const other = createContents(otherStore);
-        other.remember(values);
+        other.remember([ [ getName(noteContent), values.get(noteContent) ], [ getName(noteContent), undefined ] ]);
         expect(otherStore.getContent("b")).toBeUndefined();
         expect(await other.download(parseContent(values.get(noteContent) ?? "") ?? create("c", new Uint8Array()))).toEqual(blob);
         expect(uploads).toEqual([]);
@@ -89,8 +91,8 @@ describe("Contents", () => {
         expect(contents.findPending([ toValues(second) ]).map(({ index }) => index)).toEqual([ 1 ]);
 
         // The same holds for a blob of another device.
-        const other = createContents(new MemoryContentStore());
-        other.remember(new Map([ ...toValues(first), [ title, "Groceries" ] ]));
+        const other = createContents(createContentStore());
+        other.remember([ [ getName(noteContent), formatContent(first) ], [ getName(title), "Groceries" ] ]);
         expect(other.create("b1", createNoise(CHUNK_BYTES + 5))).toEqual(first);
         expect(other.areUploaded(toValues(first))).toBe(true);
     });
@@ -122,7 +124,7 @@ describe("Contents", () => {
         expect(contents.renew(renewed, [ missing ]).size).toBe(0);
 
         // A device that forgot the content can still replace its chunks.
-        expect(createContents(new MemoryContentStore()).renew(toValues(content), [ missing ]).size).toBe(1);
+        expect(createContents(createContentStore()).renew(toValues(content), [ missing ]).size).toBe(1);
     });
 
     it("tells a content that was replaced from one that was altered", async () => {

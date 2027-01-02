@@ -7,9 +7,6 @@ import { CHUNK_BYTES, parseContent } from "./content.js";
 import { type ChunkTransport, Contents } from "./contents.js";
 import type { KeyPair } from "./crypto.js";
 import { type DeviceList, signChallenge } from "./device_list.js";
-import { MemoryContentStore } from "./memory_content_store.js";
-import { MemoryRelayStore } from "./memory_relay_store.js";
-import { MemoryReplicaStore } from "./memory_replica_store.js";
 import { computeRegisterKey, type RegisterKey } from "./register_key.js";
 import { publishSnapshot } from "./relay.js";
 import { MemoryChunkStorage, RelayChunks } from "./relay_chunks.js";
@@ -23,6 +20,7 @@ import { BLOCKS_AT_ONCE, type ClientSocketHandlers, SyncClient, type SyncStatus 
 import {
     createDeviceList, createNoise, createTestDevice, hashTestWrite, openChange, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher, testNameKey
 } from "./test_encryption.js";
+import { createContentStore, createRelayStore, createReplicaStore, type TestRelayStore, type TestReplicaStore } from "./test_stores.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
@@ -47,32 +45,24 @@ function getIdentity(id: string) {
     return identity;
 }
 
-function createOptions(id: string, devices: DeviceList, transport: ChunkTransport, details: Map<RegisterKey, WriteDetails>): SnapshotsOptions {
+function createOptions(id: string, devices: DeviceList, transport: ChunkTransport): SnapshotsOptions {
     return {
         crypto: testCrypto, hasher: testHasher, compressor: testCompressor, transport, devices, deviceId: id,
         signingKey: getIdentity(id).signingKeys.privateKey, nameKey: testNameKey,
         scopeKey: { scope: "root", generation: 2, publicKey: scopeKey.publicKey },
-        getScopeKey: (scope, generation) => scope === "root" && generation === 2 ? scopeKey : undefined,
-        describe: (key) => details.get(key) ?? createDetails("unknown", "title"),
-        remember: (rows) => {
-            for (const row of rows) {
-                details.set(row.registerKey, row.details);
-            }
-        }
+        getScopeKey: (scope, generation) => scope === "root" && generation === 2 ? scopeKey : undefined
     };
 }
 
 describe("a snapshot", () => {
     let chunks: Map<string, Uint8Array>;
-    let details: Map<RegisterKey, WriteDetails>;
     let accepted: [ RegisterKey, AcceptedWrite ][];
     let devices: DeviceList;
     let options: SnapshotsOptions;
 
     const add = (note: string, value: string | undefined, more: Partial<WriteDetails> = {}) => {
-        const entry = { ...createDetails(note, "title"), ...more };
-        details.set(keyOf(entry), entry);
-        accepted.push([ keyOf(entry), { seq: accepted.length + 1, deviceId: "b", clientChangeId: `c${accepted.length}`, value } ]);
+        const details = { ...createDetails(note, "title"), ...more };
+        accepted.push([ keyOf(details), { seq: accepted.length + 1, deviceId: "b", clientChangeId: `c${accepted.length}`, value, details } ]);
     };
     const make = async (changed: Partial<SnapshotsOptions> = {}) => {
         const state: ReplicaState = { cursor: { log: LOG, seq: accepted.length }, stateHash: new Uint8Array(32).fill(9), accepted };
@@ -92,14 +82,13 @@ describe("a snapshot", () => {
 
     beforeEach(async () => {
         chunks = new Map();
-        details = new Map();
         accepted = [];
         devices = createDeviceList();
         await devices.add([ getIdentity("a").entry ]);
         options = createOptions("a", devices, {
             upload: async (chunkId, data) => void chunks.set(chunkId, data),
             download: async (chunkId) => chunks.get(chunkId) ?? null
-        }, details);
+        });
     });
 
     it("holds every value with what the devices know of it", async () => {
@@ -109,7 +98,7 @@ describe("a snapshot", () => {
         expect(parse(signed).record).toMatchObject({ deviceId: "a", scope: "root", generation: 2, position: { log: LOG, seq: 2 }, chunks: [ ...chunks.keys() ] });
         const { rows, stateHash } = await load(signed);
         expect(stateHash).toEqual(new Uint8Array(32).fill(9));
-        expect(rows).toEqual([ accepted.map(([ registerKey, write ]) => ({ registerKey, write, details: details.get(registerKey) })) ]);
+        expect(rows).toEqual([ accepted.map(([ registerKey, write ]) => ({ registerKey, write })) ]);
         // The relay learns neither names nor values.
         const visible = Buffer.concat([ signed.signedPart, ...chunks.values() ]);
         for (const secret of [ "Groceries", "shoppingList", "title", accepted[0][0] ]) {
@@ -137,7 +126,7 @@ describe("a snapshot", () => {
 
     it("isn't made with a value that the device can't read, or after the device stopped", async () => {
         add("n1", undefined);
-        await expect(make()).rejects.toThrow("can't read the value of note:n1/title");
+        await expect(make()).rejects.toThrow("can't read the value of the register");
         accepted = [];
         add("n1", "a");
         const state = { cursor: { log: LOG, seq: 1 }, stateHash: EMPTY_STATE_HASH, accepted };
@@ -194,7 +183,8 @@ describe("a snapshot", () => {
         add("n1", "a");
         const [ [ key, write ] ] = accepted;
         // The name of another register, and a change after the position.
-        await expectInvalid(make({ describe: () => createDetails("n2", "title") }), "a wrong name");
+        accepted = [ [ key, { ...write, details: createDetails("n2", "title") } ] ];
+        await expectInvalid(make(), "a wrong name");
         accepted = [ [ key, { ...write, seq: 2 } ] ];
         await expectInvalid(make(), "a wrong name or number");
         accepted = [ [ key, write ] ];
@@ -250,14 +240,14 @@ describe("a snapshot", () => {
 });
 
 describe("a device that starts from a snapshot", () => {
-    let relay: MemoryRelayStore;
+    let relay: TestRelayStore;
     let hub: RelayHub;
     let storage: MemoryChunkStorage;
     let relayChunks: RelayChunks;
 
     /** A device whose messages arrive by themselves, in their order. */
     class Device {
-        readonly store: MemoryReplicaStore;
+        readonly store: TestReplicaStore;
         readonly replica: Replica;
         readonly client: SyncClient;
         readonly snapshots: Snapshots;
@@ -268,7 +258,7 @@ describe("a device that starts from a snapshot", () => {
         readonly received: Message[] = [];
         readonly details = new Map<RegisterKey, WriteDetails>();
         readonly downloads: string[] = [];
-        readonly blobs = new MemoryContentStore();
+        readonly blobs = createContentStore();
         /** Runs before each download of a block, which fails if this does. */
         beforeDownload: (count: number) => void | Promise<void> = () => {};
         /** Runs after the device has signed in, before the relay answers. */
@@ -278,7 +268,7 @@ describe("a device that starts from a snapshot", () => {
         private handlers: ClientSocketHandlers | null = null;
 
         constructor(readonly id: string, { expected, hasSnapshots = true }: { expected?: StateCheck, hasSnapshots?: boolean } = {}) {
-            this.store = new MemoryReplicaStore(LOG, expected);
+            this.store = createReplicaStore(LOG, expected);
             const transport = createChunkTransport({
                 crypto: testCrypto, hasher: testHasher, deviceId: id, signingKey: getIdentity(id).signingKeys.privateKey, send: (request) => relayChunks.handle(request)
             });
@@ -288,6 +278,7 @@ describe("a device that starts from a snapshot", () => {
             this.replica = new Replica(this.store, {
                 deviceId: id, createId: () => `${id}${++this.lastId}`, hashWrite: hashTestWrite,
                 resolve: ({ writes }) => new Map([ ...writes ].map(([ key, { local } ]) => [ key, local ])),
+                describe: (key) => this.describe(key),
                 renew: () => new Map()
             });
             this.snapshots = new Snapshots(createOptions(id, this.devices, {
@@ -297,7 +288,7 @@ describe("a device that starts from a snapshot", () => {
                     await this.beforeDownload(this.downloads.length);
                     return transport.download(chunkId);
                 }
-            }, this.details));
+            }));
             this.client = new SyncClient(this.replica, {
                 connect: (handlers) => this.connect(handlers),
                 devices: this.devices,
@@ -306,7 +297,6 @@ describe("a device that starts from a snapshot", () => {
                 ...(hasSnapshots && { snapshots: this.snapshots, onSnapshotFailed: (error: unknown) => this.errors.push(error) }),
                 signIn: (challenge) => signChallenge(testCrypto, getIdentity(id).signingKeys.privateKey, id, challenge),
                 seal: async (change) => seal(change),
-                // The names are encrypted, so the test takes them from the device that wrote them.
                 open: async (seq, change) => openChange(seq, change),
                 schedule: (callback) => {
                     this.retry = callback;
@@ -413,7 +403,7 @@ describe("a device that starts from a snapshot", () => {
     };
 
     beforeEach(() => {
-        relay = new MemoryRelayStore(LOG);
+        relay = createRelayStore(LOG);
         storage = new MemoryChunkStorage();
         const devices = createDeviceList();
         hub = new RelayHub(relay, { crypto: testCrypto, devices, findForgery: async () => null });
@@ -435,7 +425,7 @@ describe("a device that starts from a snapshot", () => {
         expect(b.getTypes()).toEqual([ "signIn", "readSnapshots", "read" ]);
         expect(b.received.flatMap((message) => message.type === "stream" ? [ message.part.from, message.part.entries.length ] : [])).toEqual([ 100, 3 ]);
         expect([ b.store.getExpectedState(), b.store.getLoading(), b.errors ]).toEqual([ null, null, [] ]);
-        expect(b.describe(keyOf(createDetails("n7", "title")))).toEqual(createDetails("n7", "title"));
+        expect(b.store.getAccepted(keyOf(createDetails("n7", "title")))?.details).toEqual(createDetails("n7", "title"));
         expect(b.blobs.getContent("b1")).toEqual(parseContent(JSON.stringify(blob)));
 
         // From here on, it is a device like any other.
@@ -593,7 +583,7 @@ describe("a device that starts from a snapshot", () => {
         }
 
         // The author left out a value.
-        const snapshot = await a.snapshots.make({ ...a.replica.getState(), accepted: [ ...a.store.accepted ].slice(1) }, () => false);
+        const snapshot = await a.snapshots.make({ ...a.replica.readState(), accepted: [ ...a.store.accepted ].slice(1) }, () => false);
         expect(publishSnapshot(relay, parseSnapshot(snapshot as SignedSnapshot) as Snapshot, 0)).toBe(true);
         await expectFallback(/isn't complete/);
     });

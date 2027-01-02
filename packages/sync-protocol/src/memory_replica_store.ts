@@ -17,6 +17,15 @@ export class MemoryReplicaStore implements ReplicaStore {
         this.cursor = { log, seq: 0 };
     }
 
+    /** It can't undo anything, so an error leaves what was written before it. */
+    transaction<T>(action: () => T) {
+        return action();
+    }
+
+    durableTransaction<T>(action: () => T) {
+        return action();
+    }
+
     getCursor() {
         return this.cursor;
     }

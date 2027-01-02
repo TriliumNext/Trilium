@@ -4,10 +4,10 @@ import { toHex } from "./bytes.js";
 import { type ChunkRequest, ChunkRequestError, createChunkTransport, DOWNLOAD, UPLOAD } from "./chunk_requests.js";
 import { MAX_ENCRYPTED_CHUNK_BYTES } from "./content.js";
 import type { DeviceList } from "./device_list.js";
-import { MemoryRelayStore } from "./memory_relay_store.js";
 import { pushChange } from "./relay.js";
 import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_chunks.js";
 import { createDeviceList, createTestDevice, createTestKey, seal, signTestRevocation, testCrypto, testHasher } from "./test_encryption.js";
+import { createRelayStore, type TestRelayStore } from "./test_stores.js";
 
 const [ a, b, stranger ] = await Promise.all([ "a", "b", "stranger" ].map(createTestDevice));
 const CHUNK = "1".repeat(32);
@@ -16,7 +16,7 @@ const data = new Uint8Array([ 1, 2, 3 ]);
 const START = 1_800_000_000_000;
 
 let now: number;
-let store: MemoryRelayStore;
+let store: TestRelayStore;
 let storage: MemoryChunkStorage;
 let devices: DeviceList;
 let chunks: RelayChunks;
@@ -38,7 +38,7 @@ function push(seq: number, ...chunkIds: string[]) {
 
 beforeEach(async () => {
     now = START;
-    store = new MemoryRelayStore("L1");
+    store = createRelayStore("L1");
     storage = new MemoryChunkStorage();
     devices = createDeviceList();
     await devices.add([ a.entry, b.entry ]);
