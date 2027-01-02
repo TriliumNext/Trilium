@@ -138,7 +138,7 @@ describe("commands of the tree", () => {
         }
         expect(createNote).not.toHaveBeenCalled();
 
-        node = { data: { noteId: "n1", branchId: "b1" }, getParent: () => null };
+        node = { data: { noteId: "n1", branchId: "b1" }, getParent: () => ({}) };
         await executor.createNoteAfterCommand();
         expect(createNote).toHaveBeenCalledExactlyOnceWith("root/parent", {
             target: "after", targetBranchId: "b1", isProtected: true, saveSelection: false

@@ -1,0 +1,302 @@
+:where(:root) {
+    --note-tree-button-color: var(--left-pane-item-action-button-color, var(--main-text-color));
+    --note-tree-button-background: var(
+        --left-pane-item-action-button-background, var(--hover-item-background-color)
+    );
+    --note-tree-button-hover-background: var(
+        --left-pane-item-action-button-hover-background, var(--main-background-color)
+    );
+    --note-tree-button-hover-shadow: var(--left-pane-item-action-button-hover-shadow, none);
+    --note-tree-active-button-hover-shadow: var(
+        --left-pane-item-selected-action-button-hover-shadow, none
+    );
+
+    --note-tree-protected-sign-color: var(
+        --quick-search-result-highlight-color, var(--main-text-color)
+    );
+    --note-tree-protected-sign-background: var(--left-pane-background-color);
+
+    --note-tree-toolbar-icon-color: var(--menu-item-icon-color, var(--launcher-pane-text-color));
+    --note-tree-toolbar-background: var(--menu-background-color);
+    --note-tree-toolbar-border-color: var(--dropdown-border-color);
+    --note-tree-toolbar-button-hover-background: var(--hover-item-background-color);
+    --note-tree-toolbar-handle-size: var(--tree-actions-toolbar-expand-button-size, 25px);
+    --note-tree-toolbar-collapsed-width: var(--tree-actions-toolbar-collapsed-width, 40px);
+    --note-tree-toolbar-handle-inset: calc(
+        (var(--note-tree-toolbar-collapsed-width) - var(--note-tree-toolbar-handle-size)) / 2
+    );
+}
+
+.tree-wrapper.note-tree {
+    flex: 1 1 60%;
+    position: relative;
+    min-height: 0;
+    font-family: var(--tree-font-family);
+    font-size: var(--tree-font-size);
+
+    &.dense {
+        --tree-row-height: calc(1lh + 6px);
+
+        .fancytree-title {
+            font-size: .9em;
+        }
+
+        .tree-item-button {
+            font-size: 1em;
+        }
+    }
+
+    > .tree {
+        padding: 3px 6px 40px;
+        height: 100%;
+        overflow: auto;
+        animation: note-tree-fade-in 200ms ease-in;
+
+        #left-pane & {
+            --scroll-fade-top: 18px;
+
+            padding-top: 10px;
+        }
+    }
+
+    /* The row of the root has no expander. */
+    .tn-tree > li > .fancytree-node {
+        padding-inline-start: 12px;
+    }
+
+    /* The values of the `cssClass` label that the documentation names. */
+    .underline > .fancytree-title {
+        text-decoration: underline;
+    }
+
+    .bold:not(.fancytree-active) > .fancytree-title {
+        font-weight: bold;
+    }
+
+    .muted,
+    .archived {
+        opacity: .6;
+    }
+
+    .protected-title {
+        opacity: .75;
+        font-style: italic;
+    }
+
+    .protected > .fancytree-custom-icon {
+        position: relative;
+
+        &::after {
+            content: "\eb4a"; /* bxs-lock-alt */
+            position: absolute;
+            inset-inline-end: 0;
+            bottom: 0;
+            border-radius: 50%;
+            color: var(--note-tree-protected-sign-color);
+            background: var(--note-tree-protected-sign-background);
+            font-family: "boxicons";
+            font-size: 14px;
+            transform: translateX(25%);
+        }
+
+        body[dir=rtl] &::after {
+            transform: translateX(-25%);
+        }
+    }
+
+    .tree-item-button,
+    .fancytree-selected > .fancytree-custom-icon {
+        margin-inline-end: 6px;
+        border: 0;
+        border-radius: 50%;
+        color: var(--note-tree-button-color);
+        background: var(--note-tree-button-background);
+        transition: background-color 200ms ease-out, box-shadow 200ms ease-out;
+
+        &:hover {
+            box-shadow: var(--note-tree-button-hover-shadow);
+            background: var(--note-tree-button-hover-background);
+            transition: background-color 100ms ease-in, box-shadow 100ms ease-in;
+        }
+    }
+
+    .fancytree-active .tree-item-button:hover,
+    .fancytree-active.fancytree-selected > .fancytree-custom-icon:hover {
+        box-shadow: var(--note-tree-active-button-hover-shadow);
+    }
+
+    .fancytree-node:hover > .tree-item-button {
+        display: inline-block;
+    }
+
+    .tree-item-button.unhoist-button {
+        display: block;
+        margin-inline-start: 0;
+    }
+
+    /* The icon of a selected note opens the bulk actions. */
+    .fancytree-selected > .fancytree-custom-icon {
+        margin: 0;
+
+        &::before {
+            content: "\ef05"; /* bx-check */
+            font-family: "boxicons";
+            font-size: .65em;
+        }
+
+        &::after {
+            display: none;
+        }
+    }
+
+    .fancytree-selected:hover > .fancytree-custom-icon:not(:hover)::before {
+        animation: note-tree-bulk-actions-blink 500ms linear infinite alternate;
+    }
+
+    .fancytree-menu-target {
+        box-shadow: inset 0 0 0 1px var(--main-border-color);
+    }
+
+    .note-indicator-icon {
+        margin-inline-start: 4px;
+        opacity: .8;
+        font-family: "boxicons";
+        font-size: smaller;
+        cursor: help;
+    }
+
+    .clone-indicator::before {
+        content: "\ed82"; /* bx-duplicate */
+        opacity: .5;
+    }
+
+    .shared-indicator {
+        opacity: .5;
+
+        &::before {
+            content: "\ec03"; /* bx-share-alt */
+        }
+    }
+
+    .reminder-indicator {
+        &::before {
+            content: "\e9a1"; /* bx-alarm */
+        }
+
+        &.reminder-scheduled { color: var(--tree-reminder-scheduled-color); }
+        &.reminder-snoozed { color: var(--tree-reminder-snoozed-color); }
+        &.reminder-dismissed { color: var(--tree-reminder-dismissed-color); }
+
+        &.reminder-due {
+            display: inline-grid;
+            color: var(--tree-reminder-dismissed-color);
+
+            &::before,
+            &::after {
+                grid-area: 1 / 1;
+            }
+
+            &::after {
+                content: "\e9a1"; /* bx-alarm */
+                color: var(--tree-reminder-due-color);
+                animation: note-tree-reminder-pulse 1s steps(10, jump-none) alternate infinite;
+
+                @media (prefers-reduced-motion: reduce) {
+                    animation: none;
+                }
+            }
+        }
+    }
+
+    > .tree-actions {
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-end;
+        position: absolute;
+        z-index: 100;
+        inset-inline-end: var(--tree-actions-toolbar-horizontal-margin, 8px);
+        bottom: var(--tree-actions-toolbar-vertical-margin, 8px);
+        border: 1px solid transparent;
+        border-radius: 7px;
+        padding: var(--tree-actions-toolbar-padding-size, 4px);
+        padding-inline-end: var(--note-tree-toolbar-collapsed-width);
+        max-width: var(--note-tree-toolbar-collapsed-width);
+        overflow: hidden;
+        transition:
+            max-width 400ms ease-out,
+            background-color 400ms ease-out,
+            border-color 400ms ease-out;
+
+        &:hover {
+            box-shadow: 0 5px 10px rgba(0, 0, 0, var(--dropdown-shadow-opacity));
+            border-color: var(--note-tree-toolbar-border-color);
+            max-width: 200px;
+            background: var(--note-tree-toolbar-background);
+            backdrop-filter: blur(10px) saturate(6);
+        }
+
+        /* The handle that the toolbar is collapsed to. */
+        &::after {
+            content: "\eab4"; /* bx-dots-vertical-rounded */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: absolute;
+            top: 50%;
+            inset-inline-end: var(--note-tree-toolbar-handle-inset);
+            box-shadow: 2px 2px 6px var(--left-pane-background-color);
+            border-radius: 50%;
+            width: var(--note-tree-toolbar-handle-size);
+            height: var(--note-tree-toolbar-handle-size);
+            color: var(--note-tree-button-color);
+            background: var(--note-tree-button-background);
+            backdrop-filter: blur(10px);
+            font-family: "boxicons";
+            font-size: 18px;
+            line-height: 1;
+            transform: translateY(-50%);
+            transition: color 200ms ease-in;
+        }
+
+        &:hover::after {
+            opacity: var(--menu-item-disabled-opacity);
+            color: var(--note-tree-toolbar-icon-color);
+            background: transparent;
+            transition: color 200ms ease-out;
+        }
+    }
+
+    .tree-floating-button {
+        margin: 1px;
+        border: 0;
+        border-radius: var(--button-border-radius);
+        padding: 5px;
+        max-height: 34px;
+        opacity: 0;
+        color: var(--note-tree-toolbar-icon-color);
+        background-color: var(--button-background-color);
+        font-size: 1.5em;
+        transition: opacity 200ms ease-out;
+
+        &:hover {
+            background: var(--note-tree-toolbar-button-hover-background);
+        }
+    }
+
+    .tree-actions:hover .tree-floating-button {
+        opacity: 1;
+        transition: opacity 250ms ease-in;
+    }
+}
+
+@keyframes note-tree-fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes note-tree-bulk-actions-blink {
+    to { opacity: .3; }
+}
+
+@keyframes note-tree-reminder-pulse {
+    to { opacity: 0; }
+}

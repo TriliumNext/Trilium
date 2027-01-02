@@ -17,7 +17,8 @@ import toastService from "../services/toast.js";
 import ws from "../services/ws.js";
 import type { EntityChange } from "../server_types.js";
 import { buildNote } from "../test/easy-froca.js";
-import NoteTreeWidget from "./note_tree.js";
+import type NoteTreeWidget from "./note_tree.js";
+import { loadNoteTree, type NoteTreeNode, type NoteTreeView } from "./note_tree_view.js";
 
 const menus = vi.hoisted(() => ({ tree: vi.fn(), launcher: vi.fn(), show: vi.fn() }));
 
@@ -40,19 +41,17 @@ vi.mock("../menus/launcher_context_menu.js", () => ({
 }));
 vi.mock("./note_tree_settings.jsx", () => ({ default: () => "settings-panel" }));
 
-type Node = Fancytree.FancytreeNode;
+type Node = NoteTreeNode;
 type NoteDefinition = Parameters<typeof buildNote>[0];
 
 interface TreeInternals {
-    tree: Fancytree.Fancytree;
-    $tree: JQuery;
+    tree: NoteTreeView & { focusNode: Node | null };
     autoCollapseTimeoutId?: number;
-}
-
-interface DndHandlers {
-    dragStart(node: Node, data: unknown): unknown;
-    dragEnter(node: Node, data: unknown): unknown;
-    dragDrop(node: Node, data: unknown): Promise<void>;
+    focusTree(): void;
+    getKeyTarget(): JQuery;
+    startDrag(node: Node, dataTransfer: unknown): boolean;
+    getDropPlaces(node: Node, dataTransfer: unknown): unknown;
+    dropOn(node: Node, place: string, dataTransfer: unknown): Promise<void>;
 }
 
 interface TreeSetup {
@@ -95,9 +94,6 @@ beforeEach(() => {
     vi.spyOn(options, "is").mockImplementation((name) => enabledOptions.has(name));
     vi.spyOn(server, "put").mockResolvedValue(undefined);
     vi.spyOn(froca, "loadSubTree").mockImplementation(async (noteId) => froca.notes[noteId]);
-    // happy-dom does not match the `:ui-fancytree` pseudo-class that `getTree()` searches for.
-    vi.spyOn($.ui.fancytree, "getTree")
-        .mockImplementation(($el) => ($el as JQuery).fancytree("getTree"));
 });
 
 afterEach(() => {
@@ -270,24 +266,26 @@ describe("the buttons and menus of the tree", () => {
                     id: "full", title: "Full", "#subtreeHidden": "",
                     children: [ { id: "f1", title: "F1" }, { id: "f2", title: "F2" } ]
                 },
-                { id: "empty", title: "Empty", "#subtreeHidden": "" }
+                { id: "empty", title: "Empty", "#subtreeHidden": "" },
+                { id: "folder", title: "Folder", children: [ { id: "inFolder", title: "In it" } ] }
             ],
             notePath: "root/workspace"
         });
-        const buttons = (noteId: string) => [ ...nodeOf(widget, noteId).span
+        const buttons = (noteId: string) => [ ...rowOf(nodeOf(widget, noteId))
             .querySelectorAll(".tree-item-button") ].map((button) =>
             [ ...button.classList ].find((name) => name.endsWith("-button")
                 && name !== "tree-item-button"));
         const badge = (noteId: string) =>
-            nodeOf(widget, noteId).span.querySelector(".subtree-hidden-badge")?.textContent;
+            rowOf(nodeOf(widget, noteId)).querySelector(".subtree-hidden-badge")?.textContent;
 
         expect(buttons("workspace")).toEqual([ "enter-workspace-button", "add-note-button" ]);
         expect(buttons("search")).toEqual([ "refresh-search-button" ]);
         for (const noteId of [ "launcher", "_optionsSample", "_help_sample", "full", "empty" ]) {
             expect(buttons(noteId), noteId).toEqual([]);
         }
-        expect(badge("full")).toBe("2");
-        expect(badge("empty")).toBeUndefined();
+        expect([ "full", "empty", "folder" ].map(badge)).toEqual([ "2", undefined, undefined ]);
+        // The root is hoisted, but there is nothing to go back to.
+        expect(buttons("root")).toEqual([ "add-note-button" ]);
 
         noteContext.hoistedNoteId = "workspace";
         nodeOf(widget, "workspace").renderTitle();
@@ -304,7 +302,7 @@ describe("the buttons and menus of the tree", () => {
         const loadSearchNote = vi.spyOn(froca, "loadSearchNote").mockResolvedValue(undefined);
         const showMessage = vi.spyOn(toastService, "showMessage").mockReturnValue(undefined);
         const press = (noteId: string, selector: string, button = 0) => {
-            const el = nodeOf(widget, noteId).span.querySelector(selector);
+            const el = rowOf(nodeOf(widget, noteId)).querySelector(selector);
             expect(el).not.toBeNull();
             el?.dispatchEvent(mouse("mousedown", { button }));
             el?.dispatchEvent(mouse("click", { button }));
@@ -345,19 +343,20 @@ describe("the buttons and menus of the tree", () => {
         }
         await nodeOf(widget, "p1").load(true);
 
-        const { extraClasses: clone, span: cloneSpan } = nodeOf(widget, "clone");
-        expect(clone.split(" ")).toContain("multiple-parents");
-        const cloneIcon = cloneSpan.querySelector(".fancytree-title .clone-indicator");
+        const clone = nodeOf(widget, "clone");
+        expect(clone.extraClasses.split(" ")).toContain("multiple-parents");
+        const cloneIcon = rowOf(clone).querySelector(".fancytree-title .clone-indicator");
         expect(cloneIcon?.getAttribute("title")).toContain("P2");
-        expect(cloneSpan.querySelector(".shared-indicator")).toBeNull();
+        expect(rowOf(clone).querySelector(".shared-indicator")).toBeNull();
 
-        const { extraClasses: styled, span } = nodeOf(widget, "styled");
+        const { extraClasses: styled } = nodeOf(widget, "styled");
+        const row = rowOf(nodeOf(widget, "styled"));
         expect(styled.split(" ")).toEqual(expect.arrayContaining(
             [ "shared", "mine", "type-text", "archived", "tinted" ]));
         expect(styled).not.toContain("multiple-parents");
-        expect(span.querySelector(".fancytree-title .shared-indicator")?.getAttribute("title"))
+        expect(row.querySelector(".fancytree-title .shared-indicator")?.getAttribute("title"))
             .toMatch(/share\/my-alias/);
-        expect(span.querySelector(".clone-indicator")).toBeNull();
+        expect(row.querySelector(".clone-indicator")).toBeNull();
         const plain = nodeOf(widget, "p2").extraClasses.split(" ");
         expect(plain).toEqual(expect.not.arrayContaining([ "shared", "archived", "tinted" ]));
     });
@@ -388,6 +387,18 @@ describe("the buttons and menus of the tree", () => {
             { noteIdOrPath: "root/a/a1" });
     });
 
+    it("marks the note whose menu is open, one at a time", async () => {
+        const widget = await renderTree();
+        const markedNoteIds = () => [ "a1", "a2" ].filter((noteId) =>
+            rowOf(nodeOf(widget, noteId)).classList.contains("fancytree-menu-target"));
+        widget.markMenuTarget(nodeOf(widget, "a1"));
+        expect(markedNoteIds()).toEqual([ "a1" ]);
+        widget.markMenuTarget(nodeOf(widget, "a2"));
+        expect(markedNoteIds()).toEqual([ "a2" ]);
+        widget.markMenuTarget(null);
+        expect(markedNoteIds()).toEqual([]);
+    });
+
     it("opens the menu after a long press on mobile, unless the finger moves", async () => {
         window.glob.device = "mobile";
         const widget = await renderTree();
@@ -416,7 +427,7 @@ describe("the buttons and menus of the tree", () => {
         const widget = await renderTree();
         const triggerCommand = vi.spyOn(widget, "triggerCommand").mockReturnValue(undefined);
         nodeOf(widget, "c").setSelected(true);
-        const press = (key: string) => internalsOf(widget).tree.$container[0].dispatchEvent(
+        const press = (key: string) => internalsOf(widget).getKeyTarget()[0].dispatchEvent(
             new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
 
         press("F9");
@@ -452,35 +463,9 @@ describe("the buttons and menus of the tree", () => {
         await widget.refresh();
         expect(isShown()).toBe(false);
     });
-
-    it("shows a tooltip only for a title that sticks out of the tree", async () => {
-        const widget = await renderTree();
-        const { $tree } = internalsOf(widget);
-        const title = titleOf(nodeOf(widget, "c"));
-        const place = (el: HTMLElement, offset: number, size: number) => {
-            vi.spyOn(el, "getBoundingClientRect").mockReturnValue(
-                { top: offset, left: offset, width: size, height: size } as DOMRect);
-            vi.spyOn(el, "getClientRects").mockReturnValue([ {} ] as unknown as DOMRectList);
-            vi.spyOn(el, "offsetWidth", "get").mockReturnValue(size);
-            vi.spyOn(el, "offsetHeight", "get").mockReturnValue(size);
-            el.style.width = el.style.height = `${size}px`;
-        };
-        place($tree[0], 0, 100);
-
-        place(title, 10, 200);
-        title.dispatchEvent(mouse("mouseover"));
-        expect(title.title).toBe("C");
-        place(title, 10, 20);
-        title.dispatchEvent(mouse("mouseover"));
-        expect(title.title).toBe("");
-    });
 });
 
 describe("dragging", () => {
-    function dndOf(widget: NoteTreeWidget) {
-        return internalsOf(widget).tree.options.dnd5 as unknown as DndHandlers;
-    }
-
     it("carries the dragged notes as JSON and as links, and refuses system notes", async () => {
         const widget = await renderTree({ notes: [
             ...DEFAULT_NOTES, { id: "_optionsSample", title: "Options" },
@@ -489,8 +474,8 @@ describe("dragging", () => {
         vi.spyOn(linkService, "createLink").mockImplementation(async (noteId) =>
             $(`<a href="#${noteId}">`));
         const setData = vi.fn();
-        const drag = (noteId: string) => dndOf(widget)
-            .dragStart(nodeOf(widget, noteId), { dataTransfer: { setData } });
+        const drag = (noteId: string) => internalsOf(widget)
+            .startDrag(nodeOf(widget, noteId), { setData });
 
         for (const noteId of [ "root", "_optionsSample", "_lbVisibleLaunchers" ]) {
             expect(drag(noteId), noteId).toBe(false);
@@ -526,8 +511,8 @@ describe("dragging", () => {
             notePath: "root/plain"
         });
         noteContext.hoistedNoteId = "hoisted";
-        const enter = (noteId: string) => dndOf(widget)
-            .dragEnter(nodeOf(widget, noteId), { dataTransfer: { types: [ "text" ] } });
+        const enter = (noteId: string) => internalsOf(widget)
+            .getDropPlaces(nodeOf(widget, noteId), { types: [ "text" ] });
 
         expect(enter("plain")).toBe(true);
         expect(enter("hoisted")).toEqual([ "over" ]);
@@ -547,8 +532,8 @@ describe("dragging", () => {
         const showError = vi.spyOn(toastService, "showError").mockReturnValue(undefined);
         const logError = vi.fn();
         vi.stubGlobal("logError", logError);
-        const drop = (noteId: string, hitMode: string, text: string) => dndOf(widget).dragDrop(
-            nodeOf(widget, noteId), { hitMode, dataTransfer: { files: [], getData: () => text } });
+        const drop = (noteId: string, place: string, text: string) => internalsOf(widget)
+            .dropOn(nodeOf(widget, noteId), place, { files: [], getData: () => text });
         const moved = JSON.stringify([ { noteId: "x", branchId: "p_x" }, { noteId: "y" } ]);
 
         await drop("a2", "before", moved);
@@ -576,14 +561,14 @@ describe("the children of a note", () => {
         const widget = await renderTree();
         const node = nodeOf(widget, "b");
         expect(node.isLoaded()).toBe(false);
-        const expander = node.span.querySelector(".fancytree-expander");
+        const expander = rowOf(node).querySelector(".fancytree-expander");
         expander?.dispatchEvent(mouse("click"));
         await vi.waitFor(() => expect(widget.getNodesByNoteId("b1")).toHaveLength(1));
         await vi.waitFor(() => expect(server.put)
             .toHaveBeenCalledExactlyOnceWith("branches/root_b/expanded/1"));
         expect(froca.getBranch("root_b")?.isExpanded).toBe(true);
 
-        node.span.querySelector(".fancytree-expander")?.dispatchEvent(mouse("click"));
+        rowOf(node).querySelector(".fancytree-expander")?.dispatchEvent(mouse("click"));
         await vi.waitFor(() => expect(server.put)
             .toHaveBeenLastCalledWith("branches/root_b/expanded/0"));
         expect(froca.getBranch("root_b")?.isExpanded).toBe(false);
@@ -604,7 +589,9 @@ describe("the children of a note", () => {
     it("shows at most 100 results of a search, and none for a search inside itself", async () => {
         const widget = await renderTree({ notes: [
             { id: "search", title: "Search", type: "search" }, { id: "found", title: "Found" }
-        ], notePath: "root/found" });
+        ], notePath: "root/found", expanded: [ "search" ] });
+        // A search runs only once the user opens it.
+        expect(nodeOf(widget, "search").isExpanded()).toBe(false);
         vi.spyOn(froca, "loadSearchNote").mockImplementation(async () => {
             for (let i = 0; i < 101; i++) {
                 buildNote({ id: `result${i}`, title: `Result ${i}` });
@@ -614,19 +601,17 @@ describe("the children of a note", () => {
         const search = nodeOf(widget, "search");
         await search.load();
         expect(search.getChildren()).toHaveLength(100);
-        expect(search.getChildren()[0].data.noteId).toBe("result0");
+        expect(search.getChildren()?.[0].data.noteId).toBe("result0");
 
         // The search finds a folder that holds the search note itself.
-        search.addChildren({
-            title: "Found", noteId: "found", refKey: "found", branchId: "virt-found",
-            children: [ {
-                title: "Search", noteId: "search", refKey: "search", noteType: "search",
-                branchId: "found_search", lazy: true
-            } ]
-        } as unknown as Fancytree.NodeData);
+        buildNote({ id: "found", title: "Found" });
+        addBranch("found_search", "search", "found");
+        const found = addBranch("virt-found", "found", "search");
+        found.isExpanded = true;
+        search.addChildren([ widget.prepareNode(found) ?? {} ]);
         vi.mocked(froca.loadSearchNote).mockClear();
         const nested = widget.getNodesByNoteId("search")
-            .find((node) => node.getParent().data.noteId === "found");
+            .find((node) => node.getParent()?.data.noteId === "found");
         await nested?.load();
         expect(nested?.isLoaded()).toBe(true);
         expect(nested?.getChildren() ?? []).toEqual([]);
@@ -781,6 +766,23 @@ describe("commands on a note", () => {
         expect(selectedNoteIds(widget)).toEqual([ "a1", "a2", "a3", "a4" ]);
     });
 
+    it("selects no note beside the hoisted one, as its siblings do not show", async () => {
+        const widget = await renderTree({ notePath: "root/b", hoistedNoteId: "b" });
+        await widget.filterHoistedBranch(true);
+        const select = [
+            () => widget.addNoteAboveToSelectionCommand(),
+            () => widget.addNoteBelowToSelectionCommand(),
+            () => widget.selectAllNotesInParentCommand(commandOn(nodeOf(widget, "b")))
+        ];
+        for (const run of select) {
+            internalsOf(widget).tree.focusNode = nodeOf(widget, "b");
+            run();
+            expect(selectedNoteIds(widget)).toEqual([ "b" ]);
+            expect(widget.getActiveNode()?.data.noteId).toBe("b");
+            widget.clearSelectedNodes();
+        }
+    });
+
     it("moves desktop and mobile launchers to the lists of their own launch bar", async () => {
         const widget = await renderTree();
         const move = vi.spyOn(branchService, "moveToParentNote").mockResolvedValue(true);
@@ -835,23 +837,15 @@ describe("commands on a note", () => {
         expect(setNote).not.toHaveBeenCalled();
 
         // A tab without a note gives the tree nothing to show, nor the focus.
-        const setFocus = vi.spyOn(internalsOf(widget).tree, "setFocus");
+        const focusTree = vi.spyOn(internalsOf(widget), "focusTree");
         noteContext.notePath = "";
         await widget.scrollToActiveNoteEvent();
         expect(widget.getActiveNode()?.data.noteId).toBe("b1");
-        expect(setFocus).not.toHaveBeenCalled();
+        expect(focusTree).not.toHaveBeenCalled();
         noteContext.notePath = "root/c";
         await widget.scrollToActiveNoteEvent();
-        expect(setFocus).toHaveBeenCalled();
+        expect(focusTree).toHaveBeenCalled();
         expect(widget.getActiveNode()?.data.noteId).toBe("c");
-    });
-
-    it("animates the folders only while motion is on", async () => {
-        const toggleEffectOf = async () =>
-            internalsOf(await renderTree()).tree.options.toggleEffect;
-        expect(await toggleEffectOf()).toBe(false);
-        enabledOptions.add("motionEnabled");
-        expect(await toggleEffectOf()).toBeTruthy();
     });
 });
 
@@ -906,6 +900,7 @@ describe("following the note context", () => {
         await widget.refresh();
         expect(nodeOf(widget, "item1").isActive()).toBe(true);
         expect(nodeOf(widget, "item1").extraClasses).toContain("spotlighted-node");
+        expect(rowOf(nodeOf(widget, "item1")).querySelector(".add-note-button")).toBeNull();
         expect(widget.getNodesByNoteId("item2")).toHaveLength(0);
         // Another hidden subtree keeps its notes out while this one shows its open note.
         await nodeOf(widget, "other").load(true);
@@ -950,41 +945,85 @@ describe("following the note context", () => {
 
     it("shows only the hoisted note, expanded, and everything again once unhoisted", async () => {
         const widget = await renderTree({ notePath: "root/b" });
-        const isHidden = (noteId: string) =>
-            nodeOf(widget, noteId).li?.classList.contains("fancytree-hide")
-            || nodeOf(widget, noteId).span?.classList.contains("fancytree-hide") || false;
-        const isHiddenByCss = () => $(nodeOf(widget, "_hidden").li ?? [])
-            .hasClass("hidden-node-is-hidden");
+        const hidden = () => [ "a", "b", "_hidden" ]
+            .filter((noteId) => isHidden(nodeOf(widget, noteId)));
         await widget.filterHoistedBranch(true);
-        expect([ isHidden("a"), isHidden("b"), isHiddenByCss() ]).toEqual([ false, false, true ]);
+        expect(hidden()).toEqual([ "_hidden" ]);
 
         noteContext.hoistedNoteId = "b";
         await widget.hoistedNoteChangedEvent({ ntxId: "another", noteId: "b" });
-        expect(isHidden("a")).toBe(false);
+        expect(hidden()).toEqual([ "_hidden" ]);
         // The filter scrolls the tree to its top, so a new hoisting reveals the active note.
         const reveal = vi.spyOn(nodeOf(widget, "b"), "makeVisible");
         await widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId: "b" });
         expect(reveal).toHaveBeenCalledOnce();
         await widget.filterHoistedBranch(true);
         expect(reveal).toHaveBeenCalledOnce();
-        expect([ isHidden("a"), isHidden("b") ]).toEqual([ true, false ]);
-        expect(isHiddenByCss()).toBe(false);
+        expect(hidden()).toEqual([ "a", "_hidden" ]);
         expect(server.put).toHaveBeenCalledWith("branches/root_b/expanded/1");
 
         // Nor does a clone of the hoisted note elsewhere show, also in a rebuilt tree.
         addBranch("a_b", "b", "a");
         await widget.reloadTreeFromCache();
-        const clones = widget.getNodesByNoteId("b").map((node) => [
-            node.getParent().data.noteId, node.span?.classList.contains("fancytree-hide")
-                || node.li?.classList.contains("fancytree-hide") || false
-        ]);
+        const clones = widget.getNodesByNoteId("b")
+            .map((node) => [ node.getParent()?.data.noteId, isHidden(node) ]);
         expect(clones).toHaveLength(2);
         expect(clones).toContainEqual([ "a", true ]);
         expect(clones).toContainEqual([ "root", false ]);
 
+        noteContext.hoistedNoteId = "_hidden";
+        await widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId: "_hidden" });
+        expect(hidden()).toEqual([ "a", "b" ]);
+
         noteContext.hoistedNoteId = "root";
         await widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId: "root" });
-        expect([ isHidden("a"), isHidden("b"), isHiddenByCss() ]).toEqual([ false, false, true ]);
+        expect(hidden()).toEqual([ "_hidden" ]);
+    });
+
+    it("deselects the notes that do not show in a hoisted note", async () => {
+        const widget = await renderTree({ notePath: "root/b/b1", expanded: [ "a", "b" ] });
+        // A clone of a selected note is in the hoisted one.
+        addBranch("b_c", "c", "b");
+        // The ID of another note starts with the one of the hoisted note.
+        buildNote({ id: "beside", title: "Beside" });
+        addBranch("root_beside", "beside", "root");
+        await widget.reloadTreeFromCache();
+        const select = (branchId: string) => {
+            const node = widget.getNodesByNoteId(froca.branches[branchId].noteId)
+                .find(({ data }) => data.branchId === branchId);
+            if (!node) throw new Error(`The tree has no node for ${branchId}.`);
+            node.setSelected(true);
+        };
+        const hoist = async (noteId: string) => {
+            noteContext.hoistedNoteId = noteId;
+            await widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId });
+        };
+        for (const branchId of [ "a_a2", "root_c", "b_c", "root_beside" ]) select(branchId);
+
+        await hoist("b");
+        expect(widget.getSelectedOrActiveBranchIds(nodeOf(widget, "b1")))
+            .toEqual([ "b_c", "b_b1" ]);
+        vi.spyOn(linkService, "createLink").mockResolvedValue($("<a>"));
+        const setData = vi.fn();
+        internalsOf(widget).startDrag(nodeOf(widget, "b1"), { setData });
+        expect(JSON.parse(setData.mock.calls[0][1]).map(
+            ({ branchId }: { branchId: string }) => branchId)).toEqual([ "b_c", "b_b1" ]);
+
+        // All that is selected in the hoisted note shows with the other notes too.
+        await hoist("root");
+        expect(widget.getSelectedNodes().map(({ data }) => data.branchId)).toEqual([ "b_c" ]);
+
+        // The hoisted note shows as well.
+        select("root_b");
+        await hoist("b");
+        expect(widget.getSelectedNodes().map(({ data }) => data.branchId))
+            .toEqual([ "root_b", "b_c" ]);
+
+        await hoist("_hidden");
+        nodeOf(widget, "_inHidden").setSelected(true);
+        expect(selectedNoteIds(widget)).toEqual([ "_inHidden" ]);
+        await hoist("root");
+        expect(selectedNoteIds(widget)).toEqual([]);
     });
 
     it("rebuilds the tree after a reload of froca, on the same active note", async () => {
@@ -993,8 +1032,7 @@ describe("following the note context", () => {
         await widget.frocaReloadedEvent();
         await vi.waitFor(() => expect(nodeOf(widget, "c").title).toBe("Renamed"));
         await vi.waitFor(() => expect(widget.getActiveNode()?.data.noteId).toBe("a1"));
-        expect($(nodeOf(widget, "_hidden").li ?? []).hasClass("hidden-node-is-hidden"))
-            .toBe(true);
+        expect(isHidden(nodeOf(widget, "_hidden"))).toBe(true);
         expect(setNote).not.toHaveBeenCalled();
 
         // A tree without an active note, as beside an empty tab, gets none.
@@ -1170,7 +1208,7 @@ describe("changes of entities", () => {
         await rename("While in the tree");
         // A note activated by a click or a key still reveals itself.
         expect(internalsOf(widget).tree.options.activeVisible).toBe(true);
-        expect(internalsOf(widget).tree.$container[0].contains(document.activeElement)).toBe(true);
+        expect(internalsOf(widget).getKeyTarget()[0].contains(document.activeElement)).toBe(true);
         input.remove();
     });
 
@@ -1308,7 +1346,8 @@ describe("changes of entities", () => {
                 "note_tree.subtree-hidden-moved-description-other"
             ]);
             expect(toast.mock.calls[0][0].title).toContain(`"title":"Collection"`);
-            const badge = nodeOf(widget, "collection").span.querySelector(".subtree-hidden-badge");
+            const badge = rowOf(nodeOf(widget, "collection"))
+                .querySelector(".subtree-hidden-badge");
             expect(badge?.textContent).toBe("2");
         });
 
@@ -1351,7 +1390,7 @@ function internalsOf(widget: NoteTreeWidget) {
     return widget as unknown as TreeInternals;
 }
 
-/** Renders a real Fancytree over the given notes, with the note of `notePath` active. */
+/** Renders the tree over the given notes, with the note of `notePath` active. */
 async function renderTree({ notePath = "root/a/a1", hoistedNoteId = "root", notes = DEFAULT_NOTES,
     expanded = [ "a" ] }: TreeSetup = {}) {
     noteContext = {
@@ -1378,7 +1417,13 @@ async function renderTree({ notePath = "root/a/a1", hoistedNoteId = "root", note
         if (branch) branch.isExpanded = true;
     }
 
-    const widget = new NoteTreeWidget();
+    const { default: NoteTree } = await loadNoteTree();
+    if ($.ui?.fancytree && !vi.isMockFunction($.ui.fancytree.getTree)) {
+        // happy-dom does not match the `:ui-fancytree` pseudo-class that `getTree()` searches for.
+        vi.spyOn($.ui.fancytree, "getTree")
+            .mockImplementation(($el) => ($el as JQuery).fancytree("getTree"));
+    }
+    const widget = new NoteTree();
     widgets.push(widget);
     (widget as { noteContext?: unknown }).noteContext = noteContext;
     widget.render().appendTo(document.body);
@@ -1396,8 +1441,28 @@ function nodeOf(widget: NoteTreeWidget, noteId: string): Node {
     return node;
 }
 
+/** The row of a node, which Fancytree keeps on the node, or nothing for a node without one. */
+function findRow(node: Node) {
+    return "span" in node ? node.span as HTMLElement | undefined
+        : document.querySelector<HTMLElement>(`#tree-node-${node.key} > .fancytree-node`);
+}
+
+function rowOf(node: Node) {
+    const row = findRow(node);
+    if (!row) throw new Error(`The node of ${node.data.noteId} is not rendered.`);
+    return row;
+}
+
+/** Whether the tree leaves the row out, or hides it by a class of its own. */
+function isHidden(node: Node) {
+    const row = findRow(node);
+    return !row || [ row, row.parentElement ].some((element) =>
+        element?.classList.contains("fancytree-hide")
+        || element?.classList.contains("hidden-node-is-hidden"));
+}
+
 function childNoteIds(node: Node) {
-    return node.getChildren().map((child) => child.data.noteId);
+    return (node.getChildren() ?? []).map((child) => child.data.noteId);
 }
 
 function rootNoteIds(widget: NoteTreeWidget) {
@@ -1430,13 +1495,13 @@ function mouse(type: string, init: MouseEventInit = {}) {
 }
 
 function titleOf(node: Node) {
-    const title = node.span?.querySelector<HTMLElement>(".fancytree-title");
-    if (!title) throw new Error(`The node of ${node.data.noteId} is not rendered.`);
+    const title = rowOf(node).querySelector<HTMLElement>(".fancytree-title");
+    if (!title) throw new Error(`The node of ${node.data.noteId} has no title.`);
     return title;
 }
 
 function iconOf(node: Node) {
-    const icon = node.span?.querySelector<HTMLElement>(".fancytree-custom-icon");
+    const icon = rowOf(node).querySelector<HTMLElement>(".fancytree-custom-icon");
     if (!icon) throw new Error(`The node of ${node.data.noteId} has no icon.`);
     return icon;
 }

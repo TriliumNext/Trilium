@@ -76,12 +76,13 @@ export default class MainTreeExecutors extends Component {
         }
 
         const node = this.tree.getActiveNode();
+        const parentNode = node?.getParent();
 
-        if (!node) {
+        if (!node || !parentNode) {
             return;
         }
 
-        const parentNotePath = treeService.getNotePath(node.getParent());
+        const parentNotePath = treeService.getNotePath(parentNode);
         const isProtected = treeService.getParentProtectedStatus(node);
 
         if (node.data.noteId === "root" || node.data.noteId === hoistedNoteService.getHoistedNoteId()) {

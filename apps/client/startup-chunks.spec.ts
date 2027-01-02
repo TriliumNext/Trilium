@@ -201,9 +201,9 @@ describe("startupChunkGroup", () => {
         const getModuleInfo = vi.fn(buildGraph({
             [`${root}/index.html`]: { imports: [ src("index.ts") ], isEntry: true },
             [src("index.ts")]: { lazy: [ src("desktop.ts"), src("login.tsx") ] },
-            [src("desktop.ts")]: { imports: [ src("services/utils.ts") ], lazy: [ src("widgets/note_tree.ts") ] },
+            [src("desktop.ts")]: { imports: [ src("services/utils.ts") ], lazy: [ src("widgets/fancytree_note_tree.ts") ] },
             [src("login.tsx")]: { imports: [ src("services/utils.ts") ] },
-            [src("widgets/note_tree.ts")]: { imports: [ src("services/utils.ts"), "/repo/node_modules/fancytree.js" ] },
+            [src("widgets/fancytree_note_tree.ts")]: { imports: [ src("services/utils.ts"), "/repo/node_modules/fancytree.js" ] },
             [src("services/utils.ts")]: {},
             "/repo/node_modules/fancytree.js": {}
         }));
@@ -213,7 +213,7 @@ describe("startupChunkGroup", () => {
         expect(group.name("/repo/node_modules/fancytree.js", ctx)).toBe("tree.desktop");
         const calls = getModuleInfo.mock.calls.length;
         expect(group.name(src("services/utils.ts"), ctx)).toBe("shell.desktop.login");
-        expect(group.name(src("widgets/note_tree.ts"), ctx)).toBeNull();
+        expect(group.name(src("widgets/fancytree_note_tree.ts"), ctx)).toBeNull();
         expect(group.name("/repo/elsewhere.ts", ctx)).toBeNull();
         expect(getModuleInfo.mock.calls.length).toBe(calls);
     });

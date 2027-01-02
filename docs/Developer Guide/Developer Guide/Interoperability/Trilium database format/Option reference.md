@@ -312,7 +312,7 @@ The text of text notes is 1.1 times as large as the font size of the notes.
 | `skippedSoftwareUpdateVersion` | A version, or empty | Empty | synchronized, state | The version whose announcement the user dismissed |
 | `debugModeEnabled` | Boolean | `false` | device | No effect. The interface checks this option, but Trilium doesn't send it to the interface. |
 | `logRetentionDays` | Integer, days | `90` | device | No effect. The configuration file of the installation has this setting. |
-| `experimentalFeatures` | JSON list | `[]` | synchronized | The experimental features that the user turned on. Trilium v0.110.0 has none. Earlier versions wrote `new-layout`, `llm`, `extendedCodeBlocks` and `sortSelection`. Only `llm` still has an effect: see `aiEnabled`. |
+| `experimentalFeatures` | JSON list | `[]` | synchronized | The experimental features that the user turned on. Trilium v0.110.0 has one, `preact-note-tree`, which shows the notes in a new tree component. Earlier versions wrote `new-layout`, `llm`, `extendedCodeBlocks` and `sortSelection`, of which only `llm` still has an effect: see `aiEnabled`. |
 
 ## Desktop app
 

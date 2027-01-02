@@ -3,6 +3,7 @@ import type { ProgressPhase } from "@triliumnext/commons";
 import appContext from "../components/app_context.js";
 import type FBranch from "../entities/fbranch.js";
 import type { ResolveOptions } from "../widgets/dialogs/delete_notes.js";
+import type { NoteTreeNode } from "../widgets/note_tree_view.js";
 import froca from "./froca.js";
 import hoistedNoteService from "./hoisted_note.js";
 import { t } from "./i18n.js";
@@ -246,12 +247,14 @@ function findSurvivingSibling(
     return candidates.find(survives)?.noteId ?? null;
 }
 
-async function moveNodeUpInHierarchy(node: Fancytree.FancytreeNode) {
-    if (hoistedNoteService.isHoistedNode(node) || hoistedNoteService.isTopLevelNode(node) || node.getParent().data.noteType === "search") {
+async function moveNodeUpInHierarchy(node: NoteTreeNode) {
+    const parent = node.getParent();
+    if (!parent || hoistedNoteService.isHoistedNode(node)
+        || hoistedNoteService.isTopLevelNode(node) || parent.data.noteType === "search") {
         return;
     }
 
-    const targetBranchId = node.getParent().data.branchId;
+    const targetBranchId = parent.data.branchId;
     const branchIdToMove = node.data.branchId;
 
     const resp = await server.put<Response>(`branches/${branchIdToMove}/move-after/${targetBranchId}`);

@@ -448,35 +448,36 @@ body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
  * The tree popup editor's sidebar (`.tree-popup-sidebar`) hosts the same NoteTreeWidget outside
  * `#left-pane`, so every rule in this section matches both via `:is()` — which also keeps the
  * original id-level specificity for the popup, so these still override the base tree.css rules.
+ * They apply to Fancytree only: `preact_note_tree.css` has this look for `.note-tree`.
  */
 
-:is(#left-pane, .tree-popup-sidebar) div.tree {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) div.tree {
     padding: 3px 6px 40px 6px;
     animation: fade-in 200ms ease-in;
 }
 
-#left-pane .tree.scroll-edge-fade {
+#left-pane :where(.tree-wrapper:not(.note-tree)) .tree.scroll-edge-fade {
     --scroll-fade-top: 18px;
     padding-top: 10px;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node {
     border: unset;
     border-radius: 6px;
     cursor: default;
 }
 
-:is(#left-pane, .tree-popup-sidebar) .ui-fancytree ul {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .ui-fancytree ul {
     padding-inline-start: 10px;
 }
 
 /* The root element of the tree */
-:is(#left-pane, .tree-popup-sidebar) .fancytree-container > li:first-child > span {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .fancytree-container > li:first-child > span {
     padding-inline-start: 12px;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active,
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active:hover {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-active,
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-active:hover {
     position: relative;
     background: transparent;
     color: var(--custom-color, var(--left-pane-item-selected-color));
@@ -499,7 +500,7 @@ body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
  *                  element's background color, to allow alpha compositing for the hover state.
  */
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active::before {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-active::before {
     position: absolute;
     content: "";
     top: var(--left-pane-item-selected-shadow-size);
@@ -513,7 +514,7 @@ body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
     z-index: -1;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected {
     --left-pane-item-selected-shadow-size: 4px;
 
     position: relative;
@@ -521,7 +522,7 @@ body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
     border-radius: 0;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected::after {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected::after {
     display: block;
     position: absolute;
     z-index: -2;
@@ -531,12 +532,12 @@ body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
     animation: left-pane-item-select 100ms ease-out;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected > span.fancytree-custom-icon {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.protected > span.fancytree-custom-icon {
     position: relative;
     filter: unset !important;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected > span.fancytree-custom-icon:after {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.protected > span.fancytree-custom-icon:after {
     position: absolute;
     bottom: 0;
     inset-inline-end: 0;
@@ -549,43 +550,43 @@ body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
     border-radius: 50%;
 }
 
-body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected > span.fancytree-custom-icon:after {
+body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.protected > span.fancytree-custom-icon:after {
     transform: translateX(-25%);
 }
 
-:is(#left-pane, .tree-popup-sidebar) .fancytree-expander,
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .fancytree-expander,
 .nested-note-list-item .note-expander,
 :is(.type-extendedCodeBlock, .code-block-sample) .cm-fold-marker {
     opacity: 0.65;
     transition: opacity 150ms ease-in;
 }
 
-:is(#left-pane, .tree-popup-sidebar) .fancytree-expander:hover,
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .fancytree-expander:hover,
 .nested-note-list-item .note-expander:hover,
 :is(.type-extendedCodeBlock, .code-block-sample) .cm-fold-marker:hover {
     opacity: 1;
     transition: opacity 300ms ease-out;
 }
 
-:is(#left-pane, .tree-popup-sidebar) .fancytree-custom-icon {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .fancytree-custom-icon {
     margin-top: 0; /* Use this to align the icon with the tree view item's caption */
     color: var(--custom-color, var(--left-pane-icon-color));
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-active .fancytree-title {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-active .fancytree-title {
     font-weight: normal;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node:hover {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node:hover {
     background: var(--left-pane-item-hover-background);
 }
 
-:is(#left-pane, .tree-popup-sidebar) .note-indicator-icon.shared-indicator {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .note-indicator-icon.shared-indicator {
     opacity: 0.5;
 }
 
-:is(#left-pane, .tree-popup-sidebar, .toc) .tree-item-button,
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected .fancytree-custom-icon {
+:is(#left-pane, .tree-popup-sidebar, .toc) .tree-item-button:where(:not(.note-tree *)),
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected .fancytree-custom-icon {
     margin-inline-end: 6px;
     border: unset;
     border-radius: 50%;
@@ -596,8 +597,8 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
         box-shadow 200ms ease-out;
 }
 
-:is(#left-pane, .tree-popup-sidebar, .toc) .tree-item-button:hover,
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected .fancytree-custom-icon:hover {
+:is(#left-pane, .tree-popup-sidebar, .toc) .tree-item-button:where(:not(.note-tree *)):hover,
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected .fancytree-custom-icon:hover {
     background: var(--left-pane-item-action-button-hover-background);
     box-shadow: var(--left-pane-item-action-button-hover-shadow);
     transition:
@@ -605,8 +606,8 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
         box-shadow 100ms ease-in;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active .tree-item-button:hover,
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active.fancytree-selected .fancytree-custom-icon:hover {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-active .tree-item-button:hover,
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-active.fancytree-selected .fancytree-custom-icon:hover {
     box-shadow: var(--left-pane-item-selected-action-button-hover-shadow);
 }
 
@@ -621,20 +622,20 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
     }
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected .fancytree-custom-icon {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected .fancytree-custom-icon {
     margin: 0;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected .fancytree-custom-icon::before {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected .fancytree-custom-icon::before {
     border: 0;
     font-size: .65em;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected:hover .fancytree-custom-icon:not(:hover)::before {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected:hover .fancytree-custom-icon:not(:hover)::before {
     animation: bulk-action-button-blink 500ms linear infinite alternate;
 }
 
-:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-selected.protected .fancytree-custom-icon::after {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) span.fancytree-node.fancytree-selected.protected .fancytree-custom-icon::after {
     /* Protected note indicator */
     display: none;
 }
@@ -650,7 +651,7 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
  */
 
 /* Toolbar container (collapsed state) */
-:is(#left-pane, .tree-popup-sidebar) .tree-actions {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions {
     max-width: var(--tree-actions-toolbar-collapsed-width);
     inset-inline-end: var(--tree-actions-toolbar-horizontal-margin);
     bottom: var(--tree-actions-toolbar-vertical-margin);
@@ -666,7 +667,7 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
 }
 
 /* Toolbar container (expanded state) */
-:is(#left-pane, .tree-popup-sidebar) .tree-actions:hover {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions:hover {
     max-width: 200px;
     border-color: var(--dropdown-border-color);
     background: var(--menu-background-color);
@@ -675,7 +676,7 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
 }
 
 /* Toolbar button (toolbar collapsed)*/
-:is(#left-pane, .tree-popup-sidebar) .tree-actions button {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions button {
     border: unset;
     color: var(--menu-item-icon-color);
     opacity: 0;
@@ -683,18 +684,18 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
 }
 
 /* Toolbar button on hover */
-:is(#left-pane, .tree-popup-sidebar) .tree-actions button:hover {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions button:hover {
     background: var(--hover-item-background-color);
 }
 
 /* Toolbar button (toolbar expanded) */
-:is(#left-pane, .tree-popup-sidebar) .tree-actions:hover button {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions:hover button {
     opacity: 1;
     transition: opacity 250ms ease-in;
 }
 
 /* The floating expand button (toolbar collapsed) */
-:is(#left-pane, .tree-popup-sidebar) .tree-actions::after {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions::after {
     display: flex;
     content: "\eab4";
     position: absolute;
@@ -717,7 +718,7 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
 }
 
 /* The floating expand button (toolbar expanded) */
-:is(#left-pane, .tree-popup-sidebar) .tree-actions:hover::after {
+:is(#left-pane, .tree-popup-sidebar) :where(.tree-wrapper:not(.note-tree)) .tree-actions:hover::after {
     background: transparent;
     color: var(--menu-item-icon-color);
     opacity: var(--menu-item-disabled-opacity);

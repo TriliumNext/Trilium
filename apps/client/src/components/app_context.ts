@@ -30,6 +30,7 @@ import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/resch
 import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
 import type { InsertMediaOpts } from "../widgets/dialogs/insert_media.js";
 import type NoteTreeWidget from "../widgets/note_tree.js";
+import type { NoteTreeNode } from "../widgets/note_tree_view.js";
 import type { PaneId, PaneMode } from "../widgets/react/peek_pane.js";
 import type { RightPaneTabId } from "../widgets/sidebar/RightPaneTabs.jsx";
 import type { ToolCall } from "../widgets/type_widgets/llm_chat/llm_chat_types.js";
@@ -54,12 +55,12 @@ export interface CommandData {
  */
 export interface ContextMenuCommandData extends CommandData {
     /**
-     * Fancytree node for the target when the command originated from the
-     * Fancytree-based note tree. Omitted when dispatched from node-free UIs
+     * Tree node for the target when the command originated from the
+     * note tree. Omitted when dispatched from node-free UIs
      * (e.g. the mobile drill-down navigator) — handlers should prefer the
      * explicit `noteId` / `branchId` / `notePath` fields below.
      */
-    node?: Fancytree.FancytreeNode;
+    node?: NoteTreeNode;
     notePath?: string;
     noteId?: string;
     branchId?: string;

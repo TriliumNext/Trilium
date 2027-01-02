@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ExperimentalFeatureId } from "./experimental_features.js";
-
 // `enabledFeatures` is module-level cached on first read of getEnabledFeatures,
 // so each scenario re-imports a fresh module copy. The fresh copy binds to a
 // fresh `options` singleton, so we re-import and spy on THAT instance.
@@ -26,7 +24,8 @@ describe("experimental_features", () => {
 
     it("lists every feature", async () => {
         const { mod } = await freshModule([]);
-        expect(mod.getAvailableExperimentalFeatures().map((f) => f.id)).toEqual([ "llm" ]);
+        expect(mod.getAvailableExperimentalFeatures().map((f) => f.id))
+            .toEqual([ "llm", "preact-note-tree" ]);
     });
 
     it("names and describes every feature before the translations load", async () => {
@@ -55,14 +54,11 @@ describe("experimental_features", () => {
     });
 
     it("enables a feature that the persisted set lists", async () => {
-        // An unlisted ID, as `llm` is the only listed feature and has an option of its own.
-        const featureId = "upcoming" as string as ExperimentalFeatureId;
-
-        const enabled = await freshModule([ featureId ]);
-        expect(enabled.mod.isExperimentalFeatureEnabled(featureId)).toBe(true);
+        const enabled = await freshModule([ "preact-note-tree" ]);
+        expect(enabled.mod.isExperimentalFeatureEnabled("preact-note-tree")).toBe(true);
 
         const disabled = await freshModule([]);
-        expect(disabled.mod.isExperimentalFeatureEnabled(featureId)).toBe(false);
+        expect(disabled.mod.isExperimentalFeatureEnabled("preact-note-tree")).toBe(false);
     });
 
     it("warns and treats the set as empty when persisted JSON is invalid", async () => {

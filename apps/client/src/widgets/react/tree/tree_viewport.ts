@@ -1,0 +1,371 @@
+/**
+ * Decides which rows of a tree are drawn, and moves them: the rows near the view, the scroll to a
+ * row, and the animation of a node that opens or closes. Credits in `tree_model.ts`.
+ */
+
+import type { VNode } from "preact";
+import { flushSync } from "preact/compat";
+
+import { isMotionDisabled, stepSpring } from "../SwipePages";
+import type { Tree, TreeNode, TreeRenderer } from "./tree_model";
+
+/** How many rows are drawn above and below those in view. */
+const OVERSCAN = 16;
+/** With fewer spare rows than this on one side, the next ones are drawn. */
+const MIN_SPARE_ROWS = 6;
+/** The height of a row before one is measured, in px. */
+const DEFAULT_ROW_HEIGHT = 36;
+/** The distance that a row keeps from the edges when the tree scrolls to it, in px. */
+const SCROLL_MARGIN = 100;
+
+/** How much faster than `SwipePages` the tree scrolls, which makes it as fast as Fancytree. */
+const GLIDE_SPEED = 1.5;
+
+/** The movement of `slideToggle()` of jQuery, with which Fancytree opens and closes a folder. */
+const TOGGLE_TIMING = { duration: 200, easing: "cubic-bezier(0.37, 0, 0.63, 1)" };
+
+/** Rows from `start` up to the one before `end`. */
+interface RowRange {
+    start: number;
+    end: number;
+}
+
+/** A child to draw, and how many rows are left out between it and the child drawn before it. */
+export interface DrawnChild<T> {
+    node: TreeNode<T>;
+    gap: number;
+}
+
+/** A scroll on its way, `offset` px from its target. */
+interface Glide {
+    offset: number;
+    /** In px per ms. */
+    velocity: number;
+    /** When it moved last, and the scroll position that it set. */
+    time: number;
+    position: number;
+    frame: number;
+    settle: () => void;
+}
+
+export class TreeViewport<T> implements TreeRenderer<T> {
+    /** The distance from the top of a row to the top of the next one. */
+    rowHeight = DEFAULT_ROW_HEIGHT;
+    /** The nodes that are opening or closing, each with its animation once that runs. */
+    readonly toggling = new Map<TreeNode<T>, Animation | null>();
+    /** The list of children of each open node, as last drawn. */
+    lists = new Map<TreeNode<T>, VNode>();
+    /** The nodes in the page, by the ID of their element. */
+    readonly drawnNodes = new Map<string, TreeNode<T>>();
+    /** A node whose row stays in the page while it is out of view, such as one that is dragged. */
+    pinnedNode: TreeNode<T> | null = null;
+
+    private scroller: HTMLElement | null = null;
+    private list: HTMLElement | null = null;
+    private ranges: RowRange[] = [];
+    /** The rows drawn for the view. They stay until the view comes near one of their ends. */
+    private nearRows: RowRange = { start: 0, end: 0 };
+    /** The rows of the tree at the last drawing. */
+    private knownRows: readonly TreeNode<T>[] = [];
+    private isDrawRequested = false;
+    private glide: Glide | undefined;
+    /** The node to scroll to once the tree shows. */
+    private awaitedNode: TreeNode<T> | null = null;
+
+    private scrollTop = 0;
+    // Until it is measured, the view counts as tall as the window.
+    private viewHeight = window.innerHeight;
+    /** The distance of the first row from the top of the scrolled content. */
+    private listTop = 0;
+    /** How much more than `SCROLL_MARGIN` a row keeps from the lower edge. */
+    private bottomInset = 0;
+
+    constructor(private readonly tree: Tree<T>, private readonly redraw: () => void) {}
+
+    /** Follows the elements of the tree until the returned function runs. */
+    attach(scroller: HTMLElement, list: HTMLElement) {
+        this.scroller = scroller;
+        this.list = list;
+        this.tree.renderer = this;
+
+        const abort = new AbortController();
+        const options = { passive: true, signal: abort.signal };
+        scroller.addEventListener("scroll", () => this.followScroll(), options);
+        for (const type of [ "wheel", "touchstart", "pointerdown" ]) {
+            scroller.addEventListener(type, () => this.stopGlide(), options);
+        }
+        // The font, the density and the zoom change the height of the rows, and so of the list.
+        const resizes = new ResizeObserver(() => this.measure());
+        resizes.observe(scroller);
+        resizes.observe(list);
+
+        return () => {
+            abort.abort();
+            resizes.disconnect();
+            this.stopGlide();
+            this.tree.renderer = undefined;
+        };
+    }
+
+    focus() {
+        this.list?.focus({ preventScroll: true });
+    }
+
+    getNodeAt(target: EventTarget | null) {
+        const row = target instanceof Element ? target.closest(".fancytree-node") : null;
+        return this.drawnNodes.get(row?.parentElement?.id ?? "") ?? null;
+    }
+
+    // What is drawn
+
+    requestDraw() {
+        if (this.isDrawRequested) return;
+        this.isDrawRequested = true;
+        this.redraw();
+    }
+
+    /** Draws at once rather than at the end of the task. */
+    private drawNow() {
+        flushSync(this.redraw);
+    }
+
+    /** Called by the component before it draws: picks the rows. */
+    startDrawing() {
+        this.isDrawRequested = false;
+        this.drawnNodes.clear();
+        // A list that is closing keeps its last drawing until it is out of view.
+        this.lists = new Map([ ...this.lists ].filter(([ node ]) => this.toggling.has(node)));
+
+        const { rows, activeNode, currentNode } = this.tree;
+        this.knownRows = rows;
+        const view = this.getRowsInView();
+        if (!this.isSurrounded(view)) {
+            this.nearRows = { start: view.start - OVERSCAN, end: view.end + OVERSCAN };
+        }
+
+        const ranges = [ this.nearRows ];
+        // The rows below an opening list are in view until the list has pushed them out.
+        for (const { rowEnd } of this.toggling.keys()) {
+            ranges.push({ start: rowEnd, end: rowEnd + view.end - view.start });
+        }
+        for (const node of [ activeNode, currentNode, this.pinnedNode ]) {
+            if (node && rows[node.row] === node) {
+                ranges.push({ start: node.row, end: node.row + 1 });
+            }
+        }
+        this.ranges = ranges
+            .map(({ start, end }) => ({
+                start: Math.max(0, start),
+                end: Math.min(rows.length, end)
+            }))
+            .sort((a, b) => a.start - b.start);
+    }
+
+    /** The children of a node to draw, and how many rows are left out after the last one. */
+    getDrawnChildren(parent: TreeNode<T>) {
+        const { rows } = this.tree;
+        const children: DrawnChild<T>[] = [];
+        let next = parent.row + 1;
+        for (const { start, end } of this.ranges) {
+            while (Math.max(next, start) < Math.min(end, parent.rowEnd)) {
+                let node = rows[Math.max(next, start)];
+                while (node.parent && node.parent !== parent) node = node.parent;
+                // A parent of the only branch that shows has no row, so nothing is left out.
+                children.push({ node, gap: node.row < 0 ? 0 : node.row - next });
+                next = node.rowEnd;
+            }
+        }
+        return { children, rest: parent.rowEnd - next };
+    }
+
+    private getRowsInView(): RowRange {
+        const { rowHeight } = this;
+        const count = this.tree.rows.length;
+        // When rows go away, the browser corrects the scroll position only after they are gone.
+        const lastTop = Math.max(0, this.listTop + count * rowHeight - this.viewHeight);
+        const top = Math.min(this.scrollTop, lastTop) - this.listTop;
+        const start = Math.max(0, Math.floor(top / rowHeight));
+        const end = Math.min(count, start + Math.ceil(this.viewHeight / rowHeight) + 1);
+        return { start, end };
+    }
+
+    /** Whether enough rows are drawn above and below the view. */
+    private isSurrounded(view: RowRange) {
+        const { nearRows } = this;
+        return nearRows.start <= Math.max(0, view.start - MIN_SPARE_ROWS)
+            && nearRows.end >= Math.min(this.tree.rows.length, view.end + MIN_SPARE_ROWS);
+    }
+
+    private followScroll() {
+        if (!this.scroller) return;
+        this.scrollTop = this.scroller.scrollTop;
+        if (!this.isSurrounded(this.getRowsInView())) this.drawNow();
+    }
+
+    private measure() {
+        const { scroller, list } = this;
+        if (!scroller?.clientHeight || !list) return;
+
+        const rowHeight = this.measureRowHeight(list);
+        const viewHeight = scroller.clientHeight;
+        const isChanged = viewHeight !== this.viewHeight || rowHeight !== this.rowHeight;
+        this.rowHeight = rowHeight;
+        this.viewHeight = viewHeight;
+        this.scrollTop = scroller.scrollTop;
+        const distance = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        this.listTop = distance / getZoom(list) - scroller.clientTop + scroller.scrollTop;
+        // As in Fancytree, which compared the content of the row with the content of the scroller.
+        const row = list.querySelector<HTMLElement>(".fancytree-node");
+        this.bottomInset = getBlockPadding(scroller) - (row ? getBlockPadding(row) : 0);
+        if (isChanged) this.drawNow();
+
+        const { awaitedNode } = this;
+        this.awaitedNode = null;
+        if (awaitedNode) void this.scrollToNode(awaitedNode, false);
+    }
+
+    /** The most common distance between rows, as a theme can make a few rows taller. */
+    private measureRowHeight(list: HTMLElement) {
+        const counts = new Map<number, number>();
+        const tops = [ ...this.drawnNodes.keys() ].map((id) =>
+            list.querySelector(`#${id}`)?.getBoundingClientRect().top ?? 0);
+        for (const [ index, top ] of tops.entries()) {
+            const distance = (top - (tops[index - 1] ?? top)) / getZoom(list);
+            if (distance > 0) counts.set(distance, (counts.get(distance) ?? 0) + 1);
+        }
+        return [ ...counts ].sort((a, b) => b[1] - a[1])[0]?.[0] ?? this.rowHeight;
+    }
+
+    // The scroll to a row
+
+    async scrollToNode(node: TreeNode<T>, isAnimated: boolean) {
+        const { scroller } = this;
+        if (!scroller?.clientHeight) {
+            this.awaitedNode = node;
+            return;
+        }
+        // The tree scrolls only as far as the rows in the page make it tall.
+        if (this.knownRows !== this.tree.rows) this.drawNow();
+        const target = this.getScrollTarget(node, scroller.scrollTop);
+        if (target === undefined) return;
+
+        const { velocity, time } = this.glide ?? { velocity: 0, time: performance.now() };
+        this.stopGlide();
+        const end = Math.max(0, Math.min(target, scroller.scrollHeight - scroller.clientHeight));
+        if (!isAnimated || isMotionDisabled()) {
+            scroller.scrollTop = end;
+            this.followScroll();
+            return;
+        }
+        // Of a long way, only the last part is animated.
+        const distance = scroller.scrollTop - end;
+        const offset = Math.max(-this.viewHeight, Math.min(this.viewHeight, distance));
+        await new Promise<void>((settle) => {
+            this.glide = { offset, velocity, time, position: scroller.scrollTop, frame: 0, settle };
+            this.stepGlide(this.glide, scroller, end);
+        });
+    }
+
+    /** The scroll position that moves the row away from the edges, if it is too close to one. */
+    private getScrollTarget(node: TreeNode<T>, scrollTop: number) {
+        const { rowHeight, viewHeight } = this;
+        if (this.tree.rows[node.row] !== node) return undefined;
+        const margin = Math.min(SCROLL_MARGIN, (viewHeight - rowHeight) / 2);
+        const top = this.listTop + node.row * rowHeight;
+        const bottom = top + rowHeight + this.bottomInset;
+        if (top < scrollTop + margin) return top - margin;
+        if (bottom > scrollTop + viewHeight - margin) return bottom - viewHeight + margin;
+        return undefined;
+    }
+
+    private stepGlide(glide: Glide, scroller: HTMLElement, target: number) {
+        glide.frame = requestAnimationFrame((time) => {
+            // Something else scrolls, such as the scrollbar or a key.
+            if (Math.abs(scroller.scrollTop - glide.position) > 1) {
+                this.stopGlide();
+                return;
+            }
+            const elapsed = Math.max(0, time - glide.time) * GLIDE_SPEED;
+            Object.assign(glide, stepSpring(glide, elapsed), { time });
+            const isDone = Math.abs(glide.offset) < 0.5 && Math.abs(glide.velocity) < 0.01;
+            scroller.scrollTop = isDone ? target : target + glide.offset;
+            glide.position = scroller.scrollTop;
+            if (isDone) {
+                this.stopGlide();
+            } else {
+                this.stepGlide(glide, scroller, target);
+            }
+        });
+    }
+
+    private stopGlide() {
+        const { glide } = this;
+        if (!glide) return;
+        this.glide = undefined;
+        cancelAnimationFrame(glide.frame);
+        glide.settle();
+    }
+
+    // The animation of a node that opens or closes
+
+    async animateToggle(node: TreeNode<T>) {
+        const view = this.getRowsInView();
+        const isInView = node.row >= view.start && node.row < view.end;
+        if (!isInView || isMotionDisabled()) return;
+
+        const isOpening = node.isExpanded();
+        const height = this.getListElement(node)?.offsetHeight ?? 0;
+        const isReversed = this.toggling.has(node);
+        this.toggling.get(node)?.cancel();
+        this.toggling.set(node, null);
+        this.drawNow();
+
+        const animation = this.startAnimation(node, {
+            from: isOpening && !isReversed ? 0 : height,
+            to: isOpening ? (node.rowEnd - node.row - 1) * this.rowHeight : 0
+        });
+        this.toggling.set(node, animation);
+        // A toggle in the meantime cancels this one and takes over.
+        const isFinished = !animation
+            || await animation.finished.then(() => true, () => false);
+        if (!isFinished) return;
+        this.toggling.delete(node);
+        this.drawNow();
+        animation?.cancel();
+    }
+
+    /** Changes the height of the list of children. What is out of view does not move. */
+    private startAnimation(node: TreeNode<T>, { from, to }: { from: number; to: number }) {
+        const list = this.getListElement(node);
+        if (!list?.animate) return null;
+        const top = this.listTop + (node.row + 1) * this.rowHeight;
+        const room = Math.max(0, this.scrollTop + this.viewHeight - top);
+        return list.animate(
+            [ from, to ].map((height) => ({ height: `${Math.min(height, room)}px` })),
+            // Keeps the last height until the list is drawn without the animation.
+            { ...TOGGLE_TIMING, fill: "forwards" }
+        );
+    }
+
+    private getListElement(node: TreeNode<T>) {
+        return this.list?.querySelector<HTMLElement>(`#${getRowId(node)} > ul`);
+    }
+}
+
+/** The ID of the element around the row of a node and its children. */
+export function getRowId({ key }: { key: string }) {
+    return `tree-node-${key}`;
+}
+
+/**
+ * How many pixels of the page a pixel of the element takes, as a theme can set the CSS `zoom`.
+ * Safari leaves the zoom out of `getBoundingClientRect()`, and has no `currentCSSZoom`.
+ */
+export function getZoom(element: Element) {
+    return element.currentCSSZoom ?? 1;
+}
+
+function getBlockPadding(element: HTMLElement) {
+    const { paddingTop, paddingBottom } = getComputedStyle(element);
+    return (parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0);
+}

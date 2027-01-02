@@ -202,7 +202,7 @@ export function shouldFocusOnNoteChange(
     focused: Element | null, noteSplit: Element | null | undefined, mobile: boolean
 ) {
     if (mobile) return false;
-    return !focused?.classList.contains("fancytree-title") && !noteSplit?.contains(focused);
+    return !focused?.matches(".fancytree-title, .tn-tree") && !noteSplit?.contains(focused);
 }
 
 /**

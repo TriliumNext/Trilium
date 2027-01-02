@@ -45,7 +45,8 @@ body.mobile:not(.tablet) .modal.tree-popup-editor-dialog .modal-sidebar {
     overflow: auto;
 }
 
-.modal.tree-popup-editor-dialog .tree-popup-sidebar .fancytree-container {
+.modal.tree-popup-editor-dialog .tree-popup-sidebar
+    :where(.tree-wrapper:not(.note-tree)) .fancytree-container {
     height: 100%;
 }
 

@@ -20,7 +20,7 @@ import treeService from "../services/tree.js";
 import ws from "../services/ws.js";
 import { buildNote } from "../test/easy-froca.js";
 import { formatDateTime } from "../utils/formatters.js";
-import NoteTreeWidget, { publishDropMarkerShift } from "./note_tree.js";
+import NoteTreeWidget, { publishDropMarkerShift } from "./fancytree_note_tree.js";
 
 vi.mock("../services/import.js", () => ({ uploadFiles: vi.fn() }));
 vi.mock("../plugins/plugins.js", () => ({ whenPluginsListed: () => Promise.resolve() }));
@@ -86,7 +86,7 @@ describe("NoteTreeWidget", () => {
     /** Renders the widget shallowly — fancytree init (which needs a live froca tree) is stubbed out. */
     async function renderWidget() {
         const widget = new NoteTreeWidget();
-        vi.spyOn(widget, "initFancyTree").mockImplementation(() => {});
+        vi.spyOn(widget, "initTree").mockImplementation(() => {});
         widget.doRender();
         // Let doRender's init promise chain settle against the stub above.
         await new Promise((resolve) => setTimeout(resolve));
@@ -190,6 +190,43 @@ describe("NoteTreeWidget", () => {
         } as unknown as Fancytree.FancytreeNode);
         await widget.refresh();
         expect(calls).toEqual([ "setActive" ]);
+    });
+
+    it("animates the folders only while motion is on", async () => {
+        const is = vi.spyOn(options, "is").mockReturnValue(false);
+        expect((await captureEnhanceTitle()).treeOptions?.toggleEffect).toBe(false);
+        // Fancytree has an effect of its own for an option without a value.
+        is.mockImplementation((name) => name === "motionEnabled");
+        expect((await captureEnhanceTitle()).treeOptions?.toggleEffect).toBeUndefined();
+    });
+
+    it("shows a tooltip only for a title that sticks out of the tree", async () => {
+        const widget = await renderWidget();
+        const tree = widget.$widget.appendTo(document.body).find(".tree")[0];
+        const title = document.createElement("span");
+        title.className = "fancytree-title";
+        title.textContent = "C";
+        tree.append(title);
+        const place = (el: HTMLElement, offset: number, size: number) => {
+            vi.spyOn(el, "getBoundingClientRect").mockReturnValue(
+                { top: offset, left: offset, width: size, height: size } as DOMRect);
+            vi.spyOn(el, "getClientRects").mockReturnValue([ {} ] as unknown as DOMRectList);
+            vi.spyOn(el, "offsetWidth", "get").mockReturnValue(size);
+            vi.spyOn(el, "offsetHeight", "get").mockReturnValue(size);
+            el.style.width = el.style.height = `${size}px`;
+        };
+        const tooltipFor = (offset: number, size: number) => {
+            place(title, offset, size);
+            title.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+            return title.title;
+        };
+        try {
+            place(tree, 0, 100);
+            expect(tooltipFor(10, 200)).toBe("C");
+            expect(tooltipFor(10, 20)).toBe("");
+        } finally {
+            widget.$widget.remove();
+        }
     });
 
     it("follows the display density option, also when it changes", async () => {
@@ -301,13 +338,13 @@ describe("NoteTreeWidget", () => {
             }
 
             const widget = await renderWidget();
-            vi.mocked(widget.initFancyTree).mockRestore();
+            vi.mocked(widget.initTree).mockRestore();
             vi.spyOn(widget, "activityDetected").mockImplementation(() => {});
             (widget as { noteContext?: unknown }).noteContext = {
                 notePath: "root/parent/child", hoistedNoteId: "root"
             };
             widget.$widget.appendTo(document.body);
-            widget.initFancyTree();
+            widget.initTree();
             // happy-dom does not match jQuery UI's `:ui-fancytree` pseudo, so `$.ui.fancytree.getTree()` returns null.
             const internals = widget as unknown as { tree: Fancytree.Fancytree; $tree: JQuery };
             internals.tree = internals.$tree.fancytree("getTree");
@@ -349,7 +386,9 @@ describe("NoteTreeWidget", () => {
             const { widget } = await renderTreeWithActiveChild();
             const other = froca.notes.other;
             other.blobId = "documentBlob";
-            const before = widget.getNodesByNoteId("other")[0].icon;
+            const getIcon = () =>
+                (widget.getNodesByNoteId("other")[0] as Fancytree.FancytreeNode).icon;
+            const before = getIcon();
 
             let loadResults: LoadResults | undefined;
             vi.spyOn(appContext, "triggerEvent").mockImplementation(async (name, data) => {
@@ -370,7 +409,7 @@ describe("NoteTreeWidget", () => {
                 await widget.entitiesReloadedEvent({ loadResults });
             }
 
-            const after = widget.getNodesByNoteId("other")[0].icon;
+            const after = getIcon();
             expect(after).not.toBe(before);
             expect(after).toBe(other.getIcon());
         });
@@ -766,20 +805,20 @@ describe("focusing the tree", () => {
 
     it("keeps a focus asked for before the tree is built, and focuses it once it is", async () => {
         const widget = new NoteTreeWidget();
-        vi.spyOn(widget, "initFancyTree").mockImplementation(() => {});
+        vi.spyOn(widget, "initTree").mockImplementation(() => {});
         widget.doRender();
         await new Promise((resolve) => setTimeout(resolve));
         await widget.focusTreeEvent();
 
         const focus = vi.fn();
         const setFocus = vi.fn();
-        vi.mocked(widget.initFancyTree).mockRestore();
+        vi.mocked(widget.initTree).mockRestore();
         vi.spyOn(widget, "prepareRootNode").mockReturnValue({ key: "root" } as never);
         vi.spyOn($.fn, "fancytree").mockImplementation(function (this: JQuery) {
             return this;
         } as never);
         vi.spyOn($.ui.fancytree, "getTree").mockReturnValue({ $container: { focus }, setFocus } as never);
-        widget.initFancyTree();
+        widget.initTree();
 
         expect(focus).toHaveBeenCalledTimes(1);
         expect(setFocus).toHaveBeenCalledWith(true);
@@ -845,7 +884,7 @@ describe("drags onto the tree", () => {
         widget.doRender();
         // Let doRender's init promise chain settle against the stubs above.
         await new Promise((resolve) => setTimeout(resolve));
-        widget.initFancyTree();
+        widget.initTree();
 
         return treeOptions?.dnd5 as {
             dragEnter(node: unknown, data: unknown): unknown;
@@ -917,13 +956,13 @@ async function captureEnhanceTitle() {
     vi.spyOn($.ui.fancytree, "getTree").mockReturnValue({} as never);
     widget.doRender();
     await new Promise((resolve) => setTimeout(resolve));
-    widget.initFancyTree();
+    widget.initTree();
 
     const enhanceTitle = treeOptions?.enhanceTitle as EnhanceTitle | undefined;
     if (!enhanceTitle) {
         throw new Error("The tree passes no enhanceTitle option.");
     }
-    return { widget, enhanceTitle };
+    return { widget, enhanceTitle, treeOptions };
 }
 
 /** A node in the page with the markup that Fancytree renders before `enhanceTitle`. */

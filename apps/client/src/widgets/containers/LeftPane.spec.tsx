@@ -8,25 +8,24 @@ const treeRender = vi.hoisted(() => {
     const state = { firstRender: Promise.resolve(), renderTree: () => {} };
     return state;
 });
-vi.mock("../note_tree", async () => {
+vi.mock("../note_tree_view", async () => {
     const { default: NoteContextAwareWidget } = await import("../note_context_aware_widget");
-    return {
-        default: class extends NoteContextAwareWidget {
-            readonly firstRender = treeRender.firstRender;
+    class StubNoteTree extends NoteContextAwareWidget {
+        readonly firstRender = treeRender.firstRender;
 
-            doRender() {
-                this.$widget = $(`<div class="tree-stub" tabindex="-1">`);
-            }
-
-            isEnabled() {
-                return !!this.noteContext;
-            }
-
-            focusTreeEvent() {
-                focusTree();
-            }
+        doRender() {
+            this.$widget = $(`<div class="tree-stub" tabindex="-1">`);
         }
-    };
+
+        isEnabled() {
+            return !!this.noteContext;
+        }
+
+        focusTreeEvent() {
+            focusTree();
+        }
+    }
+    return { loadNoteTree: async () => ({ default: StubNoteTree }) };
 });
 vi.mock("../quick_search", async () => {
     const { h } = await import("preact");
