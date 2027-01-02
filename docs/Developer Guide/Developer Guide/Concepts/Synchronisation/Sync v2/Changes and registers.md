@@ -56,6 +56,25 @@ The ID of a branch is made of its parent and its note, `<parentNoteId>_<noteId>`
 *   **The ID is the same on every device.** Two devices that clone a note to the same parent write the same registers, so the second is rejected instead of creating a duplicate.
 *   **A branch can come back.** Moving a note to another parent and back writes the `existence` of the first branch again, based on its deletion. If the branch was erased in the meantime, it is created again. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
+### Deletions
+
+Deleting a note also deletes its branches, attributes and attachments, the relations of other notes that point to it, and the notes below it that have no other parent. `deleteBranch()` gives all of them the same random `deleteId`, and `restoreNoteAndDescendants()` uses it to find what to restore. Another device can therefore restore the whole subtree only if it knows this ID.
+
+The ID is in the value of `existence`, for a note, a branch, an attribute or an attachment:
+
+| The entity | The value of `existence` |
+| --- | --- |
+| Exists | `{ "deleted": false }` |
+| Was deleted | `{ "deleted": true, "deleteId": "kX3vQ9aLm2" }`. The ID is `null` if the entity was deleted alone, such as a label. |
+
+*   **It isn't a register of its own**, as it only makes sense together with the deletion. An entity could otherwise have the deletion of one device and the ID of another.
+*   **The ID of the change can't replace it.** One change can delete several notes that the user can restore one by one, as when several are selected in the tree. A change that is pushed again after a conflict can also get a new ID, but keeps the `deleteId`.
+*   **What was deleted before keeps its own ID.** If a label was removed last week, and its note is deleted today, restoring the note doesn't bring the label back.
+*   **Restoring is one change.** It writes the `existence` of everything that it restores, and `tree`. Another device never sees half of the subtree.
+*   **The relay learns nothing from it**, as the value is encrypted.
+
+Two devices can delete the same note, each with an ID of its own. See _Two deletions of the same note_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+
 ### Protection
 
 The title and the content of a protected note are encrypted with the key of protected notes. A change of `protection` therefore also writes `title`, `content` and `extractedText`, encrypted again, in the same change. Otherwise, another device could receive a title encrypted with one key and content with another.

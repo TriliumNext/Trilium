@@ -214,6 +214,17 @@ The same two changes, in the other order: the phone edits the content of the not
 
 The relay rejects the deletion in the same way if the phone added a note under _Groceries for Saturday_, as a new note reads the `existence` of its parent. The desktop couldn't have listed that note in its deletion, because it didn't know about it.
 
+## Restored on another device
+
+The phone deletes the folder _Trips_, which contains _Lisbon_ and _Packing list_. Both have a label `#done`.
+
+1.  The phone writes the `existence` of the three notes, of their branches and of the two labels, in one change. Each value is `{ "deleted": true, "deleteId": "kX3vQ9aLm2" }`. It is accepted as 620.
+2.  The desktop applies it, and stores the ID in the `deleteId` column of each row.
+3.  The user restores _Trips_ from _Recent changes_ on the desktop. `restoreNoteAndDescendants()` finds the other rows by this ID, as if the desktop had deleted them itself.
+4.  The desktop pushes one change that writes the `existence` of all of them, based on 620, and `tree`.
+
+_Porto_, which was deleted from the folder a week earlier, has another ID, and stays deleted.
+
 ## Several changes made offline
 
 The desktop is offline at 900. Alice creates the note _Recipes_, adds the label `#food` to it, and renames the note _Groceries_ to _Shopping_ and then to _Shopping list_. Meanwhile, the phone renames _Groceries_ to _Weekly groceries_, accepted as 901.

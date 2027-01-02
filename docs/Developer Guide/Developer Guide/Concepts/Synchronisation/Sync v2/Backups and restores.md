@@ -170,7 +170,7 @@ It is an ordinary edit, made by one device that is up to date:
 | In the backup and now | What is written |
 | --- | --- |
 | The value differs | The value of the backup. The current content of a note is saved as a revision. |
-| The entity was created after the backup | Its deletion. It can be restored from _Recent changes_. |
+| The entity was created after the backup | Its deletion. It can be restored from _Recent changes_, together with the notes below it, as they get the same `deleteId`. |
 | The entity was deleted after the backup | Its `existence`, and the values that differ |
 | The entity was erased after the backup | The entity is created again, and its blobs are uploaded. |
 

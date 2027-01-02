@@ -25,7 +25,7 @@ The compacted state is downloaded over HTTP, as a snapshot. In the <a class="re
 
 ## Deletions
 
-Deleting a note writes "deleted" to its `existence` register. The note stays restorable, as today, and its registers are live data.
+Deleting a note writes "deleted" to its `existence` register, and to those of everything that is deleted with it. The note stays restorable on every device, as today, and its registers are live data. The value also holds the `deleteId`, which tells what to restore together. See _Deletions_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 
 ## Erasure
 

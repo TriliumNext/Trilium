@@ -67,7 +67,7 @@ A device resolves a conflict in one of these ways:
 | **Drop the change** | The change no longer makes sense, or would undo an edit | A move that forms a cycle, or the deletion of a note that was edited |
 | **Ask the user** | Only the user can know | An edit of a note that was deleted |
 
-If both devices made the same change, such as deleting the same note, nothing is left to push, and nobody is told.
+If both devices made the same change, such as deleting the same note, nothing is left to push, and nobody is told. Two deletions count as the same change, although their `deleteId` differs.
 
 ### How a merge works
 
@@ -102,6 +102,7 @@ Two devices wrote the same register. The resolution depends on the register:
 | An option with a single value | The same as for a label |
 | An option with a list, such as `languages` | A three-way merge by element: what each device added or removed is applied. |
 | Several options that belong together, such as those of the password | The change is dropped as a whole, and the user is told. |
+| `existence`, if both deleted the entity | The accepted deletion stays, with its `deleteId`. Nobody is told. See [Two deletions of the same note](#two-deletions-of-the-same-note). |
 | `position`, `dates` and `scheduledErasure` | The accepted value stays. Nobody is told, as the user didn't write it or wouldn't miss it. |
 | `extractedText` | The text that belongs to the current `content` stays, or the accepted one if both do. Nobody is told. |
 
@@ -180,7 +181,7 @@ In both orders, the edit isn't lost without the user knowing.
 
 ### An edit of a deleted note
 
-The edit has the `existence` of the note in its base, and the deletion wrote that register. The base is therefore old, and the first check rejects the edit. _Restore_ brings the note back together with the edit, and _Discard my changes_ keeps the note deleted, and saves the edit in a revision of it.
+The edit has the `existence` of the note in its base, and the deletion wrote that register. The base is therefore old, and the first check rejects the edit. _Restore_ brings the note back together with the edit, and with everything that was deleted with it below the note, as _Recent changes_ does. If its parent was deleted too, the user chooses a new place for it. _Discard my changes_ keeps the note deleted, and saves the edit in a revision of it.
 
 ### A deletion of an edited note
 
@@ -194,6 +195,17 @@ After such a rejection, the device applies the changes it missed, and looks at w
 The edit wins because a deletion can be repeated with one click, and because a server or a script that deletes notes has nobody to ask.
 
 `seen` is recorded when the change enters the outbox, not when it is pushed. A device that was offline receives the missed changes before it pushes, so a `seen` from the time of the push would claim that the user knew about them.
+
+### Two deletions of the same note
+
+Each deletion gives one `deleteId` to everything that it deletes, and restoring a note brings back what has the same ID. See _Deletions_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>. If two deletions overlap, the one that is accepted first keeps its ID, and the second device deletes only what is left:
+
+| Accepted first | Rejected | Result |
+| --- | --- | --- |
+| The deletion of _Groceries_ | The deletion of _Home_, which contains it | The device pushes the deletion of _Home_ again, with the same `deleteId`, but without _Groceries_. Restoring _Home_ doesn't bring _Groceries_ back. It can be restored by itself afterwards. |
+| The deletion of _Home_ | The deletion of _Groceries_ | Nothing is left to push. Restoring _Home_ brings _Groceries_ back too. |
+
+The second device also takes over the accepted `deleteId` in its own database. Every device therefore restores the same notes.
 
 ## The note tree
 
