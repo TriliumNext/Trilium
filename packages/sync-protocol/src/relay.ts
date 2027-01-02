@@ -59,6 +59,11 @@ export interface RegisterConflict {
 export type PushResult =
     /** `isNew` is false for a change that was sent again, which the other devices already receive. */
     | { type: "accepted", seq: SequenceNumber, isNew: boolean }
+    | Exclude<PushAnswer, { type: "accepted" }>;
+
+/** What the relay tells the device that pushed the change. */
+export type PushAnswer =
+    | { type: "accepted", seq: SequenceNumber }
     /**
      * Another device changed something that the change depends on, or depends on something it changes.
      * `checkedUpTo` is the end of the log at this moment. The answer knows nothing of later changes.

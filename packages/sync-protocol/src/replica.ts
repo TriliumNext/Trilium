@@ -1,6 +1,6 @@
 import type { BaseEntry, ChangeMetadata, LogPosition, SequenceNumber } from "./change.js";
 import type { RegisterKey } from "./register_key.js";
-import type { PushResult, RegisterConflict, StreamPart } from "./relay.js";
+import type { PushAnswer, RegisterConflict, StreamPart } from "./relay.js";
 
 /** The last accepted write of a register. */
 export interface AcceptedWrite {
@@ -129,7 +129,7 @@ export class Replica {
     }
 
     /** Handles the answer to a push. An answer for a change that is no longer in the outbox is ignored. */
-    receiveAnswer(clientChangeId: string, answer: PushResult) {
+    receiveAnswer(clientChangeId: string, answer: PushAnswer) {
         this.store.setOutbox(this.store.getOutbox().map((change) => {
             if (change.clientChangeId !== clientChangeId || change.status === "accepted") {
                 return change;

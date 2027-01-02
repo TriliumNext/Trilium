@@ -31,9 +31,9 @@ function change(deviceId: string, clientChangeId: string, { writes = {}, reads =
             deviceId, clientChangeId, counter, log, seen,
             base: new Map(Object.entries({ ...reads, ...writes }) as [ RegisterKey, BaseEntry ][]),
             writes: Object.keys(writes) as RegisterKey[],
-            erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1
+            segmentHashes: new Map(), erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1
         },
-        segments: [], changeKeys: [], addedKeys: [], signature: new Uint8Array()
+        signedPart: new Uint8Array(), segments: [], changeKeys: [], addedKeys: [], signature: new Uint8Array()
     };
 }
 

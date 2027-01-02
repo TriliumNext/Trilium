@@ -4,10 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { computeEntityHandle, computeRegisterKey, type Hasher, getEntityHandle, getHomeHandle, isRegisterKey } from "./register_key.js";
 import { TREE_REGISTER } from "./register_name.js";
+import { testHasher as hasher } from "./test_encryption.js";
 
-const hasher: Hasher = {
-    hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message, "utf8").digest())
-};
 const nameKey = new Uint8Array(32).fill(7);
 const NOTE = { home: "abc123", type: "note", id: "abc123" };
 const LABEL = { home: "abc123", type: "attribute", id: "xyz789" };
@@ -54,7 +52,7 @@ describe("register keys", () => {
     });
 
     it("refuses a hash that is not SHA-256", () => {
-        const wrong: Hasher = { hmacSha256: () => new Uint8Array(20) };
+        const wrong: Hasher = { ...hasher, hmacSha256: () => new Uint8Array(20) };
         expect(() => computeEntityHandle(wrong, nameKey, NOTE)).toThrow("32 bytes");
     });
 });

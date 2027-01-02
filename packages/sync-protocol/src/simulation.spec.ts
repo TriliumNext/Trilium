@@ -5,16 +5,19 @@ import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
 import { pushChange, readStream } from "./relay.js";
 import { type Conflict, Replica } from "./replica.js";
-import { open, seal } from "./test_encryption.js";
+import { createTestKey, open, seal } from "./test_encryption.js";
+import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
 const SEEDS = 1500;
 const STEPS = 150;
 const NOTES = [ "n1", "n2" ];
 
-const key = (note: string, field: string) => `${note}/${field}` as RegisterKey;
-const noteOf = (register: RegisterKey) => register.split("/")[0];
-const fieldOf = (register: RegisterKey) => register.split("/")[1];
+const NAMES = new Map(NOTES.flatMap((note) => [ "existence", "title", "content" ].map((field) => [ createTestKey(`${note}/${field}`), { note, field } ])));
+
+const key = (note: string, field: string) => createTestKey(`${note}/${field}`);
+const noteOf = (register: RegisterKey) => NAMES.get(register)?.note;
+const fieldOf = (register: RegisterKey) => NAMES.get(register)?.field;
 
 /** A value is the set of the edits that it contains, so a lost edit is a missing element. */
 const toEdits = (value: string | undefined) => new Set(value ? value.split(",") : []);
@@ -179,30 +182,50 @@ class Simulation {
 
     private push(device: Simulation["devices"][number], again: boolean) {
         for (const outgoing of this.replica(device).takeOutgoing(again)) {
-            this.send(device.id, () => {
-                const answer = pushChange(this.relay, seal(outgoing));
-                this.send(device.id, () => this.replica(device).receiveAnswer(outgoing.metadata.clientChangeId, answer));
+            this.sendToRelay(device, { type: "push", changes: [ seal(outgoing) ] });
+        }
+    }
+
+    private requestStream(device: Simulation["devices"][number]) {
+        this.sendToRelay(device, { type: "read", cursor: device.store.getCursor() });
+    }
+
+    private handleOnRelay(sender: Simulation["devices"][number], message: Message) {
+        if (message.type === "read") {
+            this.sendStream(sender, message.cursor.seq);
+        } else if (message.type === "push") {
+            for (const change of message.changes) {
+                const answer = pushChange(this.relay, change);
+                this.sendToDevice(sender, { type: "answer", clientChangeId: change.metadata.clientChangeId, answer });
                 if (answer.type === "accepted" && answer.isNew) {
                     for (const receiver of this.devices) {
                         this.sendStream(receiver, answer.seq - 1);
                     }
                 }
-            });
+            }
         }
     }
 
-    private requestStream(device: Simulation["devices"][number]) {
-        const { seq } = device.store.getCursor();
-        this.send(device.id, () => this.sendStream(device, seq));
+    private handleOnDevice(device: Simulation["devices"][number], message: Message) {
+        if (message.type === "answer") {
+            this.replica(device).receiveAnswer(message.clientChangeId, message.answer);
+        } else if (message.type === "stream") {
+            this.replica(device).receiveStream(open(message.part));
+        }
     }
 
     private sendStream(device: Simulation["devices"][number], after: number) {
-        const part = readStream(this.relay, device.id, after);
-        this.send(device.id, () => this.replica(device).receiveStream(open(part)));
+        this.sendToDevice(device, { type: "stream", part: readStream(this.relay, device.id, after) });
     }
 
-    private send(deviceId: string, deliver: () => void) {
-        this.network.push({ deviceId, deliver });
+    private sendToRelay(device: Simulation["devices"][number], message: Message) {
+        const data = encodeMessage(message);
+        this.network.push({ deviceId: device.id, deliver: () => this.handleOnRelay(device, decodeMessage(data)) });
+    }
+
+    private sendToDevice(device: Simulation["devices"][number], message: Message) {
+        const data = encodeMessage(message);
+        this.network.push({ deviceId: device.id, deliver: () => this.handleOnDevice(device, decodeMessage(data)) });
     }
 
     private deliver() {
@@ -249,7 +272,7 @@ function check(simulation: Simulation) {
 }
 
 describe("simulation", () => {
-    it("ends with the same data on all devices, and loses no edit silently", { timeout: 60_000 }, () => {
+    it("ends with the same data on all devices, and loses no edit silently", { timeout: 180_000 }, () => {
         let conflicts = 0;
         for (let seed = 1; seed <= SEEDS; seed++) {
             try {

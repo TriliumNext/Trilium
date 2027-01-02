@@ -1,0 +1,221 @@
+import { fromHex, toHex } from "./bytes.js";
+import { WireFormatError } from "./cbor.js";
+import type { AddedKey, BaseEntry, Change, ChangeMetadata, EncryptedKey, LogPosition, ScopeChecks, Segment } from "./change.js";
+import { array, bytes, type Codec, convert, decode, either, encode, type Field, integer, map, names, positional, struct, text, variants } from "./codec.js";
+import type { EntityHandle, Hasher, RegisterKey } from "./register_key.js";
+import type { OwnEntry, PushAnswer, RegisterConflict, StreamEntry, StreamPart } from "./relay.js";
+
+/**
+ * The format of the signed part. It grows only if an older version would misunderstand a change, not
+ * for a field that it can ignore.
+ */
+export const CHANGE_FORMAT = 1;
+
+/** A message between a device and its relay. */
+export type Message =
+    /** From the device: changes that the relay handles in their order, and answers one by one. */
+    | { type: "push", changes: Change[] }
+    /** From the device: asks for everything after its cursor. */
+    | { type: "read", cursor: LogPosition }
+    /** From the relay: the answer to one change of a push. */
+    | { type: "answer", clientChangeId: string, answer: PushAnswer }
+    /** From the relay. */
+    | { type: "stream", part: StreamPart };
+
+/** A device with a newer version of Trilium made the change, so this one must be updated first. */
+export class NewerFormatError extends Error {}
+
+const HASH_BYTES = 32;
+const SIGNATURE_BYTES = 64;
+const REGISTER_KEY_BYTES = 40;
+const ENTITY_HANDLE_BYTES = 32;
+
+/** What the signed part holds for a write. An erasure has no segments, so its hashes are empty. */
+interface WireWrite {
+    base: BaseEntry;
+    segmentHash: Uint8Array;
+}
+
+type WireMetadata = Omit<ChangeMetadata, "base" | "writes" | "segmentHashes"> & {
+    format: number;
+    /** A register is either in `writes` or in `reads`, so each write has a base and no key is sent twice. */
+    writes: ReadonlyMap<RegisterKey, WireWrite>;
+    reads: ReadonlyMap<RegisterKey, BaseEntry>;
+};
+
+const field = <T>(id: number, codec: Codec<T>): Field<T> => ({ id, codec });
+const listField = <T>(id: number, item: Codec<T>): Field<T[]> => ({ id, codec: array(item), empty: () => [] });
+const mapField = <K, V>(id: number, key: Codec<K>, value: Codec<V>): Field<ReadonlyMap<K, V>> =>
+    ({ id, codec: map(key, value), empty: () => new Map() });
+
+const registerKey = convert(bytes(REGISTER_KEY_BYTES), (key: RegisterKey) => fromHex(key), (key) => toHex(key) as RegisterKey);
+const entityHandle = convert(bytes(ENTITY_HANDLE_BYTES), (handle: EntityHandle) => fromHex(handle), (handle) => toHex(handle) as EntityHandle);
+const hash = bytes(HASH_BYTES);
+const baseEntry = either(integer, text, (entry): entry is number => typeof entry === "number");
+
+const logPosition = positional<LogPosition>({ log: text, seq: integer });
+const scopeChecks = positional<ScopeChecks>({ log: hash, state: hash });
+
+const format = convert(integer, (value: number) => value, (value) => {
+    // This is the first field, so it is checked before the others, which can have another meaning.
+    if (value > CHANGE_FORMAT) {
+        throw new NewerFormatError(`The change has the format ${value}, but this version knows only ${CHANGE_FORMAT}`);
+    }
+
+    return value;
+});
+
+const wireWrite = positional<WireWrite>({ base: baseEntry, segmentHash: bytes() });
+
+const wireMetadata = struct<WireMetadata>({
+    format: field(0, format),
+    deviceId: field(1, text),
+    clientChangeId: field(2, text),
+    counter: field(3, integer),
+    log: field(4, text),
+    seen: field(5, integer),
+    writes: field(6, map(registerKey, wireWrite)),
+    reads: mapField(7, registerKey, baseEntry),
+    erases: listField(8, entityHandle),
+    scopes: field(9, array(text)),
+    changeKeyHashes: listField(10, hash),
+    checks: mapField(11, text, scopeChecks),
+    recovers: mapField(12, registerKey, logPosition),
+    dataVersion: field(13, integer)
+});
+
+const metadata = convert(wireMetadata, toWireMetadata, fromWireMetadata);
+
+const encryptedKeys = map(text, positional<EncryptedKey>({ generation: integer, key: bytes() }));
+
+const addedKey = struct<AddedKey>({
+    deviceId: field(1, text),
+    clientChangeId: field(2, text),
+    changeKey: field(3, integer),
+    keys: field(4, encryptedKeys)
+});
+
+/** By position, as a relay keeps its parts in columns, and devices compute its hash again from them. */
+const segment = positional<Segment>({
+    registerKey,
+    changeKey: integer,
+    chunks: array(text),
+    nonce: bytes(),
+    ciphertext: bytes()
+});
+
+const change = convert(
+    struct<Omit<Change, "metadata">>({
+        signedPart: field(1, bytes()),
+        signature: field(2, bytes(SIGNATURE_BYTES)),
+        segments: listField(3, segment),
+        changeKeys: listField(4, encryptedKeys),
+        addedKeys: listField(5, addedKey)
+    }),
+    (value: Change) => value,
+    (value) => ({ ...value, metadata: decode(metadata, value.signedPart) })
+);
+
+/** The content is the ID of a change of the device itself, or an array with a change of another one. */
+const streamEntry = convert(
+    positional<{ seq: number, content: string | { change: Change } }>({
+        seq: integer,
+        content: either(text, positional<{ change: Change }>({ change }), (content): content is string => typeof content === "string")
+    }),
+    (entry: OwnEntry | StreamEntry) => ({ seq: entry.seq, content: "change" in entry ? entry : entry.clientChangeId }),
+    ({ seq, content }) => typeof content === "string" ? { seq, clientChangeId: content } : { seq, ...content }
+);
+
+const answer = variants<PushAnswer>({
+    accepted: { id: 1, codec: struct({ seq: field(1, integer) }) },
+    conflict: {
+        id: 2,
+        codec: struct({
+            conflicts: field(1, array(struct<RegisterConflict>({
+                registerKey: field(1, registerKey),
+                head: field(2, integer),
+                lastRead: field(3, integer)
+            }))),
+            checkedUpTo: field(2, integer)
+        })
+    },
+    refused: { id: 3, codec: struct({ reason: field(1, names({ log: 1, counter: 2, invalid: 3 })) }) }
+});
+
+const message = variants<Message>({
+    push: { id: 1, codec: struct({ changes: field(1, array(change)) }) },
+    read: { id: 2, codec: struct({ cursor: field(1, logPosition) }) },
+    answer: { id: 3, codec: struct({ clientChangeId: field(1, text), answer: field(2, answer) }) },
+    stream: {
+        id: 4,
+        codec: struct({
+            part: field(1, struct<StreamPart>({
+                from: field(1, integer),
+                to: field(2, integer),
+                entries: listField(3, streamEntry)
+            }))
+        })
+    }
+});
+
+export function encodeMessage(value: Message): Uint8Array {
+    return encode(message, value);
+}
+
+/** Throws `WireFormatError`, or `NewerFormatError`, if this version can't read the message. */
+export function decodeMessage(data: Uint8Array): Message {
+    return decode(message, data);
+}
+
+/**
+ * Returns the bytes that the device signs. They are kept and sent as they are, and never made again
+ * from `metadata`, which lacks the fields of a newer version.
+ */
+export function encodeSignedPart(value: ChangeMetadata): Uint8Array {
+    return encode(metadata, value);
+}
+
+/** The hash that the signed part holds for a segment, and that outlives it after a compaction. */
+export function hashSegment(hasher: Hasher, value: Segment): Uint8Array {
+    return hasher.sha256(encode(segment, value));
+}
+
+function toWireMetadata({ base, writes, segmentHashes, ...rest }: ChangeMetadata): WireMetadata {
+    const reads = new Map(base);
+    const wireWrites = new Map<RegisterKey, WireWrite>();
+    for (const key of writes) {
+        const entry = base.get(key);
+        if (entry === undefined) {
+            throw new WireFormatError(`The write of ${key} has no base`);
+        }
+
+        reads.delete(key);
+        wireWrites.set(key, { base: entry, segmentHash: segmentHashes.get(key) ?? new Uint8Array() });
+    }
+
+    return checkWireMetadata({ ...rest, format: CHANGE_FORMAT, writes: wireWrites, reads });
+}
+
+function fromWireMetadata(wire: WireMetadata): ChangeMetadata {
+    const { format, writes, reads, ...rest } = checkWireMetadata(wire);
+    return {
+        ...rest,
+        base: new Map([ ...reads, ...[ ...writes ].map(([ key, { base } ]) => [ key, base ] as const) ]),
+        writes: [ ...writes.keys() ],
+        segmentHashes: new Map([ ...writes ].filter(([ , { segmentHash } ]) => segmentHash.length > 0).map(([ key, { segmentHash } ]) => [ key, segmentHash ]))
+    };
+}
+
+function checkWireMetadata(wire: WireMetadata) {
+    const hashLength = wire.erases.length > 0 ? 0 : HASH_BYTES;
+    for (const [ key, { segmentHash } ] of wire.writes) {
+        if (segmentHash.length !== hashLength) {
+            throw new WireFormatError(`The hash for ${key} has ${segmentHash.length} bytes, not ${hashLength}`);
+        }
+        if (wire.reads.has(key)) {
+            throw new WireFormatError(`The register ${key} is both written and read`);
+        }
+    }
+
+    return wire;
+}

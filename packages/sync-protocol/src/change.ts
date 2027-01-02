@@ -11,6 +11,12 @@ export type BaseEntry = SequenceNumber | string;
 
 /** A group of register writes that the relay accepts or rejects as a whole. */
 export interface Change {
+    /**
+     * The metadata as the device encoded and signed it. Everybody keeps and forwards these bytes, as
+     * they can hold fields of a newer version.
+     */
+    signedPart: Uint8Array;
+    /** What this version understands of `signedPart`. */
     metadata: ChangeMetadata;
     /** One for each write. Compaction drops those that a later write replaced. */
     segments: Segment[];
@@ -18,11 +24,11 @@ export interface Change {
     changeKeys: EncryptedKeys[];
     /** Keys of earlier changes for the new scope of notes that this change moves. */
     addedKeys: AddedKey[];
-    /** Made with the key of the device over the metadata, and the hash of each segment with its chunks. */
+    /** Made with the key of the device over `signedPart`, which holds the hash of each segment. */
     signature: Uint8Array;
 }
 
-/** The part of a change that its signature covers directly, and that compaction keeps. */
+/** The part of a change that its signature covers, and that compaction keeps. */
 export interface ChangeMetadata {
     deviceId: string;
     clientChangeId: string;
@@ -35,6 +41,8 @@ export interface ChangeMetadata {
     /** The last sequence number that the device had applied when it made the change. */
     seen: SequenceNumber;
     writes: RegisterKey[];
+    /** The hash of the segment of each write, by `hashSegment()`. An erasure has none. */
+    segmentHashes: ReadonlyMap<RegisterKey, Uint8Array>;
     /** Only for an erasure, which has no segments. */
     erases: EntityHandle[];
     scopes: string[];

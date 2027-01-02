@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { type PushResult, pushChange, readStream } from "./relay.js";
+import { type PushAnswer, pushChange, readStream } from "./relay.js";
 import { type Conflict, type ConflictResolver, type OutgoingChange, Replica } from "./replica.js";
-import { open, seal } from "./test_encryption.js";
+import { createTestKey, open, seal } from "./test_encryption.js";
 
 const LOG = "L1";
-const title = "title" as RegisterKey;
-const content = "content" as RegisterKey;
-const existence = "existence" as RegisterKey;
+const title = createTestKey("title");
+const content = createTestKey("content");
+const existence = createTestKey("existence");
 
 let relay: MemoryRelayStore;
 
@@ -35,7 +35,7 @@ class Device {
     }
 
     write(values: Partial<Record<"title" | "content" | "existence", string>>, reads: RegisterKey[] = []) {
-        this.replica.write(new Map(Object.entries(values) as [ RegisterKey, string ][]), reads);
+        this.replica.write(new Map(Object.entries(values).map(([ name, value ]) => [ createTestKey(name), value ])), reads);
     }
 
     /** Sends the waiting changes in the given order, and returns the answers without delivering them. */
@@ -45,7 +45,7 @@ class Device {
         }));
     }
 
-    receiveAnswers(answers: { id: string, answer: PushResult }[]) {
+    receiveAnswers(answers: { id: string, answer: PushAnswer }[]) {
         for (const { id, answer } of answers) {
             this.replica.receiveAnswer(id, answer);
         }

@@ -163,6 +163,7 @@ A change is a group of register writes that must succeed or fail together. Creat
     base: { registerKey → seq, or clientChangeId of an own change, it is based on },
     seen: seq,
     writes: [ registerKey, … ],
+    segmentHashes: { registerKey → hash of its segment },
     erases: [ entityHandle, … ], only for an erasure,
     scopes: [ scopeId, … ],
     changeKeyHashes: [ the hash of each change key, … ],
@@ -176,6 +177,8 @@ A change is a group of register writes that must succeed or fail together. Creat
 }
 ```
 
+This is what a change means, not how it is sent. See <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
 *   `counter` grows with each change that the device sends. It stops the relay from sending an old change again as a new one. See _Checking each change_ in <a class="reference-link" href="Checks.md">Checks</a>.
 *   `log` is the ID of the log in which the numbers of `base` and `seen` were given. The relay refuses a change that names another log than its current one. The device then connects again, adapts the change, and sends it again. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below. If the device itself wrote the register in a change that isn't accepted yet, the entry names that change instead. See [Changes that wait in the outbox](#changes-that-wait-in-the-outbox) below.
@@ -187,7 +190,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `recovers` names the position that a write had before the relay was restored from a backup, so that several devices can bring back the same write. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `dataVersion` is the number of the last data migration that the device had run when it made the change. A change that waits in the outbox during an update keeps its number. A device with a newer one migrates the values that it receives. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
 *   `checks` lets the other devices compare the log and the data of this device with their own. See <a class="reference-link" href="Checks.md">Checks</a>.
-*   `signature` is made with the key of the device over the metadata, without `changeKeys` and `addedKeys`, and the hash of each segment with its `chunks`, so the relay and the other devices know who made the change.
+*   `signature` is made with the key of the device over the metadata, without `changeKeys` and `addedKeys`, and the hash of each segment with its `chunks` (`segmentHashes`), so the relay and the other devices know who made the change.
 
 A register write always holds the whole new value, never a difference. The latest write of a register is therefore its current value, which makes <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a> possible without reading the content.
 

@@ -41,6 +41,7 @@ sequenceDiagram
 *   <a class="reference-link" href="Sync%20v2/Conflicts%20and%20merges.md">Conflicts and merges</a>: accepting and rejecting changes, the types of conflicts and how each is resolved, and the note tree.
 *   <a class="reference-link" href="Sync%20v2/Examples.md">Examples</a>: a single change and several conflicts, step by step, with the values that each part sees.
 *   <a class="reference-link" href="Sync%20v2/Transport.md">Transport</a>: the WebSocket, the HTTP fallback and blobs.
+*   <a class="reference-link" href="Sync%20v2/Wire%20format.md">Wire format</a>: how messages and changes are written as bytes.
 *   <a class="reference-link" href="Sync%20v2/Encryption%20and%20devices.md">Encryption and devices</a>: keys, pairing and revocation.
 *   <a class="reference-link" href="Sync%20v2/Setting%20up%20a%20document.md">Setting up a document</a>: the first device, adding a device, and converting a v1 document.
 *   <a class="reference-link" href="Sync%20v2/Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>: devices that hold only some subtrees, and sharing with other people.

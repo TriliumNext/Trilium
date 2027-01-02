@@ -30,6 +30,8 @@ A few seconds after the last local change, the desktop prepares the push:
 3.  The change key is encrypted with the public half of the scope key of `root`, which is in its first generation.
 4.  The device key of `D` signs the metadata and the hash of the segment.
 
+The push is shown as JSON here. It is sent as CBOR, in less than 700 bytes. See <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
 ```json
 {
     "type": "push",
