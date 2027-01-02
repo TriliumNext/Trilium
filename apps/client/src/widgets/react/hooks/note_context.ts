@@ -187,12 +187,18 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
     }, [noteContext, isLocked]);
 
     useEffect(() => {
-        if (note && noteContext) {
-            isNoteReadOnly(note, noteContext).then((readOnly) => {
-                setIsReadOnly(readOnly);
-                setTemporarilyEditable(false);
-            });
-        }
+        if (!note || !noteContext) return;
+
+        // A superseded isNoteReadOnly() answer must not set isReadOnly for the note now shown.
+        let cancelled = false;
+        isNoteReadOnly(note, noteContext).then((readOnly) => {
+            if (cancelled) return;
+            setIsReadOnly(readOnly);
+            setTemporarilyEditable(false);
+        });
+        return () => {
+            cancelled = true;
+        };
     }, [ note, noteContext, noteContext?.viewScope, noteType, readOnlyAttr, autoReadOnlyDisabledAttr ]);
 
     useTriliumEvent("readOnlyTemporarilyDisabled", ({noteContext: eventNoteContext}) => {

@@ -621,6 +621,7 @@ function ReadOnlyTextTableOfContents() {
         ? snapshot.items
         : null;
 
+    // Depend on the note as well as contentEl, which is reused across notes.
     useEffect(() => {
         if (!contentEl) return;
         const read = () => setSnapshot({
@@ -634,7 +635,7 @@ function ReadOnlyTextTableOfContents() {
         observer.observe(contentEl, { childList: true });
 
         return () => observer.disconnect();
-    }, [ contentEl, ntxId ]);
+    }, [ contentEl, ntxId, note?.noteId, note?.blobId ]);
 
     const scrollToHeading = useCallback((heading: DomHeading) => {
         revealElement(heading.element);

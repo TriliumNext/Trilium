@@ -135,6 +135,12 @@ describe("HighlightsList formats and navigation", () => {
         act(() => list.items()[1].click());
         expect(scrollIntoView.mock.contexts).toEqual([ page.querySelectorAll("strong")[1] ]);
         scrollIntoView.mockRestore();
+
+        // The page is written into the same element when the note changes, with no refresh
+        // event for the list to hear: it follows the element itself.
+        page.innerHTML = "<p>Now <strong>changed</strong></p>";
+        await settle();
+        expect(list.texts()).toEqual([ "changed" ]);
     });
 
     it("shows what a Markdown note publishes, and hands a press back to it", async () => {
