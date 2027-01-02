@@ -3,7 +3,7 @@ A conflict in Sync v2 is found by the relay and resolved by the device whose cha
 
 ## Accepting and rejecting
 
-The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that the `counter` of the change is higher than that of the last accepted change of this device, and that:
+The relay keeps two sequence numbers for each register key: its head, the last accepted write, and its last read, the last accepted change that had the register in its base without writing it. When a device pushes a change, the relay first looks whether it has already accepted this change, as the device sends it again if the answer was lost. If so, it repeats its answer. See _Retries_ in <a class="reference-link" href="Transport.md">Transport</a>. Otherwise, it checks that the `counter` of the change is higher than that of the last accepted change of this device, that the device [can name](#which-registers-a-change-can-name) each register in it, and that:
 
 1.  Every entry of `base` is the head of its register, as a sequence number or as the name of an earlier change of the same device. Otherwise, another device wrote a register that the change depends on.
 2.  For every register that the change writes, the last read by another device isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
@@ -13,6 +13,27 @@ The reads of the device itself don't count in the second check, as a device know
 If all of this holds, the relay accepts the whole change, gives it the next sequence number, updates the heads and the last reads, and sends the change to the other devices. Otherwise, it rejects the whole change, and answers with the current heads and last reads.
 
 After a rejection, the device receives the changes it missed, finds out which [type of conflict](#types-of-conflicts) it has, and [resolves](#resolving-a-conflict) it. If there is something left to push, it pushes it based on the new heads.
+
+### Which registers a change can name
+
+Everybody who receives a scope has the name key, and can compute the key of any register whose name they know. Without a rule, a device could name registers of scopes that it doesn't hold. The rejection would tell it their heads, and so when they were last written. If the change was accepted, its reads would count as last reads, and a later write of the owner would be rejected.
+
+The relay therefore looks at the rights first, and compares heads only after that:
+
+| The change | The device needs | If it doesn't have it |
+| --- | --- | --- |
+| Writes a register | The right to write in one of the scopes of the entity | The change is refused. |
+| Reads a register | The right to read one of the scopes of the entity | The change is refused. |
+| Reads a register that the device can't write | The same | The read isn't refused, but it doesn't count as a last read. |
+
+*   **No register is an exception**, apart from `tree`, which every device that can write a scope reads and writes. A relation to a note outside the scopes needs none, as the change doesn't read its target. See _What a change reads_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
+*   **A refusal gives no heads.** It names the entries that aren't allowed, and is the same for a register that exists and for one that doesn't. Otherwise, it would tell whether somebody made a bookmark of a note, for example.
+*   **Only who can write a register can block it.** Otherwise, a person who can only read a note could stop its owner from deleting it, by naming it again and again in changes to notes of their own. A person who can write it gains nothing from this, as they can already replace the value.
+*   **The price is small.** If somebody links to a note that they can only read, and its owner deletes it at the same time, both are accepted. The relation then points to a deleted note.
+
+An honest device can be refused too, if it was offline while a note left its scopes. It first receives the stream, which removes the note, and then makes the change again. A read of the target of a relation is left out, and the relation stays. If the change can't do without the note, such as a new child of it, it is resolved as described under [Changes that aren't allowed](#changes-that-arent-allowed).
+
+The relay sends a change with its whole `base`, as the signature covers it. A person who receives a note with a relation therefore sees the key and the head of the target, also if they don't hold it. They know its ID from the relation anyway. The head adds when the note was created, or last restored.
 
 ### Finding a conflict without reading it
 
@@ -305,6 +326,8 @@ This isn't a conflict. The answer names the writes that aren't allowed. Sending 
 *   **A revision isn't possible**, unlike in a conflict, as it belongs to the note that the user can't write.
 *   **The change is dropped as a whole**, as its writes belong together. Allowed writes in it are undone too, and the user can repeat them. Later changes that name it in their base are resolved in the same way.
 *   **The user is told once**, with a list: _You can no longer edit "Groceries". Your changes were saved as a copy in your notes._
+
+A refused read is handled first. See [Which registers a change can name](#which-registers-a-change-can-name).
 
 A person who received a scope from somebody else has no home in that document. The copy is then a note in their own.
 

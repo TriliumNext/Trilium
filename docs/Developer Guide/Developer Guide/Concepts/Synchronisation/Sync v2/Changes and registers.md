@@ -189,7 +189,7 @@ A change reads the `existence` of everything that must not be deleted for the ch
 | --- | --- |
 | Any register of an entity | That entity |
 | An attribute, an attachment or a revision | The note it belongs to |
-| A new relation, or a new target of a relation | The target note as well, if the device holds it |
+| A new relation, or a new target of a relation | The target note as well |
 | A branch: a new note, a clone, a move or a new position | The note and its parent. For a move, the new parent. |
 | The deletion of a branch of a note that stays | Another branch of the note, which keeps it. See _Clones_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. |
 
@@ -202,6 +202,13 @@ A change that writes the title, the content or the extracted text of a note, a r
 A change that raises a notification, marks it or writes its private text also reads the register of its erased generations. Without this, a mark could be accepted after the dismissal, or a dismissed notification could be raised again once the marker of its erasure was collected. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
 A register that the change also writes isn't a read: a deletion writes the `existence` of the note, and a new note writes its own.
+
+**A change reads only what its device holds**, which means registers in the scopes of the document that it subscribes to. It leaves out the others, and the relay refuses them. See _Which registers a change can name_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. This affects two cases:
+
+*   **The target of a relation** can be in another scope, or be a built-in note, which each Trilium has by itself.
+*   **The note of a bookmark** can be missing on a device that holds its branch, for example when the user orders the bookmarks.
+
+If such a note was deleted in the meantime, the relation or the branch points to a note that is gone. The device shows it in the same way as one that points to a note it doesn't hold.
 
 Reads protect an edit in both orders. If the deletion is accepted first, the edit is rejected, because its base is old. If the edit is accepted first, the deletion is rejected, because the device that deleted the note hadn't seen the edit. See the examples in <a class="reference-link" href="Examples.md">Examples</a>.
 

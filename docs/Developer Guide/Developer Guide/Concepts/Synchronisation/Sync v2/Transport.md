@@ -3,7 +3,7 @@ Sync v2 keeps a WebSocket open between a device and its relay. The relay sends e
 
 ## WebSocket
 
-*   The device pushes changes over the WebSocket, and gets an acceptance with the sequence number, or a rejection with the current heads.
+*   The device pushes changes over the WebSocket, and gets an acceptance with the sequence number, or a rejection with the current heads. If the change names a register that the device has no right to, the answer holds no heads.
 *   A push can hold several changes, and the device can send the next push before the answer to the last one. The relay handles them in order, and answers each change by itself. See _Changes while offline_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   The relay sends accepted changes in full, not only a notice. They are small and encrypted.
 *   A device that connects names its cursor, which is the ID of the log and the last sequence number it applied, and receives the changes after it.

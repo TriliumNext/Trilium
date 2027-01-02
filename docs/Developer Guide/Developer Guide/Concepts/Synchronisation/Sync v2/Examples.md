@@ -55,7 +55,7 @@ A few seconds after the last local change, the desktop prepares the push:
 
 The Durable Object of the document:
 
-1.  Checks the signature with the public key of `D`, that `D` can write to the scope `root`, and that the counter 57 is higher than the last one of `D`.
+1.  Checks the signature with the public key of `D`, that `D` can write to the scope `root`, which holds both registers, and that the counter 57 is higher than the last one of `D`.
 2.  Compares the base with its heads: `a41f…` is at 118 and `e02c…` at 7, as the change expects. No change after 341, the `seen` of the change, has read `a41f…`.
 3.  Gives the change the sequence number 342, stores it, and sets the head of `a41f…` and the last read of `e02c…` to 342.
 4.  Adds the change to the log hash of the scope `root`.

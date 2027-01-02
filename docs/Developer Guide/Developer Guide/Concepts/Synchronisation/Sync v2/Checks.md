@@ -22,7 +22,7 @@ Before a device applies a change, it checks that the relay was right to accept i
 2.  **The log** that the change names is the current one, or the one that was current at this position. Its sequence number is later than its `seen`.
 3.  **The `counter`** is higher than that of the last change that it received from the same device in the same scope.
 4.  **The base** of each register that the change writes is the head that the device has for it. A base that names a change by its `clientChangeId` must be the change that wrote this head. Only the first write to a register whose head was reset after a restore of the relay isn't checked in this way. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
-5.  **The base** of each register that the change only reads is also the head, if the device holds the register. A relation can have a target in a scope that it doesn't hold.
+5.  **The base** of each register that the change only reads is also the head, if the device holds the register. The target of a relation can be in a scope that the writer holds, but this device doesn't.
 
 For its own changes, which the stream only names, the device checks that the change is still in its outbox, and uses its own copy for the other checks. An accepted change stays there until the stream names it, and the sequence number in the stream must be that of the acceptance. See _The cursor_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
