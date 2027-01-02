@@ -109,13 +109,20 @@ The text extracted from a file, by OCR or from a document, is the `extractedText
 
 ## Register keys
 
-The key of a register is a name, not a key that encrypts something, and never changes. It has three parts, each an HMAC with the name key. For the value of the label `xyz789` of the note `abc123`:
+The key of a register is a name, not a key that encrypts something, and never changes. It has three parts, each an HMAC with SHA-256 and the name key, cut to the size in the table. For the value of the label `xyz789` of the note `abc123`:
 
 | Part | Made from | Size |
 | --- | --- | --- |
 | The **home**: the note that the entity belongs to | `HMAC(nameKey, "note:abc123")` | 16 bytes |
 | The entity | `HMAC(nameKey, "note:abc123/attribute:xyz789")` | 16 bytes |
 | The field | `HMAC(nameKey, "note:abc123/attribute:xyz789/value")` | 8 bytes |
+
+The names are written in one form only, as another form would give another key:
+
+*   **A note that is its own home** is named once: `note:abc123`, not `note:abc123/note:abc123`. A built-in note has `_hidden` as its home, such as `note:_hidden/note:_lbBookmarks`.
+*   **In an ID, `%` is written as `%25`, and `/` as `%2F`.** Two names could otherwise be the same text, as a script or an old database can have any ID.
+*   **The `tree` register belongs to the document**, not to a note. Its name is `document/tree`, and its home and its entity are both `document`.
+*   **The key is written in lowercase hexadecimal**, with 80 characters.
 
 The first two parts together are the **handle** of the entity. For a note that is its own home, both are the same. The relay can compare the parts, but can't tell which entity or field they name. As the field is made from the whole name, it also can't tell that two registers of different notes are both titles.
 

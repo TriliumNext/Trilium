@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 export default defineConfig(() => ({
-    root: __dirname,
+    root: import.meta.dirname,
     cacheDir: "../../node_modules/.vite/packages/sync-protocol",
     test: {
         watch: false,
@@ -25,7 +25,7 @@ export default defineConfig(() => ({
                 branches: 100,
                 statements: 100
             },
-            reporter: [ "text", [ "lcov", { projectRoot: resolve(__dirname, "../..") } ] ]
+            reporter: [ "text", [ "lcov", { projectRoot: resolve(import.meta.dirname, "../..") } ] ]
         }
     }
 }));
