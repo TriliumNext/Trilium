@@ -70,6 +70,10 @@ flags:
     paths:
       - packages/share-theme/src/
     carryforward: true
+  sync-protocol:
+    paths:
+      - packages/sync-protocol/src/
+    carryforward: true
   web-clipper:
     paths:
       - apps/web-clipper/entrypoints/

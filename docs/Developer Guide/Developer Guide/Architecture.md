@@ -95,6 +95,7 @@ trilium/
 │   ├── codemirror/        # Code editor customizations
 │   ├── highlightjs/       # Language detection of code blocks
 │   ├── share-theme/              # Shared note theme
+│   ├── sync-protocol/     # Protocol of Sync v2 (not implemented yet)
 │   └── turndown-plugin-gfm/      # Markdown conversion
 │
 ├── docs/                   # Documentation
