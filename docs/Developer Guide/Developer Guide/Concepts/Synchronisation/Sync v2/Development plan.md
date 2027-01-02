@@ -29,7 +29,7 @@ On top of step 1, in two hosts: `apps/server` behind the flag, as the relay of i
 
 ### 4\. Crypto and device keys
 
-The name key, scope keys with their generations, envelope encryption, device keys, the owner key and the recovery key, pairing and revocation, through `getCrypto()`. This step also checks which targets support the algorithms in WebCrypto.
+The name key, scope keys with their generations, envelope encryption, device keys, the owner key and the recovery key, pairing and revocation, through `getCrypto()`. The device keys go into the keyring, or into IndexedDB in the standalone version, and anonymized copies leave out the tables of Sync v2. This step also checks which targets support the algorithms in WebCrypto.
 
 ### 5\. Shadow mode
 

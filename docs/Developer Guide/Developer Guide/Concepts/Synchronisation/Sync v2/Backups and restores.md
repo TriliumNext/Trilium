@@ -173,7 +173,7 @@ The user isn't asked, but gets a notification: _This device was restored from a 
 
 A device pushes only its outbox, never the rows that it holds. Its old data therefore never looks like a new edit, and a note missing from the backup never looks like a deletion.
 
-If the backup is restored on a machine without the device key, the device can't sign the new entry. It must be paired again.
+The backup doesn't hold the old key in a form that opens by itself. On the same machine, the keyring or the browser still has what opens it. On another one, the device can't sign the new entry, and must be paired again, unless `keyring.json` was copied too and can be opened there. See _Where a device keeps its keys_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 
 ## Returning to a backup
 

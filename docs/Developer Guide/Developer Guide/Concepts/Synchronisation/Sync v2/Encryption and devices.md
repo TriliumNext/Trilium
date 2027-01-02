@@ -222,6 +222,64 @@ When it connects, the relay answers with the signed revocation. Trilium then sho
 
 If the relay is restored from a backup made before the revocation, the device can connect again until another device brings the revocation back. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 
+## Where a device keeps its keys
+
+Except for protected notes, `document.db` holds the notes in plain text, so whoever has this file can read them. It must not also hold keys that open what is written later, or that let somebody act as the device. It is copied too often for this: into backups, into bug reports, and into anonymized copies.
+
+Only the private halves of the **device keys** are therefore kept outside the database, or encrypted under a key outside it. They are enough to protect the others:
+
+| Key | In the database | Opened with |
+| --- | --- | --- |
+| Device keys | Only the public halves | See the next table |
+| Name key, and all generations of the scope keys | Encrypted for the encryption key of the device, as they arrived from the relay. The first device encrypts them for itself. | The device keys, at each start. They are then only in memory. |
+| Owner key | As in the list of devices: encrypted by the password, and for the recovery key | The password or the recovery key |
+| Chunk keys | In plain text, in the values of `content` | Nothing. They open only blobs that the database holds too, or that it can download. |
+| Recovery key | Never | The user keeps it. |
+
+Where the device keys are depends on the platform:
+
+| Platform | Place |
+| --- | --- |
+| Server, desktop | The keyring, with the owner `trilium:sync`. It encrypts its items in the table `keyring`, and keeps its own key outside the database, in `keyring.json`. The keyring of the operating system or a password can protect this key. |
+| Standalone, mobile | IndexedDB, as WebCrypto keys that can't be exported. These platforms have no keyring. |
+
+A server in trusted mode also keeps its owner key in the keyring.
+
+### In the browser
+
+With `extractable: false`, a script can use the device keys, but can't read them. This matters because a script that runs in the page, through a vulnerability or as a frontend script of the user, can open the same IndexedDB as the worker.
+
+It limits the damage, but doesn't prevent it. While it runs, such a script can read the notes, sign as the device, and open the scope keys and send them away. Once the page is closed:
+
+*   **It can't act as the device.** The relay answers only to a signature of the device key, so the stolen scope keys are of no use without a copy of the encrypted data.
+*   **A revocation ends it.** The next generation of the scope keys is encrypted for devices whose private keys it doesn't have.
+
+The owner key stays closed, unless the user types the password while the script runs.
+
+If a target lacks Ed25519 or X25519 in WebCrypto, a library needs the private key as bytes. It is then stored encrypted with an AES key that can't be exported. This keeps it out of a copied file, but not from a script in the page.
+
+`extractable: false` applies only to scripts. The browser writes the key to its profile on the disk, where a program with access to the files of the user can read it. On Android, the system can also back up the data of the app, so IndexedDB is excluded from this.
+
+### Copies of the database
+
+| Copy | What it gives away |
+| --- | --- |
+| A backup, or `document.db` by itself | The notes, but no key that works without `keyring.json`, or the browser in which it was made. The encrypted owner key is in it, so a weak password can be guessed, as with protected notes today. |
+| The whole data directory | Everything, if `keyring.json` isn't protected. This is the default on a server, and on a Linux desktop without a keyring. The copy can then act as the device until it is revoked. |
+| An anonymized copy | Nothing. It contains none of the tables of Sync v2. |
+
+Anonymization must remove these tables completely, and not only the keys. The outbox holds titles and values, the table of registers holds hashes by which a short title can be guessed, and a chunk key opens a blob on the relay. Today, `anonymization.ts` empties the table `keyring` and blanks `documentSecret`, but a new table is copied unless it is added there. A test therefore fails if a table of Sync v2 is left in a copy.
+
+Keys are never written to the log or into an error message, as with the keyring today.
+
+### If the device keys don't open
+
+The keyring can be locked, for example because its password is missing, or `keyring.json` can be lost. The notes and the editor keep working, and changes wait in the outbox. Trilium says that synchronization is paused, and why.
+
+*   **If the keyring is unlocked again**, the device continues.
+*   **If the keys are lost**, as after a reset of the keyring, the device is paired again and gets a new ID. It keeps its data and its outbox, like [a restored device](Backups%20and%20restores.md). The user should revoke the old entry. The dialog that resets the keyring says this first.
+*   **A server in trusted mode** also loses its owner key. The user enters the [recovery key](#the-recovery-key) on it, as in [Lost keys](#lost-keys).
+
 ## Crypto in core
 
 Encryption goes through `getCrypto()`, so that core stays free of Node built-ins. WebCrypto must support AES-GCM, Ed25519 and X25519 on every target: Node, Electron, the worker of the standalone version and the WebViews of Android and iOS. A library loaded on demand covers a target that lacks one of them.
