@@ -115,6 +115,28 @@ describe("usePersistence", () => {
         expect(api.addEvent).not.toHaveBeenCalled();
     });
 
+    it("keeps a reloaded workbook clean when Univer fills in missing formula results", () => {
+        const { load, command } = mount();
+        const result = {
+            type: CommandType.MUTATION, id: "sheet.mutation.set-range-values",
+            params: { sourceFormulaData: FORMULA_CELL }
+        };
+
+        load(FORMULA_CELL);
+        command(result);
+        expect(mocks.scheduleUpdate).not.toHaveBeenCalled();
+
+        // An edit can arrive before the calculation finishes on the next reload.
+        load(FORMULA_CELL);
+        command({
+            type: CommandType.MUTATION, id: "sheet.mutation.set-range-values",
+            params: { trigger: "sheet.command.set-range-values" }
+        });
+        expect(mocks.scheduleUpdate).toHaveBeenCalledOnce();
+        command(result);
+        expect(mocks.scheduleUpdate).toHaveBeenCalledTimes(2);
+    });
+
     it("calculates missing results once Univer has rendered, for the workbook still shown", () => {
         const { api, load, formula, enterStage, workbook } = mount({ stage: STAGES.Starting });
         load(FORMULA_CELL);
