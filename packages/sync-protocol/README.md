@@ -7,10 +7,9 @@ their encryption, and the rules by which a relay accepts or rejects them.
 > In development, and not used by Trilium yet. It has the names and keys of registers, the types of a
 > change and their wire format, the encryption and the signature of a change, the rules by which a relay
 > compares the base of a change, the device side with its outbox and the resolution of conflicts, and the
-> connection between the two, for which a device signs in and both sides hold the signed list of devices.
-> Pairing, rights, moves between scopes, blobs, erasures and
-> restored relays are missing. Nobody has reviewed the encryption yet. The design is in the Developer
-> Guide, under
+> connection between the two. Devices pair with a code, sign in, and hold the signed list of devices.
+> Passwords, the recovery key, rights, moves between scopes, blobs, erasures and restored relays are
+> missing. Nobody has reviewed the encryption yet. The design is in the Developer Guide, under
 > [Sync v2](../../docs/Developer%20Guide/Developer%20Guide/Concepts/Synchronisation/Sync%20v2.md).
 
 ## Rules of this package
@@ -38,25 +37,24 @@ failure names its seed, which repeats the same run. After a change to the rules,
 
 ## Trying it
 
-`dev/` has a relay over WebSocket and a device with a single note, for the terminal. Start each one in a
-terminal of its own, and a second device with another name:
+`dev/` has a relay over WebSocket and a device with a single note, for the terminal. Start the relay and
+the first device, each in a terminal of its own:
 
 ```bash
 pnpm --filter sync-protocol dev:relay
 pnpm --filter sync-protocol dev:device laptop
 ```
 
-A device understands `title <text>`, `add <line>`, `show`, `devices`, `revoke <device>`, `offline`, `online` and `quit`. To see a
-conflict, take one device offline and change the title on both. `PORT` sets another port than 8765.
+To add a second device, type `invite` on the first one, and run the command that it prints in another
+terminal. The new device shows a code. Type `approve <code>` on the first device.
 
-The devices encrypt and sign their changes, so the relay can't read them. It accepts only devices whose
-entry the owner key signed. In place of pairing, they share the keys of the document and the owner key
-through the file `trilium-sync2-demo.json` in the temporary folder, or the one that
-`DOCUMENT` names.
+A device also understands `title <text>`, `add <line>`, `show`, `devices`, `revoke <device>`, `offline`,
+`online` and `quit`. To see a conflict, take one device offline and change the title on both. `PORT` sets
+another port than 8765.
 
 > [!WARNING]
-> Only for trying the protocol. Whoever can read that file can read the document and add or revoke
-> devices. The first device that reaches the relay creates the document, without a secret, and all notes
+> Only for trying the protocol. The first device that reaches the relay creates the document, without a
+> secret. It also holds the owner key without a password, so only it can add and revoke others. All notes
 > are lost at the end. The relay accepts only connections from the same computer.
 
 ## License

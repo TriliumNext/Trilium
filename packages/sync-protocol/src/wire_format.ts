@@ -1,7 +1,7 @@
 import { fromHex, toHex } from "./bytes.js";
 import { WireFormatError } from "./cbor.js";
 import type { AddedKey, BaseEntry, Change, ChangeMetadata, EncryptedKey, LogPosition, ScopeChecks, Segment } from "./change.js";
-import { array, bytes, type Codec, convert, decode, either, encode, type Field, integer, map, names, positional, struct, text, variants } from "./codec.js";
+import { array, bytes, type Codec, convert, decode, either, encode, field, type Field, integer, map, names, positional, struct, text, variants } from "./codec.js";
 import type { DeviceEntry, DeviceRecord } from "./device_list.js";
 import type { EntityHandle, Hasher, RegisterKey } from "./register_key.js";
 import type { OwnEntry, PushAnswer, RegisterConflict, StreamEntry, StreamPart } from "./relay.js";
@@ -29,7 +29,15 @@ export type Message =
     /** From the device: its signature of the challenge, and its own entries, which the relay can lack. */
     | { type: "signIn", deviceId: string, signature: Uint8Array, entries: DeviceEntry[] }
     /** From both: entries of the list of devices that the other side can lack. */
-    | { type: "devices", entries: DeviceEntry[] };
+    | { type: "devices", entries: DeviceEntry[] }
+    /** From a device that has signed in: whoever names this ID can talk to it, once. */
+    | { type: "invite", id: Uint8Array }
+    /** From a new device, in place of `signIn`. The data is for the device that invited it. */
+    | { type: "join", id: Uint8Array, data: Uint8Array }
+    /** From both devices of a pairing. The relay forwards it, and can't read the data. */
+    | { type: "pairing", id: Uint8Array, data: Uint8Array }
+    /** From both sides: the invitation is no longer valid. */
+    | { type: "pairingEnded", id: Uint8Array };
 
 /** A device with a newer version of Trilium made the change or the entry, so this one must be updated first. */
 export class NewerFormatError extends Error {}
@@ -39,6 +47,7 @@ const SIGNATURE_BYTES = 64;
 const NONCE_BYTES = 12;
 const PUBLIC_KEY_BYTES = 32;
 export const CHALLENGE_BYTES = 32;
+const INVITATION_ID_BYTES = 32;
 /** A key of 32 bytes, and the tag of AES-GCM. */
 const ENCRYPTED_KEY_BYTES = 48;
 const REGISTER_KEY_BYTES = 40;
@@ -57,7 +66,6 @@ type WireMetadata = Omit<ChangeMetadata, "base" | "writes" | "segmentHashes"> & 
     reads: ReadonlyMap<RegisterKey, BaseEntry>;
 };
 
-const field = <T>(id: number, codec: Codec<T>): Field<T> => ({ id, codec });
 const listField = <T>(id: number, item: Codec<T>): Field<T[]> => ({ id, codec: array(item), empty: () => [] });
 const mapField = <K, V>(id: number, key: Codec<K>, value: Codec<V>): Field<ReadonlyMap<K, V>> =>
     ({ id, codec: map(key, value), empty: () => new Map() });
@@ -71,7 +79,7 @@ export const logPosition = positional<LogPosition>({ log: text, seq: integer });
 const scopeChecks = positional<ScopeChecks>({ log: hash, state: hash });
 
 /** This is always the first field, so it is checked before the others, which can have another meaning. */
-const formatField = (known: number, subject: string) => field(0, convert(integer, (value: number) => value, (value) => {
+export const formatField = (known: number, subject: string) => field(0, convert(integer, (value: number) => value, (value) => {
     if (value > known) {
         throw new NewerFormatError(`${subject} has the format ${value}, but this version knows only ${known}`);
     }
@@ -179,11 +187,13 @@ const deviceRecord = convert(
     ({ record }) => record
 );
 
-const deviceEntry = convert(
+export const deviceEntry = convert(
     struct<Omit<DeviceEntry, "record">>({ signedPart: field(1, bytes()), signature: field(2, bytes(SIGNATURE_BYTES)) }),
     (value: DeviceEntry) => value,
     (value) => ({ ...value, record: decode(deviceRecord, value.signedPart) })
 );
+
+const invitationId = bytes(INVITATION_ID_BYTES);
 
 const message = variants<Message>({
     push: { id: 1, codec: struct({ changes: field(1, array(change)) }) },
@@ -205,7 +215,11 @@ const message = variants<Message>({
         id: 6,
         codec: struct({ deviceId: field(1, text), signature: field(2, bytes(SIGNATURE_BYTES)), entries: listField(3, deviceEntry) })
     },
-    devices: { id: 7, codec: struct({ entries: field(1, array(deviceEntry)) }) }
+    devices: { id: 7, codec: struct({ entries: field(1, array(deviceEntry)) }) },
+    invite: { id: 8, codec: struct({ id: field(1, invitationId) }) },
+    join: { id: 9, codec: struct({ id: field(1, invitationId), data: field(2, bytes()) }) },
+    pairing: { id: 10, codec: struct({ id: field(1, invitationId), data: field(2, bytes()) }) },
+    pairingEnded: { id: 11, codec: struct({ id: field(1, invitationId) }) }
 });
 
 export function encodeMessage(value: Message): Uint8Array {

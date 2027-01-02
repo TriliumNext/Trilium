@@ -81,13 +81,13 @@ beforeEach(async () => {
 describe("signing in", () => {
     it("gives the device the list of devices, and then lets it read and write", async () => {
         const a = open();
-        expect(a.connection.isSignedIn()).toBe(false);
+        expect(a.connection.isIdentified()).toBe(false);
         const challenge = a.take();
         expect(challenge).toEqual([ { type: "challenge", challenge: expect.any(Uint8Array) } ]);
         // The device doesn't wait for the answer before it sends the next message.
         await Promise.all([ a.send(await answer(challenge, known.a, "a")), a.send(read(0)) ]);
         expect(a.take()).toMatchObject([ { type: "devices", entries: [ known.a.entry, known.b.entry, known.c.entry ] }, { type: "stream" } ]);
-        expect(a.connection.isSignedIn()).toBe(true);
+        expect(a.connection.isIdentified()).toBe(true);
         expect(open().take()).not.toEqual(challenge);
     });
 
@@ -107,7 +107,7 @@ describe("signing in", () => {
             await thief.send(await attempt(thief.take()));
             expect(thief.closed).toEqual([ "The device isn't in the list, or its signature is wrong" ]);
             expect(thief.take()).toEqual([]);
-            expect(thief.connection.isSignedIn()).toBe(false);
+            expect(thief.connection.isIdentified()).toBe(false);
         }
         expect(a.closed).toEqual([]);
         await a.send(read(0));
@@ -151,8 +151,73 @@ describe("signing in", () => {
         await Promise.resolve();
         a.connection.disconnect();
         await signIn;
-        expect(a.connection.isSignedIn()).toBe(false);
+        expect(a.connection.isIdentified()).toBe(false);
         expect([ a.take(), a.closed ]).toEqual([ [], [] ]);
+    });
+});
+
+describe("an invitation", () => {
+    const id = new Uint8Array(32).fill(1);
+    const other = new Uint8Array(32).fill(2);
+    const data = (value: number) => new Uint8Array([ value ]);
+
+    it("connects a new device with the one that made it, and with nobody else", async () => {
+        const [ a, b ] = await connectAll("a", "b");
+        await a.send({ type: "invite", id });
+        const d = open();
+        d.take();
+        expect(d.connection.isIdentified()).toBe(false);
+        await d.send({ type: "join", id, data: data(1) });
+        expect(d.connection.isIdentified()).toBe(true);
+        await a.send({ type: "pairing", id, data: data(2) });
+        await d.send({ type: "pairing", id, data: data(3) });
+        // Another invitation, and a device without one.
+        await a.send({ type: "pairing", id: other, data: data(4) });
+        await a.send({ type: "pairingEnded", id: other });
+        await b.send({ type: "pairing", id, data: data(5) });
+        await b.send({ type: "pairingEnded", id });
+        expect(a.take()).toEqual([ { type: "pairing", id, data: data(1) }, { type: "pairing", id, data: data(3) } ]);
+        expect(d.take()).toEqual([ { type: "pairing", id, data: data(2) } ]);
+        expect(b.take()).toEqual([]);
+
+        // The new device can't do anything else.
+        await d.send(read(0));
+        expect(d.closed).toEqual([ "A device can't send a message of the type read during a pairing" ]);
+        expect(a.take()).toEqual([ { type: "pairingEnded", id } ]);
+        expect([ a.closed, b.closed ]).toEqual([ [], [] ]);
+    });
+
+    it("is valid once, and only while its device is connected", async () => {
+        const attempt = async () => {
+            const d = open();
+            d.take();
+            await d.send({ type: "join", id, data: data(1) });
+            return d;
+        };
+        const ended = [ { type: "pairingEnded", id } ];
+        expect((await attempt()).take()).toEqual(ended);
+
+        const a = await connect("a");
+        await a.send({ type: "invite", id });
+        // Before anybody used it, there is nobody to talk to.
+        await a.send({ type: "pairing", id, data: data(1) });
+        const first = await attempt();
+        const second = await attempt();
+        expect(second.take()).toEqual(ended);
+        expect(second.closed).toEqual([ "The invitation isn't valid any more" ]);
+        expect([ first.take(), first.closed ]).toEqual([ [], [] ]);
+
+        a.connection.disconnect();
+        expect(first.take()).toEqual(ended);
+        expect(first.closed).toEqual([ "The pairing ended" ]);
+
+        const returned = await connect("a");
+        for (const end of [ { type: "pairingEnded", id }, { type: "invite", id: other } ] satisfies Message[]) {
+            await returned.send({ type: "invite", id });
+            await returned.send(end);
+            expect((await attempt()).take()).toEqual(ended);
+        }
+        returned.connection.disconnect();
     });
 });
 
@@ -174,7 +239,7 @@ describe("a revoked device", () => {
         await returned.send(await answer(returned.take(), known.b, "b"));
         expect(returned.take()).toEqual([ message ]);
         expect(returned.closed).toEqual([ "The device was revoked" ]);
-        expect(returned.connection.isSignedIn()).toBe(false);
+        expect(returned.connection.isIdentified()).toBe(false);
     });
 
     it("can't finish what it began", async () => {

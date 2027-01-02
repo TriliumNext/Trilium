@@ -59,7 +59,7 @@ export async function startRelayServer(port: number, signInTimeout = SIGN_IN_TIM
             socket.terminate();
         }));
         const timer = setTimeout(() => {
-            if (!connection.isSignedIn()) {
+            if (!connection.isIdentified()) {
                 socket.close(REFUSED, "The device didn't sign in");
             }
         }, signInTimeout);

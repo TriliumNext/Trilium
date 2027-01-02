@@ -177,24 +177,36 @@ With several users, a user can add and revoke only their own devices, and an adm
 
 The new device needs the keys of the document, and the other devices need its public keys. Both pass through the relay, which must not be able to read the first or replace the second.
 
-1.  The existing device creates a random secret for an invitation, and registers only a hash of it on the relay. An invitation expires after a few minutes, and only one device can use it.
-2.  It shows a QR code with the URL of the relay, the ID of the document, the secret and its own public signing key.
-3.  The new device creates its key pairs, and sends the public keys to the relay, together with their HMAC with the secret. The relay can't replace them, as it doesn't know the secret.
-4.  The existing device verifies the HMAC, and only then sends a random number, signed with its key.
+1.  The existing device creates a random secret for an invitation, and registers only an ID on the relay, which is derived from the secret. An invitation expires after five minutes, and only one device can use it.
+2.  It shows a QR code with the address of the document on the relay, the secret and its own public signing key.
+3.  The new device creates its key pairs and a random device ID. It connects to the relay, names the invitation, and sends its public keys, its ID, its name and its platform to the existing device.
+4.  The existing device refuses an ID that is already in the list. It then sends a random number, signed with its key together with the ID and the public keys that it received. The new device verifies that they are its own.
 5.  The new device shows a **confirmation code** of six digits, computed from the secret, the public keys of both devices and the random number.
 6.  The existing device shows the name and the platform of the device that wants to join. The user types the confirmation code and the password there. If the code matches the keys that it received, the password opens the [owner key](#the-owner-key).
-7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash, its state hash and the last counter of each device, signed, so that the relay can't give the new device an old snapshot, or send it an old change as a new one. See <a class="reference-link" href="Checks.md">Checks</a>.
-8.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
+7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key, the keys of the scopes and the public half of the owner key for the new device. It also sends its log hash, its state hash and the last counter of each device, signed, so that the relay can't give the new device an old snapshot, or send it an old change as a new one. See <a class="reference-link" href="Checks.md">Checks</a>.
+8.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code, and that its entry holds its own keys. It stores them, and tells the existing device that it is done.
 
-The existing device must stay open until the pairing ends. If the confirmation code is wrong, or the user cancels, the invitation ends and nothing was added.
+The existing device must stay open and connected until the pairing ends. If the confirmation code is wrong, or the user cancels, the invitation ends and nothing was added.
+
+If the connection is lost between the last two steps, the new device is in the list, but might not have its keys. The existing device tells the user, who can revoke it and start again.
+
+### What the relay does
+
+The relay connects the two devices, and forwards their messages without reading them:
+
+*   **All messages are encrypted** with two keys derived from the secret, one for each direction. The relay can't read or replace them, so it also doesn't learn the name of the device. AES-GCM authenticates them, so no separate HMAC is needed.
+*   **The secret isn't enough to read the keys of the document.** Somebody who photographed the QR code knows it too. These keys are therefore encrypted once more, for the key that the user confirmed with the code.
+*   **An invitation belongs to the connection of the device that made it**, and ends with it. The relay keeps it only in memory and needs no timer, as the existing device ends it after five minutes.
+*   **The new device can do nothing else on this connection.** It signs in over a new one, and brings its entry with it.
 
 ### The confirmation code
 
-The HMAC only proves that the new device knows the secret. Somebody who photographs the QR code knows it too, and can register their own keys before the device of the user does. The confirmation code shows which device was registered:
+The encryption with the secret only proves that the new device knows it. Somebody who photographs the QR code knows it too, and can register their own keys before the device of the user does. The confirmation code shows which device was registered:
 
 *   **The device of the user then has no code to show.** The invitation is already used, and it says so. The user cancels the pairing on the existing device, and starts again.
 *   **The user types the code, and doesn't only confirm it.** A question such as _Add this device?_ is easily answered with yes, as the user is adding a device at that moment. The name doesn't help either, as the other device chooses it.
-*   **The random number comes after the keys.** A relay that works together with the photographer could otherwise try keys until their code is the same as that of the user's device. In this way, it has one chance in a million.
+*   **The random number comes after the keys.** A relay that works together with the photographer could otherwise try keys until their code is the same as that of the user's device. In this way, it has one chance in a million. For the same reason, the existing device answers only one request for each invitation.
+*   **The signed number names the keys.** If a relay and a photographer replaced the keys on the way, the new device notices before it shows a code.
 
 ### Pairing without a camera
 

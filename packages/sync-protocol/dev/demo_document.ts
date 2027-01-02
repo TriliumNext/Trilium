@@ -1,68 +1,90 @@
 import { createHash, createHmac, generateKeyPairSync, type KeyObject, randomBytes, webcrypto } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { createWebCrypto, type Hasher, importEncryptionKey, importSigningKey, type KeyPair, type WebCrypto } from "../src/index.js";
+import {
+    createWebCrypto, type DeviceEntry, type DocumentKeys, type Hasher, type Invitation, Joiner, type JoinerStatus, type KeyPair, type PrivateKey, signDeviceRecord,
+    type WebCrypto
+} from "../src/index.js";
+import { connectWebSocket } from "./web_socket.js";
 
-const nodeCrypto = webcrypto as unknown as WebCrypto;
+export const nodeCrypto = webcrypto as unknown as WebCrypto;
 export const crypto = createWebCrypto(nodeCrypto);
 export const hasher: Hasher = {
     hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message).digest()),
     sha256: (message) => new Uint8Array(createHash("sha256").update(message).digest())
 };
 
-/** The single scope of the document. */
-export const SCOPE = { scope: "root", generation: 1 };
-
-/** What the devices of a document share, as hexadecimal text. The relay must never see it. */
-interface DocumentFile {
-    nameKey: string;
-    scopePublicKey: string;
-    scopePrivateKey: string;
-    ownerPublicKey: string;
-    /** Trilium will store it only encrypted with the password. */
-    ownerPrivateKey: string;
+/** What a device knows of the document and of itself. */
+export interface Membership {
+    /** The address of the relay. */
+    relay: string;
+    deviceId: string;
+    signingKeys: KeyPair;
+    keys: DocumentKeys;
+    /** The entry of the device in the list. */
+    entry: DeviceEntry;
+    /**
+     * Only the first device has it, and can add and revoke others. In Trilium, each device will hold
+     * it encrypted with the password.
+     */
+    ownerKey: PrivateKey | null;
 }
 
-export interface DemoDocument {
-    nameKey: Uint8Array;
-    scopeKeys: KeyPair;
-    ownerKeys: KeyPair;
-}
-
-/**
- * Takes the place of pairing: each device reads the keys from a file. With the owner key, it adds
- * itself to the list of devices. Whoever can read the file can read the document.
- */
-export async function openDemoDocument(path: string): Promise<DemoDocument> {
-    if (!existsSync(path)) {
-        writeFileSync(path, JSON.stringify(createDocument()), { mode: 0o600 });
+/** Creates the document on the relay. The device is its first one. */
+export async function createDocument(port: number, deviceId: string): Promise<Membership> {
+    const [ signingKeys, encryptionKeys, ownerKeys ] = [
+        await crypto.generateSigningKeys(), await crypto.generateEncryptionKeys(), await crypto.generateSigningKeys()
+    ];
+    const response = await fetch(`http://127.0.0.1:${port}`, { method: "POST", body: Buffer.from(ownerKeys.publicKey).toString("hex") });
+    const log = await response.text();
+    if (!response.ok) {
+        throw new Error(log);
     }
 
-    const file: DocumentFile = JSON.parse(readFileSync(path, "utf8"));
+    const scopeKeys = generateKeyPairSync("x25519");
     return {
-        nameKey: fromHex(file.nameKey),
-        scopeKeys: { publicKey: fromHex(file.scopePublicKey), privateKey: await importEncryptionKey(nodeCrypto, fromHex(file.scopePrivateKey)) },
-        ownerKeys: { publicKey: fromHex(file.ownerPublicKey), privateKey: await importSigningKey(nodeCrypto, fromHex(file.ownerPrivateKey)) }
+        relay: `ws://127.0.0.1:${port}`,
+        deviceId,
+        signingKeys,
+        keys: {
+            ownerKey: ownerKeys.publicKey,
+            nameKey: new Uint8Array(randomBytes(32)),
+            scopeKeys: [ {
+                scope: "root", generation: 1,
+                publicKey: getLastBytes(scopeKeys.publicKey, "spki"), privateKey: getLastBytes(scopeKeys.privateKey, "pkcs8")
+            } ],
+            log
+        },
+        entry: await signDeviceRecord(crypto, ownerKeys.privateKey, {
+            type: "added", deviceId, author: deviceId, time: Date.now(), signingKey: signingKeys.publicKey, encryptionKey: encryptionKeys.publicKey
+        }),
+        ownerKey: ownerKeys.privateKey
     };
 }
 
-function createDocument(): DocumentFile {
-    const scopeKeys = generateKeyPairSync("x25519");
-    const ownerKeys = generateKeyPairSync("ed25519");
-    return {
-        nameKey: randomBytes(32).toString("hex"),
-        scopePublicKey: getLastBytes(scopeKeys.publicKey, "spki"),
-        scopePrivateKey: getLastBytes(scopeKeys.privateKey, "pkcs8"),
-        ownerPublicKey: getLastBytes(ownerKeys.publicKey, "spki"),
-        ownerPrivateKey: getLastBytes(ownerKeys.privateKey, "pkcs8")
-    };
+/** Joins the document of another device. */
+export async function joinDocument(invitation: Invitation, deviceId: string, name: string, onStatus: (status: JoinerStatus) => void) {
+    const [ signingKeys, encryptionKeys ] = [ await crypto.generateSigningKeys(), await crypto.generateEncryptionKeys() ];
+    return new Promise<Membership>((resolve, reject) => {
+        let membership: Membership | null = null;
+        new Joiner({
+            crypto, hasher, invitation, deviceId, signingKeys, encryptionKeys, name, platform: process.platform,
+            connect: (handlers) => connectWebSocket(invitation.relay, handlers),
+            async save({ entry, ...keys }) {
+                membership = { relay: invitation.relay, deviceId, signingKeys, keys, entry, ownerKey: null };
+            },
+            onStatus(status) {
+                onStatus(status);
+                if (status.type === "joined" && membership) {
+                    resolve(membership);
+                } else if (status.type === "failed") {
+                    reject(status.error ?? new Error(`The pairing failed: ${status.reason}`));
+                }
+            }
+        }).start();
+    });
 }
 
 /** Both formats end with the 32 bytes of the key. */
 function getLastBytes(key: KeyObject, type: "spki" | "pkcs8") {
-    return key.export({ format: "der", type } as { format: "der", type: "spki" }).subarray(-32).toString("hex");
-}
-
-function fromHex(hex: string) {
-    return new Uint8Array(Buffer.from(hex, "hex"));
+    return new Uint8Array(key.export({ format: "der", type } as { format: "der", type: "spki" }).subarray(-32));
 }

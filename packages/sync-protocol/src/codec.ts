@@ -17,6 +17,10 @@ export interface Field<T> {
     empty?: () => T;
 }
 
+export function field<T>(id: number, codec: Codec<T>): Field<T> {
+    return { id, codec };
+}
+
 export function encode<T>(codec: Codec<T>, value: T): Uint8Array {
     const writer = new CborWriter();
     codec.write(writer, value);

@@ -1,4 +1,4 @@
-import { compareBytes, concatBytes, encodeUtf8, toHex } from "./bytes.js";
+import { concatBytes, encodeUtf8, isSameBytes, toHex } from "./bytes.js";
 import { bytes, encode, positional, text } from "./codec.js";
 import type { Crypto, PrivateKey } from "./crypto.js";
 import { CHALLENGE_BYTES, encodeDeviceRecord } from "./wire_format.js";
@@ -150,5 +150,5 @@ function findAddition(entries: readonly DeviceEntry[], deviceId: string) {
 }
 
 function hasSameKeys(a: DeviceAddition, b: DeviceAddition | undefined) {
-    return b !== undefined && compareBytes(a.signingKey, b.signingKey) === 0 && compareBytes(a.encryptionKey, b.encryptionKey) === 0;
+    return b !== undefined && isSameBytes(a.signingKey, b.signingKey) && isSameBytes(a.encryptionKey, b.encryptionKey);
 }

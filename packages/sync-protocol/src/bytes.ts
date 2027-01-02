@@ -35,6 +35,10 @@ export function compareBytes(a: Uint8Array, b: Uint8Array) {
     return a.length - b.length;
 }
 
+export function isSameBytes(a: Uint8Array, b: Uint8Array) {
+    return compareBytes(a, b) === 0;
+}
+
 export function encodeUtf8(text: string) {
     return new TextEncoder().encode(text);
 }

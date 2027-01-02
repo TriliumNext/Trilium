@@ -1,8 +1,8 @@
 import {
-    computeRegisterKey, type Conflict, DeviceList, type DeviceRecord, MemoryDeviceStore, MemoryReplicaStore, openChange, type RegisterKey, type RegisterName,
-    Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
+    computeRegisterKey, type Conflict, createInvitation, DeviceList, importEncryptionKey, Inviter, type InviterStatus, MemoryDeviceStore, MemoryReplicaStore,
+    openChange, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
 } from "../src/index.js";
-import { crypto, type DemoDocument, hasher, SCOPE } from "./demo_document.js";
+import { crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
 import { connectWebSocket } from "./web_socket.js";
 
 const NOTE = { home: "demo", type: "note", id: "demo" };
@@ -10,58 +10,51 @@ const TITLE: RegisterName = { entity: NOTE, field: "title" };
 const CONTENT: RegisterName = { entity: NOTE, field: "content" };
 
 export interface DemoDeviceOptions {
-    port: number;
-    deviceId: string;
-    document: DemoDocument;
     onStatus(status: SyncStatus): void;
+    /** The state of an invitation that the device made. */
+    onInviterStatus(status: InviterStatus): void;
     /** Tells the user about a title that was replaced. */
     onConflict(text: string): void;
 }
 
 /** A device with one note in memory. */
-export async function createDemoDevice({ port, deviceId, document, onStatus, onConflict }: DemoDeviceOptions) {
-    const { ownerKeys } = document;
-    const response = await fetch(`http://127.0.0.1:${port}`, { method: "POST", body: Buffer.from(ownerKeys.publicKey).toString("hex") });
-    const log = await response.text();
-    if (!response.ok) {
-        throw new Error(log);
-    }
+export async function createDemoDevice({ relay, deviceId, signingKeys, keys, entry, ownerKey }: Membership, { onStatus, onInviterStatus, onConflict }: DemoDeviceOptions) {
+    const devices = new DeviceList(new MemoryDeviceStore(), crypto, keys.ownerKey);
+    await devices.add([ entry ]);
+    const [ { scope, generation, publicKey, privateKey } ] = keys.scopeKeys;
+    const scopeKeys = { publicKey, privateKey: await importEncryptionKey(nodeCrypto, privateKey) };
+    const schedule = (callback: () => void, delay: number) => {
+        const timer = setTimeout(callback, delay);
+        return () => clearTimeout(timer);
+    };
 
-    const signingKeys = await crypto.generateSigningKeys();
-    const { publicKey: encryptionKey } = await crypto.generateEncryptionKeys();
-    const devices = new DeviceList(new MemoryDeviceStore(), crypto, ownerKeys.publicKey);
-    const addEntry = async (record: DeviceRecord) => devices.add([ await signDeviceRecord(crypto, ownerKeys.privateKey, record) ]);
-    await addEntry({ type: "added", deviceId, author: deviceId, time: Date.now(), signingKey: signingKeys.publicKey, encryptionKey });
-
-    const title = computeRegisterKey(hasher, document.nameKey, TITLE);
-    const content = computeRegisterKey(hasher, document.nameKey, CONTENT);
+    const title = computeRegisterKey(hasher, keys.nameKey, TITLE);
+    const content = computeRegisterKey(hasher, keys.nameKey, CONTENT);
+    let inviter: Inviter | null = null;
     let lastId = 0;
-    const replica = new Replica(new MemoryReplicaStore(log), {
+    const replica = new Replica(new MemoryReplicaStore(keys.log), {
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
         resolve: (conflict) => resolve(conflict, { title, content }, onConflict)
     });
     const client = new SyncClient(replica, {
-        connect: (handlers) => connectWebSocket(`ws://127.0.0.1:${port}`, handlers),
+        connect: (handlers) => connectWebSocket(relay, handlers),
         devices,
         signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
         seal: (change) => sealChange(change, {
             crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
             describe: (key) => ({ name: key === title ? TITLE : CONTENT, time: Date.now(), minReaderVersion: "0" }),
-            getScopeKeys: () => [ { ...SCOPE, publicKey: document.scopeKeys.publicKey } ]
+            getScopeKeys: () => [ { scope, generation, publicKey } ]
         }),
         open: async (seq, change) => {
             const opened = await openChange(seq, change, {
-                crypto, hasher, nameKey: document.nameKey,
+                crypto, hasher, nameKey: keys.nameKey,
                 getSigningKey: (id) => devices.getSigningKey(id),
-                getScopeKey: () => document.scopeKeys
+                getScopeKey: () => scopeKeys
             });
             return opened.change;
         },
-        schedule: (callback, delay) => {
-            const timer = setTimeout(callback, delay);
-            return () => clearTimeout(timer);
-        },
+        schedule,
         random: Math.random,
         onStatus
     });
@@ -73,14 +66,33 @@ export async function createDemoDevice({ port, deviceId, document, onStatus, onC
         client,
         getDevices: () => devices.getEntries().flatMap(({ record }) => record.type === "added" && !devices.getRevocation(record.deviceId) ? [ record.deviceId ] : []),
         async revoke(id: string) {
-            await addEntry({ type: "revoked", deviceId: id, author: deviceId, time: Date.now() });
+            await devices.add([ await signDeviceRecord(crypto, requireOwnerKey(ownerKey), { type: "revoked", deviceId: id, author: deviceId, time: Date.now() }) ]);
             client.push();
         },
+        /** Returns what the new device needs. Trilium will show it as a QR code. */
+        invite() {
+            requireOwnerKey(ownerKey);
+            const invitation = createInvitation(crypto, relay, signingKeys.publicKey);
+            inviter = new Inviter({
+                crypto, hasher, invitation, deviceId, signingKeys, devices, schedule, getKeys: () => keys, now: Date.now, onStatus: onInviterStatus
+            });
+            client.invite(inviter);
+            return invitation;
+        },
+        approve: async (code: string) => inviter?.approve(code, requireOwnerKey(ownerKey)),
         getTitle: () => replica.getValue(title) ?? "",
         getContent: () => replica.getValue(content) ?? "",
         setTitle: (value: string) => write(title, value),
         addLine: (line: string) => write(content, [ ...toLines(replica.getValue(content)), line ].join("\n"))
     };
+}
+
+function requireOwnerKey(ownerKey: Membership["ownerKey"]) {
+    if (!ownerKey) {
+        throw new Error("Only the first device can add and revoke others");
+    }
+
+    return ownerKey;
 }
 
 /** The accepted title stays, and the content keeps the lines of both sides. */

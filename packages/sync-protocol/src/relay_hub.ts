@@ -1,3 +1,4 @@
+import { isSameBytes, toHex } from "./bytes.js";
 import { WireFormatError } from "./cbor.js";
 import type { Change, LogPosition, SequenceNumber } from "./change.js";
 import { findMissingPart } from "./change_crypto.js";
@@ -22,8 +23,8 @@ export interface RelayConnection {
     receive(data: Uint8Array): Promise<void>;
     /** The device closed the connection, or it was lost. */
     disconnect(): void;
-    /** The host closes a connection that hasn't signed in after some seconds. */
-    isSignedIn(): boolean;
+    /** Whether the device has signed in, or has used an invitation. The host closes others after some seconds. */
+    isIdentified(): boolean;
 }
 
 export interface RelayHubOptions {
@@ -41,6 +42,15 @@ interface HubConnection {
     device: { id: string, signingKey: Uint8Array } | null;
     /** The end of what was sent of the stream, or `null` until the device has named its cursor. */
     sentUpTo: SequenceNumber | null;
+    pairing: Pairing | null;
+}
+
+/** An invitation, which ends with the connection of the device that made it. */
+interface Pairing {
+    id: Uint8Array;
+    inviter: HubConnection;
+    /** The device that used the invitation, or `null` while it is open. */
+    joiner: HubConnection | null;
 }
 
 type SignedInConnection = HubConnection & { device: NonNullable<HubConnection["device"]> };
@@ -55,12 +65,14 @@ export const CHANGES_PER_PART = 100;
 export class RelayHub {
     /** The connections that have signed in, by the ID of the device. */
     private readonly connections = new Map<string, SignedInConnection>();
+    /** The invitations that nobody has used yet, by their ID. */
+    private readonly invitations = new Map<string, Pairing>();
 
     constructor(private readonly store: RelayStore, private readonly options: RelayHubOptions) {}
 
     connect(socket: RelaySocket): RelayConnection {
         const challenge = this.options.crypto.getRandomBytes(CHALLENGE_BYTES);
-        const connection: HubConnection = { socket, isOpen: true, challenge, device: null, sentUpTo: null };
+        const connection: HubConnection = { socket, isOpen: true, challenge, device: null, sentUpTo: null, pairing: null };
         send(connection, { type: "challenge", challenge });
         let last = Promise.resolve();
         return {
@@ -75,7 +87,7 @@ export class RelayHub {
                 return current;
             },
             disconnect: () => this.forget(connection),
-            isSignedIn: () => connection.device !== null
+            isIdentified: () => connection.device !== null || connection.pairing !== null
         };
     }
 
@@ -84,6 +96,10 @@ export class RelayHub {
             const message = decodeMessage(data);
             if (isSignedIn(connection)) {
                 await this.handle(connection, message);
+            } else if (connection.pairing) {
+                this.forward(connection, message);
+            } else if (message.type === "join") {
+                this.join(connection, message);
             } else if (message.type === "signIn") {
                 await this.signIn(connection, message);
             } else {
@@ -105,6 +121,10 @@ export class RelayHub {
             this.read(connection, message.cursor);
         } else if (message.type === "devices") {
             await this.addEntries(message.entries, connection);
+        } else if (message.type === "invite") {
+            this.invite(connection, message.id);
+        } else if (message.type === "pairing" || message.type === "pairingEnded") {
+            this.forward(connection, message);
         } else {
             this.close(connection, `A device can't send a message of the type ${message.type}`);
         }
@@ -143,6 +163,63 @@ export class RelayHub {
             this.close(old, "The device has a new connection");
         }
         this.connections.set(deviceId, Object.assign(connection, { device: { id: deviceId, signingKey } }));
+    }
+
+    private invite(connection: HubConnection, id: Uint8Array) {
+        this.endPairing(connection);
+        connection.pairing = { id, inviter: connection, joiner: null };
+        this.invitations.set(toHex(id), connection.pairing);
+    }
+
+    private join(connection: HubConnection, { id, data }: Extract<Message, { type: "join" }>) {
+        const pairing = this.invitations.get(toHex(id));
+        if (!pairing) {
+            // Another device can have used it. The user must learn of this, and not only of a lost connection.
+            send(connection, { type: "pairingEnded", id });
+            this.close(connection, "The invitation isn't valid any more");
+            return;
+        }
+
+        this.invitations.delete(toHex(id));
+        pairing.joiner = connection;
+        connection.pairing = pairing;
+        send(pairing.inviter, { type: "pairing", id, data });
+    }
+
+    /** Passes a message to the other device of a pairing. One that arrives after its end has no effect. */
+    private forward(connection: HubConnection, message: Message) {
+        const { pairing } = connection;
+        if (message.type === "pairing") {
+            const receiver = pairing?.inviter === connection ? pairing.joiner : pairing?.inviter;
+            if (pairing && receiver && isSameBytes(pairing.id, message.id)) {
+                send(receiver, message);
+            }
+        } else if (message.type === "pairingEnded") {
+            if (pairing && isSameBytes(pairing.id, message.id)) {
+                this.endPairing(connection);
+            }
+        } else {
+            this.close(connection, `A device can't send a message of the type ${message.type} during a pairing`);
+        }
+    }
+
+    /** Ends the pairing of a connection, and tells the other device. */
+    private endPairing(connection: HubConnection) {
+        const { pairing } = connection;
+        if (!pairing) {
+            return;
+        }
+
+        const { id, inviter, joiner } = pairing;
+        this.invitations.delete(toHex(id));
+        inviter.pairing = null;
+        if (joiner) {
+            joiner.pairing = null;
+            send(joiner === connection ? inviter : joiner, { type: "pairingEnded", id });
+            if (joiner !== connection) {
+                this.close(joiner, "The pairing ended");
+            }
+        }
     }
 
     /** Adds entries to the list and sends the new ones to all devices, except the one that they come from. */
@@ -222,6 +299,7 @@ export class RelayHub {
 
     private forget(connection: HubConnection) {
         connection.isOpen = false;
+        this.endPairing(connection);
         if (isSignedIn(connection) && this.connections.get(connection.device.id) === connection) {
             this.connections.delete(connection.device.id);
         }

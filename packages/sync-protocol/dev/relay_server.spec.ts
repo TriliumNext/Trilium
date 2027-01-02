@@ -1,14 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 
-import { encodeMessage, type SyncClient, type SyncStatus } from "../src/index.js";
+import { encodeMessage, type InviterStatus, type SyncClient, type SyncStatus } from "../src/index.js";
 import { createDemoDevice } from "./demo_device.js";
-import { type DemoDocument, openDemoDocument } from "./demo_document.js";
+import { createDocument, joinDocument, type Membership } from "./demo_document.js";
 import { startRelayServer } from "./relay_server.js";
 
 /** Returns why the relay closes a connection that isn't from `SyncClient`. */
@@ -27,25 +22,43 @@ const SIGN_IN_TIMEOUT = 300;
 describe("the relay for development", () => {
     let server: Awaited<ReturnType<typeof startRelayServer>>;
     let clients: SyncClient[] = [];
-    let document: DemoDocument;
-    let path: string;
+    let first: Awaited<ReturnType<typeof start>> | null;
 
+    /** The first device creates the document, and lets the others join it. */
     async function createDevice(deviceId: string) {
+        if (!first) {
+            first = await start(await createDocument(server.port, deviceId));
+            return first;
+        }
+
+        const { invite, approve, inviterStatuses } = first;
+        const membership = await joinDocument(invite(), deviceId, deviceId, (status) => {
+            if (status.type === "code") {
+                void approve(status.code);
+            }
+        });
+        await vi.waitFor(() => expect(inviterStatuses.at(-1)).toEqual({ type: "paired", deviceId }));
+        return start(membership);
+    }
+
+    async function start(membership: Membership) {
         const statuses: SyncStatus[] = [];
+        const inviterStatuses: InviterStatus[] = [];
         const conflicts: string[] = [];
-        const device = await createDemoDevice({
-            port: server.port, deviceId, document, onStatus: (status) => statuses.push(status), onConflict: (text) => conflicts.push(text)
+        const device = await createDemoDevice(membership, {
+            onStatus: (status) => statuses.push(status),
+            onInviterStatus: (status) => inviterStatuses.push(status),
+            onConflict: (text) => conflicts.push(text)
         });
         device.client.start();
         clients.push(device.client);
         await vi.waitFor(() => expect(statuses.at(-1)).toEqual({ type: "upToDate" }));
-        return { ...device, conflicts, statuses };
+        return { ...device, conflicts, statuses, inviterStatuses };
     }
 
     beforeEach(async () => {
         server = await startRelayServer(0, SIGN_IN_TIMEOUT);
-        path = join(tmpdir(), `trilium-sync2-${randomUUID()}.json`);
-        document = await openDemoDocument(path);
+        first = null;
     });
 
     afterEach(async () => {
@@ -54,7 +67,6 @@ describe("the relay for development", () => {
         }
         clients = [];
         await server.stop();
-        rmSync(path);
     });
 
     it("synchronizes devices over real sockets", async () => {
@@ -98,6 +110,7 @@ describe("the relay for development", () => {
         await a.revoke("b");
         await vi.waitFor(() => expect(b.statuses.at(-1)).toMatchObject({ type: "revoked", revocation: { author: "a" } }));
         expect(a.getDevices()).toEqual([ "a" ]);
+        expect(() => b.invite()).toThrow("Only the first device");
         b.setTitle("Shopping");
         a.setTitle("Groceries");
         await vi.waitFor(() => expect(server.store.getLog().end).toBe(1));
@@ -121,8 +134,6 @@ describe("the relay for development", () => {
         }
         await createDevice("a");
         expect(await create(KEY)).toBe(403);
-        rmSync(path);
-        document = await openDemoDocument(path);
-        await expect(createDevice("b")).rejects.toThrow("already has another document");
+        await expect(createDocument(server.port, "b")).rejects.toThrow("already has another document");
     });
 });

@@ -45,6 +45,10 @@ A message is an array with the number of its type and an object by number:
 | 5 | `challenge` | Relay | 1 `challenge`, 32 bytes. The first message of each connection. |
 | 6 | `signIn` | Device | 1 `deviceId`, 2 `signature`, 3 `entries` with its own entry of the list of devices |
 | 7 | `devices` | Both | 1 `entries` of the list of devices that the other side can lack |
+| 8 | `invite` | Device | 1 `id` of an invitation, 32 bytes |
+| 9 | `join` | New device | 1 `id`, 2 `data` for the device that made the invitation. It takes the place of `signIn`. |
+| 10 | `pairing` | Both devices | 1 `id`, 2 `data`, which the relay forwards |
+| 11 | `pairingEnded` | All | 1 `id` of an invitation that is no longer valid |
 
 An answer is an array of the same form, with the number of its type and an object:
 
@@ -56,7 +60,7 @@ An answer is an array of the same form, with the number of its type and an objec
 
 An entry of the stream is `[seq, clientChangeId]` for a change of the device itself, and `[seq, [change]]` for a change of another one.
 
-The messages for pairing, several scopes, chunks and files don't exist yet.
+The messages for several scopes, chunks and files don't exist yet.
 
 ## Changes
 
@@ -117,6 +121,25 @@ The signed part has 0 `format`, which is 1, and 1 `record`. A new kind of record
 
 The `author` is the device on which the user did this, and the `time` is in milliseconds since 1970.
 
+## Pairing
+
+The steps are in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>, and the code is in `packages/sync-protocol/src/pairing.ts`.
+
+The QR code holds an object by number: 0 `format`, which is 1, 1 `relay`, 2 `secret` and 3 `inviterKey`. The ID of the invitation and the two keys of the channel are each an HMAC-SHA256 with the secret as the key and one of these texts: `trilium-sync2/invitation-id`, `trilium-sync2/pairing-to-inviter` and `trilium-sync2/pairing-to-joiner`.
+
+The `data` of `join` and `pairing` is a random nonce of 12 bytes, followed by one of these messages, encrypted with AES-256-GCM:
+
+| Number | Type | From | Fields |
+| --- | --- | --- | --- |
+| 1 | `request` | New device | 1 `request`, with 1 `deviceId`, 2 `signingKey`, 3 `encryptionKey`, 4 `name`, 5 `platform` |
+| 2 | `random` | Existing device | 1 `random`, 32 bytes, 2 `signature` |
+| 3 | `keys` | Existing device | 1 `ephemeralKey`, 2 `sealed`, 3 `signature` |
+| 4 | `done` | New device | None |
+
+What `sealed` encrypts with HPKE is an object with 1 `ownerKey`, 2 `nameKey`, 3 `scopeKeys`, 4 `log` and 5 `entry`. Each scope key has 1 `scope`, 2 `generation`, 3 `publicKey` and 4 `privateKey`.
+
+The signature of the random number and the confirmation code cover the same values, by position: `[inviterKey, deviceId, signingKey, encryptionKey, random]`. The code is the first six bytes of the HMAC as an integer, modulo 1,000,000, with zeros in front.
+
 ## Encryption
 
 The reasons are in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>, and the code is in `packages/sync-protocol/src/change_crypto.ts`. A test compares a change that is made from fixed keys with a known hash, so that the format can't change unnoticed.
@@ -128,6 +151,10 @@ Each use of a key or a hash has its own input, which names its purpose. Those in
 | Signature of a change | The text `trilium-sync2/change`, a byte 0, and the bytes of the signed part |
 | Signature of an entry of the list of devices | The text `trilium-sync2/device`, a byte 0, and the bytes of the signed part |
 | Signature of a challenge | The text `trilium-sync2/sign-in`, a byte 0, and `[deviceId, challenge]` |
+| Confirmation code (HMAC with the secret) | The text `trilium-sync2/pairing-code`, a byte 0, and the values above |
+| Signature of the random number | The text `trilium-sync2/pairing-random`, a byte 0, and the values above |
+| Signature of the keys of a pairing | The text `trilium-sync2/pairing-keys`, a byte 0, and `[id, ephemeralKey, sealed]` |
+| `info` of HPKE for the keys of a pairing | `["trilium-sync2/pairing-keys", id, deviceId]` |
 | Associated data of a segment | `["trilium-sync2/segment", registerKey, deviceId, clientChangeId]` |
 | `info` of HPKE for a change key | `["trilium-sync2/change-key", scope, generation, deviceId, clientChangeId]` |
 | Hash of a change key (SHA-256) | `["trilium-sync2/change-key", key]` |

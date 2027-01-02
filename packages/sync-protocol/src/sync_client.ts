@@ -1,6 +1,7 @@
 import { WireFormatError } from "./cbor.js";
 import type { Change } from "./change.js";
 import { type DeviceEntry, type DeviceList, type DeviceRevocation, getEntryId } from "./device_list.js";
+import type { Inviter } from "./inviter.js";
 import type { StreamPart } from "./relay.js";
 import type { IncomingChange, OutgoingChange, Replica } from "./replica.js";
 import { decodeChange, decodeMessage, encodeChange, encodeMessage, type Message } from "./wire_format.js";
@@ -64,6 +65,7 @@ export class SyncClient {
     private cancelReconnect: (() => void) | null = null;
     private isRunning = false;
     private attempts = 0;
+    private inviter: Inviter | null = null;
     /** The tasks run one after the other, as messages must be handled and sent in their order. */
     private queue: Promise<void> = Promise.resolve();
 
@@ -92,6 +94,20 @@ export class SyncClient {
                 await this.sendOutgoing(connection);
             });
         }
+    }
+
+    /** Lets another device join, in place of an earlier invitation. It needs a connection until it ends. */
+    invite(inviter: Inviter) {
+        const { connection } = this;
+        this.inviter?.cancel();
+        if (!connection?.isUpToDate) {
+            this.inviter = null;
+            inviter.disconnect();
+            return;
+        }
+
+        this.inviter = inviter;
+        inviter.start({ send: (message) => this.send(connection, message), sendEntries: () => this.sendEntries(connection) });
     }
 
     /** Resolves once everything that was received so far is handled. */
@@ -124,6 +140,7 @@ export class SyncClient {
         }
 
         this.connection = null;
+        this.endInvitation();
         // The random part keeps the devices from returning all at once after the relay was restarted.
         const delay = Math.min(LONGEST_DELAY, FIRST_DELAY * 2 ** this.attempts) * (0.5 + this.options.random() / 2);
         this.attempts++;
@@ -154,8 +171,14 @@ export class SyncClient {
         this.connection = null;
         this.cancelReconnect?.();
         this.cancelReconnect = null;
+        this.endInvitation();
         connection?.socket.close();
         this.options.onStatus(status);
+    }
+
+    private endInvitation() {
+        this.inviter?.disconnect();
+        this.inviter = null;
     }
 
     private async receive(connection: Connection, message: Message) {
@@ -167,6 +190,8 @@ export class SyncClient {
             await this.receiveStream(connection, message.part);
         } else if (message.type === "answer") {
             this.replica.receiveAnswer(message.clientChangeId, message.answer);
+        } else if (message.type === "pairing" || message.type === "pairingEnded") {
+            await this.inviter?.receive(message);
         } else {
             throw new WireFormatError(`A relay can't send a message of the type ${message.type}`);
         }

@@ -24,8 +24,8 @@ An ordinary change is accepted only when all its blobs are stored. The first upl
 ### Pairing
 
 1.  On a device of the document, the user chooses to add a device. The device creates a single-use invitation on the relay, which expires after a few minutes.
-2.  It shows a QR code with the URL of the relay, the document ID, the secret of the invitation and its own public signing key. For a device without a camera, it shows a short pairing code instead, which allows one attempt.
-3.  The new device creates its device keys, and registers the public ones on the relay with the invitation.
+2.  It shows a QR code with the address of the document on the relay, the secret of the invitation and its own public signing key. For a device without a camera, it shows a short pairing code instead, which allows one attempt.
+3.  The new device creates its device keys, and sends the public ones to the existing device over the relay.
 4.  The new device shows a confirmation code. The user types it on the existing device, together with the password. Somebody who only photographed the QR code can therefore not join.
 5.  The existing device adds the new device to the list of devices, in an entry signed with the owner key, and encrypts the keys of the document for it.
 
@@ -50,13 +50,12 @@ sequenceDiagram
     participant N as New device
     E->>R: Create an invitation
     E-->>N: QR code: relay, document, secret, signing key
-    N->>R: Register the public keys with the invitation
-    R->>E: Public keys of the new device
-    Note over E: Verifies them
+    N->>E: Public keys, encrypted with the secret (over the relay)
     E->>N: Random number, signed (over the relay)
     N-->>E: The user types the confirmation code and the password
-    E->>R: New device in the list, keys encrypted for it
-    R->>N: Encrypted keys
+    E->>R: New device in the list
+    E->>N: Keys, encrypted for the new device (over the relay)
+    N->>E: Done (over the relay)
     N->>R: Download the snapshot
     N->>R: Download the blobs for startup
     Note over N: Ready
