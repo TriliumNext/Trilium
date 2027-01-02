@@ -12,6 +12,8 @@ Right-click the checkbox and select the desired state. Alternatively, press <kbd
 
 Task states are fully preserved when converting between <a class="reference-link" href="../Text.md">Text</a> and <a class="reference-link" href="../Markdown.md">Markdown</a> notes, in both directions.
 
+When an item is marked as done, its text is struck through and dimmed. This also applies to continuation paragraphs that belong to the item, such as paragraphs added by removing the next item's list marker.
+
 ### Customizing the extended task states
 
 Task states are customizable: you can reorder them, create new ones with different colors and symbols, or delete the ones you don't need. See <a class="reference-link" href="../../Advanced%20Usage/Customizing%20to-do%20task%20states.md">Customizing to-do task states</a> for more details.

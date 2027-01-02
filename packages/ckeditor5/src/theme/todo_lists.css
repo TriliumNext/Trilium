@@ -47,7 +47,8 @@
     --todo-description-opacity: 0.6;
 }
 
-.ck-content ul.todo-list li .todo-list__label__description {
+.ck-content ul.todo-list li .todo-list__label__description,
+.ck-content ul.todo-list > li:has(> .todo-list__label input[type="checkbox"]:checked) > p {
     text-decoration: var(--todo-description-decoration);
     opacity: var(--todo-description-opacity);
     transition: opacity 200ms ease;
