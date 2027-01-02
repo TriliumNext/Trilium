@@ -128,6 +128,8 @@ The search will also highlight the words from the title or content that matched:
 *   With a solid underlined green for a direct match;
 *   With a dotted underline orange for a partial match (matched by the fuzzy search).
 
+Case and accents make no difference to what is highlighted, and neither do the vowel marks of Arabic and Hebrew: a search for `محمد` also highlights `مُحَمَّد`.
+
 In addition, the _Search preview_ view offers:
 
 *   The **total number of results** is always shown, so you can immediately tell how broad a query is.
