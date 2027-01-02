@@ -139,7 +139,9 @@
         "server-totp-token": "一次性密码或恢复码（可选）",
         "totp-required": "此服务器要求提供一次性密码或恢复码。",
         "wrong-totp": "一次性密码或恢复码不正确，请重试。",
-        "unlock-no-password": "此知识库没有密码，因此无法通过网络解锁设置。请重启 Trilium 以返回应用。"
+        "unlock-no-password": "此知识库没有密码，因此无法通过网络解锁设置。请重启 Trilium 以返回应用。",
+        "local-network-blocked": "Android 正在阻止 Trilium 连接本地网络中的设备。请在 Android 的 Trilium 设置中允许「附近的设备」权限，然后重试。",
+        "open-android-settings": "打开 Android 设置"
     },
     "login": {
         "heading": "登录 Trilium Notes",
