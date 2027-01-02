@@ -293,6 +293,17 @@ The note _Groceries_ has the relation `~template` to the note _List_.
 | Deletes the note _Table_ | Sets `~template` to _Table_ | Dependency conflict, as the relation reads the `existence` of its target | The relation stays on _List_, and the user is told. |
 | Sets `~template` to _Table_ | Deletes the note _Table_ | Dependency conflict | The desktop pushes the deletion again, and deletes the relation with it. Nobody is asked. |
 
+### Clones
+
+The note _Groceries_ is in _Home_ and in _Work_.
+
+| Phone, accepted first | Desktop, second | Conflict | Result |
+| --- | --- | --- | --- |
+| Removes it from _Home_ | Removes it from _Work_ | Dependency conflict, as each deletion reads the other branch | The note stays in _Work_, and the user of the desktop is told. |
+| Removes it from _Home_ | Removes it from _Home_ | Edit conflict, with the same value on both sides | Nothing is left to push. |
+| Removes it from _Home_ | Deletes _Work_, with everything in it | Dependency conflict | The desktop drops the whole deletion, as it would now delete _Groceries_ too. The user is told, and can delete it anyway. |
+| Removes it from _Home_ | Moves it from _Work_ to _Shop_ | Dependency conflict | The desktop pushes the move again, without asking. The note is only in _Shop_. |
+
 ### Attachments
 
 The note _Groceries_ has the attachment _receipt.png_.

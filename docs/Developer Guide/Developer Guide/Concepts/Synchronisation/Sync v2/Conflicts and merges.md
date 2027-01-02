@@ -160,6 +160,7 @@ One change writes a register that the other one reads. In practice, this registe
 | --- | --- | --- |
 | The deletion of a note | An edit of the note, a move of it, or something new in it, such as a child, an attribute or an attachment | The device asks the user whether to restore the note or discard the change. |
 | An edit of a note, a move of it, or something new in it | The deletion of the note | The edit wins. The device drops the deletion and tells the user, who can delete the note again. |
+| The deletion of a branch of a note | The deletion of another branch of it | If a third branch is left, the device pushes its deletion again, without asking. Otherwise, it drops the deletion and tells the user. See [Clones](#clones). |
 | A change that the user wouldn't miss, such as a new position | The deletion of the note | The device pushes the deletion again, without asking. |
 | The deletion of a note | A new relation to the note | The device drops the relation and tells the user. A link in the text stays, and is shown as broken. |
 | A new relation to a note | The deletion of the note | The device deletes the relation too, and pushes the deletion again, without asking. |
@@ -188,7 +189,7 @@ Deleting a note writes only `existence` registers: those of the note, its branch
 After such a rejection, the device applies the changes it missed, and looks at what changed after `seen` in the notes that it wanted to delete:
 
 *   **Nothing the user would miss**, such as a new position, or a note that was moved out of the deleted subtree. The device builds the deletion again from the current tree, and pushes it without asking.
-*   **An edit, a move of the deleted note itself, or a new note, attribute or attachment.** The device drops the whole deletion, which restores the notes on it, and tells the user what changed. _Delete anyway_ makes a new deletion, which has seen the edit.
+*   **An edit, a move of the deleted note itself, a new note, attribute or attachment, or a clone in the deleted subtree that has become the last one.** The device drops the whole deletion, which restores the notes on it, and tells the user what changed. _Delete anyway_ makes a new deletion, which has seen the edit.
 
 The edit wins because a deletion can be repeated with one click, and because a server or a script that deletes notes has nobody to ask.
 
@@ -234,6 +235,22 @@ Only two of these depend on the order: for two moves to different parents, the f
 
 If the second of two moves only created its new branch, the note would end up under both parents, although each user moved it to one place.
 
+### Clones
+
+Deleting one of several clones removes only its branch, and the note is deleted with its last one. Without a further rule, two devices that each delete a different clone would both be accepted, as they write different branches. The note would then have no parent, although neither user wanted to delete it.
+
+The deletion of a branch therefore reads the `existence` of another branch of the same note that stays. If _Groceries_ is in _Home_ and in _Work_:
+
+1.  The phone removes it from _Home_, and reads the branch in _Work_. The change is accepted.
+2.  The desktop removes it from _Work_, and reads the branch in _Home_. The relay rejects this, as the branch in _Home_ was deleted, and the one in _Work_ was read.
+3.  The desktop finds that its branch is now the last one. It keeps the note in _Work_, and tells the user that it was removed from _Home_ on another device. _Delete anyway_ deletes the note.
+
+*   **One branch is enough**, also with more than two clones. Whoever deletes the branch that was read must first have received the change that read it, and then reads another one.
+*   **Only a branch that counts as a clone is read.** A bookmark or a published note (`BBranch.isWeak`) doesn't keep a note, as today.
+*   **A move reads no other branch**, as the one that it creates keeps the note.
+*   **The deletion of a subtree** reads one branch for each note in it that has a clone elsewhere, and stays.
+*   **The other branch can be in a scope that the device doesn't hold.** See _Notes in several scopes_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+
 ### Cycles
 
 Moving a note under another and moving the other under the first write different registers, so the heads alone would accept both and create a cycle. A change that could close a cycle therefore also writes one register for the whole document, `tree`, so that these changes take turns. If two devices write it at the same time, the second has a tree conflict:
@@ -244,7 +261,7 @@ Moving a note under another and moving the other under the first write different
 | Restoring a deleted note or branch | Yes | The notes around it can have moved since the deletion. |
 | Creating a note | No | A new note has no children, so nothing below it can lead back to its parent. |
 | Changing a position under the same parent | No | The parent stays the same. |
-| Deleting a note or a branch | No | It only removes links. |
+| Deleting a note or a branch | No, unless it takes a note out of a scope | It only removes links. For the exception, see _Notes in several scopes_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>. |
 
 A change that creates a whole subtree, such as an import, doesn't write `tree` either, unless it also places a note that already exists.
 

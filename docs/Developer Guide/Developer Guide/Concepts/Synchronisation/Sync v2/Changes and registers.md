@@ -126,6 +126,7 @@ A change reads the `existence` of everything that must not be deleted for the ch
 | An attribute, an attachment or a revision | The note it belongs to |
 | A new relation, or a new target of a relation | The target note as well, if the device holds it |
 | A branch: a new note, a clone, a move or a new position | The note and its parent. For a move, the new parent. |
+| The deletion of a branch of a note that stays | Another branch of the note, which keeps it. See _Clones_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. |
 
 A change that puts a note between its siblings also reads the `position` of the sibling before and the one after. See _Positions_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 
