@@ -103,7 +103,7 @@ The old order is therefore restored, no matter which device connects first. Any 
 
 The relay also lost what happened to devices and keys after the backup:
 
-*   **A device that was paired after the backup** is unknown to the relay. Its entry in the list of devices is signed by the device that added it, so it can present the entry itself, and the relay accepts it.
+*   **A device that was paired after the backup** is unknown to the relay. Its entry in the list of devices is signed with the owner key, so it can present the entry itself, and the relay accepts it. If the owner key was replaced after the backup, the device also presents the entries that lead to the new one.
 *   **A device that was revoked after the backup** can connect again, until a device that knows of the revocation brings it back. This is why the list of devices comes first. The user who restores a relay is asked to check the list.
 *   **A newer generation of a scope key** is known to the devices that received it. They encrypt it again for each remaining device. A device never encrypts a change with an older generation than the newest one it knows, even if the relay names an older one.
 
@@ -163,7 +163,7 @@ If a data directory was copied and both copies are in use, the first one to conn
 
 ### Getting a new ID
 
-1.  The device creates a new device ID and new device keys, and signs the new entry in the list of devices with its old key. A device that was revoked can't do this, as the relay refuses it.
+1.  The device creates a new device ID and new device keys, and signs the new entry in the list of devices with its old key, without the password of the user. A device that was revoked can't do this, as the relay refuses it.
 2.  The entry names the old device. The list shows the two together, as the old one can be a copy that is still in use. If it isn't, it becomes stale after 90 days, or the user removes it.
 3.  The device continues from the cursor in the backup. As it has a new ID, the stream now holds its own earlier changes in full. If the relay has already collected markers after this cursor, the device starts from a snapshot, as a stale device does.
 4.  If the stream names a change that is still in the outbox of the backup, by the old device ID and the `clientChangeId`, this change had been accepted. The device removes it from the outbox.
@@ -196,7 +196,7 @@ It is an ordinary edit, made by one device that is up to date:
 *   **The relay doesn't go back.** The other devices receive these changes like any others, and no log is replaced.
 *   **Edits made at the same time aren't lost.** A device that was offline finds a conflict when it returns, as with any other edit.
 *   **It can be undone**, by returning to the backup of step 1.
-*   **Devices, keys and the password stay as they are.** Otherwise, a revoked device or a deleted ETAPI token would work again. The registers of erased notifications stay too, so that old ones aren't shown again, and so do the records of notification channels, so that a disabled channel isn't enabled again. Forwarding isn't paused, as the server keeps its table of deliveries.
+*   **Devices, keys and the password stay as they are**, the owner key included. Otherwise, a revoked device or a deleted ETAPI token would work again. The registers of erased notifications stay too, so that old ones aren't shown again, and so do the records of notification channels, so that a disabled channel isn't enabled again. Forwarding isn't paused, as the server keeps its table of deliveries.
 *   **Registers that need a newer version of Trilium stay as they are**, and the user is told how many.
 *   **It covers only what the device can read and write**, so a device with some of the scopes returns only these to the backup.
 

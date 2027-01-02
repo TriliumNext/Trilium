@@ -9,6 +9,8 @@ In Sync v2, devices encrypt every change and blob before it leaves them, and ide
 | Scope key | Scope | With each revocation | Encrypts the change keys of the scope |
 | Change key | Note or branch that a change writes | Never, as each change has new ones | Encrypts the values of the change |
 | Chunk key | Chunk | Never | Encrypts one chunk of a blob |
+| Owner key | Document | With each new password | A signing pair (Ed25519) that approves changes to the list of devices and new scope keys. Its private half is stored only encrypted. |
+| Recovery key | Document | When the user replaces it | Opens the owner key without the password, and receives every scope key. It isn't stored on any device. |
 | Device keys | Device | Never | A signing pair (Ed25519) for changes and the challenge of the relay, and an encryption pair (X25519) to receive keys |
 
 There is no key for the whole document that opens everything. A key either names things or encrypts them, never both:
@@ -106,14 +108,57 @@ Chunks that start at boundaries chosen by the content would also be found again 
 
 The chunks of a protected blob are never used again, as its ciphertext differs at each save.
 
+## The owner key
+
+A device that is stolen while it is unlocked holds all the keys that it needs to synchronize. If these were enough to revoke other devices, the thief could lock the owner out. Three actions therefore need the **owner key**, a signing key that no device can use by itself:
+
+*   Adding a device to the list of devices, or revoking one.
+*   Creating a new generation of a scope key. The signature covers the devices that receive it, so a thief can't leave out those of the owner.
+*   Replacing the owner key or the recovery key.
+
+The relay and every device verify the signature with the public half, and ignore an entry without it. A device doesn't need the owner key to revoke itself.
+
+### Opening it
+
+The list of devices holds the private half twice: once encrypted with a key derived from the password, and once for the recovery key. Each device has a copy of both. To approve an action, the user types the password on any device. The device opens the owner key, signs, and forgets it at once.
+
+*   **Nobody has to check the password.** With a wrong one, the owner key doesn't open. A blind relay never sees the password, only the signature.
+*   **It is the password of Trilium**, which also opens protected notes. Synchronization needs one, so a user without a password sets it before the first device is paired.
+*   **It isn't the key of protected notes.** That key stays in memory during a protected session, in which the device can be stolen. `resetPassword()` also removes it without asking for the old password.
+*   **Guessing is slow, but not limited.** A thief has the encrypted copy, and can try passwords without the relay. The derivation therefore uses its own salt, and stronger parameters than the `N: 16384` of protected notes, as it runs rarely. They are stored next to the copy, so they can be raised later. A weak password still gives little protection, and Trilium says so when it is set.
+
+### Changing the password
+
+Changing the password creates a new owner key, signed by the old one, in the same change as the options of the password. Otherwise, somebody who knows the old password and has an old copy could still use the key. The public half of the recovery key is enough to encrypt the new owner key for it, so the user doesn't have to enter it.
+
+Resetting a forgotten password asks for the recovery key. Without it, the new password opens new protected notes, but not the owner key.
+
+### The recovery key
+
+Trilium creates a recovery key with the document, and offers to save it as words or as a QR code. The user can skip this after a warning, and create another one later with the password. It opens the owner key if the password is forgotten, and the document if [every device is lost](#lost-keys).
+
+### If both are lost
+
+The notes are still on the devices, so the user creates a new document from one of them, and pairs the others with it. This also works for devices that a thief has revoked, and leaves the thief behind. See _A relay without a backup_ in <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+
+### What it doesn't prevent
+
+Until it is revoked, a stolen device can read, edit, delete and erase what it can write, like any other. Only a backup helps against this.
+
+### In trusted mode
+
+The server holds the owner key, and signs for a user who confirms the action in its web interface with the password, and with the second factor if there is one. Here, the server limits the guesses, and also supports users who sign in without a password. A paired device can ask for an action, but not approve it. The server also signs the new scope keys that are needed when a grant is revoked, after it has checked the rights of the user.
+
+With several users, a user can add and revoke only their own devices, and an admin those of everybody. The keys of private subtrees are the exception: the server doesn't have them, so a device of the owner creates their new generation, and the server approves it.
+
 ## Pairing a device
 
 The new device needs the keys of the document, and the other devices need its public keys. Both pass through the relay, which must not be able to read the first or replace the second.
 
-1.  An existing device creates a random secret for the invitation, and registers only a hash of it on the relay.
+1.  The user types the password on an existing device, which opens the [owner key](#the-owner-key). The device creates a random secret for the invitation, and registers only a hash of it on the relay.
 2.  It shows a QR code with the URL of the relay, the ID of the document, the secret and its own public signing key.
 3.  The new device creates its key pairs, and sends the public keys to the relay, together with their HMAC with the secret. The relay can't replace them, as it doesn't know the secret.
-4.  The existing device verifies the HMAC. It adds the public keys to the list of devices, in a change that it signs, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash and its state hash, signed, so that the relay can't give the new device an old snapshot.
+4.  The existing device verifies the HMAC. It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash and its state hash, signed, so that the relay can't give the new device an old snapshot.
 5.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
 
 As an alternative to the QR code, a short code typed on the new device agrees on the secret over the relay with PAKE.
@@ -122,7 +167,11 @@ The QR code holds no key of the document. A photo of it is useless once the invi
 
 ### The list of devices
 
-The relay stores the list to check signatures, but the devices don't take it from the relay. Each entry is signed by the device that added it, back to the first device of the document. Otherwise, the relay could add a device of its own, and the next new scope key would be encrypted for it.
+The relay stores the list to check signatures, but the devices don't take it from the relay. Each entry is signed with the owner key, and names the device that added it. Otherwise, the relay could add a device of its own, and the next new scope key would be encrypted for it. An entry with a new owner key is signed by the previous one, back to the first entry of the document.
+
+A device that was restored from a backup or copied is the one exception: it signs its new entry with its old device key, without the password. Such an entry gives no rights that the old one didn't have. When the user revokes one of the two, Trilium shows the other one, and asks whether to revoke it too, as a thief could have made the copy. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
+
+Trilium notifies the user on all devices when a device was added or revoked, or when the owner key or the recovery key was replaced. The notification names the device on which this was done.
 
 ## Signing in to the relay
 
@@ -130,9 +179,9 @@ The relay sends a challenge, and the device signs it with its key. The relay kno
 
 ## Revoking a device
 
-1.  An existing device removes the revoked device from the relay, which then refuses its connections. It also writes this to the list of devices.
+1.  The user chooses the device on any other one, and types the password. This opens the [owner key](#the-owner-key), which signs the revocation in the list of devices. The relay then refuses the connections of the revoked device.
 2.  It creates a new **generation** of the key of each scope that the revoked device held.
-3.  It encrypts each new key for the encryption key of every remaining device, and signs the result.
+3.  It encrypts each new key for the encryption key of every remaining device and for the recovery key, and signs the result with the owner key.
 4.  It also encrypts the previous key of the scope with the new one. A device that has the newest key can therefore open all older ones, and a new device needs only the newest.
 5.  From then on, the relay accepts only changes whose keys are encrypted with the new generation.
 
@@ -152,6 +201,8 @@ A new generation names the one that it replaces and the last entry of the list o
 
 It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name key, which opens nothing. See [The name key](#the-name-key).
 
+When it connects, the relay answers with the signed revocation. Trilium then shows when and on which device it was revoked, and that its notes are still there. Before it signs, the revoking device also shows which devices the revoked one has added, so that the user can revoke them too.
+
 If the relay is restored from a backup made before the revocation, the device can connect again until another device brings the revocation back. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 
 ## Crypto in core
@@ -160,7 +211,13 @@ Encryption goes through `getCrypto()`, so that core stays free of Node built-ins
 
 ## Lost keys
 
-If every device of a document is lost, its data is lost with them, unless a recovery key was exported. A recovery key can be an encryption pair in the list of devices that belongs to no device, so that it receives every new generation too. In trusted mode, an admin can hold such a key for the members, which is explicit trust.
+If every device of a document is lost, its data can be restored from a blind relay only with the recovery key. It is a random value from which two pairs are derived: one to receive the owner key and every scope key, and one to sign in to the relay. The list of devices holds their public halves, in an entry that belongs to no device.
+
+1.  The user enters the recovery key on a new device, together with the URL of the relay and the ID of the document, which are saved with it.
+2.  The device signs in, opens the owner key and the scope keys, and adds itself to the list of devices.
+3.  The user sets a new password, and revokes the lost devices.
+
+In trusted mode, the server holds the data, and an admin can help a member who lost their devices or their password.
 
 ## What the relay still sees
 

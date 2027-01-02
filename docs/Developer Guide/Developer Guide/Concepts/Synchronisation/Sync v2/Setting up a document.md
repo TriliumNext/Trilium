@@ -10,8 +10,8 @@ Only somebody allowed to create documents can create one on a relay, or anybody 
 
 The first device then:
 
-1.  Creates a random document ID, its own device keys, the name key of the document, and the scope key of the scope `root`. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
-2.  Registers the document and its public keys on the relay, as the first entry of the list of devices.
+1.  Creates a random document ID, its own device keys, the name key of the document, the owner key, the recovery key, and the scope key of the scope `root`. It asks for a password if none is set, and offers to save the recovery key. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+2.  Registers the document and its public keys on the relay, as the first entry of the list of devices, signed with the owner key.
 3.  Uploads the current state as the start of the log: the latest value of each register, encrypted as described in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. For a new, empty document, this is the hidden subtree and the synced options. It is uploaded as files, as described under _Large changes_ in <a class="reference-link" href="Transport.md">Transport</a>.
 4.  Uploads the blobs in the background.
 
@@ -23,10 +23,10 @@ An ordinary change is accepted only when all its blobs are stored. The first upl
 
 ### Pairing
 
-1.  On a device of the document, the user chooses to add a device. It creates a single-use invitation on the relay, which expires after a few minutes.
+1.  On a device of the document, the user chooses to add a device, and types the password. The device creates a single-use invitation on the relay, which expires after a few minutes.
 2.  It shows a QR code with the URL of the relay, the document ID, the secret of the invitation and its own public signing key. On a device without a camera, a short code agrees on the same secret over the relay with PAKE.
 3.  The new device creates its device keys, and registers the public ones on the relay with the invitation.
-4.  The existing device verifies them, adds the new device to the list of devices, which is a change that it signs, and encrypts the keys of the document for it.
+4.  The existing device verifies them, adds the new device to the list of devices, in an entry signed with the owner key, and encrypts the keys of the document for it.
 
 The keys never pass through the relay in plain text, and aren't in the QR code either. The steps are explained in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 
@@ -151,13 +151,13 @@ A document that is created again on a new relay uses the same comparison. Its de
 
 ## Trusted servers
 
-On a server in trusted mode, the server holds the keys of the document as a replica, except those of private subtrees. A desktop or mobile app pairs with it through a QR code or a short code shown in the web interface, as with any other device. With several users, each member pairs their own devices, and receives only what they can see. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
+On a server in trusted mode, the server holds the keys of the document as a replica, except those of private subtrees. A desktop or mobile app pairs with it through a QR code or a short code shown in the web interface, as with any other device. The login to the server takes the place of the owner key. See _In trusted mode_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. With several users, each member pairs their own devices, and receives only what they can see. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
 
 ## What replaces the setup of v1
 
 | v1 | Sync v2 |
 | --- | --- |
-| Setup from a server or a desktop, with a password | Pairing with a QR code or a short code |
+| Setup from a server or a desktop, with a password | Pairing with a QR code or a short code. The password is typed on a device that is already paired. |
 | `documentSecret`, copied from the sync server | Keys for each device, and the keys of the document encrypted for it |
 | Seeding the sync server (`sendSeedToSyncServer()`) | Creating the document on the relay |
 | Initial sync of every entity change | Snapshot in parts, then the live changes |

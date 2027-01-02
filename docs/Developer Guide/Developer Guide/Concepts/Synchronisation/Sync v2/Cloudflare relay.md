@@ -28,6 +28,7 @@ flowchart LR
 | `scope_log` | `scopeId`, `seq`, `logHash`, kept until all active devices have passed it |
 | `entity_scopes` | `entityHandle`, `scopeId` |
 | `scope_keys` | `scopeId`, `generation`, `deviceId`, `encryptedKey`, and the previous generation encrypted with this one |
+| `owner_keys` | `publicKey`, `passwordCopy` and `recoveryCopy` (the private half, encrypted twice), `recoveryKeys` (the public halves), `signature` (by the previous owner key). The last one is the current key. |
 | `devices` | `deviceId`, `signingKey`, `encryptionKey`, `revoked`, `lastSeen` (for the lease of 90 days), `connection` and `connectionSecret` (the number and the random value of the last connection), `confirmed`, `counter` (of its last accepted change), `copiedFrom` (the device that it was restored or copied from) |
 | `erased` | `entityHandle`, `seq`, the markers of erased entities until they are collected |
 | `state` | `horizon`, the highest sequence number whose markers were collected |

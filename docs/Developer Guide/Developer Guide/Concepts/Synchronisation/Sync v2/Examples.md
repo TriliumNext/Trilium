@@ -110,11 +110,12 @@ The signature is valid, as the desktop really made this change. However, its cou
 
 Alice loses her tablet, and revokes it from the phone while the desktop is offline with a change in its outbox.
 
-1.  The phone creates the second generation of the scope key of `root`, encrypted for the phone and for the desktop, and the first generation encrypted with the second.
-2.  The desktop connects, finds the new key on the relay, and opens it with its encryption key.
-3.  It encrypts the change key of its waiting change with the second generation, signs the change and pushes it. The register key `a41f…` and the base 118 are still valid, as the name key didn't change.
+1.  Alice types her password on the phone, which opens the owner key and signs the revocation.
+2.  The phone creates the second generation of the scope key of `root`, encrypted for the phone, for the desktop and for the recovery key, and the first generation encrypted with the second. The owner key signs this too.
+3.  The desktop connects, finds the new key on the relay, and opens it with its encryption key.
+4.  It encrypts the change key of its waiting change with the second generation, signs the change and pushes it. The register key `a41f…` and the base 118 are still valid, as the name key didn't change.
 
-The tablet can't connect any more. If it got the new change in another way, it couldn't open it.
+The tablet can't connect any more. If it got the new change in another way, it couldn't open it. Whoever found it can't revoke the phone or the desktop either, without Alice's password.
 
 ## A conflict on the title that merges
 
@@ -335,7 +336,7 @@ Only synchronized options are shown. An option of the device, such as the theme,
 | Adds Romanian to the content languages | Adds Italian | Edit conflict on `value` of `languages`, a list | The lists are merged, with both languages. |
 | Changes the password | Changes the password to another one | Edit conflict on four options | The password of the phone stays. The desktop drops its whole change, and tells the user that the password set on the other device is the valid one. |
 
-A new password writes two salts, a hash and the encrypted data key, in one transaction. They are one change, so they can't mix: a hash of one password with the salt of the other would lock the user out.
+A new password writes two salts, a hash and the encrypted data key, in one transaction. They are one change, so they can't mix: a hash of one password with the salt of the other would lock the user out. The new owner key is in the same change, so the password that stays also opens the owner key that stays.
 
 ### ETAPI tokens
 

@@ -105,7 +105,7 @@ The system scope can't simply become the common one. The newest key of a scope o
 
 ### When a user leaves
 
-Removing a user revokes all of their devices, and each scope that these devices held gets a new key, the common one included. An admin who becomes a member keeps their devices, but the admin scope and every other scope that they lose get a new key.
+Only an admin can remove a user, after they confirm it with their login. See _In trusted mode_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. This revokes all devices of the user, and each scope that these devices held gets a new key, the common one included. An admin who becomes a member keeps their devices, but the admin scope and every other scope that they lose get a new key.
 
 ## Why multiple users don't move to encryption from end to end
 

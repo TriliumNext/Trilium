@@ -75,7 +75,7 @@ To share a scope with another person, a device encrypts two keys for each of the
 *   **The scope key**, which opens the changes and blobs of this scope, and of no other.
 *   **The name key** of the document, which opens nothing, but gives registers the same names for everybody.
 
-To end the sharing, the scope gets a new generation of its key, as for a revoked device. The other scopes aren't affected.
+Adding their devices, and ending the sharing, needs the password, as for any other device. To end it, the scope gets a new generation of its key, as for a revoked device. The other scopes aren't affected.
 
 The right to write is a permission for each scope, which the relay can enforce without reading anything, as it knows the scopes of each entity. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
 

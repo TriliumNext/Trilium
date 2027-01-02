@@ -17,7 +17,7 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 ## Encryption
 
 *   **WebCrypto support** for Ed25519 and X25519 in the WebViews of Android and iOS, and which library covers a gap without weighing on the standalone bundle.
-*   **Recovery.** Whether a recovery key is offered when a document is created, and where it is kept.
+*   **The cost of opening the owner key.** Which function and parameters derive a key from the password, so that guessing is slow, but a phone and the standalone version still have enough memory for it.
 *   **The number of scopes with many grants.** Each note with a grant is the root of a scope, and the change keys of a note are encrypted for every scope that holds it. How many grants inside each other a server can handle needs a measurement.
 *   **Shared scopes in the other person's Trilium.** Whether a received scope is a document of its own, or appears inside theirs, and which built-in notes and options it uses.
 
