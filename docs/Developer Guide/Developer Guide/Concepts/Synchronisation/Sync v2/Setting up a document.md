@@ -23,10 +23,11 @@ An ordinary change is accepted only when all its blobs are stored. The first upl
 
 ### Pairing
 
-1.  On a device of the document, the user chooses to add a device, and types the password. The device creates a single-use invitation on the relay, which expires after a few minutes.
-2.  It shows a QR code with the URL of the relay, the document ID, the secret of the invitation and its own public signing key. On a device without a camera, a short code agrees on the same secret over the relay with PAKE.
+1.  On a device of the document, the user chooses to add a device. The device creates a single-use invitation on the relay, which expires after a few minutes.
+2.  It shows a QR code with the URL of the relay, the document ID, the secret of the invitation and its own public signing key. For a device without a camera, it shows a short pairing code instead, which allows one attempt.
 3.  The new device creates its device keys, and registers the public ones on the relay with the invitation.
-4.  The existing device verifies them, adds the new device to the list of devices, in an entry signed with the owner key, and encrypts the keys of the document for it.
+4.  The new device shows a confirmation code. The user types it on the existing device, together with the password. Somebody who only photographed the QR code can therefore not join.
+5.  The existing device adds the new device to the list of devices, in an entry signed with the owner key, and encrypts the keys of the document for it.
 
 The keys never pass through the relay in plain text, and aren't in the QR code either. The steps are explained in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 
@@ -52,6 +53,8 @@ sequenceDiagram
     N->>R: Register the public keys with the invitation
     R->>E: Public keys of the new device
     Note over E: Verifies them
+    E->>N: Random number, signed (over the relay)
+    N-->>E: The user types the confirmation code and the password
     E->>R: New device in the list, keys encrypted for it
     R->>N: Encrypted keys
     N->>R: Download the snapshot
@@ -151,13 +154,13 @@ A document that is created again on a new relay uses the same comparison. Its de
 
 ## Trusted servers
 
-On a server in trusted mode, the server holds the keys of the document as a replica, except those of private subtrees. A desktop or mobile app pairs with it through a QR code or a short code shown in the web interface, as with any other device. The login to the server takes the place of the owner key. See _In trusted mode_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. With several users, each member pairs their own devices, and receives only what they can see. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
+On a server in trusted mode, the server holds the keys of the document as a replica, except those of private subtrees. A desktop or mobile app pairs with it through a QR code or a pairing code shown in the web interface, as with any other device, and the user types the confirmation code there. The login to the server takes the place of the owner key. See _In trusted mode_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. With several users, each member pairs their own devices, and receives only what they can see. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
 
 ## What replaces the setup of v1
 
 | v1 | Sync v2 |
 | --- | --- |
-| Setup from a server or a desktop, with a password | Pairing with a QR code or a short code. The password is typed on a device that is already paired. |
+| Setup from a server or a desktop, with a password | Pairing with a QR code or a pairing code. The confirmation code and the password are typed on a device that is already paired. |
 | `documentSecret`, copied from the sync server | Keys for each device, and the keys of the document encrypted for it |
 | Seeding the sync server (`sendSeedToSyncServer()`) | Creating the document on the relay |
 | Initial sync of every entity change | Snapshot in parts, then the live changes |

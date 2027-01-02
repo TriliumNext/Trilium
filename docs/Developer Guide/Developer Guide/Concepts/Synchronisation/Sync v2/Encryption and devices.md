@@ -155,15 +155,32 @@ With several users, a user can add and revoke only their own devices, and an adm
 
 The new device needs the keys of the document, and the other devices need its public keys. Both pass through the relay, which must not be able to read the first or replace the second.
 
-1.  The user types the password on an existing device, which opens the [owner key](#the-owner-key). The device creates a random secret for the invitation, and registers only a hash of it on the relay.
+1.  The existing device creates a random secret for an invitation, and registers only a hash of it on the relay. An invitation expires after a few minutes, and only one device can use it.
 2.  It shows a QR code with the URL of the relay, the ID of the document, the secret and its own public signing key.
 3.  The new device creates its key pairs, and sends the public keys to the relay, together with their HMAC with the secret. The relay can't replace them, as it doesn't know the secret.
-4.  The existing device verifies the HMAC. It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash and its state hash, signed, so that the relay can't give the new device an old snapshot.
-5.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
+4.  The existing device verifies the HMAC, and only then sends a random number, signed with its key.
+5.  The new device shows a **confirmation code** of six digits, computed from the secret, the public keys of both devices and the random number.
+6.  The existing device shows the name and the platform of the device that wants to join. The user types the confirmation code and the password there. If the code matches the keys that it received, the password opens the [owner key](#the-owner-key).
+7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash and its state hash, signed, so that the relay can't give the new device an old snapshot.
+8.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
 
-As an alternative to the QR code, a short code typed on the new device agrees on the secret over the relay with PAKE.
+The existing device must stay open until the pairing ends. If the confirmation code is wrong, or the user cancels, the invitation ends and nothing was added.
 
-The QR code holds no key of the document. A photo of it is useless once the invitation was used or has expired. The existing device must stay open until the pairing ends.
+### The confirmation code
+
+The HMAC only proves that the new device knows the secret. Somebody who photographs the QR code knows it too, and can register their own keys before the device of the user does. The confirmation code shows which device was registered:
+
+*   **The device of the user then has no code to show.** The invitation is already used, and it says so. The user cancels the pairing on the existing device, and starts again.
+*   **The user types the code, and doesn't only confirm it.** A question such as _Add this device?_ is easily answered with yes, as the user is adding a device at that moment. The name doesn't help either, as the other device chooses it.
+*   **The random number comes after the keys.** A relay that works together with the photographer could otherwise try keys until their code is the same as that of the user's device. In this way, it has one chance in a million.
+
+### Pairing without a camera
+
+Instead of the QR code, the existing device can show a short **pairing code**, which the user types on the new device together with the address of the relay. The first digits name the invitation. From the other six, the two devices agree on the secret over the relay with PAKE, and the existing device then sends the ID of the document and its public signing key, authenticated with the secret. The pairing continues with step 3, with a confirmation code as above.
+
+With PAKE, nobody can find the code by trying all of them on recorded messages. Each guess needs an answer from the existing device, so this device limits them: **it answers one attempt for each invitation**. After a wrong code, the invitation ends, and the user starts again with a new one. The relay ends the invitation too, but the limit can't depend on it, as it could try codes itself.
+
+A guess is therefore right once in a million, and even then, the device still needs the confirmation code. Somebody who finds an open invitation can use up its attempt, but this only ends the invitation.
 
 ### The list of devices
 
