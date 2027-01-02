@@ -8,10 +8,20 @@ A scope is a subtree with its own key. A device holds the scopes it subscribes t
 
 ## Scopes
 
-*   A scope has a root note, and contains everything below it. A note with several parents can be in several scopes.
+*   A scope has a root note, and contains everything below it, apart from [bookmarks and published notes](#bookmarks-and-published-notes). A note with several parents can be in several scopes.
 *   Every change lists its scopes, and carries its change keys encrypted for each of them. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   A system scope, to which every device of the owner subscribes, holds the hidden subtree, the synced options and the ETAPI tokens. It has a key of its own, and is never shared with other people, as it contains secrets such as the keys of AI providers.
 *   A document with one scope is the common case, and the format is the same. This scope, `root`, then also holds what belongs to the system scope. The system scope is split from it before the first other scope is created.
+
+### Bookmarks and published notes
+
+Publishing a note clones it below `_share`, and a bookmark clones it below `_lbBookmarks`. Both are in the hidden subtree. If these clones counted, every published or bookmarked note would be in the system scope, with everything below it, and reach each partial device of the owner.
+
+A branch below one of these two notes therefore doesn't extend a scope. These are the branches for which `BBranch.isWeak` is true, which already don't count as clones when a note is deleted.
+
+*   **The note stays in the scopes of its other parents.** Publishing or bookmarking it changes no scope, and encrypts no key again.
+*   **The branch itself is in the system scope**, as it belongs to the list of bookmarks or published notes. A device that doesn't hold the note receives only the IDs, the position and the prefix of the branch, and doesn't show it. If the device subscribes to a scope of the note later, the bookmark appears. Other people don't receive the branch.
+*   **A note without any other parent**, such as one created directly below `_share`, is in the system scope, with the notes below it. Otherwise, it would be in no scope, and reach no device.
 
 ## Membership on the relay
 
@@ -54,7 +64,7 @@ A scope therefore carries read-only context: the path of notes above its root, w
 
 Becca already creates "skeleton" notes when a branch arrives before its note (see `sync_skeleton_notes.spec.ts`), but only until the note arrives. On a partial replica, they stay.
 
-*   **The consistency checks are the danger.** If they "fix" a missing parent by moving a note to the root, the fix synchronizes to every device, and moves the note there for everybody. They must know the scopes, and never repair an entity that is only outside them.
+*   **The consistency checks are the danger.** If they "fix" a missing parent by moving a note to the root, the fix synchronizes to every device, and moves the note there for everybody. They must know the scopes, and never repair an entity that is only outside them. In the same way, they must not delete the branch of a bookmark whose note the device doesn't hold.
 *   Search, note paths and code that expects `root` need the same care.
 
 ## Moves between scopes
