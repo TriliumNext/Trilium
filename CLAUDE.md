@@ -71,6 +71,7 @@ packages/
   trilium-core/         # entities, services, SQL, sync, most API routes — shared by server, desktop, standalone
   commons/              # types + utilities shared with the client
   trilium-e2e/          # shared Playwright tests
+  sync-protocol/        # Sync v2 protocol, Apache-2.0, no imports from Trilium (in development, unused)
   ckeditor5/, codemirror/, highlightjs/, share-theme/, pdfjs-viewer/, turndown-plugin-gfm/
 ```
 

@@ -13,19 +13,19 @@ The first device then:
 1.  Creates a random document ID, its own device keys, the name key of the document, the owner key, the recovery key, and the scope key of the scope `root`. It asks for a password if none is set, and offers to save the recovery key. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 2.  Registers the document and its public keys on the relay, as the first entry of the list of devices, signed with the owner key.
 3.  Uploads the current state as the start of the log: the latest value of each register, encrypted as described in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. For a new, empty document, this is the hidden subtree and the synced options. It is uploaded as files, as described under _Large changes_ in <a class="reference-link" href="Transport.md">Transport</a>.
-4.  Uploads the blobs in the background.
+4.  Uploads the larger blobs in the background. The small ones are already in the values, see _Small blobs_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
 ### Blobs of the first upload
 
-An ordinary change is accepted only when all its blobs are stored. The first upload is an exception: it is accepted before its blobs, which the relay marks as pending for the first device. Otherwise, a document with gigabytes of attachments couldn't be used on another device until the upload finished. A device that asks for a pending blob waits for it, or gets it later, like the deferred blobs of v1.
+An ordinary change is accepted only when all chunks that it names are stored. The first upload is an exception: it is accepted before its blobs, which the relay marks as pending for the first device. Otherwise, a document with gigabytes of attachments couldn't be used on another device until the upload finished. A device that asks for a pending blob waits for it, or gets it later, like the deferred blobs of v1.
 
 ## Adding a device
 
 ### Pairing
 
 1.  On a device of the document, the user chooses to add a device. The device creates a single-use invitation on the relay, which expires after a few minutes.
-2.  It shows a QR code with the URL of the relay, the document ID, the secret of the invitation and its own public signing key. For a device without a camera, it shows a short pairing code instead, which allows one attempt.
-3.  The new device creates its device keys, and registers the public ones on the relay with the invitation.
+2.  It shows a QR code with the address of the document on the relay, the secret of the invitation and its own public signing key. For a device without a camera, it shows a short pairing code instead, which allows one attempt.
+3.  The new device creates its device keys, and sends the public ones to the existing device over the relay.
 4.  The new device shows a confirmation code. The user types it on the existing device, together with the password. Somebody who only photographed the QR code can therefore not join.
 5.  The existing device adds the new device to the list of devices, in an entry signed with the owner key, and encrypts the keys of the document for it.
 
@@ -35,11 +35,11 @@ The keys never pass through the relay in plain text, and aren't in the QR code e
 
 The new device must be empty: merging two documents that were created separately isn't possible, as in v1. The only exception is a device that holds an older state of the same document. See [Converting a v1 document](#converting-a-v1-document).
 
-1.  It downloads the compacted state of its scopes as a snapshot over HTTP, from R2 on the Cloudflare relay. A snapshot is split into parts listed by a manifest, so that an interrupted download continues where it stopped.
+1.  It downloads a snapshot of each of its scopes over HTTP, which another device made. A snapshot is split into blocks, so that an interrupted download continues where it stopped. Without a snapshot, the device reads the stream from its start. See _A new device_ in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 2.  It decrypts and writes the snapshot into its database, and sets its cursor to the sequence number of the snapshot. The head of each register is the sequence number of its own last write, which the snapshot holds next to the value. A snapshot at 342 can hold a title last written at 118, and the relay accepts an edit of that title only with 118 as its base.
-3.  It downloads the blobs that are needed at startup, such as those of the hidden subtree and the launchers. The database is then ready, and the interface opens.
+3.  It downloads the larger blobs that are needed at startup, such as a long script or theme. The snapshot already holds all small blobs, which includes most notes. The database is then ready, and the interface opens.
 4.  It connects over the WebSocket from its cursor, and receives the changes made since the snapshot.
-5.  It downloads the other blobs in the background, or when a note is opened, according to what the device keeps offline.
+5.  It downloads the other large blobs in the background, or when a note is opened, according to what the device keeps offline.
 
 A download that stops, because the app was closed or the connection lost, continues at the next start. The database counts as ready only after step 3, which replaces `setDbAsInitialized()` and the long initial sync of v1.
 
@@ -50,13 +50,12 @@ sequenceDiagram
     participant N as New device
     E->>R: Create an invitation
     E-->>N: QR code: relay, document, secret, signing key
-    N->>R: Register the public keys with the invitation
-    R->>E: Public keys of the new device
-    Note over E: Verifies them
+    N->>E: Public keys, encrypted with the secret (over the relay)
     E->>N: Random number, signed (over the relay)
     N-->>E: The user types the confirmation code and the password
-    E->>R: New device in the list, keys encrypted for it
-    R->>N: Encrypted keys
+    E->>R: New device in the list
+    E->>N: Keys, encrypted for the new device (over the relay)
+    N->>E: Done (over the relay)
     N->>R: Download the snapshot
     N->>R: Download the blobs for startup
     Note over N: Ready

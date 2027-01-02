@@ -22,7 +22,7 @@ Steps 1 and 3 already encrypt and verify signatures, so the support of AES-GCM, 
 
 ### 1\. The protocol library
 
-A new package, such as `packages/sync-protocol`: the format of changes, register keys, encryption, the rules for accepting and rejecting, and the compaction of one document. Plain TypeScript with interfaces for storage and for crypto, without any link to Trilium, under Apache-2.0. The crypto interface is asynchronous, and the library never calls it inside a transaction of the storage. See _Crypto in core_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. See [Licensing](#licensing) below.
+A new package, such as `packages/sync-protocol`: the format of changes, register keys, encryption, the rules for accepting and rejecting, and the compaction of one document. Plain TypeScript with interfaces for storage and for crypto, without any link to Trilium, under Apache-2.0. The interface for encryption and signatures is asynchronous, and the library never calls it inside a transaction of the storage. Hashes, from which register keys are made, have a synchronous interface of their own. See _Crypto in core_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. See [Licensing](#licensing) below.
 
 ### 2\. The simulation
 

@@ -5,7 +5,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 
 | Entity | Registers |
 | --- | --- |
-| Note | `title`, `type` and `mime` together, `content` (the blob and its chunks on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `owner` (only with several users, see <a class="reference-link" href="Multiple%20users.md">Multiple users</a>), `dates`, `existence` |
+| Note | `title`, `type` and `mime` together, `content` (a small blob itself, or the chunks of a larger one on the relay), `extractedText`, `protection`, `scopes` (the scopes that hold the note), `owner` (only with several users, see <a class="reference-link" href="Multiple%20users.md">Multiple users</a>), `dates`, `existence` |
 | Branch | `position`, `prefix`, `existence`. The note and the parent identify the branch, so they never change. |
 | Attribute (label or relation) | `value`, `position`, `existence`. The type, the name and whether it is inheritable never change: a new one of these is a deletion and a creation. |
 | Attachment | `title`, `role` and `mime` together, `content`, `extractedText`, `protection`, `position`, `scheduledErasure` (when it was found to be unused), `dates`, `existence`. The owner, a note or a revision, never changes. |
@@ -16,7 +16,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 | Record of a notification channel | `content` |
 | Device | For each scope, the notes whose reminders wait for its changes. See _Reminders while changes wait_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. |
 
-A blob has no registers, as it never changes. It belongs to the `content` registers that name it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+A blob has no registers, as it never changes. It belongs to the `content` registers that hold or name it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 
 The list of recent notes isn't synchronized, as today.
 
@@ -109,13 +109,20 @@ The text extracted from a file, by OCR or from a document, is the `extractedText
 
 ## Register keys
 
-The key of a register is a name, not a key that encrypts something, and never changes. It has three parts, each an HMAC with the name key. For the value of the label `xyz789` of the note `abc123`:
+The key of a register is a name, not a key that encrypts something, and never changes. It has three parts, each an HMAC with SHA-256 and the name key, cut to the size in the table. For the value of the label `xyz789` of the note `abc123`:
 
 | Part | Made from | Size |
 | --- | --- | --- |
 | The **home**: the note that the entity belongs to | `HMAC(nameKey, "note:abc123")` | 16 bytes |
 | The entity | `HMAC(nameKey, "note:abc123/attribute:xyz789")` | 16 bytes |
 | The field | `HMAC(nameKey, "note:abc123/attribute:xyz789/value")` | 8 bytes |
+
+The names are written in one form only, as another form would give another key:
+
+*   **A note that is its own home** is named once: `note:abc123`, not `note:abc123/note:abc123`. A built-in note has `_hidden` as its home, such as `note:_hidden/note:_lbBookmarks`.
+*   **In an ID, `%` is written as `%25`, and `/` as `%2F`.** Two names could otherwise be the same text, as a script or an old database can have any ID.
+*   **The `tree` register belongs to the document**, not to a note. Its name is `document/tree`, and its home and its entity are both `document`.
+*   **The key is written in lowercase hexadecimal**, with 80 characters.
 
 The first two parts together are the **handle** of the entity. For a note that is its own home, both are the same. The relay can compare the parts, but can't tell which entity or field they name. As the field is made from the whole name, it also can't tell that two registers of different notes are both titles.
 
@@ -156,11 +163,12 @@ A change is a group of register writes that must succeed or fail together. Creat
     base: { registerKey → seq, or clientChangeId of an own change, it is based on },
     seen: seq,
     writes: [ registerKey, … ],
+    segmentHashes: { registerKey → hash of its segment },
     erases: [ entityHandle, … ], only for an erasure,
     scopes: [ scopeId, … ],
     changeKeyHashes: [ the hash of each change key, … ],
-    changeKeys: [ { scopeId → { generation, change key encrypted for the scope } }, … ],
-    addedKeys: [ { deviceId, clientChangeId, index, scopeId → { generation, key } }, … ], only for a scope change,
+    changeKeys: [ { scopeId → { generation, ephemeralKey, change key encrypted for the scope } }, … ],
+    addedKeys: [ { deviceId, clientChangeId, index, scopeId → { generation, ephemeralKey, key } }, … ], only for a scope change,
     segments: [ { registerKey, changeKey: index in changeKeys, chunks: [ chunkId, … ], nonce, ciphertext }, … ],
     checks: { scopeId → { log, state }, the hashes of the device at seen },
     recovers: { registerKey → { log, seq } }, only for writes that a restored relay lost,
@@ -169,10 +177,12 @@ A change is a group of register writes that must succeed or fail together. Creat
 }
 ```
 
+This is what a change means, not how it is sent. See <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
 *   `counter` grows with each change that the device sends. It stops the relay from sending an old change again as a new one. See _Checking each change_ in <a class="reference-link" href="Checks.md">Checks</a>.
 *   `log` is the ID of the log in which the numbers of `base` and `seen` were given. The relay refuses a change that names another log than its current one. The device then connects again, adapts the change, and sends it again. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below. If the device itself wrote the register in a change that isn't accepted yet, the entry names that change instead. See [Changes that wait in the outbox](#changes-that-wait-in-the-outbox) below.
-*   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
+*   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It is lower if a waiting change hid something from the user, as described in _A deletion of an edited note_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 *   `segments` holds one encrypted value for each write. Inside the encryption, next to the value, are the name of the register, such as `note:abc123/title` or `note:abc123/attribute:xyz789/value`, the time of the write, and `minReaderVersion`, the oldest version of Trilium that can read the value. A value that only a data migration wrote also holds `migratedFrom`, the position of the last edit before it. Any device can read these fields, even if it can't read the value. The device needs the name, as it can't get it back from the register key. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>. `changeKeys` holds the keys that open them: one for each note and each branch that the change writes, encrypted for each scope that holds it. The device finds these scopes in the `scopes` register of the home. `changeKeyHashes` holds a hash of each, in the same order. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   `addedKeys` holds the change keys of earlier changes, encrypted for the new scope of the notes that this change moves. It names each change by its author and its `clientChangeId`, and the key by its index. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   `erases` names entities that are erased. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
@@ -180,7 +190,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `recovers` names the position that a write had before the relay was restored from a backup, so that several devices can bring back the same write. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `dataVersion` is the number of the last data migration that the device had run when it made the change. A change that waits in the outbox during an update keeps its number. A device with a newer one migrates the values that it receives. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>.
 *   `checks` lets the other devices compare the log and the data of this device with their own. See <a class="reference-link" href="Checks.md">Checks</a>.
-*   `signature` is made with the key of the device over the metadata, without `changeKeys` and `addedKeys`, and the hash of each segment with its `chunks`, so the relay and the other devices know who made the change.
+*   `signature` is made with the key of the device over the metadata, without `changeKeys` and `addedKeys`, and the hash of each segment with its `chunks` (`segmentHashes`), so the relay and the other devices know who made the change.
 
 A register write always holds the whole new value, never a difference. The latest write of a register is therefore its current value, which makes <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a> possible without reading the content.
 

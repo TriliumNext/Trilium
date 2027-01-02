@@ -5,6 +5,8 @@ In Sync v2, devices with different versions of Trilium synchronize the same docu
 
 A blind relay can't read the values of a change, so it never refuses a change because of its format. A trusted relay refuses a change only for the rules of the server, never for an unknown field.
 
+The one exception is a change whose signed part has a newer format, which an older version would misunderstand. Neither the relay nor an older device can handle it, and both must be updated first. See _New versions_ in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
 ## Replicas keep what they can't apply
 
 A value that the device doesn't know isn't dropped. The device keeps it, and applies it after an update. In v1, a skipped change causes a permanent mismatch.

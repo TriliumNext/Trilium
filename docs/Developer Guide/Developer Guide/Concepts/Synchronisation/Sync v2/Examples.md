@@ -30,6 +30,8 @@ A few seconds after the last local change, the desktop prepares the push:
 3.  The change key is encrypted with the public half of the scope key of `root`, which is in its first generation.
 4.  The device key of `D` signs the metadata and the hash of the segment.
 
+The push is shown as JSON here. It is sent as CBOR, in less than 700 bytes. See <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
 ```json
 {
     "type": "push",
@@ -42,7 +44,7 @@ A few seconds after the last local change, the desktop prepares the push:
     "writes": [ "a41f…" ],
     "scopes": [ "root" ],
     "changeKeyHashes": [ "91be…" ],
-    "changeKeys": [ { "root": { "generation": 1, "key": "…" } } ],
+    "changeKeys": [ { "root": { "generation": 1, "ephemeralKey": "…", "key": "…" } } ],
     "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
     "checks": { "root": { "log": "5c1e…", "state": "d07a…" } },
     "dataVersion": 251,
@@ -160,7 +162,7 @@ Both edits replace the same word, so they overlap. The desktop:
 
 ## A conflict in the content of a code note
 
-A script note has this content, as the blob `B1`, at 500:
+A long script note has these lines in its content, the blob `B1`, at 500:
 
 ```javascript
 const total = items.length;

@@ -1,0 +1,22 @@
+{
+  "name": "@triliumnext/sync-protocol",
+  "description": "The protocol of Sync v2: the format of changes, their encryption, and the rules by which a relay accepts them.",
+  "license": "Apache-2.0",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest",
+    "dev:relay": "tsx dev/relay.ts",
+    "dev:device": "tsx dev/device.ts",
+    "dev:benchmark": "tsx dev/benchmark.ts"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "ws": "8.23.4"
+  }
+}

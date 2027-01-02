@@ -327,8 +327,32 @@ jobs:
           disable_search: true
           fail_ci_if_error: false
 
+      - name: Run the sync-protocol tests
+        id: test-sync-protocol
+        run: pnpm run --filter=sync-protocol test --coverage
+
+      - name: Upload sync-protocol coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: ${{ !cancelled() && steps.test-sync-protocol.outcome == 'success' }}
+        with:
+          files: packages/sync-protocol/test-output/vitest/coverage/lcov.info
+          flags: sync-protocol
+          disable_search: true
+          fail_ci_if_error: false
+
+      - name: Upload sync-protocol test results to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: ${{ !cancelled() && steps.test-sync-protocol.outcome != 'skipped' }}
+        with:
+          report_type: test_results
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: packages/sync-protocol/test-output/vitest/junit.xml
+          flags: sync-protocol
+          disable_search: true
+          fail_ci_if_error: false
+
       - name: Run the rest of the tests
-        run: pnpm run --filter=\!client --filter=\!standalone --filter=\!server --filter=\!desktop --filter=\!commons --filter=\!web-clipper --filter=\!ckeditor5 --filter=\!codemirror --filter=\!highlightjs --filter=\!pdfjs-viewer --filter=\!share-theme test
+        run: pnpm run --filter=\!client --filter=\!standalone --filter=\!server --filter=\!desktop --filter=\!commons --filter=\!web-clipper --filter=\!ckeditor5 --filter=\!codemirror --filter=\!highlightjs --filter=\!pdfjs-viewer --filter=\!share-theme --filter=\!sync-protocol test
 
   # The two suites below are split out of test_dev so they run concurrently with
   # it (and each other) rather than queueing behind the client/package suites.

@@ -41,7 +41,15 @@ Moving a note to another scope therefore encrypts small keys again, not the cont
 
 One key for the whole change would be simpler, but a change can write notes of different scopes. Somebody who holds one of the scopes could then open the values of the others, and only the relay, which doesn't send them, would prevent it.
 
-The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. It covers a hash of each change key instead. Anybody can encrypt something with the public half of a scope key, also the relay, but a key that was replaced doesn't match the hash. The hash also prevents a writer from giving two scopes different keys that open the same segment to different values. The associated data of an encrypted change key holds the scope, the generation, the `deviceId` and the `clientChangeId`.
+The signature of the change doesn't cover the encrypted change keys, as a later move adds one for the new scope. It covers a hash of each change key instead. Anybody can encrypt something with the public half of a scope key, also the relay, but a key that was replaced doesn't match the hash. The hash also prevents a writer from giving two scopes different keys that open the same segment to different values.
+
+#### How a change key is encrypted
+
+HPKE is used in its base mode, with X25519, HKDF-SHA256 and AES-256-GCM:
+
+*   **One exchange for each scope of a change.** The writer creates one temporary key pair for it, and encrypts all change keys for this scope with the result. The index of a change key in the change is its sequence number in HPKE, so a relay can't swap two of them.
+*   **The `info` of HPKE** holds the scope, the generation, the `deviceId` and the `clientChangeId`. An encrypted key that is copied to another change or scope doesn't open.
+*   **Each encrypted key holds the temporary public key**, although the keys for the same scope repeat it. A later move adds keys from another exchange, and each key can then be stored and sent by itself.
 
 #### Why the scope key is a pair
 
@@ -55,25 +63,32 @@ A note can be in the scopes _A_ and _B_, and a device that holds only _A_ can ed
 
 ### Segments
 
-Each write of a change is a segment of its own, encrypted with the change key and a random nonce, with AES-GCM or XChaCha20-Poly1305.
+Each write of a change is a segment of its own, encrypted with the change key and a random nonce of 12 bytes, with AES-256-GCM. There is no choice of algorithms, as WebCrypto has AES-GCM on every target, and each further one would have to be supported forever. A short random nonce is safe here, because a change key encrypts only the values of one note in one change.
 
 *   **The associated data** of a segment holds its register key, the `deviceId` and the `clientChangeId`. A relay that copies a segment to another register, such as a title to another note, makes its decryption fail.
 *   **The name of the register is encrypted with the value.** The device computes the register key from it and compares the two, so the two can't differ.
-*   **Values are padded** to a few fixed sizes before encryption, so that the size of a segment doesn't reveal the length of a title.
+*   **Values are compressed** if that makes them smaller with their padding. See [Compression](#compression).
+*   **Values are padded** with zeros before encryption, so that the size of a segment doesn't reveal the length of a title. The sizes are the powers of two from 128 bytes to 4 KB, and above that those of [blobs](#padding). The size includes the name of the register and the other fields next to the value.
 *   **The nonce is random**, so the same title written twice gives different ciphertext, and the relay can't tell that two notes have the same title.
 *   **The signature** covers the metadata of the change and the hash of each segment, so a segment that compaction dropped doesn't stop the rest from being verified.
+
+### One purpose for each result
+
+The signing key of a device signs changes, and also the challenge of the relay. Without a difference between the two, a relay could send the metadata of a change as a challenge, and would get a valid signature for it. Each signature, `info`, associated data and hash of a change key therefore starts with a text that names its purpose, such as `trilium-sync2/change`. The exact texts are in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
 
 ### Protected notes
 
 The title and the content of a protected note are encrypted with the key of protected notes, as today, and that ciphertext is the value of the segment. A protected title is therefore encrypted twice.
 
-The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the chunk key before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
+The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the chunk key before the upload, or with the value of `content` if it is small. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
 
 ### Blobs
 
-The relay stores a blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is the associated data, so a relay that returns another chunk makes the decryption fail.
+A blob that takes up to 4 KB when it is compressed is part of the value of its `content` register, and is compressed, padded and encrypted with it like a title. See _Small blobs_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
-The value of a `content` register tells a device which chunks to download, and how to open them:
+The relay stores a larger blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is part of the associated data, so a relay that returns another chunk makes the decryption fail. The nonce is made from the chunk key and the bytes to encrypt, with an HMAC, and is stored in front of the chunk. A device checks the hash of the chunk before it encrypts it, also when it repeats an upload.
+
+For such a blob, the value of `content` tells a device which chunks to download, and how to open them:
 
 ```
 {
@@ -83,11 +98,13 @@ The value of a `content` register tells a device which chunks to download, and h
 }
 ```
 
-This value is encrypted in its segment, like a title. Outside the encryption, the segment only lists the IDs of its chunks, so that the relay knows which chunks are still needed.
+This value is encrypted in its segment, like a title. Outside the encryption, the segment only lists the IDs of its chunks, so that the relay knows which chunks are still needed. A device that opens the value compares the two, as the relay would otherwise delete a chunk that is still needed.
+
+The `hash` is the SHA-256 of the chunk with its padding, before its compression and its encryption.
 
 *   **Nothing about a blob depends on a scope.** Who can open the `content` register can open the chunk. If a note moves to another scope, or a scope gets a new generation of its key, neither the chunks nor their IDs change.
 *   **The relay can't recognize a known file by its ID**, as the ID isn't made from the content. The local blob ID, which is a hash of the content, never leaves the encryption.
-*   **The same content is uploaded once.** A device keeps the value of each blob it knows. If a revision or a copy of a note has the same blob, its `content` names the same chunks. The relay then sees that the two share a chunk.
+*   **A large content is uploaded once.** A device keeps the value of each blob it knows. If a revision or a copy of a note has the same blob, its `content` names the same chunks. The relay then sees that the two share a chunk.
 *   **Two devices can upload the same content at the same time.** It is then stored twice, which wastes some space but is otherwise harmless. Two values with the same `blobId` count as equal, whatever chunks they name.
 
 An ID made from the content with a key, such as an HMAC, would also avoid the second copy. However, a key for the whole document lets a person who holds one scope test the others for a known file. A key for each scope gives a blob one ID in each scope, and a change couldn't sign them, as a later move adds one.
@@ -98,17 +115,32 @@ Encryption doesn't hide the size of a blob. An exact size is enough to recognize
 
 | Size of the blob | Padded to | Extra space |
 | --- | --- | --- |
-| Up to 4 KB | 4 KB | Up to 4 KB |
+| Inside the value of `content` | Padded with the value: up to 4 KB, to a power of two from 128 bytes | Up to the size of the value |
 | From 4 KB to 64 KB | The next multiple of a step that grows with the size, such as 512 bytes for 10 KB | At most 6.3% |
 | From 64 KB | The same, such as 64 KB for 3 MB, up to a step of 4 MB | At most 3.2% |
 
-A PDF of 3,481,223 bytes, for example, is stored with 3,538,944 bytes, like every other blob in the same range of 64 KB.
+For a compressed blob, this is the size after the compression.
+
+A JPEG image of 3,481,223 bytes, for example, is stored with 3,538,944 bytes, like every other blob in the same range of 64 KB.
 
 The steps are those of Padmé, a padding scheme that Etebase also uses. For a blob of `L` bytes, with `E = floor(log2(L))` and `S = floor(log2(E)) + 1`, the step is `2^(E - S)` bytes. Sync v2 limits it to 4 MB, so that padding never adds more than one chunk.
 
 *   **The whole blob is padded, not each chunk.** Otherwise, a small last chunk would reveal the size of a large file almost exactly.
 *   **Padding is part of the format from the start.** If it came later, the blobs that are already stored would have to be uploaded again.
+*   **The size of a short note is hidden less.** The relay sees to which power of two its value was padded. Padding all small blobs to 4 KB would hide this too, but would make them several times larger for every device.
 *   **It doesn't hide everything.** Few very large files have a similar size, and several files uploaded together can still form a pattern.
+
+#### Compression
+
+Encrypted bytes can't be compressed, neither by the relay nor by HTTP, so the device does it before the encryption, with DEFLATE. In a real database, this makes the encrypted data about 13% smaller. Most of the space is taken by images, PDFs and other files that are already compressed, while small notes take about half.
+
+*   **A value is compressed as a whole**, and not only the blob in it. A protected or binary blob, which is in hexadecimal, therefore takes little more than its own size.
+*   **A chunk is compressed only if it gets at least 10% smaller.** The device tries the first 64 KB before the rest, as most large files gain nothing.
+*   **The chunks of a blob of more than 4 MB aren't compressed.** Each would have a size of its own, and together they form a pattern by which the relay could recognize a known file.
+*   **Two devices can compress the same bytes in another way**, for example the desktop app with zlib and a browser with a JavaScript library. Nothing in the value of `content` depends on the result, so any device that holds the blob can upload a missing chunk again. The same key then encrypts other bytes, which would reveal both with the same nonce. This is why the nonce depends on the bytes.
+*   **Each value and each blob is compressed by itself.** If two were compressed together, the size would show what they have in common, and somebody who can write one of them could guess the other.
+*   **The size shows how well a text compresses**, and no longer how long it is. The padding hides most of this, as it does for the length.
+*   **A reader limits the result to 4 MB**, so a small change can't fill the memory of the other devices.
 
 #### Large blobs
 
@@ -165,24 +197,36 @@ With several users, a user can add and revoke only their own devices, and an adm
 
 The new device needs the keys of the document, and the other devices need its public keys. Both pass through the relay, which must not be able to read the first or replace the second.
 
-1.  The existing device creates a random secret for an invitation, and registers only a hash of it on the relay. An invitation expires after a few minutes, and only one device can use it.
-2.  It shows a QR code with the URL of the relay, the ID of the document, the secret and its own public signing key.
-3.  The new device creates its key pairs, and sends the public keys to the relay, together with their HMAC with the secret. The relay can't replace them, as it doesn't know the secret.
-4.  The existing device verifies the HMAC, and only then sends a random number, signed with its key.
+1.  The existing device creates a random secret for an invitation, and registers only an ID on the relay, which is derived from the secret. An invitation expires after five minutes, and only one device can use it.
+2.  It shows a QR code with the address of the document on the relay, the secret and its own public signing key.
+3.  The new device creates its key pairs and a random device ID. It connects to the relay, names the invitation, and sends its public keys, its ID, its name and its platform to the existing device.
+4.  The existing device refuses an ID that is already in the list. It then sends a random number, signed with its key together with the ID and the public keys that it received. The new device verifies that they are its own.
 5.  The new device shows a **confirmation code** of six digits, computed from the secret, the public keys of both devices and the random number.
 6.  The existing device shows the name and the platform of the device that wants to join. The user types the confirmation code and the password there. If the code matches the keys that it received, the password opens the [owner key](#the-owner-key).
-7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key and the keys of the scopes for the new device. It also sends its log hash, its state hash and the last counter of each device, signed, so that the relay can't give the new device an old snapshot, or send it an old change as a new one. See <a class="reference-link" href="Checks.md">Checks</a>.
-8.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code.
+7.  It adds the public keys to the list of devices, in an entry signed with the owner key, and encrypts the name key, the keys of the scopes and the public half of the owner key for the new device. It also sends its log hash, its state hash and the last counter of each device, signed, so that the relay can't give the new device an old snapshot, or send it an old change as a new one. See <a class="reference-link" href="Checks.md">Checks</a>.
+8.  The new device opens the keys, and verifies that they are signed by the device that showed the QR code, and that its entry holds its own keys. It stores them, and tells the existing device that it is done.
 
-The existing device must stay open until the pairing ends. If the confirmation code is wrong, or the user cancels, the invitation ends and nothing was added.
+The existing device must stay open and connected until the pairing ends. If the confirmation code is wrong, or the user cancels, the invitation ends and nothing was added.
+
+If the connection is lost between the last two steps, the new device is in the list, but might not have its keys. The existing device tells the user, who can revoke it and start again.
+
+### What the relay does
+
+The relay connects the two devices, and forwards their messages without reading them:
+
+*   **All messages are encrypted** with two keys derived from the secret, one for each direction. The relay can't read or replace them, so it also doesn't learn the name of the device. AES-GCM authenticates them, so no separate HMAC is needed.
+*   **The secret isn't enough to read the keys of the document.** Somebody who photographed the QR code knows it too. These keys are therefore encrypted once more, for the key that the user confirmed with the code.
+*   **An invitation belongs to the connection of the device that made it**, and ends with it. The relay keeps it only in memory and needs no timer, as the existing device ends it after five minutes.
+*   **The new device can do nothing else on this connection.** It signs in over a new one, and brings its entry with it.
 
 ### The confirmation code
 
-The HMAC only proves that the new device knows the secret. Somebody who photographs the QR code knows it too, and can register their own keys before the device of the user does. The confirmation code shows which device was registered:
+The encryption with the secret only proves that the new device knows it. Somebody who photographs the QR code knows it too, and can register their own keys before the device of the user does. The confirmation code shows which device was registered:
 
 *   **The device of the user then has no code to show.** The invitation is already used, and it says so. The user cancels the pairing on the existing device, and starts again.
 *   **The user types the code, and doesn't only confirm it.** A question such as _Add this device?_ is easily answered with yes, as the user is adding a device at that moment. The name doesn't help either, as the other device chooses it.
-*   **The random number comes after the keys.** A relay that works together with the photographer could otherwise try keys until their code is the same as that of the user's device. In this way, it has one chance in a million.
+*   **The random number comes after the keys.** A relay that works together with the photographer could otherwise try keys until their code is the same as that of the user's device. In this way, it has one chance in a million. For the same reason, the existing device answers only one request for each invitation.
+*   **The signed number names the keys.** If a relay and a photographer replaced the keys on the way, the new device notices before it shows a code.
 
 ### Pairing without a camera
 
@@ -196,6 +240,15 @@ A guess is therefore right once in a million, and even then, the device still ne
 
 The relay stores the list to check signatures, but the devices don't take it from the relay. Each entry is signed with the owner key, and names the device that added it. Otherwise, the relay could add a device of its own, and the next new scope key would be encrypted for it. An entry with a new owner key is signed by the previous one, back to the first entry of the document.
 
+The entries are a set without an order. An entry either adds a device with its two public keys, or revokes one:
+
+*   **Two copies can always be merged.** Each side keeps every valid entry that it receives. A relay that was restored from a backup gets the entries that it lost from the next device that connects, without the password of the user.
+*   **A revocation is final**, whatever arrives first. A device that returns gets a new ID.
+*   **The keys of a device never change.** An entry that gives a known ID other keys is refused.
+*   **The entry of a revoked device stays**, as the devices need its key to verify its earlier changes.
+
+A list with an order, in which each entry names the previous one, would show that an entry is missing. But after a restore, the relay and the devices could have continued it differently, and only the user could decide with the password which entries count.
+
 A device that was restored from a backup or copied is the one exception: it signs its new entry with its old device key, without the password. Such an entry gives no rights that the old one didn't have. When the user revokes one of the two, Trilium shows the other one, and asks whether to revoke it too, as a thief could have made the copy. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 
 Trilium notifies the user on all devices when a device was added or revoked, or when the owner key or the recovery key was replaced. The notification names the device on which this was done.
@@ -203,6 +256,18 @@ Trilium notifies the user on all devices when a device was added or revoked, or 
 ## Signing in to the relay
 
 The relay sends a challenge, and the device signs it with its key. The relay knows which scopes each device can read and write.
+
+1.  The relay sends 32 random bytes as its first message, different ones for each connection.
+2.  The device signs them together with its ID, and sends the signature with its own entry of the list of devices. A relay that doesn't know the entry yet, because it was restored or the device is new, verifies and adds it.
+3.  The relay verifies the signature with the key in the entry. If the device isn't in the list or the signature is wrong, it closes the connection, with the same answer for both.
+4.  It sends the list of devices, before any change, as the device needs the keys in it to verify the changes of the others. The device sends back the entries that the relay lacks.
+
+The device doesn't wait for an answer: it asks for the stream right after its signature, so signing in costs one round trip.
+
+*   **A name alone has no effect.** The relay closes an older connection of the same device only after the signature was verified. Otherwise, anybody who knows the ID of a device could keep it offline.
+*   **Nothing else is accepted before the signature.** The host closes a connection that doesn't sign in within some seconds.
+*   **The relay doesn't sign in to the device.** TLS protects the address. A false relay could withhold changes, but it can't read, forge or move them, like [any relay in bad faith](#a-relay-in-bad-faith).
+*   **A false relay can pass the challenge of the real one on** to a device that connects to it, and use the answer. It then receives the encrypted changes, but can't push any, as it can't sign them. The signature doesn't name the address of the relay to prevent this, as a server behind a reverse proxy often doesn't know its own.
 
 ## Revoking a device
 
@@ -228,7 +293,7 @@ A new generation names the one that it replaces and the last entry of the list o
 
 It keeps what it has already downloaded. This is true of any device that was offline, in either mode. It also keeps the name key, which opens nothing. See [The name key](#the-name-key).
 
-When it connects, the relay answers with the signed revocation. Trilium then shows when and on which device it was revoked, and that its notes are still there. Before it signs, the revoking device also shows which devices the revoked one has added, so that the user can revoke them too.
+When it connects, the relay answers with the signed revocation, and with no other new entry. The device verifies the signature, so a relay can't only claim that it was revoked, and then doesn't connect again. If it is connected at the moment of the revocation, it gets the same message, and the relay closes the connection. Trilium then shows when and on which device it was revoked, and that its notes are still there. Before it signs, the revoking device also shows which devices the revoked one has added, so that the user can revoke them too.
 
 If the relay is restored from a backup made before the revocation, the device can connect again until another device brings the revocation back. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 
@@ -344,6 +409,6 @@ It can still:
 *   Show different histories to different devices.
 *   Claim that it was restored from a backup, to drop recent changes. The devices bring them back, and tell the user each time.
 
-Devices detect different histories, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. An incomplete snapshot is found in the same way, by the state hash. See <a class="reference-link" href="Checks.md">Checks</a>.
+Devices detect different histories, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. A snapshot is signed by the device that made it, so the relay can withhold it, but can't alter it. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 A relay that keeps two devices apart completely, so that none of them ever receives a change of the other, can't be detected by this. To the user, it looks like a device that no longer synchronizes.

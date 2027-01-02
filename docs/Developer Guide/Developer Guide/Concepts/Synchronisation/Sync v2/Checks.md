@@ -70,7 +70,8 @@ In these cases, the relay can send an old creation again that the device can't r
 ### What this doesn't check
 
 *   **A deletion of a note that another device edited.** The relay rejects it because of the last read, which the devices don't keep. A relay in bad faith could accept it. The note can still be restored from _Recent changes_.
-*   **Values from a snapshot, or from a note that moves into a scope.** They are old changes by nature. The state hash covers them, as soon as a change from another device arrives.
+*   **Values from a snapshot.** They come without the signatures of their authors, so the device trusts the one that made the snapshot. See [A device that starts from a snapshot](#a-device-that-starts-from-a-snapshot).
+*   **Values from a note that moves into a scope.** They are old changes by nature. The state hash covers them, as soon as a change from another device arrives.
 *   **A value that is withheld.** The relay can claim that compaction dropped it. If no later write brought a value when the device has reached the end of the stream, the device reports it.
 
 ## The log hash
@@ -95,16 +96,31 @@ The relay computes the chains too, to give new devices their first value.
 The state hash of a scope is the sum, modulo 2^256, of one number for each of its registers that holds a value:
 
 ```
-hash( registerKey, seq of the last write, hash of the encrypted segment )
+HMAC( key, [ registerKey, seq, deviceId and clientChangeId of the last write, value ] )
 ```
+
+The key is made from the name key, so all devices have it, and the relay doesn't.
 
 *   **It is updated, not computed again.** A write subtracts the number of the old value and adds that of the new one, and an erasure subtracts it. The cost doesn't grow with the document, unlike `getEntityHashes()` in v1, which reads and sorts all of `entity_changes`.
 *   **It doesn't depend on the history.** A device that started from a snapshot has the same state hash as one that applied every change since the beginning.
-*   **It is made from the encrypted segment**, as the relay sent it. All devices therefore have the same hash, even if an older version of Trilium can't apply a register yet, or a blob wasn't downloaded. Nothing encrypts a segment again, neither a new scope key nor a move to another scope, so its hash never changes.
-*   **Only accepted values count.** For a register with a write in the outbox, the device uses the accepted segment.
-*   **It needs no key and reveals nothing.** The relay already has everything that it is made from. A hash of the decrypted values would need a secret, as the relay could test guesses of short titles with it.
+*   **It is made from the value, not from the encrypted segment.** A snapshot holds values without their segments. A hash of the segments would say nothing about them, and a snapshot with altered values would pass the check.
+*   **It uses the value as it was decrypted**, before anything is applied. All devices therefore have the same hash, even if an older version of Trilium can't apply a register yet, or a blob wasn't downloaded. A register whose value the device can't read counts as one without a value.
+*   **Only accepted values count.** For a register with a write in the outbox, the device uses the accepted value.
+*   **It needs a key.** The relay could otherwise test guesses of short titles with it.
+*   **The time of the write isn't part of it**, nor is the oldest version that can read the value. In a snapshot, only the signature of its author covers these.
+*   **It is only complete if the device has all values.** Compaction drops values that were replaced, so a device that catches up can lack some of them in the middle of the stream. It compares again once the later writes have brought the values.
 
 The sum protects against bugs and damage, not against a device that lies about its own state.
+
+### A device that starts from a snapshot
+
+The device checks a snapshot in three ways:
+
+*   **The snapshot itself.** It is signed by a device in the list that wasn't revoked, each block has the hash in the signed record, and each name fits its register key. After the last block, the state hash must be the one in the record. This finds a snapshot that isn't complete.
+*   **The device that invited it** sends its own state hash and its sequence number together with the keys. The new device compares them at the same number, and stops if they differ. If the snapshot is newer than that number, there is nothing to compare.
+*   **Every later change** holds the state hash of its author, like for any other device.
+
+This leaves one case. If the same device made the snapshot and the invitation, or if there was no invitation, a wrong value is found only with the first change of another device. A device that can make a snapshot can also write to all registers of the scope, so it gains little: it could write the same value as a change. It could however claim that another device wrote it. With several users, a snapshot is therefore accepted only from a server in trusted mode, or from a device of the user who owns the scope.
 
 ## Comparing
 

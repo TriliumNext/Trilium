@@ -109,7 +109,7 @@ The relay also lost what happened to devices and keys after the backup:
 
 ### Blobs
 
-The chunks aren't always restored with the database. On the <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, they are in R2, which doesn't go back with the Durable Object. A chunk that the restored state needs can therefore have been deleted after the backup.
+Small blobs are restored with the values that hold them. The chunks of the larger ones aren't always restored with the database. On the <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, they are in R2, which doesn't go back with the Durable Object. A chunk that the restored state needs can therefore have been deleted after the backup.
 
 After a restore, the relay compares the chunks that its segments name with those that it stores, and lists the missing ones. A device that holds such a blob uploads the chunk again with the same ID and the same chunk key, which it takes from the value of `content`. No new change is needed, and the device that downloads it verifies its hash. Until then, the blob is pending, as in the first upload of a document. See <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
 

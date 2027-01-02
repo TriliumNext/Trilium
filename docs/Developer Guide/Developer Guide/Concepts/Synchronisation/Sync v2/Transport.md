@@ -5,8 +5,9 @@ Sync v2 keeps a WebSocket open between a device and its relay. The relay sends e
 
 *   The device pushes changes over the WebSocket, and gets an acceptance with the sequence number, or a rejection with the current heads. If the change names a register that the device has no right to, the answer holds no heads.
 *   A push can hold several changes, and the device can send the next push before the answer to the last one. The relay handles them in order, and answers each change by itself. See _Changes while offline_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
-*   The relay sends accepted changes in full, not only a notice. They are small and encrypted.
+*   The relay sends accepted changes in full, not only a notice. They are encrypted, and mostly small.
 *   A device that connects names its cursor, which is the ID of the log and the last sequence number it applied, and receives the changes after it.
+*   A push holds at most 100 changes and 1 MB, and a larger change is pushed by itself. The relay divides the stream into parts in the same way.
 *   A device pushes a few seconds after the last local change, not at every keystroke.
 
 ### The cursor
@@ -26,7 +27,7 @@ The heads and the hashes therefore always match the cursor.
 
 ### Deliveries of the stream
 
-The relay sends the stream in parts. Each part names its range, `from` and `to`, and holds all changes in this range that the device can receive. A part can be empty: the changes in its range then belong to scopes that the device doesn't hold.
+The relay sends the stream in parts. Each part names its range, `from` and `to`, and holds all changes in this range that the device can receive. A part can be empty: the changes in its range then belong to scopes that the device doesn't hold. A part also names the `end` of the log at that moment. If it is later than `to`, more parts follow, as a long stream is split.
 
 *   **If `from` is later than the cursor**, a part is missing. The device doesn't apply this one, and asks for the stream from its cursor.
 *   **Otherwise**, the device applies the part and moves its cursor to `to`, in one transaction. If `to` isn't later than the cursor, the part was already applied, and is ignored.
@@ -42,24 +43,36 @@ If the cursor doesn't fit the log of the relay, the relay was restored from a ba
 
 A connection can break after a push was sent and before its answer arrives. The device then doesn't know whether the relay received the push, accepted it or rejected it. It finds out as follows:
 
-1.  It connects, and receives the stream from its cursor up to the last sequence number that the relay has at that moment. The relay marks this point.
+1.  It connects, and receives the stream from its cursor up to the last sequence number that the relay has at that moment. This is the `end` in the first part.
 2.  Its own changes that the stream names were accepted. It checks them, and removes them from the outbox.
 3.  If the stream brought a change that conflicts with one of the remaining changes, it resolves the conflict. The result is a new change with a new `clientChangeId`.
-4.  It sends the remaining changes again, with the same `clientChangeId` and the same values.
+4.  It sends the remaining changes again, with the same `clientChangeId` and the same bytes.
+
+The bytes must be the same, not only the values. Encrypting a value again gives another result, as the nonce is random. The device couldn't tell which of two copies the relay accepted, and its hashes, which are made from the encrypted values, would differ from those of the other devices. It therefore keeps the encrypted and signed change in the outbox when it first sends it.
+
+The bytes belong to the `counter` of the change. If the relay refuses a change because of its `counter`, the device gives it a new one, which is part of what is signed. It then encrypts and signs the change again. Two copies with the same `counter` therefore always have the same bytes.
 
 A push that was sent over the old connection can still arrive during these steps, and a proxy can repeat a request. This can't apply a change twice:
 
 *   **The relay recognizes a change that it accepted**, by its `deviceId` and `clientChangeId`. It answers with the sequence number of the first time, and does nothing else. It checks this before the base, as the change itself has moved the heads, and would otherwise look like a conflict.
-*   **A copy that the relay no longer recognizes is rejected.** Its `counter` isn't higher than that of the last accepted change of the device. The device already has its answer, and ignores a second one.
-*   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old.
-
-With the HTTP fallback, two pushes can also arrive in the wrong order. The relay then refuses the one with the lower `counter`. This isn't a conflict: the device gives the change a new `counter`, signs it again, and sends it with the same `clientChangeId`.
+*   **A copy that the relay no longer recognizes is rejected.** Its `counter` isn't higher than the last one that the relay accepted from the device. The device already has its answer, and ignores a second one.
+*   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old. A change that was rejected only because it [overtook another one](#changes-that-overtake-each-other) isn't replaced.
+*   **A change with missing chunks can't be accepted later.** The device gives the content new chunks after this answer. If the relay then accepted an older copy, whose chunks have arrived in the meantime, the device would hold another value than all others. The relay therefore treats the `counter` of the change as used. Each answer also names the `counter` of its copy, and the device ignores an answer to an earlier one, unless it says that the change was accepted.
 
 A change that was rejected isn't remembered by the relay. If the rejection was lost, the relay checks the change again, with the same result.
 
 The exception is a change that was refused because the user doesn't have the right to make it, as this right can come back. The relay remembers its `clientChangeId`, and refuses each copy, until it accepts a change of the device with a higher `counter`. From then on, the `counter` prevents it. See _Changes that aren't allowed_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 
 The relay remembers the `clientChangeId` of an accepted change until the cursor of its device has passed the change. From then on, the device knows that it was accepted, and never sends it again.
+
+### Changes that overtake each other
+
+With the HTTP fallback, two pushes can arrive in the wrong order. What happens depends on whether the second one builds on the first:
+
+*   **It doesn't.** The relay accepts the second, and refuses the first because of its lower `counter`. The device gives the first a new `counter`, signs it again, and sends it with the same `clientChangeId`.
+*   **It does.** The relay rejects the second, as its base names a change that the relay doesn't have yet. The device sees that no other device wrote or read anything in between, and sends the second again after the first was accepted, with the same `clientChangeId`.
+
+Neither is a conflict, so nothing is merged and the user isn't told. The second change must not be replaced by a new one: a copy of it that is still on its way could still be accepted after the first. The stream would then name a change that the device no longer has, and the new change would conflict with the device's own edit.
 
 ### When a device is up to date
 
@@ -131,27 +144,48 @@ On the Cloudflare relay, this is also what keeps a large change within the Free 
 
 ## Blobs
 
-Blobs don't travel over the WebSocket.
+A blob that takes up to 4 KB when it is compressed is inside the change, in the value of `content`, and arrives with it. Larger blobs don't travel over the WebSocket:
 
-*   A device uploads a blob as one or more encrypted chunks, before the change that refers to them. The relay accepts the change only when all chunks of its segments are stored. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+*   A device uploads a larger blob as one or more encrypted chunks, before the change that refers to them. The relay accepts the change only when all chunks of its segments are stored. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   The relay lets a device download a chunk if a current segment in one of its scopes names it. In the same way, a change can name a chunk only if its device uploaded it, or can download it. Otherwise, a person who holds one scope could keep the chunks of another one alive.
-*   A device downloads blobs when it needs them, or in the background for the subtrees it keeps offline, like the deferred blobs of v1.
+*   A device downloads these blobs when it needs them, or in the background for the subtrees it keeps offline, like the deferred blobs of v1.
 
-### Why the blob comes first
+### Small blobs
+
+Most notes are short. In a real database with 37,809 blobs, 85% of them take at most 4 KB when they are compressed. If each were a chunk, it would cost a request to upload and another one to download, which takes much longer than sending its bytes.
+
+*   **The limit is 4 KB.** A higher one would put a few more blobs inside their changes, but every device would also have to receive more data before it is up to date.
+*   **The blob has at most 64 KB without compression**, however well it compresses, as a device holds the values of its outbox in memory.
+*   **Every device receives all small blobs**, also those of notes that it doesn't keep offline. They can be read without a connection to the relay.
+*   **A copy is sent again.** A revision or a copy of a note holds the small blob itself, as there is no chunk that both could name.
+*   **The limit isn't part of the format.** Only the device that writes a value decides where the blob goes. The others accept a blob of any size in a value, so a later version can change the limit.
+
+### Why a large blob comes first
 
 An accepted change is sent to the other devices at once. If it could arrive before its blob, a device would hold a note whose content points at nothing, until the device that wrote it uploads the blob. That device can go to sleep or never return, and no other device has the content, so the relay can't repair it. v1 has this problem: its deferred downloads retry a blob that a desktop acting as the sync server hasn't received yet (`DEFERRED_BLOB_RETRY_DELAY`).
 
 Accepting a change only when its blobs are stored makes availability part of acceptance: the content of every accepted change can be downloaded.
 
-*   **Uploads can be retried.** The device chooses the ID of a chunk once and keeps it in the outbox, together with the chunk key and the nonce. Uploading the chunk again sends the same bytes, and an interrupted upload continues with the next chunk.
+*   **Uploads can be retried.** The device chooses the ID and the key of a chunk once, and keeps them in the outbox as part of the value. A chunk can be uploaded again at any time, and an interrupted upload continues with the next chunk. An upload that fails is tried again by itself, each time after a longer wait, without closing the WebSocket.
 *   **A chunk without a change is harmless.** A device can upload a chunk and then crash, or have its change rejected and merge into another blob. No segment names that chunk, and the relay deletes it after a grace period of 24 hours. The period starts with the upload, or when the last segment that named the chunk was dropped. Without it, the relay could delete a chunk just before the change that needs it arrives, the race that `requeueEntityChange()` describes in v1.
 *   **A chunk can be gone when it is named again.** A device that was offline can save a revision of a content that another device replaced in the meantime, and whose chunks the relay deleted. The relay rejects the change and names the missing chunks. The device uploads its local copy of the blob as new chunks, and pushes the change again.
 *   **A download can come too late.** If a content was replaced before a device downloaded it, its chunks can be gone. The change that replaced it is then already on its way to the device, which downloads the new content instead.
 *   **Merges follow the same order.** A merged content is uploaded as a new blob before the merged change is pushed.
+*   **A merge needs the content of the other side.** The device downloads it first, and the conflict waits in the outbox until then, without holding up other changes. If that content is replaced in the meantime, the device merges with the newer one.
 
-Sending the content inside the change would avoid the order, but large files don't fit the size limit of a WebSocket message, and a Durable Object would hold them in memory. Sending the change first leads to the problem above.
+Sending every content inside the change, like the small ones, would avoid the order, but large files don't fit the size limit of a WebSocket message, and a Durable Object would hold them in memory. Sending the change first leads to the problem above.
 
-A change that refers to a large file therefore waits until the upload finishes, and later changes to the same registers wait with it. Changes to other registers are pushed meanwhile. The first upload of a document is the only exception, described in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
+A change that refers to a large file therefore waits until the upload finishes, and later changes to the same registers wait with it. Changes that build on it wait too. All others are pushed meanwhile, as an upload runs beside the WebSocket. The first upload of a document is the only exception, described in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
+
+### Requests
+
+A device uploads a chunk with `PUT`, and downloads it with `GET`, at the path `chunks/<chunkId>` of the relay. It signs each request with its device key, including the method, the ID and the hash of the body. The format is in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
+*   **There is no session and no token**, so a request doesn't depend on the WebSocket, and somebody on the way can't replace a chunk.
+*   **A request that is sent again does no harm.** An upload changes nothing once the chunk is stored, and a download returns encrypted bytes that the eavesdropper has already seen. The relay refuses it once the device is revoked.
+*   **A device sends up to six uploads at once.** Most chunks are small, so their time is mostly the wait for an answer.
+*   **The relay refuses to replace a chunk.** A device that uploads it again after an update can send other bytes, as another version can compress them in another way. It takes the refusal as a success: the ID is random, so the chunk that the relay has is the same one.
+*   **The relay doesn't tell more than it has to.** It answers in the same way whether a chunk doesn't exist or the device can't read it.
 
 ## The mobile app
 

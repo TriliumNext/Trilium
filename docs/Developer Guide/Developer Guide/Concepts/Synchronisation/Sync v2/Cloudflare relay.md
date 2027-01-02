@@ -5,7 +5,7 @@ The Cloudflare relay is a blind relay on Cloudflare Workers, Durable Objects and
 
 *   **Worker.** It checks the signature of a device, routes a document to its Durable Object, and creates the signed URLs for R2.
 *   **One Durable Object for each document.** It handles one request at a time, so accepting a whole change is atomic. Its SQLite database holds the tables below. WebSockets use the Hibernation API.
-*   **R2.** It holds blobs as `docs/<documentId>/<chunkId>`, with a random chunk ID and at most 4 MB for each chunk, and the snapshots for new devices.
+*   **R2.** It holds the larger blobs as `docs/<documentId>/<chunkId>`, with a random chunk ID and at most 4 MB for each chunk, and the snapshots for new devices. Blobs that take up to 4 KB when they are compressed are in the segments of their changes.
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
 | --- | --- |
 | `logs` | `logId`, `previousLogId`, `start` (the sequence number at which it follows the previous one), `createdAt`. The last one is the current log. |
 | `changes` | `seq`, `deviceId`, `clientChangeId`, `signedPart`, `signature`, with a unique index on `deviceId` and `clientChangeId` to recognize a change that is sent again. Kept until all active devices that receive it have passed it, and as long as one of its segments is stored. |
-| `change_keys` | `seq`, `index`, `scopeId`, `generation`, `encryptedKey`. A move to another scope adds rows. |
+| `change_keys` | `seq`, `index`, `scopeId`, `generation`, `ephemeralKey`, `encryptedKey`. A move to another scope adds rows. |
 | `segments` | `seq`, `registerKey`, `changeKey` (the index in `change_keys`), `nonce`, `ciphertext`. A row is deleted when a later write replaces it. |
 | `heads` | `registerKey`, which starts with the handle of its entity, `seq`, `lastRead`, `lastReadDevice` (the last accepted change that read the register, and its device), `lastReadOther` (the last one by any other device) |
 | `head_pages` | `prefix` (the first byte of the second part of the register keys, the entity), `page`: the same data as in `heads` for all registers of a file, with the place of each segment in it, the scopes of its entity and the chunks that it names. A row in another table replaces an entry of a page. |
@@ -64,7 +64,7 @@ Going over the limit stops more than the writes: until midnight UTC, no Durable 
 *   **It doesn't store a large change row by row.** The segments stay in the file in R2. The heads, the scopes and the names of the chunks go into 256 pages, one for each first byte of the entity in a register key, so a file with any number of registers writes at most 256 rows for them. The chunks of such a file get no rows either: the relay looks in R2 whether one is stored. To look up a head, the relay reads one row of `heads` and one page.
 *   **It counts the rows it writes**, and refuses pushes before it reaches the limit, with the time at which it accepts them again. The devices keep their changes in the outbox, still receive what was accepted before, and tell the user. As the limit applies to the account, other Durable Objects of the user count too, which the relay can't see.
 
-From time to time, the relay writes the current segments of its rows and files into new files. It deletes the old files once all active devices have passed the changes in them. These files are also the snapshot for new devices.
+From time to time, the relay writes the current segments of its rows and files into new files. It deletes the old files once all active devices have passed the changes in them. A new device starts from a snapshot that another device made, and reads these files only if there is none. See _A new device_ in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
 ## Rules that keep it cheap
 
@@ -72,7 +72,7 @@ From time to time, the relay writes the current segments of its rows and files i
 *   **No `setInterval` or other timer in the object**, as it keeps the object awake. Use an alarm instead.
 *   **No state for each connection in memory**, which hibernation discards. Keep the device and its cursor with `serializeAttachment()`, and the rest in SQLite.
 *   **Heartbeats through `setWebSocketAutoResponse()`**, which answers without waking the object. Never a ping as a message of the client.
-*   **Nothing large over the WebSocket.** Blobs and snapshots go through signed URLs of R2.
+*   **Nothing large over the WebSocket.** Larger blobs and snapshots go through signed URLs of R2.
 *   **Devices push in batches**, a few seconds after the last change.
 
 Long polling costs more on Cloudflare: every poll is a request, and a waiting request keeps the object awake.

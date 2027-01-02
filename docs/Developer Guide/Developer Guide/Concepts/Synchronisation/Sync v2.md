@@ -2,7 +2,7 @@
 Sync v2 is the planned successor of the current synchronization protocol, described in <a class="reference-link" href="../Synchronisation.md">Synchronisation</a>. It replaces the comparison of dates with a shared order of changes, so that all devices end up with the same data by construction, and a conflict is settled by the device that caused it instead of being lost.
 
 > [!IMPORTANT]
-> Sync v2 is a design. Nothing of it is built yet. These pages describe the target and the decisions behind it, and change as the design is tested. The current protocol stays the only one that changes data until a document is converted.
+> Sync v2 is in development. The package `packages/sync-protocol` has a part of the protocol, and Trilium doesn't use it yet. These pages describe the target and the decisions behind it, and change as the design is tested. The current protocol stays the only one that changes data until a document is converted.
 
 ## The idea in short
 
@@ -41,6 +41,7 @@ sequenceDiagram
 *   <a class="reference-link" href="Sync%20v2/Conflicts%20and%20merges.md">Conflicts and merges</a>: accepting and rejecting changes, the types of conflicts and how each is resolved, and the note tree.
 *   <a class="reference-link" href="Sync%20v2/Examples.md">Examples</a>: a single change and several conflicts, step by step, with the values that each part sees.
 *   <a class="reference-link" href="Sync%20v2/Transport.md">Transport</a>: the WebSocket, the HTTP fallback and blobs.
+*   <a class="reference-link" href="Sync%20v2/Wire%20format.md">Wire format</a>: how messages and changes are written as bytes.
 *   <a class="reference-link" href="Sync%20v2/Encryption%20and%20devices.md">Encryption and devices</a>: keys, pairing and revocation.
 *   <a class="reference-link" href="Sync%20v2/Setting%20up%20a%20document.md">Setting up a document</a>: the first device, adding a device, and converting a v1 document.
 *   <a class="reference-link" href="Sync%20v2/Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>: devices that hold only some subtrees, and sharing with other people.
@@ -82,7 +83,7 @@ sequenceDiagram
 *   **State hash**: a hash of the current values of a scope, which shows whether two devices hold the same data.
 *   **Scope**: a subtree with its own key, which a device can hold or leave out.
 *   **Name key**: the key that turns the IDs of registers and entities into names for the relay. It never changes, and opens nothing.
-*   **Chunk**: a blob, or a part of a large one, as the relay stores it: encrypted, under a random ID.
+*   **Chunk**: a blob that is too large for the value of its register, or a part of one, as the relay stores it: encrypted, under a random ID.
 *   **Scope key**: a pair of keys for a scope. The private half opens its changes and blobs, and the public half encrypts for it. Revoking a device creates a new **generation** of it.
 *   **Owner key**: the key that approves adding and revoking devices. It opens only with the password of the user or with the **recovery key**, which the user keeps outside the devices.
 *   **Trusted mode**: a relay that is also a replica, and can read and check the notes.
