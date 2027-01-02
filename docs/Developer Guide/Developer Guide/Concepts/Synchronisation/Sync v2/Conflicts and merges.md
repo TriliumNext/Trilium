@@ -85,7 +85,7 @@ Two edits **overlap** if they change the same part of the base. They can't both 
 
 *   **One device resolves each conflict.** The resolution doesn't have to give the same result on every device or version of Trilium, so its code can change freely.
 *   **Applying needs no decision.** A device checks accepted changes, and writes them in their order. See <a class="reference-link" href="Checks.md">Checks</a>.
-*   **The clock doesn't decide.** Dates are only shown.
+*   **The clock doesn't decide.** Dates are only shown. The labels of reminders are the one exception. See [Reminders and notifications](#reminders-and-notifications).
 *   **No repairs are needed to agree.** Devices still compare hashes with each change, but a difference is a bug, damaged data or a relay in bad faith. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 ## Edit conflicts
@@ -97,6 +97,8 @@ Two devices wrote the same register. The resolution depends on the register:
 | `title` | A three-way merge by characters if the two edits don't overlap, such as a typo fixed at the end and a prefix added at the start. Otherwise, the accepted title stays, the other one becomes a revision marked as a conflict, and the user is told. |
 | `content` | By note type, in the next table |
 | The value of a label or a relation, and the other names, prefixes and descriptions | The accepted value stays, and the user is told which value was dropped. |
+| The value of `#reminder:state` or `#reminder:activated` | The later answer or record stays. See [Reminders and notifications](#reminders-and-notifications). |
+| The erased generations of a notification | Those of both are kept. See [Reminders and notifications](#reminders-and-notifications). |
 | An option with a single value | The same as for a label |
 | An option with a list, such as `languages` | A three-way merge by element: what each device added or removed is applied. |
 | Several options that belong together, such as those of the password | The change is dropped as a whole, and the user is told. |
@@ -130,6 +132,22 @@ The device whose attribute was accepted second compares it with those that the n
 
 Only this device cleans up, so two devices can't delete each other's attribute.
 
+### Reminders and notifications
+
+These values are written by the code of reminders and notifications, so nobody is told about a conflict.
+
+**The labels of reminders** have an attribute ID made from the note and the reminder, so two devices write the same register. The accepted value can't simply stay, as a snooze that was accepted first would beat a later dismissal. The device that resolves the conflict compares the two values in the same way as v1, with `mergeServiceLabel()`:
+
+*   **`#reminder:state`**, the answer to a reminder: the one for the later occurrence wins, then the one that was given later (`compareStates()`).
+*   **`#reminder:activated`**, the time since which reminders are on again: the later time wins (`compareRecords()`).
+*   **A value that can't be parsed** loses against one that can.
+
+If its own value wins, the device pushes it again. Otherwise, it drops it. It then evaluates the notifications of the reminder again. The order comes from the time inside the value, and therefore from the clocks of the devices. An answer given offline can arrive after a later one, and the order of the relay doesn't tell which of the two the user meant.
+
+**The erased generations of a notification** are a register with its newest erased generations, at most five. It stops a notification from being raised again, as described in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. The device that resolves a conflict joins both lists, and keeps the five newest. An older dismissal therefore never replaces a newer one.
+
+The register holds more than one because of wrong clocks. `classifyRaise()` ignores a generation that is dated more than an hour ahead. If the register held only the highest one, a single notification dated next year would hide the real ones, and everything dismissed before could be raised again.
+
 ### Protected notes
 
 A protected note can only be merged while the protected session is open. A device edits a protected note only in that session, but the session can end between the edit and the rejection. The change then stays in the outbox, marked as needing a merge, until the session opens again. Later changes to the same registers wait with it, and the others are pushed. A private note needs the key of its scope in the same way.
@@ -149,6 +167,10 @@ One change writes a register that the other one reads. In practice, this registe
 | The deletion of an attachment | New content of it | The device asks the user, as for a note. |
 | The protection of a note | Its title or content, or a new revision or attachment | The device encrypts its values with the key of protected notes, and pushes the change again, without asking. This needs the protected session. |
 | A new value of an attribute, or a new title or content of an attachment | The deletion of it | The edit wins, and the user is told. |
+| The deletion of a label of a reminder | A new value of it | The device drops its value. Nobody is told, as the reminder was changed or removed. |
+| The dismissal of a notification, or another erasure of it | A mark of it, or the same notification raised again | The device drops its change. Nobody is told. |
+| A mark of a notification | Its dismissal | The device pushes the dismissal again, without asking. |
+| The dismissal of a notification | A newer generation of it | The device checks with `classifyRaise()` whether the notification is still new, and pushes it again. |
 | The deletion of an ETAPI token, or a new name of it | The other of the two | The deletion wins, as it revokes access. |
 | A new position of a note | A note placed next to it, or the other way round | The device chooses the position again if it is needed, and pushes the change again, without asking. |
 | A new scope for a note | Something new in the note | The device adds the scope to its change, and pushes it again, without asking. |

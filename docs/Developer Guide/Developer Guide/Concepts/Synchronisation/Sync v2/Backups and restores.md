@@ -177,7 +177,7 @@ It is an ordinary edit, made by one device that is up to date:
 *   **The relay doesn't go back.** The other devices receive these changes like any others, and no log is replaced.
 *   **Edits made at the same time aren't lost.** A device that was offline finds a conflict when it returns, as with any other edit.
 *   **It can be undone**, by returning to the backup of step 1.
-*   **Devices, keys and the password stay as they are.** Otherwise, a revoked device or a deleted ETAPI token would work again. The marks of dismissed notifications stay too, so that old ones aren't shown again.
+*   **Devices, keys and the password stay as they are.** Otherwise, a revoked device or a deleted ETAPI token would work again. The registers of erased notifications stay too, so that old ones aren't shown again.
 *   **Registers that need a newer version of Trilium stay as they are**, and the user is told how many.
 *   **It covers only what the device can read and write**, so a device with some of the scopes returns only these to the backup.
 

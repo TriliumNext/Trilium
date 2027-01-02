@@ -110,10 +110,18 @@ A device deletes the rows of an erased entity, and keeps no tombstone. Stale wri
 
 ### Features that rely on tombstones
 
-A feature that needs to remember that something was removed stores it as live data, not as a tombstone. v1 notifications read the tombstones of erased generations in `classifyRaise()`, so that a dismissed notification isn't raised again. In Sync v2, a notification that was dismissed is a register with the generation up to which it was dismissed.
+A feature that needs to remember that something was removed stores it as live data, not as a tombstone. v1 notifications read the tombstones of erased generations in `classifyRaise()`, so that a dismissed notification isn't raised again. In Sync v2, each notification ID has a register with its newest erased generations.
+
+*   **Every erasure of the newest generation writes it**, not only a dismissal. `trimHistory()` erases the oldest notifications above the limit of 200, and `runHousekeeping()` those of deleted notes. A producer that raises the same event again, such as a reminder on a device that was off, must not bring them back either.
+*   **It is written in the same change as the erasure.** The generation and its marks are erased, and the register stays.
+*   **A generation that was replaced needs no entry**, as the newer one already blocks it. Once the newer one is erased, the register holds it.
+*   **Trimming follows the rules of [Who erases](#who-erases).** A device that raises a notification offline can hold more than 200 until it is connected.
+*   **The register is never collected**, like the tombstones of notifications in v1. There is one for each notification ID, not one for each generation.
+
+Conflicts are described under _Reminders and notifications_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
 
 ### Converting a v1 document
 
-The first device first turns the tombstones of notifications into live data. For each notification ID, it writes the newest erased generation to the register of dismissed notifications. Without this step, a producer could raise a dismissed notification again. The first 12 characters of a `notificationId` are a hash of the ID and the rest is the time of the generation, so the tombstones hold all that is needed, and the register is named by that hash. A generation dated ahead of the clock is left out, as `classifyRaise()` ignores it and it would hide the newest valid one.
+The first device first turns the tombstones of notifications into live data. For each notification ID, it writes the newest erased generations to the register described above. Without this step, a producer could raise a dismissed notification again. The first 12 characters of a `notificationId` are a hash of the ID and the rest is the time of the generation, so the tombstones hold all that is needed, and the register is named by that hash. A generation dated ahead of the clock is left out, as `classifyRaise()` ignores it and it would only take the place of a valid one.
 
-The first upload then holds only live data, so converting a document drops all the tombstones of v1. A database with 165,000 entity changes for 12,000 live entities starts Sync v2 with about 12,000, and one register for each dismissed notification.
+The first upload then holds only live data, so converting a document drops all the tombstones of v1. A database with 165,000 entity changes for 12,000 live entities starts Sync v2 with about 12,000, and one register for each notification ID with an erased generation.

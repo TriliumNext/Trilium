@@ -12,7 +12,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 | Synced option | `value`. Device options never leave the device. |
 | ETAPI token | `name`, `tokenHash` and the creation date together, `existence` |
 | Revision | `description`, `title`, `content`, `protection`, `existence`, and `origin`: its source and its dates, written once. Only the description is edited. The title and the content change only when the note is protected or unprotected. |
-| Notification | One register for each generation, its marks and its private text, all written once, and the dismissed generation of each notification. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
+| Notification | One register for each generation, its marks and its private text, all written once, and one for each notification ID with its newest erased generations. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
 | Record of a notification channel | `content` |
 
 A blob has no registers, as it never changes. It belongs to the `content` registers that name it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
@@ -132,6 +132,8 @@ A change that puts a note between its siblings also reads the `position` of the 
 A change that adds an entity to a note, such as a child, an attribute or an attachment, also reads the `scopes` of that note. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 
 A change that writes the title, the content or the extracted text of a note, a revision or an attachment, also a new one, reads the `protection` of the note. Otherwise, it could add readable text to a note that another device protected in the meantime.
+
+A change that raises a notification, marks it or writes its private text also reads the register of its erased generations. Without this, a mark could be accepted after the dismissal, or a dismissed notification could be raised again once the marker of its erasure was collected. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
 A register that the change also writes isn't a read: a deletion writes the `existence` of the note, and a new note writes its own.
 

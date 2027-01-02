@@ -372,4 +372,8 @@ Both devices show a reminder for _Groceries_ at 18:00. The ID of a notification 
 | Marks it as read | Marks it as read | Edit conflict, with the same value on both sides | Nothing is left to push. |
 | Dismisses it | Marks it as read | Dependency conflict | The notification stays dismissed, and nobody is told. |
 | Marks it as read | Dismisses it | Dependency conflict | The desktop pushes the dismissal again. A dismissal always wins. |
-| Dismisses the one of 18:00 | Raises the next one, of 19:00 | None, as it is a new generation | The new notification is shown. |
+| Dismisses the one of 18:00 | Raises the next one, of 19:00 | Dependency conflict, as raising reads the erased generations | The desktop pushes the notification again, as 19:00 is later. It is shown. |
+| Dismisses the one of 19:00 | Dismisses the one of 18:00, offline | Edit conflict on the erased generations | Both are kept, so neither is raised again. |
+| Trims the one of 18:00, as there are more than 200 | Was off, and raises it now | Dependency conflict | The desktop drops it, as 18:00 is erased. |
+| Snoozes the reminder at 18:01 | Dismisses it at 18:05 | Edit conflict on `#reminder:state` | The desktop pushes the dismissal again, as it is the later answer. |
+| Dismisses the reminder at 18:05 | Snoozed it at 18:01, offline | Edit conflict on `#reminder:state` | The dismissal stays. Nobody is told. |
