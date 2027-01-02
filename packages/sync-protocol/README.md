@@ -85,7 +85,8 @@ Three variables change what is measured:
   Mbit/s, and the time of a round trip in milliseconds. It has neither TLS nor lost packets, so a real
   network is a little slower.
 - `SAMPLE=10` takes one of ten notes, always the same ones. Compare only runs with the same sample, as a
-  few large files can make up most of its size.
+  few large files can make up most of its size. With fewer than 100 changes, no snapshot is made, and the
+  third device is left out.
 
 ## License
 

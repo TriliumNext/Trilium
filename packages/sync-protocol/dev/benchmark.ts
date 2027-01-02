@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import {
-    type ChunkTransport, type Content, Contents, computeRegisterKey, createWriteHasher, decodeMessage, DeviceList, formatContent, importEncryptionKey, isContentRegister, MemoryContentStore, MemoryDeviceStore,
+    type ChunkTransport, type Content, Contents, computeRegisterKey, createWriteHasher, decodeMessage, DeviceList, formatContent, importEncryptionKey, isContentRegister, isSnapshotDue, MemoryContentStore, MemoryDeviceStore,
     MemoryReplicaStore, openChange, parseContent, type RegisterKey, type RegisterName, Replica, type ReplicaStore, sealChange, signChallenge, signDeviceRecord, Snapshots, SqliteContentStore, SqliteReplicaStore,
     SyncClient, type WriteDetails
 } from "../src/index.js";
@@ -115,12 +115,17 @@ await measure("First device: encrypt and upload all blobs, sign and push all cha
     }
     return `${changes.length.toLocaleString("en")} changes, ${formatSize(first.traffic.sent)} of changes, ${formatSize(first.traffic.uploaded)} of chunks`;
 });
-await measure("First device: make a snapshot and upload it", async () => {
-    const before = first.traffic.uploaded;
-    first.client.updateSnapshot();
-    await first.snapshotMade;
-    return `${formatSize(first.traffic.uploaded - before)}`;
-});
+const makesSnapshot = isSnapshotDue(undefined, first.replica.getCursor());
+if (makesSnapshot) {
+    await measure("First device: make a snapshot and upload it", async () => {
+        const before = first.traffic.uploaded;
+        first.client.updateSnapshot();
+        await first.snapshotMade;
+        return `${formatSize(first.traffic.uploaded - before)}`;
+    });
+} else {
+    console.log("There are too few changes for a snapshot, so no device starts from one.");
+}
 first.client.stop();
 
 const second = await measure("Second device: receive, verify and decrypt all changes", async (report) => {
@@ -128,12 +133,12 @@ const second = await measure("Second device: receive, verify and decrypt all cha
     report(`${formatSize(device.traffic.received)} received`);
     return device;
 });
-const third = await measure("Third device: start from the snapshot", async (report) => {
+const third = makesSnapshot ? await measure("Third device: start from the snapshot", async (report) => {
     const device = await connectDevice(await addDevice("third"), { usesSnapshots: true });
     report(`${formatSize(device.traffic.downloaded)} of blocks, ${formatSize(device.traffic.received)} received`);
     return device;
-});
-third.client.stop();
+}) : null;
+third?.client.stop();
 await measure("Second device: download, decrypt and check all blobs", async () => {
     const waiting = new Map([ ...second.store.readAccepted() ].filter(([ key ]) => isContentRegister(getName(key)))
         .map(([ , { value } ]) => parseContent(value ?? "")).map((content) => [ content?.blobId, content ])).values();
@@ -151,9 +156,10 @@ await measure("Second device: download, decrypt and check all blobs", async () =
     return `${count.toLocaleString("en")} blobs, ${formatSize(size)}`;
 });
 second.client.stop();
-const different = [ second, third ].flatMap(({ replica }) => [ ...values ].filter(([ key, value ]) => replica.getValue(key) !== value)).length;
-console.log(different === 0 && [ second, third ].every(({ store }) => [ ...store.readAccepted() ].length === values.size) ? "All devices have the same data." : `${different} registers differ!`);
-for (const { file } of [ first, second, third ]) {
+const receivers = third ? [ second, third ] : [ second ];
+const different = receivers.flatMap(({ replica }) => [ ...values ].filter(([ key, value ]) => replica.getValue(key) !== value)).length;
+console.log(different === 0 && receivers.every(({ store }) => [ ...store.readAccepted() ].length === values.size) ? "All devices have the same data." : `${different} registers differ!`);
+for (const { file } of [ first, ...receivers ]) {
     if (file) {
         // The part that is still in the WAL counts too.
         const size = [ file, `${file}-wal` ].reduce((total, path) => total + statSync(path).size, 0);
