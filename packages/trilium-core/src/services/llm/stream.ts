@@ -189,6 +189,18 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
                     };
                     break;
 
+                // The SDK emits `tool-error` when input validation fails or
+                // `execute` throws; surface it as a failed result.
+                case "tool-error":
+                    yield {
+                        type: "tool_result",
+                        toolCallId: part.toolCallId,
+                        toolName: part.toolName,
+                        result: JSON.stringify({ error: describeStreamError(part.error).message }),
+                        isError: true
+                    };
+                    break;
+
                 case "source":
                     // Citation from web search (only URL sources have url property)
                     if (part.sourceType === "url") {
