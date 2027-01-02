@@ -48,7 +48,14 @@ v2 becomes the default for new setups, with a migration and the pages of the _Tr
 
 Before the release, registers that need a newer version must be read-only, as described in <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>. A restored relay and a restored device must work too, as described in <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>. The action _Return the document to this backup_ can come later, as it only writes ordinary changes.
 
-Synchronization for several users comes after the branch for multiple users is merged. Steps 1 to 4 touch nothing that the branch changes, so they can start at once. See <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
+### After the release
+
+Two parts aren't needed for the release:
+
+*   **Synchronization for several users.** It also needs the branch for multiple users to be merged. Steps 1 to 4 touch nothing that the branch changes, so they can start at once.
+*   **Private subtrees** on trusted servers, which replace the shared key of protected notes.
+
+See _Order_ in <a class="reference-link" href="Multiple%20users.md">Multiple users</a>.
 
 ## Licensing
 

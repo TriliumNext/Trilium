@@ -131,8 +131,8 @@ These are cheap before the merge, and expensive after it:
 
 ## Order
 
-1.  Merge multiple users, with the changes above.
-2.  Build the format of changes and the device keys.
-3.  Add private subtrees on trusted servers, replacing the shared key of protected notes.
-4.  Add synchronization in trusted mode for the devices of members.
-5.  Add the blind relay on Cloudflare.
+The steps of Sync v2 are in <a class="reference-link" href="Development%20plan.md">Development plan</a>. Multiple users depend on them as follows:
+
+*   **The branch doesn't wait for Sync v2**, and steps 1 to 4 of the plan don't wait for the branch. Until the devices of members can synchronize, synchronization stays off with several users, as today.
+*   **The devices of members** come after the branch is merged, with the changes above, and after the release of v2 for documents with one user. They use the server in trusted mode, and need nothing from the relay on Cloudflare.
+*   **Private subtrees** on trusted servers, which replace the shared key of protected notes, come after the release.
