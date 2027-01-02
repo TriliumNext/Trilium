@@ -85,7 +85,7 @@ Two edits **overlap** if they change the same part of the base. They can't both 
 
 *   **One device resolves each conflict.** The resolution doesn't have to give the same result on every device or version of Trilium, so its code can change freely.
 *   **Applying needs no decision.** A device checks accepted changes, and writes them in their order. See <a class="reference-link" href="Checks.md">Checks</a>.
-*   **The clock doesn't decide.** Dates are only shown. The labels of reminders are the one exception. See [Reminders and notifications](#reminders-and-notifications).
+*   **The clock doesn't decide.** The one exception is the state of reminders and notifications, which Trilium writes by itself. See [Reminders and notifications](#reminders-and-notifications). Dates are used for more than conflicts. See _What uses the dates_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 *   **No repairs are needed to agree.** Devices still compare hashes with each change, but a difference is a bug, damaged data or a relay in bad faith. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 ## Edit conflicts

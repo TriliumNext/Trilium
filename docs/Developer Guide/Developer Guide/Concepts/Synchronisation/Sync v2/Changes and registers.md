@@ -35,6 +35,19 @@ A modification date changes with every edit. If it were a register, a new title 
 
 The columns in the database stay as they are. A device fills them when it applies a change.
 
+#### What uses the dates
+
+The dates come from the clocks of the devices. They never decide which of two edits stays, but some features depend on them, as today:
+
+| Feature | What it does with the time | With a wrong clock |
+| --- | --- | --- |
+| The state of reminders and notifications | It compares the times of two answers, or of two erased generations. This is the only case in which a time settles a conflict. See _Reminders and notifications_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. | The wrong answer can win. |
+| Reminders | Each device compares the date of a reminder with its own clock. | The reminder is raised too early or too late on this device. |
+| `#sorted` by `dateCreated` or `dateModified` | It orders the children by these dates, and writes their positions. | The note is at the wrong place, but at the same one on every device. |
+| Erasure | It compares the date of the deletion with the clock. See _Who erases_ in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. | A device whose clock is ahead erases too early, for all devices. |
+| Revisions | A new one is saved once the last one is older than `revisionSnapshotTimeInterval`. | There are more or fewer revisions. |
+| Search and _Recent changes_ | They filter and order by date. | The note is listed at the wrong place. |
+
 ### Choosing registers
 
 A register is a value whose parts only make sense together, and that the user edits as one thing.

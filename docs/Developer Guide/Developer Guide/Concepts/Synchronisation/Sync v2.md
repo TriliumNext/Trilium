@@ -100,5 +100,5 @@ sequenceDiagram
 
 *   **The relay orders, the devices merge.** A relay that doesn't read the content can still decide whether a change is based on the latest version. The merge then runs on one device only, so it doesn't have to give the same result on every device and version, and can be improved freely.
 *   **Registers instead of rows.** A change of the title and a change of the content of the same note don't conflict.
-*   **Clocks only for display.** The order of the relay decides, so a device with a wrong clock can't win or lose a conflict because of it.
+*   **Clocks don't decide conflicts.** The order of the relay does, so a device with a wrong clock can't win or lose an edit because of it. The only exception is the state of reminders and notifications, where the time is what counts. Dates are still used for other things, such as sorting and erasing. See _What uses the dates_ in <a class="reference-link" href="Sync%20v2/Changes%20and%20registers.md">Changes and registers</a>.
 *   **The same pattern as collaborative editing.** The collaborative editing of the multi-user branch already orders batches on the server, rejects those based on an old version, and lets the editor adapt them. Sync v2 applies this pattern to saved changes.
