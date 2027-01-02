@@ -7,7 +7,7 @@ In Sync v2, devices encrypt every change and blob before it leaves them, and ide
 | --- | --- | --- | --- |
 | Name key | Document | Never | Names registers and entities for the relay |
 | Scope key | Scope | With each revocation | Encrypts the change keys of the scope |
-| Change key | Note that a change writes | Never, as each change has new ones | Encrypts the values of the change |
+| Change key | Note or branch that a change writes | Never, as each change has new ones | Encrypts the values of the change |
 | Chunk key | Chunk | Never | Encrypts one chunk of a blob |
 | Device keys | Device | Never | A signing pair (Ed25519) for changes and the challenge of the relay, and an encryption pair (X25519) to receive keys |
 
@@ -31,8 +31,9 @@ It never names anything by its content. Otherwise, a person who received one sco
 
 A change is encrypted once, and its keys are encrypted for each scope:
 
-1.  Each note that the change writes gets a change key. It encrypts all values of the note, its branches, its attributes and its attachments, which are always in the same scopes.
-2.  Each change key is encrypted with the current key of each scope that holds the note.
+1.  Each note that the change writes gets a change key. It encrypts all values of the note, its attributes and its attachments, which are always in the same scopes.
+2.  Each branch that the change writes gets a change key of its own. A branch is in the scopes of its parent, and a note can have parents in different scopes. With a single key, somebody who received the note could also open its branches in other scopes. See <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+3.  Each change key is encrypted with the current key of each scope that holds the note or the branch.
 
 Moving a note to another scope therefore encrypts small keys again, not the content.
 

@@ -9,6 +9,7 @@ A scope is a subtree with its own key. A device holds the scopes it subscribes t
 ## Scopes
 
 *   A scope has a root note, and contains everything below it, apart from what the [system scopes](#system-scopes) leave out. A note with several parents can be in several scopes.
+*   A branch is in the scopes of its parent, not in those of its note. The root of a scope is therefore in the scope without the branches above it. They would reveal the ID of each parent and the prefixes, which can be text of the user.
 *   Every change lists its scopes, and carries its change keys encrypted for each of them. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   A document with one scope, `root`, is the common case, and the format is the same.
 
@@ -76,7 +77,26 @@ A subtree doesn't behave the same alone:
 *   Relations and links point outside.
 *   The hidden subtree and the synced options matter everywhere.
 
-A scope therefore carries read-only context: the path of notes above its root, with their titles and inheritable attributes only, and the templates it uses. For the devices of the users of the document, the system scopes hold the rest. Another person gets only the context that the scope itself carries. A link to a note that no subscribed scope holds is shown as unavailable, not broken.
+What a device gets to fill these gaps depends on whose device it is. A title or an attribute above the root can be private, such as the name of a folder, or the password in an inheritable `#shareCredentials`.
+
+### On the devices of the user
+
+A device that holds only some scopes also gets a read-only **context** for each of them: the path of notes above its root, with their titles, branches and inheritable attributes, and the templates from other scopes that its notes use.
+
+*   **The context isn't a part of the scope**, as whoever has the key of the scope could open it. It is a register of its own for each scope, in the system scope.
+*   **It is a copy.** A device that changes a title, an attribute or the place of a note above the root writes the context in the same change.
+*   **With several users, each has a context of their own** in their personal scope. The server writes it, and includes only the notes that this user can see.
+
+### On the devices of other people
+
+A person who receives a shared scope gets no context, in either trust mode. This also applies to a member who can see a note, but not its parents.
+
+*   **The root has no parent there.** Trilium shows it below _Shared with me_, as the multi-user branch does with its virtual note `_sharedWithMe`.
+*   **Inherited attributes from above don't apply**, and neither do templates from outside. Nothing tells the person that they exist. In this way, a script or a style that the owner attached further up doesn't run on the devices of the other person either.
+*   **The owner decides what comes along.** When they share a subtree, Trilium lists the attributes and templates that stay behind and change how its notes look or work, such as `#readOnly` or a template with promoted attributes. The owner can copy an attribute to the root, or clone a template into the subtree. Both then belong to the scope, like everything else in it.
+*   **Built-in templates work**, as each Trilium has them, with the same IDs.
+
+The value of a relation or a link in a shared note still reveals the ID of its target, but not its title. A link to a note that the device doesn't hold is shown as unavailable, not broken.
 
 ## Code that expects the whole tree
 

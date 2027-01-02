@@ -18,12 +18,13 @@ Support for several users on one server is being built on the branch `milestone/
 | Moves between scopes | `canPlaceNote()`, which decides who can place a note where |
 | Accepting and rejecting by base version | The protocol of collaborative editing, at the level of keystrokes |
 | The live layer | Collaborative editing of text and code notes, already built |
-| Context outside a subtree | The same problem. The branch hides inherited attributes that a member can't see. |
+| Context outside a subtree | The same problem. Neither shows a member the notes above a shared one, or the attributes inherited from them. |
 
 ## What differs
 
 *   **Trust.** The branch needs a server that reads everything: the filtered Becca, the write checks, attributes only an owner can change, the trust of scripts, admins who see all notes. A blind relay can only check read and write for each scope. Multiple users therefore synchronize through a relay in trusted mode. See <a class="reference-link" href="Replicas%20and%20relays.md">Replicas and relays</a>.
 *   **Users and grants must synchronize** for the desktop or mobile app of a member to work offline. In Sync v2, they are registers, in the scopes described [below](#the-system-scopes). In blind mode, a grant is a membership on the relay and a wrapped key.
+*   **Hidden attributes still have an effect on the server.** The branch applies what a note inherits from notes that a member can't see, but doesn't show it. The device of the member doesn't receive these attributes, so it can't apply them. The same note can therefore behave differently in the browser and in the desktop app of a member. See _Context outside the subtree_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
 *   **State shared by all users** that Sync v2 separates: whether a branch is expanded, the one key of protected notes, and the blob IDs that reveal that somebody else has the same content.
 
 ## The system scopes
