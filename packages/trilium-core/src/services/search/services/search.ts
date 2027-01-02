@@ -12,7 +12,7 @@ import { getLog } from "../../log.js";
 import scriptService from "../../script.js";
 import { isScriptingEnabled } from "../../scripting_guard.js";
 import {
-    escapeHtml, escapeRegExp, normalize, normalizePreservingLength, stripTags, unescapeHtml
+    escapeHtml, normalize, normalizePreservingLength, stripTags, unescapeHtml
 } from "../../utils/index.js";
 import type Expression from "../expressions/expression.js";
 import NoteSet from "../note_set.js";
@@ -1093,6 +1093,13 @@ function normalizeHighlightTokens(tokens: HighlightedTokenInfo[] | string[]): Hi
     return result;
 }
 
+/**
+ * The diacritics that are highlighted together with the letter before them. U+0345, the iota below a
+ * Greek letter, is not one of them: ignoring case, it equals the letter `ι`. Without it no letter is
+ * also a diacritic, so a run of them matches in one way only and a near miss does not backtrack.
+ */
+const HIGHLIGHTED_DIACRITICS = `(?:(?!\\u{345})${DIACRITICS.source})*`;
+
 /** The text as `\u{…}` escapes, which a regex with the `u` flag reads as the characters themselves. */
 function escapeCodePoints(text: string) {
     return [ ...text ].map((char) => `\\u{${char.codePointAt(0)?.toString(16)}}`).join("");
@@ -1108,24 +1115,18 @@ function buildHighlightRegex(info: HighlightedTokenInfo): RegExp | null {
         }
     }
 
-    const letters = [ ...normalize(info.token) ];
-    if (!letters.length) {
-        // Nothing but diacritics, such as `^`, so there is no letter for them to follow.
-        return new RegExp(escapeRegExp(info.token), "gi");
-    }
-
     // The field is normalized before matching, so the token must be too, or an accented query
     // highlights nothing in a note the diacritic-insensitive search just matched. The field keeps
     // its length, and with it the diacritics that are characters of their own, such as the vowel
     // marks of Arabic and Hebrew or the `ー` of Japanese, so those may follow any letter. It also
     // keeps a Hangul syllable that was written as separate jamo, hence the second spelling.
-    const pattern = letters.map((letter) => {
+    const letters = [ ...normalize(info.token) ].map((letter) => {
         const spellings = [ ...new Set([ letter, letter.normalize("NFD") ]) ].map(escapeCodePoints);
-        // Ignoring case, `ι` also matches the iota below another Greek letter, a diacritic. With the
-        // lookahead no letter does, so there is one way to match a run of them and no backtracking.
-        return `(?!${DIACRITICS.source})(?:${spellings.join("|")})${DIACRITICS.source}*`;
+        return `(?:${spellings.join("|")})${HIGHLIGHTED_DIACRITICS}`;
     });
-    return new RegExp(pattern.join(""), "giu");
+    // The token may itself have characters that only the field keeps, such as the `^` of `^a`.
+    const literal = escapeCodePoints(normalizePreservingLength(info.token));
+    return new RegExp(letters.length ? `${letters.join("")}|${literal}` : literal, "giu");
 }
 
 /**

@@ -110,22 +110,27 @@ describe("highlightSearchResults", () => {
         expect(result.highlightedContentSnippet).toBe(`a <b>${word}</b> b`);
     });
 
+    it("tells the Greek letter iota from the diacritic it equals when case is ignored", () => {
+        const result = makeResult("Note", "και βιβλίο");
+        searchService.highlightSearchResults([result], [ "βιβλίο", "α" ]);
+        expect(result.highlightedContentSnippet).toBe("κ<b>α</b>ι <b>βιβλίο</b>");
+    });
+
     it.each([
         [ "only diacritics", `${"^".repeat(7)}\u00b4`, "^".repeat(80) ],
-        // U+0345, the iota below another Greek letter, equals `ι` when case is ignored.
-        [ "letters that equal a diacritic", "ι".repeat(8), "\u0345".repeat(80) ]
+        [ "a letter and its diacritics", `${"ι\u0301".repeat(8)}x`, `${"ι\u0301\u0345".repeat(80)}` ]
     ])("rejects a near miss of %s without retrying it in pieces", (_, token, text) => {
-        const result = makeResult("Note", `${text} ${text} ${text}x`);
+        const result = makeResult("Note", `${text} ${text} ${text}`);
         const start = performance.now();
         searchService.highlightSearchResults([result], [ token ]);
         expect(performance.now() - start).toBeLessThan(1000);
         expect(result.highlightedContentSnippet).not.toContain("<b>");
     });
 
-    it("highlights a token that is only a diacritic, and one with regex characters", () => {
-        const result = makeResult("Note", "x ^ y (a+b)");
-        searchService.highlightSearchResults([result], [ "^", "(a+b)" ]);
-        expect(result.highlightedContentSnippet).toBe("x <b>^</b> y <b>(a+b)</b>");
+    it.each([ "^", "^x", "(a+b)", "ʻŌlelo", "གྷ" ])("highlights the token %s as it is written", (token) => {
+        const result = makeResult("Note", `1 ${token} 2`);
+        searchService.highlightSearchResults([result], [ token ]);
+        expect(result.highlightedContentSnippet).toBe(`1 <b>${token}</b> 2`);
     });
 
     it("highlights matches of a regex token via HighlightedTokenInfo", () => {
