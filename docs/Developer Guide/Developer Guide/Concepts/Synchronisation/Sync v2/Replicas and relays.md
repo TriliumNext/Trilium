@@ -41,10 +41,11 @@ The protocol library keeps its data in the SQLite database of its host, through 
 
 ### After a power loss
 
-Trilium's database doesn't wait for the disk after each transaction. A power loss can therefore undo the last ones, but never one in between. Sync v2 waits for the disk at only two moments:
+Trilium's database doesn't wait for the disk after each transaction. A power loss can therefore undo the last ones, but never one in between. Sync v2 waits for the disk at only three moments:
 
 *   **A device, before it sends a change.** Otherwise, it could forget the change, and use its counter again for something else.
 *   **A relay, before it answers that it accepted a change.** The device then relies on the relay. The chunks that the change names must be on the disk too.
+*   **A relay, before it deletes the files of unused chunks.** Otherwise, its table could name a chunk again whose file is gone. The relay would not store another upload of it, and would accept a change whose content nobody can download.
 
 Everything else repairs itself. A device that lost its cursor reads the same part of the stream again, one that forgot an upload repeats it, and a relay that forgot a chunk asks for it. Waiting after every transaction made the first upload of a part of a real database take 38 s instead of 17 s, and would also slow down every save of a note.
 

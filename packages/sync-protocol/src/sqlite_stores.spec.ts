@@ -6,6 +6,7 @@ import { Contents } from "./contents.js";
 import { signChallenge } from "./device_list.js";
 import type { RegisterKey } from "./register_key.js";
 import { addChunk, publishSnapshot, pushChange, readStream } from "./relay.js";
+import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_chunks.js";
 import { RelayHub } from "./relay_hub.js";
 import { type AcceptedWrite, type OutboxChange, Replica } from "./replica.js";
 import { encodeSnapshotRecord } from "./snapshot.js";
@@ -371,6 +372,18 @@ describe("a power loss", () => {
         await vi.waitFor(() => expect(replica.getPosition().cursor.seq).toBe(1));
         client.stop();
         expect(events.slice(events.indexOf("on disk"))).toEqual([ "on disk", "push", "on disk", "answered" ]);
+    });
+
+    it("can't bring back a chunk whose bytes are deleted", async () => {
+        const events: string[] = [];
+        const store = new SqliteRelayStore(watch(events), LOG);
+        const storage = new MemoryChunkStorage();
+        storage.delete = async () => {
+            events.push("deleted");
+        };
+        addChunk(store, "01".repeat(16), { deviceId: "a", hash: new Uint8Array() }, 0);
+        await new RelayChunks(store, { crypto: testCrypto, hasher: testHasher, devices: createDeviceList(), storage, now: () => UNUSED_CHUNK_LIFETIME + 1 }).deleteUnused();
+        expect(events).toEqual([ "on disk", "deleted" ]);
     });
 });
 

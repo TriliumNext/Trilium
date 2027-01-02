@@ -62,8 +62,8 @@ export class RelayChunks {
      */
     async deleteUnused() {
         const unused = this.store.getUnusedChunks(this.options.now() - UNUSED_CHUNK_LIFETIME);
-        // From here on, no change can name them.
-        this.store.transaction(() => {
+        // From here on, no change can name them. If a power loss brought one back without its bytes, an upload would not store them again.
+        this.store.durableTransaction(() => {
             for (const chunkId of unused) {
                 this.store.deleteChunk(chunkId);
             }
