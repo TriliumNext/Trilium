@@ -67,6 +67,20 @@ describe("Contents", () => {
         expect(Buffer.from(received ?? []).equals(blob)).toBe(true);
     });
 
+    it("needs no upload and no download for a small blob", async () => {
+        const blob = new Uint8Array([ 1, 2, 3 ]);
+        const values = toValues(create("b", blob));
+        expect(contents.findPending([ values ])).toEqual([]);
+        const otherStore = new MemoryContentStore();
+        const other = createContents(otherStore);
+        other.remember(values);
+        expect(otherStore.getContent("b")).toBeUndefined();
+        expect(await other.download(parseContent(values.get(noteContent) ?? "") ?? create("c", new Uint8Array()))).toEqual(blob);
+        expect(uploads).toEqual([]);
+        expect(store.getContent("b")).toBeUndefined();
+        expect(contents.renew(values, [ "k1" ]).size).toBe(0);
+    });
+
     it("uploads a blob once, and of a new version only what changed", async () => {
         const first = create("b1", new Uint8Array(CHUNK_BYTES + 5).fill(1));
         await uploadAll(toValues(first));
@@ -112,9 +126,9 @@ describe("Contents", () => {
     });
 
     it("tells a content that was replaced from one that was altered", async () => {
-        const content = create("b", new Uint8Array(5));
+        const content = create("b", new Uint8Array(5000));
         await uploadAll(toValues(content));
-        chunks.set(content.chunks[0].chunkId, new Uint8Array(4112));
+        chunks.set(content.chunks[0].chunkId, new Uint8Array(5136));
         await expect(contents.download(content)).rejects.toThrow(InvalidChunkError);
         chunks.clear();
         expect(await contents.download(content)).toBeNull();

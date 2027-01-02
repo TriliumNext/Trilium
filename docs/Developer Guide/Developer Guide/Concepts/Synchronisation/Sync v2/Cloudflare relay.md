@@ -5,7 +5,7 @@ The Cloudflare relay is a blind relay on Cloudflare Workers, Durable Objects and
 
 *   **Worker.** It checks the signature of a device, routes a document to its Durable Object, and creates the signed URLs for R2.
 *   **One Durable Object for each document.** It handles one request at a time, so accepting a whole change is atomic. Its SQLite database holds the tables below. WebSockets use the Hibernation API.
-*   **R2.** It holds blobs as `docs/<documentId>/<chunkId>`, with a random chunk ID and at most 4 MB for each chunk, and the snapshots for new devices.
+*   **R2.** It holds blobs of more than 4 KB as `docs/<documentId>/<chunkId>`, with a random chunk ID and at most 4 MB for each chunk, and the snapshots for new devices. Smaller blobs are in the segments of their changes.
 
 ```mermaid
 flowchart LR
@@ -72,7 +72,7 @@ From time to time, the relay writes the current segments of its rows and files i
 *   **No `setInterval` or other timer in the object**, as it keeps the object awake. Use an alarm instead.
 *   **No state for each connection in memory**, which hibernation discards. Keep the device and its cursor with `serializeAttachment()`, and the rest in SQLite.
 *   **Heartbeats through `setWebSocketAutoResponse()`**, which answers without waking the object. Never a ping as a message of the client.
-*   **Nothing large over the WebSocket.** Blobs and snapshots go through signed URLs of R2.
+*   **Nothing large over the WebSocket.** Blobs of more than 4 KB and snapshots go through signed URLs of R2.
 *   **Devices push in batches**, a few seconds after the last change.
 
 Long polling costs more on Cloudflare: every poll is a request, and a waiting request keeps the object awake.

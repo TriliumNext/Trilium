@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { type DeviceList, signChallenge } from "./device_list.js";
 import type { RegisterKey } from "./register_key.js";
-import { CHANGES_PER_PART, RelayHub } from "./relay_hub.js";
+import { BYTES_PER_PART, CHANGES_PER_PART, RelayHub } from "./relay_hub.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { createDeviceList, createTestDevice, createTestKey, seal, signTestRevocation, testCrypto, type TestDevice } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
@@ -56,10 +56,10 @@ const connectAll = (...ids: string[]) => Promise.all(ids.map(connect));
 const read = (seq: number, log = LOG): Message => ({ type: "read", cursor: { log, seq } });
 
 /** A change that creates a register of its own, so it never conflicts. */
-function change(deviceId: string, counter: number, key: RegisterKey = createTestKey(`${deviceId}${counter}`)) {
+function change(deviceId: string, counter: number, key: RegisterKey = createTestKey(`${deviceId}${counter}`), value = "value") {
     return seal({
         metadata: { deviceId, clientChangeId: `${deviceId}${counter}`, counter, log: LOG, base: new Map([ [ key, 0 ] ]), seen: 0, writes: [ key ] },
-        values: new Map([ [ key, "value" ] ])
+        values: new Map([ [ key, value ] ])
     });
 }
 
@@ -305,6 +305,15 @@ describe("RelayHub", () => {
             [ 1, CHANGES_PER_PART + 1, end, CHANGES_PER_PART ],
             [ CHANGES_PER_PART + 1, end, end, CHANGES_PER_PART ]
         ]);
+    });
+
+    it("splits a stream by its size too", async () => {
+        const a = await connect("a");
+        const large = [ 1, 2, 3 ].map((counter) => change("a", counter, undefined, "x".repeat(BYTES_PER_PART * 0.4)));
+        await a.send(push(...large));
+        const b = await connect("b");
+        await b.send(read(0));
+        expect(b.take().map((message) => message.type === "stream" && message.part.entries.length)).toEqual([ 2, 1 ]);
     });
 
     it("replaces the connection of a device that returns", async () => {

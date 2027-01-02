@@ -104,7 +104,7 @@ describe("a change", () => {
     });
 
     it("refuses a content if the relay was told of other chunks", async () => {
-        const content = formatContent(createContent("blob1", new Uint8Array(3), { crypto, hasher }));
+        const content = formatContent(createContent("blob1", new Uint8Array(5000), { crypto, hasher }));
         const change = await sealChange(outgoing({ content }), sealOptions);
         const segment = { ...change.segments[0], chunks: [ "f".repeat(32) ] };
         // The author signs the wrong list, so only the value shows that it is wrong.
@@ -115,7 +115,7 @@ describe("a change", () => {
     });
 
     it("passes on a content that only a newer version can read", async () => {
-        const content = formatContent(createContent("blob1", new Uint8Array(3), { crypto, hasher }));
+        const content = formatContent(createContent("blob1", new Uint8Array(5000), { crypto, hasher }));
         const newer = { ...crypto, encrypt: (key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, data: Uint8Array) =>
             crypto.encrypt(key, nonce, new Uint8Array(Buffer.from(Buffer.from(plaintext).toString("latin1").replace("blobId", "blobID"), "latin1")), data) };
         const change = await sealChange(outgoing({ content }), { ...sealOptions, crypto: newer });

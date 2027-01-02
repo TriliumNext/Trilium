@@ -3,7 +3,7 @@ A scope is a subtree with its own key. A device holds the scopes it subscribes t
 
 ## Two kinds of partial sync
 
-*   **Content on demand.** A device receives all entities, but downloads blobs only for the subtrees it keeps offline, and the others when they are opened. This needs no scopes: blobs already travel separately. It saves the most space, as blobs are most of a document, but the device still knows every title.
+*   **Content on demand.** A device receives all entities, but downloads blobs of more than 4 KB only for the subtrees it keeps offline, and the others when they are opened. This needs no scopes: these blobs already travel separately. It saves the most space, as they are most of a document, but the device still knows every title.
 *   **Partial replicas.** A device holds only some subtrees, and never receives the rest. This needs scopes.
 
 ## Scopes

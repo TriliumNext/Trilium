@@ -1,13 +1,10 @@
-import { encodeUtf8 } from "./bytes.js";
+import { decodeUtf8, encodeUtf8 } from "./bytes.js";
 
 /**
  * The part of CBOR (RFC 8949) that the protocol uses: unsigned integers, byte strings, text, arrays and
  * maps. Each value has one valid encoding, by the rules of "Core Deterministic Encoding" (section
  * 4.2.1), and the reader refuses any other. `codec.ts` checks the order of the keys in a map.
  */
-
-// The global class of every platform, which `tsconfig.lib.json` leaves out.
-declare const TextDecoder: new (label: string, options: { fatal: boolean, ignoreBOM: boolean }) => { decode(bytes: Uint8Array): string };
 
 /** The types of CBOR, as the first 3 bits of a value give them. */
 export const CborType = {
@@ -142,11 +139,12 @@ export class CborReader {
 
     readText() {
         const bytes = this.take(this.readHead(CborType.text));
-        try {
-            return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-        } catch {
+        const text = decodeUtf8(bytes);
+        if (text === null) {
             throw new WireFormatError("The text isn't valid UTF-8");
         }
+
+        return text;
     }
 
     /** Skips a value that this version doesn't know. */

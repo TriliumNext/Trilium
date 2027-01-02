@@ -49,19 +49,27 @@ export class Contents {
 
     /**
      * Returns the content for a blob. The host calls this in the transaction that writes the value, and
-     * keeps the blob until the change is accepted. A blob that the relay already has isn't uploaded again.
+     * keeps the blob until the change is accepted. A blob that the relay already has isn't uploaded again,
+     * and a small one is part of the value.
      *
      * @param previous is the content that the blob replaces.
      */
     create(blobId: string, blob: Uint8Array, previous?: Content): Content {
         const known = this.store.getContent(blobId);
-        return known ?? this.keep(createContent(blobId, blob, this.options, previous), new Set(previous && getChunkIds(previous)));
+        if (known) {
+            return known;
+        }
+
+        const content = createContent(blobId, blob, this.options, previous);
+        return content.data ? content : this.keep(content, new Set(previous && getChunkIds(previous)));
     }
 
     /** Remembers the contents of other devices, so that a copy of a note names the same chunks. */
     remember(values: Values) {
         for (const content of this.getContents(values)) {
-            this.store.setContent(content);
+            if (!content.data) {
+                this.store.setContent(content);
+            }
         }
     }
 
@@ -114,6 +122,10 @@ export class Contents {
      * way to the device. Throws `InvalidChunkError` if the relay altered a chunk.
      */
     async download(content: Content): Promise<Uint8Array | null> {
+        if (content.data) {
+            return content.data;
+        }
+
         const parts: Uint8Array[] = [];
         for (const [ index, { chunkId } ] of content.chunks.entries()) {
             const data = await this.options.transport.download(chunkId);

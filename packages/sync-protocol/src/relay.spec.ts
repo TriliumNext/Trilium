@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { BaseEntry, Change } from "./change.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { addChunk, pushChange } from "./relay.js";
+import { addChunk, pushChange, readStream } from "./relay.js";
 
 const LOG = "L1";
 const title = "title" as RegisterKey;
@@ -231,5 +231,29 @@ describe("pushChange", () => {
         store.deleteChunk("k1");
         expect(pushAt(60, "A", "a7", { writes: { content: 6 }, seen: 8 })).toBe("accepted");
         expect(store.getChunk("k1")).toBeUndefined();
+    });
+});
+
+describe("readStream", () => {
+    it("ends a part before it gets too large", () => {
+        store = new MemoryRelayStore(LOG);
+        const sizes = [ 40, 40, 40, 500, 500, 10 ];
+        for (const [ index, size ] of sizes.entries()) {
+            const deviceId = index === 4 ? "B" : "A";
+            const large = change(deviceId, `c${index}`, { writes: { [`r${index}`]: 0 }, counter: index + 1 });
+            large.segments[0].ciphertext = new Uint8Array(size);
+            pushChange(store, large);
+        }
+        const read = (after: number, limit?: number) => {
+            const { from, to, end, entries } = readStream(store, "B", after, limit, 100);
+            return [ from, to, end, entries.length ];
+        };
+        expect(read(0)).toEqual([ 0, 2, 6, 2 ]);
+        expect(read(2)).toEqual([ 2, 3, 6, 1 ]);
+        // A change that is too large comes by itself, and one of the device itself has only its ID.
+        expect(read(3)).toEqual([ 3, 4, 6, 1 ]);
+        expect(read(4)).toEqual([ 4, 6, 6, 2 ]);
+        expect(read(5, 1)).toEqual([ 5, 6, 6, 1 ]);
+        expect(read(6)).toEqual([ 6, 6, 6, 0 ]);
     });
 });

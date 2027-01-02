@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Content, formatContent, getChunkIds, parseContent } from "./content.js";
+import { type Content, formatContent, getChunkIds, MAX_INLINE_BYTES, parseContent } from "./content.js";
 import { Contents } from "./contents.js";
 import type { Crypto } from "./crypto.js";
 import { MemoryContentStore } from "./memory_content_store.js";
@@ -36,7 +36,9 @@ const toEdits = (value: string | undefined) => new Set(value ? value.split(",") 
 const toValue = (edits: Iterable<string>) => [ ...new Set(edits) ].sort().join(",");
 /** The ID of a blob is its text, which shows the edits in it without a download. */
 const readContent = (value: string | undefined) => toEdits(parseContent(value ?? "")?.blobId);
-const findChunks = (value: string) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, chunks: [] });
+const findChunks = (value: string) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, data: null, chunks: [] });
+/** About half of the contents need a chunk, by the last edit in them. */
+const toBlob = (text: string) => Buffer.from(text.padEnd(text.charCodeAt(text.length - 1) % 2 ? MAX_INLINE_BYTES + 1 : 0));
 const isDeleted = (value: string | undefined) => value?.startsWith("deleted") ?? false;
 
 /** Everything random comes from the seed, so a failure can be run again. */
@@ -159,8 +161,8 @@ class Simulation {
     }
 
     private createContent(device: Device, text: string, previous?: string) {
-        device.contents.blobs.set(text, Buffer.from(text));
-        return formatContent(this.contents(device).create(text, Buffer.from(text), parseContent(previous ?? "") ?? undefined));
+        device.contents.blobs.set(text, toBlob(text));
+        return formatContent(this.contents(device).create(text, toBlob(text), parseContent(previous ?? "") ?? undefined));
     }
 
     private upload(device: Device) {
@@ -174,11 +176,11 @@ class Simulation {
 
     private download(device: Device) {
         for (const content of this.getAcceptedContents(device)) {
-            if (!device.contents.blobs.has(content.blobId)) {
+            if (!content.data && !device.contents.blobs.has(content.blobId)) {
                 this.network.push({ deviceId: device.id, deliver: () => {
                     if (this.canDownload(device, content)) {
                         this.network.push({ deviceId: device.id, deliver: () => {
-                            device.contents.blobs.set(content.blobId, Buffer.from(content.blobId));
+                            device.contents.blobs.set(content.blobId, toBlob(content.blobId));
                             this.replica(device).resolveConflicts();
                         } });
                     }
@@ -215,7 +217,7 @@ class Simulation {
     private resolve(device: Device, { writes, changedByOthers, readByOthers }: Conflict) {
         for (const register of changedByOthers) {
             const accepted = fieldOf(register) === "content" ? parseContent(writes.get(register)?.accepted ?? "") : null;
-            if (accepted && !device.contents.blobs.has(accepted.blobId)) {
+            if (accepted && !accepted.data && !device.contents.blobs.has(accepted.blobId)) {
                 this.counts.waiting++;
                 return null;
             }

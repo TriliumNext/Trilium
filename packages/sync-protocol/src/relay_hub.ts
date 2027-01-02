@@ -57,6 +57,8 @@ type SignedInConnection = HubConnection & { device: NonNullable<HubConnection["d
 
 /** The number of changes in one part of the stream. */
 export const CHANGES_PER_PART = 100;
+/** The approximate size of one part, as a change can hold many small contents. */
+export const BYTES_PER_PART = 1024 * 1024;
 
 /**
  * Connects the devices of one document with its relay. A device first proves who it is. The hub then
@@ -287,7 +289,7 @@ export class RelayHub {
     }
 
     private sendPart(connection: SignedInConnection, after: SequenceNumber) {
-        const part = readStream(this.store, connection.device.id, after, CHANGES_PER_PART);
+        const part = readStream(this.store, connection.device.id, after, CHANGES_PER_PART, BYTES_PER_PART);
         send(connection, { type: "stream", part });
         connection.sentUpTo = part.to;
     }

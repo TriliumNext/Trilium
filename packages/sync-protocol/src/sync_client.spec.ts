@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createChunkTransport } from "./chunk_requests.js";
-import { CHUNK_BYTES, formatContent, getChunkIds, parseContent } from "./content.js";
+import { CHUNK_BYTES, formatContent, getChunkIds, MAX_INLINE_BYTES, parseContent } from "./content.js";
 import { Contents } from "./contents.js";
 import { type DeviceList, signChallenge } from "./device_list.js";
 import { MemoryContentStore } from "./memory_content_store.js";
@@ -10,7 +10,7 @@ import { MemoryReplicaStore } from "./memory_replica_store.js";
 import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_chunks.js";
 import { RelayHub } from "./relay_hub.js";
 import { type ConflictResolver, Replica } from "./replica.js";
-import { CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus, UPLOADS_AT_ONCE } from "./sync_client.js";
+import { BYTES_PER_PUSH, CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus, UPLOADS_AT_ONCE } from "./sync_client.js";
 import { createDeviceList, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCrypto, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
@@ -91,7 +91,7 @@ class Device {
             signIn: async (challenge) => signChallenge(testCrypto, this.identity.signingKeys.privateKey, id, challenge),
             seal: async (change) => {
                 this.sealed++;
-                return seal(change, (value) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, chunks: [] }));
+                return seal(change, (value) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, data: null, chunks: [] }));
             },
             open: (seq, change) => this.openChange(seq, change),
             schedule: (callback, delay) => {
@@ -173,8 +173,8 @@ class Device {
         this.client.push();
     }
 
-    /** Writes a blob, whose ID is its text. */
-    writeContent(text: string, key = content, length = text.length) {
+    /** Writes a blob, whose ID is its text. It is large enough to need a chunk, unless the test says otherwise. */
+    writeContent(text: string, key = content, length = MAX_INLINE_BYTES + 1) {
         const blob = new Uint8Array(length);
         blob.set(new TextEncoder().encode(text));
         this.blobs.blobs.set(text, blob);
@@ -185,7 +185,7 @@ class Device {
     async readContent(key = content) {
         const value = parseContent(this.replica.getValue(key) ?? "");
         const blob = value && await this.contents.download(value);
-        return blob && new TextDecoder().decode(blob);
+        return blob && new TextDecoder().decode(blob).replace(/\0+$/, "");
     }
 
     takeSent() {
@@ -294,6 +294,18 @@ describe("SyncClient", () => {
         await deliverAll(a, b);
         expect(a.sent.flatMap((message) => message.type === "push" ? [ message.changes.length ] : [])).toEqual([ CHANGES_PER_PUSH, 1 ]);
         expect(b.store.accepted.size).toBe(CHANGES_PER_PUSH + 1);
+    });
+
+    it("limits the size of a push, and sends a larger change by itself", async () => {
+        a.disconnect();
+        for (const [ index, size ] of [ 1.5, 0.4, 0.4, 0.4, 0.1, 0.1 ].entries()) {
+            a.replica.write(new Map([ [ createTestKey(`note${index}`), "x".repeat(size * BYTES_PER_PUSH) ] ]));
+        }
+        a.takeSent();
+        a.elapse();
+        await deliverAll(a, b);
+        expect(a.sent.flatMap((message) => message.type === "push" ? [ message.changes.length ] : [])).toEqual([ 1, 2, 3 ]);
+        expect(b.store.accepted.size).toBe(6);
     });
 
     it("waits for all parts of a long stream before it is up to date", async () => {
@@ -533,6 +545,16 @@ describe("SyncClient", () => {
         expect(await a.readContent(revision)).toBe("milk");
     });
 
+    it("sends a small content inside the change", async () => {
+        a.beforeUpload = async () => {
+            throw new Error("There is nothing to upload");
+        };
+        a.writeContent("milk", content, 4);
+        await deliverAll(a, b);
+        expect(a.uploadErrors).toEqual([]);
+        expect(await b.readContent()).toBe("milk");
+    });
+
     it("sends other changes while an upload runs, and what was written meanwhile after it", async () => {
         let finish = () => {};
         a.beforeUpload = () => new Promise((resolve) => {
@@ -599,7 +621,8 @@ describe("SyncClient", () => {
         await deliverAll(a, b);
         expect(most).toBe(UPLOADS_AT_ONCE);
         expect(a.store.getOutbox()).toEqual([]);
-        expect((await b.readContent(revision))?.length).toBe(UPLOADS_AT_ONCE * CHUNK_BYTES);
+        expect(parseContent(b.replica.getValue(revision) ?? "")?.size).toBe(UPLOADS_AT_ONCE * CHUNK_BYTES);
+        expect(await b.readContent(revision)).toBe("large");
     });
 
     it("sends one push for the uploads that end while it is busy", async () => {

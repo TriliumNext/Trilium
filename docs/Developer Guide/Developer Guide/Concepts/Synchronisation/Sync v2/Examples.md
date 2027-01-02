@@ -162,7 +162,7 @@ Both edits replace the same word, so they overlap. The desktop:
 
 ## A conflict in the content of a code note
 
-A script note has this content, as the blob `B1`, at 500:
+A script note of more than 4 KB has these lines in its content, the blob `B1`, at 500:
 
 ```javascript
 const total = items.length;

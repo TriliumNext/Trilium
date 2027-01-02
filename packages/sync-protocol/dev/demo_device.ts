@@ -44,7 +44,8 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
     };
     /** Returns `null` until the blob is downloaded. */
     const readText = (value: string | undefined) => {
-        const blob = value === undefined ? new Uint8Array() : blobs.blobs.get(parseContent(value)?.blobId ?? "");
+        const text = parseContent(value ?? "");
+        const blob = value === undefined ? new Uint8Array() : text?.data ?? blobs.blobs.get(text?.blobId ?? "");
         return blob ? Buffer.from(blob).toString() : null;
     };
     const download = async (content: Content) => {

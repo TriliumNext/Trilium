@@ -5,8 +5,9 @@ Sync v2 keeps a WebSocket open between a device and its relay. The relay sends e
 
 *   The device pushes changes over the WebSocket, and gets an acceptance with the sequence number, or a rejection with the current heads. If the change names a register that the device has no right to, the answer holds no heads.
 *   A push can hold several changes, and the device can send the next push before the answer to the last one. The relay handles them in order, and answers each change by itself. See _Changes while offline_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
-*   The relay sends accepted changes in full, not only a notice. They are small and encrypted.
+*   The relay sends accepted changes in full, not only a notice. They are encrypted, and mostly small.
 *   A device that connects names its cursor, which is the ID of the log and the last sequence number it applied, and receives the changes after it.
+*   A push holds at most 100 changes and 1 MB, and a larger change is pushed by itself. The relay divides the stream into parts in the same way.
 *   A device pushes a few seconds after the last local change, not at every keystroke.
 
 ### The cursor
@@ -142,13 +143,22 @@ On the Cloudflare relay, this is also what keeps a large change within the Free 
 
 ## Blobs
 
-Blobs don't travel over the WebSocket.
+A blob of up to 4 KB is inside the change, in the value of `content`, and arrives with it. Larger blobs don't travel over the WebSocket:
 
-*   A device uploads a blob as one or more encrypted chunks, before the change that refers to them. The relay accepts the change only when all chunks of its segments are stored. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
+*   A device uploads a larger blob as one or more encrypted chunks, before the change that refers to them. The relay accepts the change only when all chunks of its segments are stored. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   The relay lets a device download a chunk if a current segment in one of its scopes names it. In the same way, a change can name a chunk only if its device uploaded it, or can download it. Otherwise, a person who holds one scope could keep the chunks of another one alive.
-*   A device downloads blobs when it needs them, or in the background for the subtrees it keeps offline, like the deferred blobs of v1.
+*   A device downloads these blobs when it needs them, or in the background for the subtrees it keeps offline, like the deferred blobs of v1.
 
-### Why the blob comes first
+### Small blobs
+
+Most notes are short. In a real database with 37,809 blobs, 71% of them have at most 4 KB, and together they make up 1.6% of the data. If each were a chunk, it would cost a request to upload and another one to download, which takes much longer than sending its bytes.
+
+*   **The limit is 4 KB.** With 16 KB, 87% of the blobs would be inside their changes, but every device would also have to receive more data before it is up to date.
+*   **Every device receives all small blobs**, also those of notes that it doesn't keep offline. They can be read without a connection to the relay.
+*   **A copy is sent again.** A revision or a copy of a note holds the small blob itself, as there is no chunk that both could name.
+*   **The limit isn't part of the format.** Only the device that writes a value decides where the blob goes. The others accept a blob of any size in a value, so a later version can change the limit.
+
+### Why a large blob comes first
 
 An accepted change is sent to the other devices at once. If it could arrive before its blob, a device would hold a note whose content points at nothing, until the device that wrote it uploads the blob. That device can go to sleep or never return, and no other device has the content, so the relay can't repair it. v1 has this problem: its deferred downloads retry a blob that a desktop acting as the sync server hasn't received yet (`DEFERRED_BLOB_RETRY_DELAY`).
 
@@ -161,7 +171,7 @@ Accepting a change only when its blobs are stored makes availability part of acc
 *   **Merges follow the same order.** A merged content is uploaded as a new blob before the merged change is pushed.
 *   **A merge needs the content of the other side.** The device downloads it first, and the conflict waits in the outbox until then, without holding up other changes. If that content is replaced in the meantime, the device merges with the newer one.
 
-Sending the content inside the change would avoid the order, but large files don't fit the size limit of a WebSocket message, and a Durable Object would hold them in memory. Sending the change first leads to the problem above.
+Sending every content inside the change, like the small ones, would avoid the order, but large files don't fit the size limit of a WebSocket message, and a Durable Object would hold them in memory. Sending the change first leads to the problem above.
 
 A change that refers to a large file therefore waits until the upload finishes, and later changes to the same registers wait with it. Changes that build on it wait too. All others are pushed meanwhile, as an upload runs beside the WebSocket. The first upload of a document is the only exception, described in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
 
@@ -171,7 +181,7 @@ A device uploads a chunk with `PUT`, and downloads it with `GET`, at the path `c
 
 *   **There is no session and no token**, so a request doesn't depend on the WebSocket, and somebody on the way can't replace a chunk.
 *   **A request that is sent again does no harm.** An upload stores the same bytes, and a download returns encrypted bytes that the eavesdropper has already seen. The relay refuses it once the device is revoked.
-*   **A device sends up to six uploads at once.** Most blobs are small, so their time is mostly the wait for an answer.
+*   **A device sends up to six uploads at once.** Most chunks are small, so their time is mostly the wait for an answer.
 *   **The relay refuses to replace a chunk**, and answers in the same way whether a chunk doesn't exist or the device can't read it.
 
 ## The mobile app

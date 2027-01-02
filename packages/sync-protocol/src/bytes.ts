@@ -1,5 +1,6 @@
 // The global class of every platform, which `tsconfig.lib.json` leaves out.
 declare const TextEncoder: new () => { encode(text: string): Uint8Array };
+declare const TextDecoder: new (label: string, options: { fatal: boolean, ignoreBOM: boolean }) => { decode(bytes: Uint8Array): string };
 
 const HEX_PER_BYTE = 2;
 const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(HEX_PER_BYTE, "0"));
@@ -41,6 +42,15 @@ export function isSameBytes(a: Uint8Array, b: Uint8Array) {
 
 export function encodeUtf8(text: string) {
     return new TextEncoder().encode(text);
+}
+
+/** Returns `null` if the bytes aren't valid UTF-8. Encoding the result gives the same bytes again. */
+export function decodeUtf8(bytes: Uint8Array) {
+    try {
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+        return null;
+    }
 }
 
 export function concatBytes(...parts: Uint8Array[]) {

@@ -66,6 +66,8 @@ interface Upload {
 
 /** The number of changes in one push. */
 export const CHANGES_PER_PUSH = 100;
+/** The size of one push, as a change can hold many small contents. A larger change is sent by itself. */
+export const BYTES_PER_PUSH = 1024 * 1024;
 /** Most blobs are small, so the time of an upload is mostly the wait for the answer. */
 export const UPLOADS_AT_ONCE = 6;
 export const FIRST_DELAY = 1000;
@@ -303,20 +305,26 @@ export class SyncClient {
         }
 
         const outgoing = this.replica.takeOutgoing(again, this.held);
-        for (let start = 0; start < outgoing.length; start += CHANGES_PER_PUSH) {
-            const changes: Change[] = [];
-            const sealed = new Map<string, Uint8Array>();
-            for (const change of outgoing.slice(start, start + CHANGES_PER_PUSH)) {
-                if (change.sealed) {
-                    changes.push(decodeChange(change.sealed));
-                } else {
-                    const result = await this.options.seal(change);
-                    sealed.set(change.metadata.clientChangeId, encodeChange(result));
-                    changes.push(result);
-                }
-            }
+        let changes: Change[] = [];
+        let sealed = new Map<string, Uint8Array>();
+        let size = 0;
+        const send = () => {
             this.replica.keepSealed(sealed);
             this.send(connection, { type: "push", changes });
+            [ changes, sealed, size ] = [ [], new Map(), 0 ];
+        };
+        for (const outgoingChange of outgoing) {
+            const change = outgoingChange.sealed ? decodeChange(outgoingChange.sealed) : await this.options.seal(outgoingChange);
+            const bytes = outgoingChange.sealed ?? encodeChange(change);
+            if (changes.length === CHANGES_PER_PUSH || (changes.length > 0 && size + bytes.length > BYTES_PER_PUSH)) {
+                send();
+            }
+            changes.push(change);
+            sealed.set(outgoingChange.metadata.clientChangeId, bytes);
+            size += bytes.length;
+        }
+        if (changes.length > 0) {
+            send();
         }
 
         this.startUploads();

@@ -141,13 +141,19 @@ export function pushChange(store: RelayStore, change: Change, now = Date.now()):
     return { type: "accepted", seq, isNew: true };
 }
 
-/** Returns what a device has to apply after its cursor, or the first part of it. */
-export function readStream(store: RelayStore, deviceId: string, after: SequenceNumber, limit = Infinity): StreamPart {
+/**
+ * Returns what a device has to apply after its cursor, or the first part of it.
+ *
+ * @param limit is the largest number of changes, and `maxBytes` their approximate size. One change is
+ * always returned, also if it is larger.
+ */
+export function readStream(store: RelayStore, deviceId: string, after: SequenceNumber, limit = Infinity, maxBytes = Infinity): StreamPart {
     const { end } = store.getLog();
-    const changes = store.getChanges(after, limit);
+    const found = store.getChanges(after, limit);
+    const changes = found.slice(0, countFitting(found, deviceId, maxBytes));
     return {
         from: after,
-        to: changes.length < limit ? end : changes[changes.length - 1].seq,
+        to: changes.length === found.length && found.length < limit ? end : changes[changes.length - 1].seq,
         end,
         entries: changes.map(({ seq, change }) => change.metadata.deviceId === deviceId
             ? { seq, clientChangeId: change.metadata.clientChangeId }
@@ -165,6 +171,16 @@ export function addChunk(store: RelayStore, chunkId: string, chunk: Pick<ChunkSt
 /** Whether a device can download a chunk, or name it in a change. Nobody else can use one that isn't named yet. */
 export function canUseChunk(state: ChunkState | undefined, deviceId: string) {
     return state !== undefined && (state.uses > 0 || state.deviceId === deviceId);
+}
+
+function countFitting(changes: StreamEntry[], deviceId: string, maxBytes: number) {
+    let bytes = 0;
+    const end = changes.findIndex(({ change: { metadata, signedPart, segments } }, index) => {
+        // The device gets only the IDs of its own changes.
+        bytes += metadata.deviceId === deviceId ? 0 : signedPart.length + segments.reduce((sum, { ciphertext }) => sum + ciphertext.length, 0);
+        return index > 0 && bytes > maxBytes;
+    });
+    return end < 0 ? changes.length : end;
 }
 
 function findRefusal(store: RelayStore, { log, counter, seen, base, writes, deviceId }: ChangeMetadata): RefusalReason | null {

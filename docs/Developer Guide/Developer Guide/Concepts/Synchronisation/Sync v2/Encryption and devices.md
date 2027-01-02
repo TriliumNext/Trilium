@@ -79,13 +79,15 @@ The signing key of a device signs changes, and also the challenge of the relay. 
 
 The title and the content of a protected note are encrypted with the key of protected notes, as today, and that ciphertext is the value of the segment. A protected title is therefore encrypted twice.
 
-The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the chunk key before the upload. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
+The blob of a protected note or attachment is encrypted twice in the same way: its bytes are the ciphertext that `saveContent()` stores today, and Sync v2 encrypts them again with the chunk key before the upload, or with the value of `content` if it is small. A device without the protected session stores and forwards them without reading them, as in v1. The outer layer is authenticated, so a relay can't alter them, although the inner layer, AES-128-CBC with a digest of 4 bytes, doesn't authenticate them.
 
 ### Blobs
 
-The relay stores a blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is part of the associated data, so a relay that returns another chunk makes the decryption fail. The nonce is always zero. This is safe only because a chunk key never encrypts anything else: a device checks the hash of the chunk before it encrypts it, also when it repeats an upload.
+A blob of up to 4 KB is part of the value of its `content` register, and is encrypted and padded with it like a title. See _Small blobs_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
-The value of a `content` register tells a device which chunks to download, and how to open them:
+The relay stores a larger blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is part of the associated data, so a relay that returns another chunk makes the decryption fail. The nonce is always zero. This is safe only because a chunk key never encrypts anything else: a device checks the hash of the chunk before it encrypts it, also when it repeats an upload.
+
+For such a blob, the value of `content` tells a device which chunks to download, and how to open them:
 
 ```
 {
@@ -101,7 +103,7 @@ The `hash` is the SHA-256 of the chunk with its padding, before its encryption.
 
 *   **Nothing about a blob depends on a scope.** Who can open the `content` register can open the chunk. If a note moves to another scope, or a scope gets a new generation of its key, neither the chunks nor their IDs change.
 *   **The relay can't recognize a known file by its ID**, as the ID isn't made from the content. The local blob ID, which is a hash of the content, never leaves the encryption.
-*   **The same content is uploaded once.** A device keeps the value of each blob it knows. If a revision or a copy of a note has the same blob, its `content` names the same chunks. The relay then sees that the two share a chunk.
+*   **A large content is uploaded once.** A device keeps the value of each blob it knows. If a revision or a copy of a note has the same blob, its `content` names the same chunks. The relay then sees that the two share a chunk.
 *   **Two devices can upload the same content at the same time.** It is then stored twice, which wastes some space but is otherwise harmless. Two values with the same `blobId` count as equal, whatever chunks they name.
 
 An ID made from the content with a key, such as an HMAC, would also avoid the second copy. However, a key for the whole document lets a person who holds one scope test the others for a known file. A key for each scope gives a blob one ID in each scope, and a change couldn't sign them, as a later move adds one.
@@ -112,7 +114,7 @@ Encryption doesn't hide the size of a blob. An exact size is enough to recognize
 
 | Size of the blob | Padded to | Extra space |
 | --- | --- | --- |
-| Up to 4 KB | 4 KB | Up to 4 KB |
+| Up to 4 KB | Padded with the value of `content`, to a power of two from 128 bytes | Up to the size of the value |
 | From 4 KB to 64 KB | The next multiple of a step that grows with the size, such as 512 bytes for 10 KB | At most 6.3% |
 | From 64 KB | The same, such as 64 KB for 3 MB, up to a step of 4 MB | At most 3.2% |
 
@@ -122,6 +124,7 @@ The steps are those of Padmé, a padding scheme that Etebase also uses. For a bl
 
 *   **The whole blob is padded, not each chunk.** Otherwise, a small last chunk would reveal the size of a large file almost exactly.
 *   **Padding is part of the format from the start.** If it came later, the blobs that are already stored would have to be uploaded again.
+*   **The size of a short note is hidden less.** The relay sees to which power of two its value was padded. Padding all small blobs to 4 KB would hide this too, but would make them several times larger for every device.
 *   **It doesn't hide everything.** Few very large files have a similar size, and several files uploaded together can still form a pattern.
 
 #### Large blobs

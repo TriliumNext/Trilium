@@ -155,11 +155,15 @@ The header `Authorization` is `Trilium-Sync2`, a space, and an object by number 
 | 409 | The ID belongs to another chunk |
 | 413 | The chunk is too large |
 
-The value of a `content` register is JSON, as the values of registers are text. Keys and hashes are in lowercase hexadecimal:
+The value of a `content` register of a note, an attachment or a revision is JSON, as the values of registers are text. It has one of three forms:
 
 ```json
+{ "blobId": "…", "text": "<p>Milk</p>" }
+{ "blobId": "…", "data": "89504e47…" }
 { "blobId": "…", "size": 3481223, "chunks": [ { "chunkId": "…", "chunkKey": "…", "hash": "…" } ] }
 ```
+
+The first two hold the blob itself: `text` if it is valid UTF-8, and otherwise `data`, its bytes in hexadecimal. A device writes them for a blob of up to 4,096 bytes, and reads them at any size. The third one names the chunks of a larger blob. All hexadecimal digits are lowercase.
 
 ## Encryption
 

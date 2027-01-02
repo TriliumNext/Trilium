@@ -8,7 +8,8 @@ their encryption, and the rules by which a relay accepts or rejects them.
 > change and their wire format, the encryption and the signature of a change, the rules by which a relay
 > compares the base of a change, the device side with its outbox and the resolution of conflicts, and the
 > connection between the two. Devices pair with a code, sign in, and hold the signed list of devices. The
-> contents of notes and files move over HTTP in encrypted chunks. Passwords, the recovery key, rights,
+> contents of notes and files are inside the changes up to 4 KB, and larger ones move over HTTP in
+> encrypted chunks. Passwords, the recovery key, rights,
 > moves between scopes, erasures, snapshots and restored relays are missing. Nobody has reviewed the encryption yet. The design is in the Developer Guide, under
 > [Sync v2](../../docs/Developer%20Guide/Developer%20Guide/Concepts/Synchronisation/Sync%20v2.md).
 
@@ -50,7 +51,7 @@ terminal. The new device shows a code. Type `approve <code>` on the first device
 
 A device also understands `title <text>`, `add <line>`, `show`, `devices`, `revoke <device>`, `offline`,
 `online` and `quit`. To see a conflict, take one device offline and change the title on both. `PORT` sets
-another port than 8765. The content of the note is a blob, which goes over HTTP like those of Trilium.
+another port than 8765. The content of the note is a blob, which goes over HTTP once it has more than 4 KB.
 
 > [!WARNING]
 > Only for trying the protocol. The first device that reaches the relay creates the document, without a
@@ -65,8 +66,8 @@ pnpm --filter sync-protocol dev:benchmark /path/to/copy-of-document.db
 
 This starts a relay on this computer, uploads the registers and the blobs of the database from one device,
 and downloads them on a second one. It opens the file read-only and prints only numbers. Use a copy, as
-Trilium can write to the original at the same time. The relay keeps the encrypted blobs in the folder for
-temporary files until the end, which needs as much space as the blobs. Everything else stays in memory.
+Trilium can write to the original at the same time. The relay keeps the encrypted chunks in the folder for
+temporary files until the end, which needs about as much space as the blobs. Everything else stays in memory.
 
 ## License
 

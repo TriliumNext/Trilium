@@ -83,7 +83,8 @@ await measure("Hash all blobs and split them into chunks", async () => {
         }
     }
     const size = [ ...blobs.values() ].reduce((total, content) => total + content.size, 0);
-    return `${blobs.size.toLocaleString("en")} blobs, ${formatSize(size)}`;
+    const inline = [ ...blobs.values() ].filter(({ data }) => data).length;
+    return `${blobs.size.toLocaleString("en")} blobs, ${formatSize(size)}, ${inline.toLocaleString("en")} of them inside the changes`;
 });
 await measure("First device: encrypt and upload all blobs, sign and push all changes", async () => {
     const changes = splitIntoChanges();

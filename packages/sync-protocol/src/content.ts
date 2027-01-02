@@ -1,16 +1,19 @@
-import { concatBytes, encodeUtf8, fromHex, isSameBytes, toHex } from "./bytes.js";
+import { concatBytes, decodeUtf8, encodeUtf8, fromHex, isSameBytes, toHex } from "./bytes.js";
 import { bytes, encode, positional, text } from "./codec.js";
 import type { Crypto } from "./crypto.js";
 import { getPaddedBlobSize } from "./padding.js";
 import type { Hasher } from "./register_key.js";
 import type { RegisterName } from "./register_name.js";
 
-/** The value of a `content` register: which chunks hold the blob, and how to open them. */
+/** The value of a `content` register: a small blob itself, or which chunks hold the blob, and how to open them. */
 export interface Content {
     /** The ID of the blob on the device. Two contents with the same one are equal, whatever chunks they name. */
     blobId: string;
     /** The size of the blob without its padding. */
     size: number;
+    /** The blob itself if it is small, and otherwise `null`. */
+    data: Uint8Array | null;
+    /** Empty if the value holds the blob itself. */
     chunks: ContentChunk[];
 }
 
@@ -28,6 +31,11 @@ interface Algorithms {
     hasher: Hasher;
 }
 
+/**
+ * The largest blob that a value holds itself. Most notes are smaller, and a request for each of them
+ * takes longer than their bytes. A reader accepts larger ones, so that this limit can change.
+ */
+export const MAX_INLINE_BYTES = 4096;
 /** The size of each chunk but the last one. */
 export const CHUNK_BYTES = 4 * 1024 * 1024;
 /** The largest chunk that a relay stores, with the tag of AES-GCM. */
@@ -57,17 +65,21 @@ export function isChunkId(value: unknown): value is string {
 }
 
 /**
- * Splits a new blob into chunks, without encrypting them yet.
+ * Puts a small blob into the value, and splits a larger one into chunks, without encrypting them yet.
  *
  * @param previous is the content that the blob replaces. Its chunks are used again where the bytes are the same.
  */
 export function createContent(blobId: string, blob: Uint8Array, { crypto, hasher }: Algorithms, previous?: Content): Content {
+    if (blob.length <= MAX_INLINE_BYTES) {
+        return { blobId, size: blob.length, data: blob, chunks: [] };
+    }
+
     const known = new Map(previous?.chunks.map((chunk) => [ toHex(chunk.hash), chunk ]));
     const chunks = getChunkLengths(blob.length).map((length, index) => {
         const hash = hasher.sha256(padChunk(blob.subarray(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES), length));
         return known.get(toHex(hash)) ?? createChunk(crypto, hash);
     });
-    return { blobId, size: blob.length, chunks };
+    return { blobId, size: blob.length, data: null, chunks };
 }
 
 /** Gives new IDs and keys to chunks that the relay no longer has. */
@@ -80,8 +92,13 @@ export function getChunkIds({ chunks }: Content) {
     return [ ...new Set(chunks.map(({ chunkId }) => chunkId)) ];
 }
 
-/** Writes a content as the value of its register. */
-export function formatContent({ blobId, size, chunks }: Content): string {
+/** Writes a content as the value of its register. A blob that isn't text is in hexadecimal. */
+export function formatContent({ blobId, size, data, chunks }: Content): string {
+    if (data) {
+        const content = decodeUtf8(data);
+        return JSON.stringify(content === null ? { blobId, data: toHex(data) } : { blobId, text: content });
+    }
+
     return JSON.stringify({
         blobId, size, chunks: chunks.map(({ chunkId, chunkKey, hash }) => ({ chunkId, chunkKey: toHex(chunkKey), hash: toHex(hash) }))
     });
@@ -89,14 +106,22 @@ export function formatContent({ blobId, size, chunks }: Content): string {
 
 /** Returns `null` if the value isn't a content, as it comes from other devices. */
 export function parseContent(value: string): Content | null {
-    const content = parseJson(value) as { blobId: unknown, size: unknown, chunks: unknown } | null | undefined;
-    if (typeof content?.blobId !== "string" || !Number.isSafeInteger(content.size) || Number(content.size) < 0 || !Array.isArray(content.chunks)) {
+    const content = parseJson(value) as { blobId: unknown, text: unknown, data: unknown, size: unknown, chunks: unknown } | null;
+    if (typeof content?.blobId !== "string") {
+        return null;
+    }
+
+    const data = parseData(content);
+    if (data) {
+        return { blobId: content.blobId, size: data.length, data, chunks: [] };
+    }
+    if (!Number.isSafeInteger(content.size) || Number(content.size) < 0 || !Array.isArray(content.chunks)) {
         return null;
     }
 
     const size = Number(content.size);
     const chunks = content.chunks.map(parseChunk);
-    return chunks.every((chunk) => chunk !== null) && chunks.length === countChunks(size) ? { blobId: content.blobId, size, chunks } : null;
+    return chunks.every((chunk) => chunk !== null) && chunks.length === countChunks(size) ? { blobId: content.blobId, size, data: null, chunks } : null;
 }
 
 /**
@@ -149,6 +174,14 @@ function parseJson(value: string): unknown {
     } catch {
         return null;
     }
+}
+
+function parseData({ text: content, data }: { text: unknown, data: unknown }) {
+    if (typeof content === "string") {
+        return encodeUtf8(content);
+    }
+
+    return isHex(data, /^([0-9a-f]{2})*$/) ? fromHex(data) : null;
 }
 
 function parseChunk(value: { chunkId?: unknown, chunkKey?: unknown, hash?: unknown } | null): ContentChunk | null {

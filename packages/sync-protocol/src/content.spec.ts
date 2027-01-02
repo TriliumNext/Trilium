@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toHex } from "./bytes.js";
 import {
     CHUNK_BYTES, type Content, createContent, decryptChunk, encryptChunk, formatContent, getChunkIds, isContentRegister, MAX_ENCRYPTED_CHUNK_BYTES,
-    parseContent, renewContent
+    MAX_INLINE_BYTES, parseContent, renewContent
 } from "./content.js";
 import { testCrypto, testHasher } from "./test_encryption.js";
 
@@ -17,13 +17,22 @@ const large = filled(2 * CHUNK_BYTES + 1000, 1);
 large.fill(2, CHUNK_BYTES);
 
 describe("a content", () => {
+    it("holds a small blob itself", () => {
+        for (const blob of [ new Uint8Array(), new TextEncoder().encode("\uFEFF<p>\"Căpșuni\" 🍓\u0000</p>"), filled(MAX_INLINE_BYTES, 200) ]) {
+            const content = createContent("b", blob, options);
+            expect(content).toEqual({ blobId: "b", size: blob.length, data: blob, chunks: [] });
+            expect(parseContent(formatContent(content))).toEqual(content);
+        }
+        expect(createContent("b", filled(MAX_INLINE_BYTES + 1, 1), options)).toMatchObject({ data: null, chunks: { length: 1 } });
+    });
+
     it("has one chunk up to 4 MB, and hides the exact size of the blob", async () => {
-        for (const size of [ 0, 1, 4096 ]) {
+        for (const [ size, padded ] of [ [ 4097, 4352 ], [ 4352, 4352 ], [ 5000, 5120 ] ]) {
             const blob = filled(size, 1);
             const content = createContent("b", blob, options);
             expect(content).toMatchObject({ blobId: "b", size, chunks: [ { chunkId: expect.stringMatching(/^[0-9a-f]{32}$/) } ] });
             const data = await encryptChunk(options, content, 0, blob);
-            expect(data).toHaveLength(4096 + 16);
+            expect(data).toHaveLength(padded + 16);
             expect(await decryptChunk(options, content, 0, data)).toEqual(blob);
         }
         expect(createContent("b", filled(CHUNK_BYTES, 1), options).chunks).toHaveLength(1);
@@ -67,15 +76,15 @@ describe("a content", () => {
     });
 
     it("encrypts each time to the same bytes, and never another blob with the same key", async () => {
-        const content = createContent("b", filled(10, 1), options);
-        expect(await encryptChunk(options, content, 0, filled(10, 1))).toEqual(await encryptChunk(options, content, 0, filled(10, 1)));
-        await expect(encryptChunk(options, content, 0, filled(10, 2))).rejects.toThrow("isn't the one for which the chunk");
-        await expect(encryptChunk(options, content, 0, filled(9, 1))).rejects.toThrow("isn't the one for which the chunk");
+        const content = createContent("b", filled(5000, 1), options);
+        expect(await encryptChunk(options, content, 0, filled(5000, 1))).toEqual(await encryptChunk(options, content, 0, filled(5000, 1)));
+        await expect(encryptChunk(options, content, 0, filled(5000, 2))).rejects.toThrow("isn't the one for which the chunk");
+        await expect(encryptChunk(options, content, 0, filled(4999, 1))).rejects.toThrow("isn't the one for which the chunk");
     });
 
     it("can't be opened if the relay returns something else", async () => {
-        const [ content, other ] = [ createContent("b", filled(10, 1), options), createContent("b", filled(10, 1), options) ];
-        const data = await encryptChunk(options, content, 0, filled(10, 1));
+        const [ content, other ] = [ createContent("b", filled(5000, 1), options), createContent("b", filled(5000, 1), options) ];
+        const data = await encryptChunk(options, content, 0, filled(5000, 1));
         expect(await decryptChunk(options, other, 0, data)).toBeNull();
         // The ID of the chunk is part of the encryption, and the hash belongs to the value.
         const withChunk = (chunk: object): Content => ({ ...content, chunks: [ { ...content.chunks[0], ...chunk } ] });
@@ -88,10 +97,12 @@ describe("a content", () => {
     // Other versions must be able to open the chunks, so these bytes must never change.
     it("never changes its format", async () => {
         const blob = filled(3, 7);
-        const content: Content = { blobId: "b", size: 3, chunks: [ { chunkId: "01".repeat(16), chunkKey: filled(32, 2), hash: testHasher.sha256(Buffer.concat([ blob ], 4096)) } ] };
+        const content: Content = { blobId: "b", size: 3, data: null, chunks: [ { chunkId: "01".repeat(16), chunkKey: filled(32, 2), hash: testHasher.sha256(Buffer.concat([ blob ], 4096)) } ] };
         const value = `{"blobId":"b","size":3,"chunks":[{"chunkId":"${"01".repeat(16)}","chunkKey":"${"02".repeat(32)}","hash":"${toHex(content.chunks[0].hash)}"}]}`;
         expect(formatContent(content)).toBe(value);
         expect(parseContent(value)).toEqual(content);
+        const inline = (...data: number[]) => formatContent({ blobId: "b", size: data.length, data: new Uint8Array(data), chunks: [] });
+        expect([ inline(0x68, 0x69), inline(0xff, 0) ]).toEqual([ `{"blobId":"b","text":"hi"}`, `{"blobId":"b","data":"ff00"}` ]);
         expect(toHex(testHasher.sha256(await encryptChunk(options, content, 0, blob)))).toBe("69ab5f07e1a3076a68489f18bf7f3d2374da09b01be7d85486351c35ca06c6a4");
     });
 
@@ -100,7 +111,7 @@ describe("a content", () => {
         const valid = { blobId: "b", size: 3, chunks: [ chunk ] };
         expect(parseContent(JSON.stringify(valid))).not.toBeNull();
         const invalid: unknown[] = [
-            null, 5, "text", [], {}, { ...valid, blobId: 1 }, { ...valid, size: "3" }, { ...valid, size: 1.5 }, { ...valid, size: -1 }, { ...valid, chunks: {} },
+            null, 5, "text", [], {}, { text: "a" }, { blobId: "b", text: 5 }, { blobId: "b", data: "f" }, { blobId: "b", data: "FF" }, { blobId: "b", data: null }, { ...valid, blobId: 1 }, { ...valid, size: "3" }, { ...valid, size: 1.5 }, { ...valid, size: -1 }, { ...valid, chunks: {} },
             { ...valid, chunks: [] }, { ...valid, chunks: [ chunk, chunk ] }, { ...valid, chunks: [ null ] }, { ...valid, size: CHUNK_BYTES + 1 },
             { ...valid, chunks: [ { ...chunk, chunkId: "../secret" } ] }, { ...valid, chunks: [ { ...chunk, chunkId: 5 } ] },
             { ...valid, chunks: [ { ...chunk, chunkKey: "bb" } ] }, { ...valid, chunks: [ { ...chunk, chunkKey: 1 } ] }, { ...valid, chunks: [ { ...chunk, hash: "C".repeat(64) } ] }
