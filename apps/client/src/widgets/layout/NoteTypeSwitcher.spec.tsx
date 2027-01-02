@@ -211,8 +211,9 @@ describe("toSwitcherItems", () => {
             });
         }
         expect(await writesOf(template, 1)).toEqual([ "~template=_meeting" ]);
-        // A task list notifies about its due tasks from the start.
-        expect(await writesOf(taskList, 2)).toEqual([ "#due=", "~template=_template_tasks" ]);
+        // A task list owns its view type and notifies about its due tasks from the start.
+        expect(await writesOf(taskList, 3)).toEqual(
+            [ "#viewType=tasks", "#due=", "~template=_template_tasks" ]);
 
         // A preset gives the note its type, then its label.
         put.mockClear();

@@ -286,12 +286,15 @@ describe("createNote", () => {
     it("gives a note the attributes of its template, before those of the caller", async () => {
         setActiveContext(false);
         const due = { type: "label", name: "due", value: "", isInheritable: true };
+        const viewType = (value: string) => ({ type: "label", name: "viewType", value });
         const color = { type: "label" as const, name: "color", value: "red" };
 
         const cases: [ CreateNoteOpts, unknown[] ][] = [
-            [ { templateNoteId: "_template_tasks", attributes: [ color ] }, [ due, color ] ],
-            [ { templateNoteId: "_template_board", attributes: [ color ] }, [ color ] ],
-            [ { templateNoteId: "_template_tasks" }, [ due ] ]
+            [ { templateNoteId: "_template_tasks", attributes: [ color ] },
+                [ viewType("tasks"), due, color ] ],
+            [ { templateNoteId: "_template_board", attributes: [ color ] },
+                [ viewType("board"), color ] ],
+            [ { templateNoteId: "_template_tasks" }, [ viewType("tasks"), due ] ]
         ];
         for (const [ options, attributes ] of cases) {
             await noteCreateService.createNote("root", options);
