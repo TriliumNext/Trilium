@@ -6,6 +6,7 @@ import type { ComponentChildren, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import { isIMEComposing } from "../../services/shortcuts";
 import ActionButton from "../react/ActionButton";
 import Chip from "../react/Chip";
 import FormAutocomplete from "../react/FormAutocomplete";
@@ -124,6 +125,7 @@ export default function ValuesInput({ labelType, values, onCommit, source, remov
         // FormAutocomplete consumes Enter when it commits the highlighted entry. Handling the key
         // here as well would take the typed text alongside that entry.
         if (e.defaultPrevented) return;
+        if (isIMEComposing(e)) return;
 
         if (e.key === "Enter") {
             // Consumed, so that it does not also reach whatever the field sits in — a table cell

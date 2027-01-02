@@ -25,6 +25,7 @@ import options from "../../services/options";
 import protected_session_holder from "../../services/protected_session_holder";
 import { sanitizeNoteContentHtml } from "../../services/sanitize_content.js";
 import server from "../../services/server";
+import { isIMEComposing } from "../../services/shortcuts";
 import toast from "../../services/toast";
 import utils from "../../services/utils";
 import ActionButton from "../react/ActionButton";
@@ -613,6 +614,11 @@ function RevisionDescription({ revisionItem, editing, draft, onEdit, onDraftChan
                     value={draft}
                     onInput={(e) => onDraftChange((e.target as HTMLInputElement).value)}
                     onKeyDown={(e) => {
+                        if (isIMEComposing(e)) {
+                            // The dialog closes on any Escape that reaches it, also one that ends a composition.
+                            e.stopPropagation();
+                            return;
+                        }
                         if (e.key === "Enter") onSave();
                         if (e.key === "Escape") onCancel();
                     }}

@@ -686,6 +686,31 @@ describe("AttributeList", () => {
         expect(put).not.toHaveBeenCalled();
     });
 
+    it("leaves an Enter and an Escape meant for the IME while an attribute value is composed", async () => {
+        renderPanel(noteWithAttributes());
+        act(() => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        const input = container.querySelector<HTMLInputElement>(".attribute-value-editor input");
+        if (!input) throw new Error("The value editor has no field.");
+        await typeInto(input, "서울");
+        await pressKey(input, "Enter", { isComposing: true });
+        expect(put).not.toHaveBeenCalled();
+        expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+        const onDocumentKeyDown = vi.fn();
+        document.addEventListener("keydown", onDocumentKeyDown);
+        try {
+            await pressKey(input, "Escape", { isComposing: true });
+            expect(onDocumentKeyDown).not.toHaveBeenCalled();
+        } finally {
+            document.removeEventListener("keydown", onDocumentKeyDown);
+        }
+        expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+        await pressKey(input, "Enter");
+        expect(container.querySelector(".attribute-value-editor")).toBeNull();
+        expect(put).toHaveBeenCalledOnce();
+        const [ , saved ] = put.mock.calls[0] as [ string, { name: string; value: string }[] ];
+        expect(saved.find((attribute) => attribute.name === "author")?.value).toBe("서울");
+    });
+
     it("types the in-place field by what the label is: a closed set as a dropdown, a defined number by its definition", () => {
         renderPanel(buildNote({ id: "sorted", title: "Sorted", "#sortDirection": "desc" }));
         act(() => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
@@ -2137,8 +2162,8 @@ async function typeInto(input: HTMLInputElement, text: string) {
     });
 }
 
-async function pressKey(target: HTMLElement, key: string) {
-    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+async function pressKey(target: HTMLElement, key: string, init: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
     await act(async () => {
         target.dispatchEvent(event);
     });

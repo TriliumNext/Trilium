@@ -598,6 +598,45 @@ describe("RevisionsDialog menu, list and preview", () => {
         expect(container.querySelector(".revision-item-description")).toBeNull();
     });
 
+    it("leaves an Enter and an Escape meant for the IME while a description is composed", async () => {
+        const { container } = await openRevisions([ revision({ description: "Old" }) ]);
+        vi.spyOn(toast, "showMessage").mockReturnValue(undefined);
+        const patch = vi.fn(async () => undefined);
+        Object.assign(server, { patch });
+        const field = () =>
+            container.querySelector<HTMLInputElement>(".revision-description-editor input");
+        await act(async () => container
+            .querySelector<HTMLElement>(".revision-description-display button")?.click());
+        const input = field();
+        if (!input) throw new Error("The description has no field.");
+        await act(async () => {
+            input.value = "서울";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const press = (key: string, init: KeyboardEventInit = {}) => act(async () => {
+            field()?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+        });
+
+        await press("Enter", { isComposing: true });
+        expect(patch).not.toHaveBeenCalled();
+        expect(field()?.value).toBe("서울");
+
+        const onContainerKeyDown = vi.fn();
+        container.addEventListener("keydown", onContainerKeyDown);
+        try {
+            await press("Escape", { isComposing: true });
+            expect(onContainerKeyDown).not.toHaveBeenCalled();
+        } finally {
+            container.removeEventListener("keydown", onContainerKeyDown);
+        }
+        expect(patch).not.toHaveBeenCalled();
+        expect(field()?.value).toBe("서울");
+
+        await press("Enter");
+        expect(patch).toHaveBeenCalledExactlyOnceWith("revisions/rev1", { description: "서울" });
+        expect(field()).toBeNull();
+    });
+
     it("downloads a revision, and restores it once confirmed", async () => {
         const { container, note } = await openRevisions([ revision() ]);
         const downloadRevision = vi.spyOn(open, "downloadRevision").mockReturnValue(undefined);

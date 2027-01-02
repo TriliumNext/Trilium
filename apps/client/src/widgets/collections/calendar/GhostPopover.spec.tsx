@@ -139,6 +139,41 @@ describe("GhostPopover", () => {
         expect(onCommit).toHaveBeenCalledTimes(1);
     });
 
+    it("leaves an Enter and an Escape meant for the IME while the title is composed", () => {
+        const onCommit = vi.fn().mockResolvedValue(undefined);
+        const onCancel = vi.fn();
+        act(() => render(
+            <GhostPopover
+                draft={draft}
+                anchor={{ x: 10, y: 10 }}
+                container={container}
+                parentNote={calendar}
+                templates={{ offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {} }}
+                onCommit={onCommit}
+                onCancel={onCancel}
+                onDismiss={() => {}}
+            />,
+            container));
+        const input = titleInput();
+        if (!input) throw new Error("The ghost has no title field.");
+        act(() => {
+            input.value = "서울";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const press = (target: EventTarget, key: string, init: KeyboardEventInit = {}) => act(() => {
+            target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+        });
+
+        press(input, "Enter", { isComposing: true });
+        expect(onCommit).not.toHaveBeenCalled();
+
+        press(window, "Escape", { isComposing: true });
+        expect(onCancel).not.toHaveBeenCalled();
+
+        press(input, "Enter");
+        expect(onCommit).toHaveBeenCalledExactlyOnceWith("서울", draft, TEXT, null);
+    });
+
     it("is a dialog on a phone, which answers Escape itself", async () => {
         const onCancel = vi.fn();
         glob.device = "mobile";

@@ -3,6 +3,7 @@ import "./RelationNamePopover.css";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import { isIMEComposing } from "../../../services/shortcuts";
 import utils from "../../../services/utils";
 import { AttributeNameSuggestion, fetchAttributeNames } from "../../attribute_widgets/attribute_detail";
 import ActionButton from "../../react/ActionButton";
@@ -43,7 +44,7 @@ export default function RelationNamePopover({ anchor, defaultValue, onAnswer }: 
     // Escape with the list closed reaches the window.
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") cancel();
+            if (e.key === "Escape" && !isIMEComposing(e)) cancel();
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
@@ -83,7 +84,7 @@ export default function RelationNamePopover({ anchor, defaultValue, onAnswer }: 
                     onPick={onAnswer}
                     onKeyDown={(e) => {
                         // `FormAutocomplete` prevents the default of an Enter that picks a suggestion.
-                        if (e.key === "Enter" && !e.defaultPrevented) {
+                        if (e.key === "Enter" && !e.defaultPrevented && !isIMEComposing(e)) {
                             e.preventDefault();
                             if (name.trim()) onAnswer(name);
                         }

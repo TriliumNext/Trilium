@@ -41,6 +41,26 @@ describe("RelationNamePopover", () => {
         expect(onAnswer).toHaveBeenCalledWith("author2");
     });
 
+    it("leaves an Enter meant for the IME alone, answering the name on the next Enter", async () => {
+        const { input, onAnswer } = await mount();
+
+        await type(input, "서울");
+        await press(input, "Enter", { isComposing: true });
+        expect(onAnswer).not.toHaveBeenCalled();
+
+        await press(input, "Enter");
+        expect(onAnswer).toHaveBeenCalledExactlyOnceWith("서울");
+    });
+
+    it("leaves an Escape meant for the IME alone once the suggestions are closed", async () => {
+        const { input, onAnswer } = await mount();
+
+        await type(input, "서울");
+        expect(document.querySelector(".form-autocomplete-dropdown")).toBeNull();
+        await press(input, "Escape", { isComposing: true });
+        expect(onAnswer).not.toHaveBeenCalled();
+    });
+
     it("answers a picked suggestion straight away", async () => {
         const { onAnswer } = await mount();
 
@@ -124,9 +144,9 @@ async function type(input: HTMLInputElement, value: string) {
     });
 }
 
-async function press(input: HTMLInputElement, key: string) {
+async function press(input: HTMLInputElement, key: string, init: KeyboardEventInit = {}) {
     await act(async () => {
-        input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
     });
 }
 

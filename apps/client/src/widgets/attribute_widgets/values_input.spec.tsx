@@ -31,12 +31,12 @@ describe("ValuesInput", () => {
         });
     }
 
-    async function press(input: HTMLInputElement | null, key: string) {
+    async function press(input: HTMLInputElement | null, key: string, init: KeyboardEventInit = {}) {
         await act(async () => {
             // Cancelable, so FormAutocomplete consuming a key sets defaultPrevented, as it does
             // in a browser.
             input?.dispatchEvent(
-                new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+                new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
         });
     }
 
@@ -104,6 +104,20 @@ describe("ValuesInput", () => {
         await typeInto(input, "one");
         await press(input, "Enter");
         expect(onCommit).not.toHaveBeenCalled();
+        expect(input?.value).toBe("");
+    });
+
+    it("leaves an Enter meant for the IME alone, taking the value on the next Enter", async () => {
+        const onCommit = vi.fn();
+        const input = await mount({ labelType: "text", values: [ "one" ], onCommit });
+
+        await typeInto(input, "서울");
+        await press(input, "Enter", { isComposing: true });
+        expect(onCommit).not.toHaveBeenCalled();
+        expect(input?.value).toBe("서울");
+
+        await press(input, "Enter");
+        expect(onCommit).toHaveBeenCalledExactlyOnceWith([ "one", "서울" ]);
         expect(input?.value).toBe("");
     });
 
