@@ -571,21 +571,33 @@ function getOuterEmbeds(embed: HTMLElement, container: HTMLElement) {
     return outerEmbeds;
 }
 
+/** Opens the images in `container` on a click. Replaces what an earlier call for it set up. */
 export function setupImageOpening(container: HTMLDivElement, singleClickOpens: boolean) {
-    const $container = $(container);
-    $container.on("dblclick", "img", (e) => openImageInCurrentTab($(e.target)));
-    $container.on("click", "img", (e) => {
+    const $container = $(container).off(".imageOpening");
+    $container.on("dblclick.imageOpening", "img", (e) => openImageInCurrentTab($(e.target)));
+    $container.on("click.imageOpening", "img", (e) => {
         e.stopPropagation();
-        const isLeftClick = e.which === 1;
-        const isMiddleClick = e.which === 2;
-        const ctrlKey = utils.isCtrlKey(e);
-        const activate = (isLeftClick && ctrlKey && e.shiftKey) || (isMiddleClick && e.shiftKey);
+        if (e.which !== 1) return;
 
-        if ((isLeftClick && ctrlKey) || isMiddleClick) {
-            openImageInNewTab($(e.target), activate);
-        } else if (isLeftClick && singleClickOpens) {
+        if (utils.isCtrlKey(e)) {
+            openImageInNewTab($(e.target), e.shiftKey);
+        } else if (singleClickOpens) {
             openImageInCurrentTab($(e.target));
         }
+    });
+
+    // On Linux a middle click pastes, which in the editor replaces the image it selects. Chromium
+    // pastes on the release, whatever became of the press. The press starts autoscrolling elsewhere.
+    $container.on("mousedown.imageOpening mouseup.imageOpening", "img", (e) => {
+        if (e.button === 1) e.preventDefault();
+    });
+    // Browsers report the middle button as `auxclick`, and the right one too. A linked image is
+    // left to its link.
+    $container.on("auxclick.imageOpening", "img", (e) => {
+        if (e.button !== 1 || e.target.closest("a")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openImageInNewTab($(e.target), e.shiftKey);
     });
 }
 
@@ -693,7 +705,9 @@ async function openImageInNewTab($img: JQuery<HTMLElement>, activate: boolean = 
     const parsedImage = await parseFromImage($img);
 
     if (parsedImage) {
-        appContext.tabManager.openTabWithNoteWithHoisting(parsedImage.noteId, { activate, viewScope: parsedImage.viewScope });
+        appContext.tabManager.openTabWithNoteWithHoisting(parsedImage.noteId, {
+            activate, viewScope: parsedImage.viewScope, placement: "afterCurrent"
+        });
     } else {
         openUrlExternally($img.prop("src"));
     }
