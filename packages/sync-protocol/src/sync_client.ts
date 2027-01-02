@@ -1,5 +1,6 @@
 import { WireFormatError } from "./cbor.js";
 import type { Change } from "./change.js";
+import type { Contents, PendingChunk } from "./contents.js";
 import { type DeviceEntry, type DeviceList, type DeviceRevocation, getEntryId } from "./device_list.js";
 import type { Inviter } from "./inviter.js";
 import type { StreamPart } from "./relay.js";
@@ -40,6 +41,9 @@ export interface SyncClientOptions {
     seal(change: OutgoingChange): Promise<Change>;
     /** Verifies and decrypts a change of another device. */
     open(seq: number, change: Change): Promise<IncomingChange>;
+    contents: Contents;
+    /** An upload failed. The client tries it again by itself, and sends the changes that don't need it. */
+    onUploadFailed(error: unknown): void;
     /** Calls a function later. Returns a function that cancels this. */
     schedule(callback: () => void, delay: number): () => void;
     /** A number from 0 up to, but not including, 1. */
@@ -56,6 +60,8 @@ interface Connection {
 
 /** The number of changes in one push. */
 export const CHANGES_PER_PUSH = 100;
+/** Most blobs are small, so the time of an upload is mostly the wait for the answer. */
+export const UPLOADS_AT_ONCE = 6;
 export const FIRST_DELAY = 1000;
 export const LONGEST_DELAY = 60_000;
 
@@ -65,6 +71,10 @@ export class SyncClient {
     private cancelReconnect: (() => void) | null = null;
     private isRunning = false;
     private attempts = 0;
+    /** The current uploads, or `null`. They don't hold up the messages. */
+    private uploads: Promise<void> | null = null;
+    private uploadAttempts = 0;
+    private cancelUploadRetry: (() => void) | null = null;
     private inviter: Inviter | null = null;
     /** The tasks run one after the other, as messages must be handled and sent in their order. */
     private queue: Promise<void> = Promise.resolve();
@@ -113,9 +123,10 @@ export class SyncClient {
     /** Resolves once everything that was received so far is handled. */
     async whenIdle() {
         let last: Promise<void> | undefined;
-        while (last !== this.queue) {
+        while (last !== this.queue || this.uploads) {
             last = this.queue;
             await last;
+            await this.uploads;
         }
     }
 
@@ -141,11 +152,13 @@ export class SyncClient {
 
         this.connection = null;
         this.endInvitation();
-        // The random part keeps the devices from returning all at once after the relay was restarted.
-        const delay = Math.min(LONGEST_DELAY, FIRST_DELAY * 2 ** this.attempts) * (0.5 + this.options.random() / 2);
-        this.attempts++;
-        this.cancelReconnect = this.options.schedule(() => this.connect(), delay);
+        this.cancelReconnect = this.options.schedule(() => this.connect(), this.getDelay(this.attempts++));
         this.options.onStatus({ type: "disconnected", reason });
+    }
+
+    /** The random part keeps the devices from returning all at once after the relay was restarted. */
+    private getDelay(attempts: number) {
+        return Math.min(LONGEST_DELAY, FIRST_DELAY * 2 ** attempts) * (0.5 + this.options.random() / 2);
     }
 
     private enqueue(connection: Connection, task: () => Promise<void>) {
@@ -171,6 +184,7 @@ export class SyncClient {
         this.connection = null;
         this.cancelReconnect?.();
         this.cancelReconnect = null;
+        this.stopWaitingForUpload();
         this.endInvitation();
         connection?.socket.close();
         this.options.onStatus(status);
@@ -244,6 +258,12 @@ export class SyncClient {
             entries.push("change" in entry ? await this.options.open(entry.seq, entry.change) : entry);
         }
 
+        for (const entry of entries) {
+            if ("values" in entry) {
+                this.options.contents.remember(entry.values);
+            }
+        }
+
         if (!this.replica.receiveStream({ ...part, entries })) {
             this.requestStream(connection);
             return;
@@ -252,6 +272,7 @@ export class SyncClient {
         if (!connection.isUpToDate && part.to === part.end && this.connection === connection) {
             connection.isUpToDate = true;
             this.attempts = 0;
+            this.stopWaitingForUpload();
             this.options.onStatus({ type: "upToDate" });
             // The stream has confirmed what the relay accepted. The answers to the rest were lost.
             await this.sendOutgoing(connection, true);
@@ -267,7 +288,7 @@ export class SyncClient {
             return;
         }
 
-        const outgoing = this.replica.takeOutgoing(again);
+        const outgoing = this.replica.takeOutgoing(again, (values) => this.options.contents.areUploaded(values));
         for (let start = 0; start < outgoing.length; start += CHANGES_PER_PUSH) {
             const changes: Change[] = [];
             const sealed = new Map<string, Uint8Array>();
@@ -283,6 +304,74 @@ export class SyncClient {
             this.replica.keepSealed(sealed);
             this.send(connection, { type: "push", changes });
         }
+
+        this.startUploads();
+    }
+
+    /** Uploads the chunks of the changes that wait for them. */
+    private startUploads() {
+        if (this.uploads || this.cancelUploadRetry) {
+            return;
+        }
+
+        const pending = this.findPendingChunks();
+        if (pending.length > 0) {
+            this.uploads = this.uploadAll(pending);
+        }
+    }
+
+    private findPendingChunks(failed: ReadonlySet<string> = new Set()) {
+        return this.connection?.isUpToDate
+            ? this.options.contents.findPending(this.replica.getWaiting()).filter(({ chunkId }) => !failed.has(chunkId))
+            : [];
+    }
+
+    private async uploadAll(pending: PendingChunk[]) {
+        const failed = new Set<string>();
+        try {
+            // An edit can add chunks at any time, and a new connection continues the uploads of the last one.
+            for (let chunks = pending; chunks.length > 0; chunks = this.findPendingChunks(failed)) {
+                const next = chunks.values();
+                await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, async () => {
+                    for (const chunk of next) {
+                        if (this.connection?.isUpToDate) {
+                            await this.upload(chunk, failed);
+                        }
+                    }
+                }));
+            }
+        } catch (error) {
+            this.end({ type: "failed", error });
+        }
+
+        this.uploads = null;
+        if (failed.size === 0) {
+            this.uploadAttempts = 0;
+        } else if (this.connection?.isUpToDate) {
+            this.cancelUploadRetry = this.options.schedule(() => {
+                this.cancelUploadRetry = null;
+                this.startUploads();
+            }, this.getDelay(this.uploadAttempts++));
+        }
+    }
+
+    private async upload(chunk: PendingChunk, failed: Set<string>) {
+        try {
+            await this.options.contents.upload(chunk);
+        } catch (error) {
+            failed.add(chunk.chunkId);
+            this.options.onUploadFailed(error);
+            return;
+        }
+
+        // The uploads that end while the queue is busy share one push.
+        this.push();
+    }
+
+    private stopWaitingForUpload() {
+        this.cancelUploadRetry?.();
+        this.cancelUploadRetry = null;
+        this.uploadAttempts = 0;
     }
 
     private send(connection: Connection, message: Message) {

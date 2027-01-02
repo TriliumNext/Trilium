@@ -61,7 +61,8 @@ const messages: Message[] = [
     { type: "invite", id: filled(32, 18) },
     { type: "join", id: filled(32, 18), data: filled(3, 19) },
     { type: "pairing", id: filled(32, 18), data: filled(3, 19) },
-    { type: "pairingEnded", id: filled(32, 18) }
+    { type: "pairingEnded", id: filled(32, 18) },
+    { type: "answer", clientChangeId: "c1", answer: { type: "missingChunks", chunks: [ "k1", "k2" ] } }
 ];
 
 /** Replaces the signed part of a change with other bytes. */
@@ -90,7 +91,8 @@ describe("messages", () => {
         expect(toHex(encodeMessage({ type: "devices", entries: [ revoked ] }))).toBe(`8207a10181a2014f${toHex(revoked.signedPart)}025840${"0d".repeat(64)}`);
         const id = `015820${"12".repeat(32)}`;
         expect(messages.slice(11).map((message) => toHex(encodeMessage(message)))).toEqual([
-            `8208a1${id}`, `8209a2${id}0243131313`, `820aa2${id}0243131313`, `820ba1${id}`
+            `8208a1${id}`, `8209a2${id}0243131313`, `820aa2${id}0243131313`, `820ba1${id}`,
+            "8203a20162633102" + "8204a10182626b31626b32"
         ]);
         expect(toHex(hashSegment(testHasher, titleSegment))).toBe("d3ff4c832a88ff8a90a887c9dd0c7e8b57a467c23476083ee28ad583232fb42a");
         expect(toHex(encodeSignedPart(metadata))).toBe([

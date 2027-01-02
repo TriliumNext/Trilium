@@ -48,8 +48,8 @@ const TABLES: Table[] = [
         sql: "SELECT * FROM revisions",
         getEntity: ({ revisionId, noteId }) => ({ home: toHome(String(noteId)), type: "revision", id: String(revisionId) }),
         registers: {
-            description: [ "description" ], title: [ "title" ], content: [ "blobId", "type", "mime" ], protection: [ "isProtected" ],
-            origin: [ "source", "utcDateLastEdited", "utcDateCreated", "dateLastEdited", "dateCreated" ]
+            description: [ "description" ], title: [ "title" ], content: [ "blobId" ], protection: [ "isProtected" ],
+            origin: [ "type", "mime", "source", "utcDateLastEdited", "utcDateCreated", "dateLastEdited", "dateCreated" ]
         }
     },
     {
@@ -72,4 +72,10 @@ export function* readRegisters(database: DatabaseSync): Generator<{ name: Regist
             }
         }
     }
+}
+
+/** Returns a part of a blob. Texts are stored as UTF-8. */
+export function readBlob(database: DatabaseSync, blobId: string, start = 0, end = Number.MAX_SAFE_INTEGER) {
+    const row = database.prepare("SELECT substr(CAST(content AS BLOB), ?, ?) AS part FROM blobs WHERE blobId = ?").get(start + 1, end - start, blobId);
+    return row?.part as Uint8Array | null ?? new Uint8Array();
 }

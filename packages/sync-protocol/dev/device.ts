@@ -26,7 +26,7 @@ const device = await createDemoDevice(membership, {
 const commands: Record<string, (text: string) => unknown> = {
     title: (text) => device.setTitle(text),
     add: (text) => device.addLine(text),
-    show: () => console.log(`# ${device.getTitle()}\n${device.getContent()}`),
+    show: () => console.log(`# ${device.getTitle()}\n${device.getContent() ?? "(on its way)"}`),
     invite: () => console.log(`pnpm --filter sync-protocol dev:device <name> ${Buffer.from(encodeInvitation(device.invite())).toString("base64url")}`),
     approve: (code) => device.approve(code),
     devices: () => console.log(device.getDevices().join("\n")),

@@ -2,6 +2,7 @@ import { compareBytes, concatBytes, encodeUtf8, fromHex, toHex } from "./bytes.j
 import { CborReader, WireFormatError } from "./cbor.js";
 import type { Change, ChangeMetadata, EncryptedKey, LogPosition, ScopeChecks, Segment, SequenceNumber } from "./change.js";
 import { array, bytes, encode, integer, positional, struct, text } from "./codec.js";
+import { getChunkIds, isContentRegister, parseContent } from "./content.js";
 import type { Crypto, KeyPair, PrivateKey } from "./crypto.js";
 import { createHpkeRecipient, createHpkeSender, type HpkeRecipient } from "./hpke.js";
 import { getPaddedValueSize } from "./padding.js";
@@ -61,8 +62,9 @@ export interface ValueFault {
      * - `key`: no key for a scope of the device opens, or the key isn't the one that was signed.
      * - `value`: the key doesn't open the value, or the value isn't valid.
      * - `name`: the name inside the encryption belongs to another register.
+     * - `chunks`: the relay was told of other chunks than those that the value needs, so it can delete these.
      */
-    reason: "key" | "value" | "name";
+    reason: "key" | "value" | "name" | "chunks";
 }
 
 export interface OpenedChange {
@@ -113,7 +115,7 @@ export async function sealChange({ metadata, values }: Pick<OutgoingChange, "met
 
         const nonce = crypto.getRandomBytes(NONCE_BYTES);
         const ciphertext = await crypto.encrypt(group.key, nonce, encodeValue(value, details), getSegmentContext(registerKey, metadata));
-        segments.push({ registerKey, changeKey: group.index, chunks: [], nonce, ciphertext });
+        segments.push({ registerKey, changeKey: group.index, chunks: findChunks(value, details), nonce, ciphertext });
     }
 
     const complete: ChangeMetadata = {
@@ -193,6 +195,8 @@ export async function openChange(seq: SequenceNumber, change: Change, options: O
             faults.push({ registerKey, reason: key ? "value" : "key" });
         } else if (computeRegisterKey(options.hasher, options.nameKey, content.details.name) !== registerKey) {
             faults.push({ registerKey, reason: "name" });
+        } else if (!namesItsChunks(segment, content)) {
+            faults.push({ registerKey, reason: "chunks" });
         } else {
             values.set(registerKey, content.value);
             details.set(registerKey, content.details);
@@ -262,6 +266,26 @@ function createKeyFinder({ metadata, changeKeys }: Change, { getScopeKey, ...alg
         found.set(index, pending);
         return pending;
     };
+}
+
+/** Returns what the relay has to know of a content. It learns nothing else of the value. */
+function findChunks(value: string, { name }: WriteDetails) {
+    if (!isContentRegister(name)) {
+        return [];
+    }
+
+    const content = parseContent(value);
+    if (!content) {
+        throw new Error(`The value of ${formatRegisterName(name)} isn't a content`);
+    }
+
+    return getChunkIds(content);
+}
+
+/** A content that this version can't read can come from a newer one, so it isn't a fault. */
+function namesItsChunks({ chunks }: Segment, { value, details: { name } }: { value: string, details: WriteDetails }) {
+    const content = isContentRegister(name) ? parseContent(value) : null;
+    return !content || getChunkIds(content).join() === chunks.join();
 }
 
 function encodeValue(value: string, { name, migratedFrom, ...details }: WriteDetails) {

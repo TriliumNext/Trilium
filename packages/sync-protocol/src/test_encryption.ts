@@ -45,10 +45,12 @@ export function createDeviceList() {
 /**
  * Takes the place of `sealChange()` where a test needs many changes, or changes at once. Nothing is
  * encrypted, and the signature is always the same.
+ *
+ * @param findChunks returns the chunks that a value names.
  */
-export function seal({ metadata, values }: Pick<OutgoingChange, "metadata" | "values">): Change {
+export function seal({ metadata, values }: Pick<OutgoingChange, "metadata" | "values">, findChunks: (value: string) => string[] = () => []): Change {
     const segments = [ ...values ].map(([ registerKey, value ]) => ({
-        registerKey, changeKey: 0, chunks: [], nonce: new Uint8Array(12), ciphertext: new TextEncoder().encode(value)
+        registerKey, changeKey: 0, chunks: findChunks(value), nonce: new Uint8Array(12), ciphertext: new TextEncoder().encode(value)
     }));
     const complete = {
         ...metadata, erases: [], scopes: [ "root" ], changeKeyHashes: [ new Uint8Array(32) ], checks: new Map(), recovers: new Map(), dataVersion: 1,

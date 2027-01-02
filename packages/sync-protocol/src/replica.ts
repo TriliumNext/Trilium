@@ -93,13 +93,19 @@ export interface ConflictingWrite {
  * Decides what is left of a rejected change: the values to push, which can name other registers than
  * the change did. Whatever it leaves out is dropped, so it has to keep a record of edits that it
  * leaves out.
+ *
+ * It returns `null` if it needs a content that the device hasn't downloaded yet. The conflict then waits
+ * until `resolveConflicts()` or the next part of the stream. Two contents with the same blob are equal,
+ * also if their values differ.
  */
-export type ConflictResolver = (conflict: Conflict) => ReadonlyMap<RegisterKey, string>;
+export type ConflictResolver = (conflict: Conflict) => ReadonlyMap<RegisterKey, string> | null;
 
 export interface ReplicaOptions {
     deviceId: string;
     createId(): string;
     resolve: ConflictResolver;
+    /** Replaces chunks that the relay doesn't have, by `Contents.renew()`. Returns the values that changed. */
+    renew(values: ReadonlyMap<RegisterKey, string>, missingChunks: readonly string[]): ReadonlyMap<RegisterKey, string>;
 }
 
 /**
@@ -128,11 +134,18 @@ export class Replica {
      * only after the transaction, as a change that was sent must never be altered.
      *
      * @param again also returns those that were sent before, as after a lost connection.
+     * @param isReady tells whether the relay has the chunks of a change. Changes that build on one that
+     * isn't ready wait with it, and the others overtake it.
      */
-    takeOutgoing(again = false): OutgoingChange[] {
+    takeOutgoing(again = false, isReady: (values: ReadonlyMap<RegisterKey, string>) => boolean = () => true): OutgoingChange[] {
         const outgoing: OutgoingChange[] = [];
+        const held: OutboxChange[] = [];
         this.store.setOutbox(this.store.getOutbox().map((change) => {
             if (change.status !== "waiting" && !(again && change.status === "sent")) {
+                return change;
+            }
+            if (held.some((other) => dependsOn(change, other)) || !isReady(getValues(change))) {
+                held.push(change);
                 return change;
             }
 
@@ -141,6 +154,11 @@ export class Replica {
             return { ...change, counter, status: "sent" };
         }));
         return outgoing;
+    }
+
+    /** Returns the values of the changes that weren't sent yet. */
+    getWaiting(): ReadonlyMap<RegisterKey, string>[] {
+        return this.store.getOutbox().filter(({ status }) => status === "waiting").map(getValues);
     }
 
     getDeviceId() {
@@ -163,6 +181,9 @@ export class Replica {
             }
             if (answer.type === "conflict") {
                 return { ...change, status: "rejected", conflicts: answer.conflicts, checkedUpTo: answer.checkedUpTo };
+            }
+            if (answer.type === "missingChunks") {
+                return this.renewChange(change, answer.chunks);
             }
             if (answer.reason !== "counter") {
                 throw new Error(`The relay refused the change ${clientChangeId}: ${answer.reason}`);
@@ -209,16 +230,36 @@ export class Replica {
         return { seq, metadata: { deviceId: this.options.deviceId, clientChangeId, writes: [ ...change.writes.keys() ] }, values: getValues(change) };
     }
 
-    private resolveConflicts() {
-        for (;;) {
-            const outbox = this.store.getOutbox();
-            const change = outbox.find((candidate) => this.canResolve(candidate, outbox));
-            if (!change) {
-                return;
-            }
-
-            this.store.setOutbox(this.resolveChange(change, outbox));
+    /** Resolves the conflicts whose other side has arrived. The host calls this after it has downloaded a content. */
+    resolveConflicts() {
+        while (this.resolveNext()) {
+            // Each resolution can make another one possible.
         }
+    }
+
+    private resolveNext() {
+        const outbox = this.store.getOutbox();
+        for (const change of outbox.filter((candidate) => this.canResolve(candidate, outbox))) {
+            const resolved = this.resolveChange(change, outbox);
+            if (resolved) {
+                this.store.setOutbox(resolved);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private renewChange(change: OutboxChange, missingChunks: readonly string[]): OutboxChange {
+        const renewed = this.options.renew(getValues(change), missingChunks);
+        // A late copy of an answer can name chunks that were already replaced.
+        if (renewed.size === 0) {
+            return change;
+        }
+
+        const writes = new Map([ ...change.writes ].map(([ key, write ]) => [ key, { ...write, value: renewed.get(key) ?? write.value } ]));
+        // The new values need new bytes, and so a new counter.
+        return { ...change, writes, status: "waiting", counter: null, sealed: null };
     }
 
     /** A rejected change waits for the stream to bring the other side, and for the changes that it builds on. */
@@ -228,7 +269,7 @@ export class Replica {
             && !outbox.some((other) => dependsOn(change, other));
     }
 
-    private resolveChange(change: OutboxChange, outbox: readonly OutboxChange[]): OutboxChange[] {
+    private resolveChange(change: OutboxChange, outbox: readonly OutboxChange[]): OutboxChange[] | null {
         // The change overtook one that it builds on. A copy of it can still be accepted, so it keeps its ID.
         if (this.findChangedByOthers([ change ], outbox).size === 0 && findReadByOthers([ change ]).size === 0) {
             return outbox.map((candidate) => candidate === change
@@ -247,6 +288,10 @@ export class Replica {
             changedByOthers: this.findChangedByOthers(joined, outbox),
             readByOthers: findReadByOthers(joined)
         });
+        if (!values) {
+            return null;
+        }
+
         const remaining = new Map([ ...values ].filter(([ key, value ]) => value !== this.findLastWrite(key, before).value));
         if (remaining.size === 0) {
             return [ ...before, ...after ];

@@ -21,6 +21,8 @@ class Device {
     /** Pushes everything that the change wrote. */
     resolve: ConflictResolver = ({ writes }) => new Map([ ...writes ].map(([ key, { local } ]) => [ key, local ]));
     readonly replica: Replica;
+    /** What replaces the values of a change whose chunks the relay misses. */
+    renewed = new Map<RegisterKey, string>();
     private lastId = 0;
 
     constructor(readonly id: string) {
@@ -30,7 +32,8 @@ class Device {
             resolve: (conflict) => {
                 this.conflicts.push(conflict);
                 return this.resolve(conflict);
-            }
+            },
+            renew: () => this.renewed
         });
     }
 
@@ -331,5 +334,53 @@ describe("Replica", () => {
         expect(() => b.replica.receiveAnswer("b1", { type: "refused", reason: "invalid" })).toThrow("b1: invalid");
         expect(() => b.replica.receiveStream({ from: 1, to: 2, end: 2, entries: [ { seq: 2, clientChangeId: "b9" } ] })).toThrow("b9");
         expect(b.store.getCursor().seq).toBe(1);
+    });
+
+    it("holds back a change without its chunks, and what builds on it", () => {
+        a.write({ content: "large" });
+        a.write({ title: "Groceries" });
+        a.write({ content: "larger" });
+        a.write({ existence: "exists" }, [ content ]);
+        const isReady = (values: ReadonlyMap<RegisterKey, string>) => values.get(content) !== "large";
+        const ids = (outgoing: OutgoingChange[]) => outgoing.map(({ metadata }) => metadata.clientChangeId);
+        expect(ids(a.replica.takeOutgoing(false, isReady))).toEqual([ "a3" ]);
+        expect(a.replica.getWaiting().map((values) => [ ...values.values() ])).toEqual([ [ "large" ], [ "larger" ], [ "exists" ] ]);
+        expect(ids(a.replica.takeOutgoing())).toEqual([ "a2", "a4", "a5" ]);
+        expect(a.replica.getWaiting()).toEqual([]);
+    });
+
+    it("sends a change with new chunks if the relay misses the old ones", () => {
+        a.write({ content: "old", title: "Groceries" });
+        const [ first ] = a.replica.takeOutgoing();
+        a.replica.keepSealed(new Map([ [ "a2", new Uint8Array(1) ] ]));
+        const answer: PushAnswer = { type: "missingChunks", chunks: [ "k1" ] };
+        a.renewed.set(content, "new");
+        a.replica.receiveAnswer("a2", answer);
+        const [ second ] = a.replica.takeOutgoing();
+        expect([ ...second.values ]).toEqual([ [ content, "new" ], [ title, "Groceries" ] ]);
+        expect(second.sealed).toBeNull();
+        expect(second.metadata.counter).toBeGreaterThan(first.metadata.counter);
+
+        // A late copy of the answer names chunks that the change no longer has.
+        a.renewed.clear();
+        a.replica.receiveAnswer("a2", answer);
+        expect(a.getOutbox()).toEqual([ [ "a2", "sent" ] ]);
+    });
+
+    it("lets a conflict wait for a content, and resolves others meanwhile", () => {
+        a.write({ content: "a", title: "a" });
+        a.sync();
+        b.write({ content: "b" });
+        b.write({ title: "b" });
+        let isDownloaded = false;
+        b.resolve = ({ writes }) => writes.has(content) && !isDownloaded ? null : new Map([ ...writes ].map(([ key, { local } ]) => [ key, `${local}+` ]));
+        b.sync();
+        expect(b.getOutbox()).toEqual([ [ "b1", "rejected" ], [ "b3", "waiting" ] ]);
+        b.replica.resolveConflicts();
+        expect(b.getOutbox()).toEqual([ [ "b1", "rejected" ], [ "b3", "waiting" ] ]);
+        isDownloaded = true;
+        b.replica.resolveConflicts();
+        expect([ b.replica.getValue(content), b.replica.getValue(title) ]).toEqual([ "b+", "b+" ]);
+        expect(b.sync()).toEqual([ "accepted", "accepted" ]);
     });
 });

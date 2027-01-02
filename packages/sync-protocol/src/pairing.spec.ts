@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fromHex, toHex } from "./bytes.js";
+import { Contents } from "./contents.js";
 import type { Crypto } from "./crypto.js";
 import { type DeviceList, signChallenge, signDeviceRecord } from "./device_list.js";
 import { INVITATION_LIFETIME, Inviter, type InviterStatus } from "./inviter.js";
 import { Joiner, type JoinerOptions, type JoinerStatus, type JoinResult } from "./joiner.js";
+import { MemoryContentStore } from "./memory_content_store.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { MemoryReplicaStore } from "./memory_replica_store.js";
 import { createInvitation, decodeInvitation, encodeInvitation, type Invitation, type JoinRequest, PairingChannel, type PairingPart } from "./pairing.js";
@@ -107,11 +109,15 @@ beforeEach(async () => {
     devices = createDeviceList();
     await devices.add([ laptop.entry ]);
     hub = new RelayHub(new MemoryRelayStore("L1"), { crypto: testCrypto, devices: createDeviceList(), findForgery: async () => null });
-    client = new SyncClient(new Replica(new MemoryReplicaStore("L1"), { deviceId: "laptop", createId: () => "c", resolve: () => new Map() }), {
+    client = new SyncClient(new Replica(new MemoryReplicaStore("L1"), { deviceId: "laptop", createId: () => "c", resolve: () => new Map(), renew: () => new Map() }), {
         connect(handlers) {
             clientHandlers = handlers;
             return connect(handlers);
         },
+        contents: new Contents(new MemoryContentStore(), {
+            crypto: testCrypto, hasher, getName: () => ({ entity: null, field: "tree" }), transport: { upload: async () => {}, download: async () => null }
+        }),
+        onUploadFailed: () => {},
         devices, seal: async (change) => seal(change), open: async (seq, change) => openChange(seq, change),
         signIn: (challenge) => signChallenge(testCrypto, laptop.signingKeys.privateKey, "laptop", challenge),
         schedule: () => () => {}, random: () => 0, onStatus: (status) => {

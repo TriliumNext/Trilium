@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 
-import { encodeMessage, type InviterStatus, type SyncClient, type SyncStatus } from "../src/index.js";
+import { CHUNK_BYTES, encodeMessage, type InviterStatus, type SyncClient, type SyncStatus } from "../src/index.js";
 import { createDemoDevice } from "./demo_device.js";
 import { createDocument, joinDocument, type Membership } from "./demo_document.js";
 import { startRelayServer } from "./relay_server.js";
@@ -99,9 +99,35 @@ describe("the relay for development", () => {
         const [ { change } ] = server.store.changes;
         const stored = Buffer.from(encodeMessage({ type: "push", changes: [ change ] }));
         expect(stored.length).toBeGreaterThan(500);
+        a.addLine("Milk");
+        await vi.waitFor(() => expect(b.getContent()).toBe("Milk"));
         for (const secret of [ "Groceries", "title", "demo" ]) {
             expect(stored.includes(secret)).toBe(false);
         }
+    });
+
+    it("sends a large content over HTTP, in several chunks", async () => {
+        const [ a, b ] = [ await createDevice("a"), await createDevice("b") ];
+        const line = "0123456789abcdef".repeat(CHUNK_BYTES / 16 + 1);
+        a.addLine(line);
+        a.addLine("Milk");
+        await vi.waitFor(() => expect(b.getContent() === `${line}\nMilk`).toBe(true), { timeout: 5000 });
+        const chunks = server.store.changes.map(({ change }) => change.segments[0].chunks);
+        // The second version has the same first chunk.
+        expect(chunks.map(({ length }) => length)).toEqual([ 2, 2 ]);
+        expect(chunks[1][0]).toBe(chunks[0][0]);
+        expect(chunks[1][1]).not.toBe(chunks[0][1]);
+    });
+
+    it("refuses requests for chunks from strangers and web pages", async () => {
+        const address = `http://127.0.0.1:${server.port}/chunks/${"1".repeat(32)}`;
+        const request = async (init?: RequestInit) => (await fetch(address, init)).status;
+        expect(await request()).toBe(403);
+        await createDevice("a");
+        expect(await request()).toBe(403);
+        expect(await request({ method: "DELETE" })).toBe(405);
+        expect(await request({ headers: { origin: "https://example.com" } })).toBe(403);
+        expect(await request({ method: "PUT", body: new Uint8Array(CHUNK_BYTES + 17) })).toBe(413);
     });
 
     it("refuses a revoked device, which then stops", async () => {

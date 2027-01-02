@@ -1,28 +1,39 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { createChunkTransport } from "./chunk_requests.js";
+import { CHUNK_BYTES, formatContent, getChunkIds, parseContent } from "./content.js";
+import { Contents } from "./contents.js";
 import { type DeviceList, signChallenge } from "./device_list.js";
+import { MemoryContentStore } from "./memory_content_store.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { MemoryReplicaStore } from "./memory_replica_store.js";
+import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_chunks.js";
 import { RelayHub } from "./relay_hub.js";
 import { type ConflictResolver, Replica } from "./replica.js";
-import { CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus } from "./sync_client.js";
-import { createDeviceList, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCrypto } from "./test_encryption.js";
+import { CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus, UPLOADS_AT_ONCE } from "./sync_client.js";
+import { createDeviceList, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCrypto, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
 const title = createTestKey("title");
+const content = createTestKey("content");
+const revision = createTestKey("revision");
 
 const identities = new Map(await Promise.all([ "a", "b", "c" ].map(async (id) => [ id, await createTestDevice(id) ] as const)));
 
 let relay: MemoryRelayStore;
 let relayDevices: DeviceList;
 let hub: RelayHub;
+let relayChunks: RelayChunks;
+let now: number;
 
 /** Starts a relay without any data, also without the devices. */
 function startRelay() {
     relay = new MemoryRelayStore(LOG);
     relayDevices = createDeviceList();
     hub = new RelayHub(relay, { crypto: testCrypto, devices: relayDevices, findForgery: async () => null });
+    now = Date.now();
+    relayChunks = new RelayChunks(relay, { crypto: testCrypto, hasher: testHasher, devices: relayDevices, storage: new MemoryChunkStorage(), now: () => now });
 }
 
 /** Messages in one direction, which arrive in their order until the connection breaks. */
@@ -33,6 +44,11 @@ class Device {
     readonly store = new MemoryReplicaStore(LOG);
     readonly statuses: SyncStatus[] = [];
     readonly sent: Message[] = [];
+    readonly blobs = new MemoryContentStore();
+    readonly contents: Contents;
+    readonly uploadErrors: unknown[] = [];
+    /** Runs before each upload, which fails if this does. */
+    beforeUpload: (chunkId: string) => Promise<void> = async () => {};
     readonly replica: Replica;
     readonly client: SyncClient;
     readonly devices = createDeviceList();
@@ -50,14 +66,32 @@ class Device {
     private lastId = 0;
 
     constructor(readonly id: string, resolve: ConflictResolver = ({ writes }) => new Map([ ...writes ].map(([ key, { local } ]) => [ key, local ]))) {
-        this.replica = new Replica(this.store, { deviceId: id, createId: () => `${id}${++this.lastId}`, resolve });
+        const transport = createChunkTransport({
+            crypto: testCrypto, hasher: testHasher, deviceId: id, signingKey: this.identity.signingKeys.privateKey, send: (request) => relayChunks.handle(request)
+        });
+        this.contents = new Contents(this.blobs, {
+            crypto: testCrypto, hasher: testHasher,
+            getName: (key) => ({ entity: { home: "n", type: "note", id: "n" }, field: key === title ? "title" : "content" }),
+            transport: {
+                ...transport,
+                upload: async (chunkId, data) => {
+                    await this.beforeUpload(chunkId);
+                    await transport.upload(chunkId, data);
+                }
+            }
+        });
+        this.replica = new Replica(this.store, {
+            deviceId: id, createId: () => `${id}${++this.lastId}`, resolve, renew: (values, missing) => this.contents.renew(values, missing)
+        });
         this.client = new SyncClient(this.replica, {
             connect: (handlers) => this.connect(handlers),
             devices: this.devices,
+            contents: this.contents,
+            onUploadFailed: (error) => this.uploadErrors.push(error),
             signIn: async (challenge) => signChallenge(testCrypto, this.identity.signingKeys.privateKey, id, challenge),
             seal: async (change) => {
                 this.sealed++;
-                return seal(change);
+                return seal(change, (value) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, chunks: [] }));
             },
             open: (seq, change) => this.openChange(seq, change),
             schedule: (callback, delay) => {
@@ -137,6 +171,21 @@ class Device {
     write(value: string) {
         this.replica.write(new Map([ [ title, value ] ]));
         this.client.push();
+    }
+
+    /** Writes a blob, whose ID is its text. */
+    writeContent(text: string, key = content, length = text.length) {
+        const blob = new Uint8Array(length);
+        blob.set(new TextEncoder().encode(text));
+        this.blobs.blobs.set(text, blob);
+        this.replica.write(new Map([ [ key, formatContent(this.contents.create(text, blob)) ] ]));
+        this.client.push();
+    }
+
+    async readContent(key = content) {
+        const value = parseContent(this.replica.getValue(key) ?? "");
+        const blob = value && await this.contents.download(value);
+        return blob && new TextDecoder().decode(blob);
     }
 
     takeSent() {
@@ -460,6 +509,203 @@ describe("SyncClient", () => {
         await a.client.whenIdle();
         expect(a.status).toMatchObject({ type: "failed" });
         expect(a.devices.getRevocation("a")).toBeUndefined();
+    });
+
+    it("uploads a content before the change that names it", async () => {
+        let areSent = true;
+        a.takeSent();
+        a.beforeUpload = async () => {
+            areSent = a.sent.length > 0;
+        };
+        a.writeContent("milk");
+        await deliverAll(a, b);
+        expect(areSent).toBe(false);
+        expect(a.sent).toHaveLength(1);
+        expect(await b.readContent()).toBe("milk");
+
+        // The other device knows the blob now, so its copy needs no upload.
+        b.beforeUpload = async () => {
+            throw new Error("There is nothing to upload");
+        };
+        b.writeContent("milk", revision);
+        await deliverAll(a, b);
+        expect(b.uploadErrors).toEqual([]);
+        expect(await a.readContent(revision)).toBe("milk");
+    });
+
+    it("sends other changes while an upload runs, and what was written meanwhile after it", async () => {
+        let finish = () => {};
+        a.beforeUpload = () => new Promise((resolve) => {
+            finish = resolve;
+        });
+        a.writeContent("milk");
+        a.write("Groceries");
+        await expect.poll(() => a.store.getOutbox().map(({ status }) => status)).toEqual([ "waiting", "sent" ]);
+        a.writeContent("bread", revision);
+        a.beforeUpload = async () => {};
+        finish();
+        await deliverAll(a, b);
+        expect(b.replica.getValue(title)).toBe("Groceries");
+        expect([ await b.readContent(), await b.readContent(revision) ]).toEqual([ "milk", "bread" ]);
+    });
+
+    it("uploads several chunks at once", async () => {
+        let [ running, most ] = [ 0, 0 ];
+        a.beforeUpload = async () => {
+            most = Math.max(most, ++running);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            running--;
+        };
+        a.disconnect();
+        for (let index = 0; index < UPLOADS_AT_ONCE; index++) {
+            a.writeContent(`line ${index}`, index ? createTestKey(`note${index}`) : content);
+        }
+        a.writeContent("large", revision, UPLOADS_AT_ONCE * CHUNK_BYTES);
+        a.elapse();
+        await deliverAll(a, b);
+        expect(most).toBe(UPLOADS_AT_ONCE);
+        expect(a.store.getOutbox()).toEqual([]);
+        expect((await b.readContent(revision))?.length).toBe(UPLOADS_AT_ONCE * CHUNK_BYTES);
+    });
+
+    it("sends one push for the uploads that end while it is busy", async () => {
+        let finish = () => {};
+        a.openChange = async (seq, change) => {
+            await new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            return openChange(seq, change);
+        };
+        for (const key of [ "x", "y", "z" ]) {
+            a.writeContent(key, createTestKey(key));
+        }
+        a.takeSent();
+        a.beforeUpload = () => new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+        b.write("Groceries");
+        await b.client.whenIdle();
+        await b.deliver("toRelay");
+        void a.deliver("toDevice");
+        const waiting = () => a.contents.findPending(a.replica.getWaiting()).length;
+        await expect.poll(waiting).toBe(0);
+        finish();
+        await deliverAll(a, b);
+        expect(a.sent.map((message) => message.type === "push" && message.changes.length)).toEqual([ 3 ]);
+    });
+
+    it("tries a failed upload again, each time later, without holding up other changes", async () => {
+        const error = new Error("The network is down");
+        let attempts = 0;
+        a.beforeUpload = async () => {
+            attempts++;
+            throw error;
+        };
+        a.writeContent("milk");
+        await deliverAll(a, b);
+        a.write("Groceries");
+        await deliverAll(a, b);
+        expect(b.replica.getValue(title)).toBe("Groceries");
+        expect([ attempts, a.uploadErrors, a.delays, a.status ]).toEqual([ 1, [ error ], [ 750 ], { type: "upToDate" } ]);
+        a.elapse();
+        await a.client.whenIdle();
+        expect([ attempts, a.delays ]).toEqual([ 2, [ 750, 1500 ] ]);
+
+        // One that always fails doesn't stop the others.
+        const milk = parseContent(a.replica.getValue(content) ?? "")?.chunks[0].chunkId;
+        a.beforeUpload = async (chunkId) => {
+            if (chunkId === milk) {
+                throw error;
+            }
+        };
+        a.writeContent("bread", revision);
+        a.elapse();
+        await deliverAll(a, b);
+        expect(await b.readContent(revision)).toBe("bread");
+        expect(a.uploadErrors).toHaveLength(3);
+        expect(b.replica.getValue(content)).toBeUndefined();
+
+        // A new connection doesn't wait, and a success starts the delays from the beginning.
+        a.beforeUpload = async () => {};
+        a.disconnect();
+        a.elapse();
+        await deliverAll(a, b);
+        expect(await b.readContent()).toBe("milk");
+        expect(a.timer).toBeNull();
+        a.beforeUpload = async () => {
+            throw error;
+        };
+        a.writeContent("eggs");
+        await a.client.whenIdle();
+        expect(a.delays.at(-1)).toBe(750);
+        a.beforeUpload = async () => {};
+        a.elapse();
+        await a.client.whenIdle();
+        a.beforeUpload = async () => {
+            throw error;
+        };
+        a.writeContent("flour");
+        await a.client.whenIdle();
+        expect(a.delays.at(-1)).toBe(750);
+        a.client.stop();
+        expect(a.timer).toBeNull();
+    });
+
+    it("stops the uploads with the connection, and continues after the next one", async () => {
+        const uploaded: number[] = [];
+        a.beforeUpload = async () => {
+            uploaded.push(uploaded.length);
+            if (uploaded.length === UPLOADS_AT_ONCE) {
+                a.disconnect();
+            }
+            await Promise.resolve();
+        };
+        a.writeContent("large", content, 2 * UPLOADS_AT_ONCE * CHUNK_BYTES);
+        for (const key of [ "x", "y" ]) {
+            a.writeContent(key, revision);
+        }
+        // The chunks have the same bytes, but each has its own upload.
+        await a.client.whenIdle();
+        expect(uploaded).toHaveLength(UPLOADS_AT_ONCE);
+        a.elapse();
+        await deliverAll(a, b);
+        expect(a.store.getOutbox()).toEqual([]);
+        expect(await b.readContent(revision)).toBe("y");
+
+        // An upload that fails with the connection needs no timer of its own.
+        a.beforeUpload = async () => {
+            a.disconnect();
+            throw new Error("The connection is lost");
+        };
+        a.delays.length = 0;
+        a.writeContent("z", revision);
+        await a.client.whenIdle();
+        expect(a.delays).toEqual([ 750 ]);
+    });
+
+    it("uploads a content again if the relay deleted it before the change arrived", async () => {
+        a.writeContent("milk");
+        await a.client.whenIdle();
+        // The push is on its way for more than a day.
+        now += 2 * UNUSED_CHUNK_LIFETIME;
+        await relayChunks.deleteUnused();
+        await deliverAll(a, b);
+        expect(a.store.getOutbox()).toEqual([]);
+        expect(await b.readContent()).toBe("milk");
+        expect(relay.changes.map(({ change }) => change.metadata.counter)).toEqual([ 2 ]);
+    });
+
+    it("gives up if the store fails during the uploads", async () => {
+        const error = new Error("The disk is full");
+        const fail = () => {
+            throw error;
+        };
+        a.beforeUpload = async () => {
+            a.replica.getWaiting = fail;
+        };
+        a.writeContent("milk");
+        await a.client.whenIdle();
+        expect(a.status).toEqual({ type: "failed", error });
     });
 
     it("loses nothing when connections break at any point", { timeout: 60_000 }, async () => {

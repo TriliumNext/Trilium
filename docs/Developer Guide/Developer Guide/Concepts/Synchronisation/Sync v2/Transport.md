@@ -154,15 +154,25 @@ An accepted change is sent to the other devices at once. If it could arrive befo
 
 Accepting a change only when its blobs are stored makes availability part of acceptance: the content of every accepted change can be downloaded.
 
-*   **Uploads can be retried.** The device chooses the ID of a chunk once and keeps it in the outbox, together with the chunk key and the nonce. Uploading the chunk again sends the same bytes, and an interrupted upload continues with the next chunk.
+*   **Uploads can be retried.** The device chooses the ID and the key of a chunk once, and keeps them in the outbox as part of the value. Uploading the chunk again sends the same bytes, and an interrupted upload continues with the next chunk. An upload that fails is tried again by itself, each time after a longer wait, without closing the WebSocket.
 *   **A chunk without a change is harmless.** A device can upload a chunk and then crash, or have its change rejected and merge into another blob. No segment names that chunk, and the relay deletes it after a grace period of 24 hours. The period starts with the upload, or when the last segment that named the chunk was dropped. Without it, the relay could delete a chunk just before the change that needs it arrives, the race that `requeueEntityChange()` describes in v1.
 *   **A chunk can be gone when it is named again.** A device that was offline can save a revision of a content that another device replaced in the meantime, and whose chunks the relay deleted. The relay rejects the change and names the missing chunks. The device uploads its local copy of the blob as new chunks, and pushes the change again.
 *   **A download can come too late.** If a content was replaced before a device downloaded it, its chunks can be gone. The change that replaced it is then already on its way to the device, which downloads the new content instead.
 *   **Merges follow the same order.** A merged content is uploaded as a new blob before the merged change is pushed.
+*   **A merge needs the content of the other side.** The device downloads it first, and the conflict waits in the outbox until then, without holding up other changes. If that content is replaced in the meantime, the device merges with the newer one.
 
 Sending the content inside the change would avoid the order, but large files don't fit the size limit of a WebSocket message, and a Durable Object would hold them in memory. Sending the change first leads to the problem above.
 
-A change that refers to a large file therefore waits until the upload finishes, and later changes to the same registers wait with it. Changes to other registers are pushed meanwhile. The first upload of a document is the only exception, described in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
+A change that refers to a large file therefore waits until the upload finishes, and later changes to the same registers wait with it. Changes that build on it wait too. All others are pushed meanwhile, as an upload runs beside the WebSocket. The first upload of a document is the only exception, described in <a class="reference-link" href="Setting%20up%20a%20document.md">Setting up a document</a>.
+
+### Requests
+
+A device uploads a chunk with `PUT`, and downloads it with `GET`, at the path `chunks/<chunkId>` of the relay. It signs each request with its device key, including the method, the ID and the hash of the body. The format is in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
+*   **There is no session and no token**, so a request doesn't depend on the WebSocket, and somebody on the way can't replace a chunk.
+*   **A request that is sent again does no harm.** An upload stores the same bytes, and a download returns encrypted bytes that the eavesdropper has already seen. The relay refuses it once the device is revoked.
+*   **A device sends up to six uploads at once.** Most blobs are small, so their time is mostly the wait for an answer.
+*   **The relay refuses to replace a chunk**, and answers in the same way whether a chunk doesn't exist or the device can't read it.
 
 ## The mobile app
 

@@ -161,7 +161,8 @@ const answer = variants<PushAnswer>({
             checkedUpTo: field(2, integer)
         })
     },
-    refused: { id: 3, codec: struct({ reason: field(1, names({ log: 1, counter: 2, invalid: 3 })) }) }
+    refused: { id: 3, codec: struct({ reason: field(1, names({ log: 1, counter: 2, invalid: 3 })) }) },
+    missingChunks: { id: 4, codec: struct({ chunks: field(1, array(text)) }) }
 });
 
 const publicKey = bytes(PUBLIC_KEY_BYTES);

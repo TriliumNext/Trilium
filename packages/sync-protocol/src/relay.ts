@@ -12,6 +12,20 @@ export interface RegisterState {
     lastRead: { seq: SequenceNumber, deviceId: string } | null;
     /** The last read by any device other than the one of `lastRead`, or 0. */
     lastReadOther: SequenceNumber;
+    /** The chunks that the last accepted write names. */
+    chunks: readonly string[];
+}
+
+/** What a relay knows of a stored chunk. */
+export interface ChunkState {
+    /** The device that uploaded it. */
+    deviceId: string;
+    /** The hash of the encrypted bytes, to recognize an upload that is sent again. */
+    hash: Uint8Array;
+    /** The number of registers whose last write names it. */
+    uses: number;
+    /** When it was uploaded or last named, in milliseconds since 1970, or `null` while a register names it. */
+    unusedSince: number | null;
 }
 
 /** The data of a relay for one document. It is synchronous, like the SQLite of each host. */
@@ -24,6 +38,11 @@ export interface RelayStore {
     findAccepted(deviceId: string, clientChangeId: string): SequenceNumber | undefined;
     getRegister(key: RegisterKey): RegisterState | undefined;
     setRegister(key: RegisterKey, state: RegisterState): void;
+    getChunk(chunkId: string): ChunkState | undefined;
+    setChunk(chunkId: string, state: ChunkState): void;
+    deleteChunk(chunkId: string): void;
+    /** The chunks whose `unusedSince` is before the given time. */
+    getUnusedChunks(before: number): string[];
     /** Adds an accepted change to the end of the log, and keeps its counter and its `clientChangeId`. */
     append(seq: SequenceNumber, change: Change): void;
     /** The accepted changes after a sequence number, in their order, but not more than `limit`. */
@@ -71,7 +90,12 @@ export type PushAnswer =
      * `checkedUpTo` is the end of the log at this moment. The answer knows nothing of later changes.
      */
     | { type: "conflict", conflicts: RegisterConflict[], checkedUpTo: SequenceNumber }
-    | { type: "refused", reason: RefusalReason };
+    | { type: "refused", reason: RefusalReason }
+    /**
+     * The relay doesn't have these chunks, or the device can't name them. They can have been deleted after
+     * another device replaced the content. The device uploads the content again, as new chunks.
+     */
+    | { type: "missingChunks", chunks: string[] };
 
 /**
  * - `log`: the change was made for another log, as the relay was restored.
@@ -83,9 +107,11 @@ export type RefusalReason = "log" | "counter" | "invalid";
 /**
  * Accepts a change and adds it to the log, or leaves the store as it is. The host verifies the
  * signature before, and calls this in one transaction.
+ *
+ * @param now is the time in milliseconds since 1970.
  */
-export function pushChange(store: RelayStore, change: Change): PushResult {
-    const { metadata } = change;
+export function pushChange(store: RelayStore, change: Change, now = Date.now()): PushResult {
+    const { metadata, segments } = change;
 
     // The heads moved when the change was accepted, so this comes before any comparison with them.
     const acceptedAs = store.findAccepted(metadata.deviceId, metadata.clientChangeId);
@@ -103,9 +129,15 @@ export function pushChange(store: RelayStore, change: Change): PushResult {
         return { type: "conflict", conflicts, checkedUpTo: store.getLog().end };
     }
 
+    // Every device can download the content of an accepted change, so its chunks must come first.
+    const missing = new Set(segments.flatMap(({ chunks }) => chunks).filter((chunkId) => !canUseChunk(store.getChunk(chunkId), metadata.deviceId)));
+    if (missing.size > 0) {
+        return { type: "missingChunks", chunks: [ ...missing ] };
+    }
+
     const seq = store.getLog().end + 1;
     store.append(seq, change);
-    updateRegisters(store, metadata, seq);
+    updateRegisters(store, change, seq, now);
     return { type: "accepted", seq, isNew: true };
 }
 
@@ -121,6 +153,18 @@ export function readStream(store: RelayStore, deviceId: string, after: SequenceN
             ? { seq, clientChangeId: change.metadata.clientChangeId }
             : { seq, change })
     };
+}
+
+/** Records a chunk after its bytes were stored. */
+export function addChunk(store: RelayStore, chunkId: string, chunk: Pick<ChunkState, "deviceId" | "hash">, now: number) {
+    // Another copy of the upload can have been faster, and a change can already name the chunk.
+    const uses = store.getChunk(chunkId)?.uses ?? 0;
+    store.setChunk(chunkId, { ...chunk, uses, unusedSince: uses > 0 ? null : now });
+}
+
+/** Whether a device can download a chunk, or name it in a change. Nobody else can use one that isn't named yet. */
+export function canUseChunk(state: ChunkState | undefined, deviceId: string) {
+    return state !== undefined && (state.uses > 0 || state.deviceId === deviceId);
 }
 
 function findRefusal(store: RelayStore, { log, counter, seen, base, writes, deviceId }: ChangeMetadata): RefusalReason | null {
@@ -171,14 +215,37 @@ function getLastReadByOthers(state: RegisterState | undefined, deviceId: string)
     return state.lastRead.deviceId === deviceId ? state.lastReadOther : state.lastRead.seq;
 }
 
-function updateRegisters(store: RelayStore, { base, writes, deviceId, clientChangeId }: ChangeMetadata, seq: SequenceNumber) {
+function updateRegisters(store: RelayStore, { metadata: { base, writes, deviceId, clientChangeId }, segments }: Change, seq: SequenceNumber, now: number) {
     const written = new Set(writes);
+    const chunks = new Map(segments.map((segment) => [ segment.registerKey, [ ...new Set(segment.chunks) ] ]));
+    const replaced: string[] = [];
     for (const key of base.keys()) {
-        const state = store.getRegister(key) ?? { head: null, lastRead: null, lastReadOther: 0 };
+        const state = store.getRegister(key) ?? { head: null, lastRead: null, lastReadOther: 0, chunks: [] };
+        const isWritten = written.has(key);
+        if (isWritten) {
+            replaced.push(...state.chunks);
+        }
         store.setRegister(key, {
-            head: written.has(key) ? { seq, deviceId, clientChangeId } : state.head,
+            head: isWritten ? { seq, deviceId, clientChangeId } : state.head,
             lastRead: { seq, deviceId },
-            lastReadOther: getLastReadByOthers(state, deviceId)
+            lastReadOther: getLastReadByOthers(state, deviceId),
+            chunks: isWritten ? chunks.get(key) ?? [] : state.chunks
         });
+    }
+
+    // The new uses come first, so that a chunk that moves to another register never looks unused.
+    for (const chunkId of [ ...chunks.values() ].flat()) {
+        addUses(store, chunkId, 1, now);
+    }
+    for (const chunkId of replaced) {
+        addUses(store, chunkId, -1, now);
+    }
+}
+
+function addUses(store: RelayStore, chunkId: string, count: number, now: number) {
+    const state = store.getChunk(chunkId);
+    if (state) {
+        const uses = state.uses + count;
+        store.setChunk(chunkId, { ...state, uses, unusedSince: uses > 0 ? null : now });
     }
 }

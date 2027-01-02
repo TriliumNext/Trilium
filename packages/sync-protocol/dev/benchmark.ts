@@ -3,19 +3,18 @@ import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 
 import {
-    computeRegisterKey, DeviceList, importEncryptionKey, MemoryDeviceStore, MemoryReplicaStore, openChange, type OutboxChange, type RegisterKey,
-    type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient
+    type Content, Contents, computeRegisterKey, DeviceList, formatContent, importEncryptionKey, isContentRegister, MemoryContentStore, MemoryDeviceStore,
+    MemoryReplicaStore, openChange, type OutboxChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient
 } from "../src/index.js";
-import { getPaddedBlobSize } from "../src/padding.js";
 import { createDocument, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
-import { readRegisters } from "./trilium_database.js";
-import { connectWebSocket } from "./web_socket.js";
+import { readBlob, readRegisters } from "./trilium_database.js";
+import { connectWebSocket, createHttpTransport } from "./web_socket.js";
 
 /** A push holds up to 100 changes, and must stay below the largest message of the relay. */
 const REGISTERS_PER_CHANGE = 200;
 const TEXT_PER_CHANGE = 64 * 1024;
 const CHANGES_PER_STEP = 50;
-const CHUNK_BYTES = 4 * 1024 * 1024;
+const DOWNLOADS_AT_ONCE = 6;
 
 /** A replica in memory that tells when its outbox is empty. */
 class WaitingStore extends MemoryReplicaStore {
@@ -39,6 +38,13 @@ class WaitingStore extends MemoryReplicaStore {
     }
 }
 
+/** Reads the blobs from the database, as Trilium does. */
+class DatabaseContentStore extends MemoryContentStore {
+    async readBlob(blobId: string, start: number, end: number) {
+        return readBlob(database, blobId, start, end);
+    }
+}
+
 const path = process.argv[2];
 if (!path) {
     console.log("Usage: pnpm --filter sync-protocol dev:benchmark <path of a copy of document.db>");
@@ -56,6 +62,8 @@ const database = new DatabaseSync(path, { readOnly: true });
 const membership = await createDocument(port, "first");
 const names = new Map<RegisterKey, RegisterName>();
 const values = new Map<RegisterKey, string>();
+const first = await connectDevice(membership);
+const blobs = new Map<string, Content>();
 await measure("Read the database and compute the register keys", async () => {
     for (const { name, value } of readRegisters(database)) {
         const key = computeRegisterKey(hasher, membership.keys.nameKey, name);
@@ -65,8 +73,19 @@ await measure("Read the database and compute the register keys", async () => {
     return `${values.size.toLocaleString("en")} registers`;
 });
 
-const first = await connectDevice(membership);
-await measure("First device: encrypt, sign and push everything", async () => {
+await measure("Hash all blobs and split them into chunks", async () => {
+    for (const [ key, value ] of values) {
+        if (isContentRegister(getName(key))) {
+            const [ blobId ] = JSON.parse(value) as [ string ];
+            const content = first.contents.create(blobId, readBlob(database, blobId));
+            blobs.set(blobId, content);
+            values.set(key, formatContent(content));
+        }
+    }
+    const size = [ ...blobs.values() ].reduce((total, content) => total + content.size, 0);
+    return `${blobs.size.toLocaleString("en")} blobs, ${formatSize(size)}`;
+});
+await measure("First device: encrypt and upload all blobs, sign and push all changes", async () => {
     const changes = splitIntoChanges();
     for (let start = 0; start < changes.length; start += CHANGES_PER_STEP) {
         for (const change of changes.slice(start, start + CHANGES_PER_STEP)) {
@@ -75,35 +94,35 @@ await measure("First device: encrypt, sign and push everything", async () => {
         first.client.push();
         await first.store.whenSent();
     }
-    return `${changes.length.toLocaleString("en")} changes, ${formatSize(first.traffic.sent)} sent`;
+    return `${changes.length.toLocaleString("en")} changes, ${formatSize(first.traffic.sent)} of changes, ${formatSize(first.traffic.uploaded)} of chunks`;
 });
 first.client.stop();
 
-const second = await measure("Second device: receive, verify and decrypt everything", async (report) => {
+const second = await measure("Second device: receive, verify and decrypt all changes", async (report) => {
     const device = await connectDevice(await addDevice("second"));
     report(`${formatSize(device.traffic.received)} received`);
     return device;
+});
+await measure("Second device: download, decrypt and check all blobs", async () => {
+    const waiting = new Map([ ...second.store.accepted ].filter(([ key ]) => isContentRegister(getName(key)))
+        .map(([ , { value } ]) => parseContent(value ?? "")).map((content) => [ content?.blobId, content ])).values();
+    let [ count, size ] = [ 0, 0 ];
+    await Promise.all(Array.from({ length: DOWNLOADS_AT_ONCE }, async () => {
+        for (const content of waiting) {
+            const blob = content && await second.contents.download(content);
+            if (!blob || Buffer.compare(blob, readBlob(database, content.blobId)) !== 0) {
+                throw new Error(`The blob ${content?.blobId} didn't arrive`);
+            }
+            count++;
+            size += blob.length;
+        }
+    }));
+    return `${count.toLocaleString("en")} blobs, ${formatSize(size)}`;
 });
 second.client.stop();
 const different = [ ...values ].filter(([ key, value ]) => second.replica.getValue(key) !== value).length;
 console.log(different === 0 && second.store.accepted.size === values.size ? "Both devices have the same data." : `${different} registers differ!`);
 
-await measure("Contents, without a network: encrypt and decrypt all blobs", async () => {
-    let [ count, size, padded ] = [ 0, 0, 0 ];
-    for (const { content } of database.prepare("SELECT CAST(content AS BLOB) AS content FROM blobs WHERE content IS NOT NULL").iterate()) {
-        const bytes = content as Uint8Array;
-        const blob = new Uint8Array(getPaddedBlobSize(bytes.length));
-        blob.set(bytes);
-        for (let start = 0; start < blob.length; start += CHUNK_BYTES) {
-            const [ key, nonce, nothing ] = [ crypto.getRandomBytes(32), crypto.getRandomBytes(12), new Uint8Array() ];
-            await crypto.decrypt(key, nonce, await crypto.encrypt(key, nonce, blob.subarray(start, start + CHUNK_BYTES), nothing), nothing);
-        }
-        count++;
-        size += bytes.length;
-        padded += blob.length;
-    }
-    return `${count.toLocaleString("en")} blobs, ${formatSize(size)}, ${formatSize(padded)} with padding`;
-});
 process.exit();
 
 /** Returns the result of `task`, and prints its time. A text describes what was done. */
@@ -135,20 +154,33 @@ async function addDevice(deviceId: string): Promise<Membership> {
 }
 
 /** Connects a device with an empty replica, and waits until it is up to date. */
-async function connectDevice({ relay, deviceId, signingKeys, keys, entry }: Membership) {
+async function connectDevice(membership: Membership) {
+    const { relay, deviceId, signingKeys, keys, entry } = membership;
     const devices = new DeviceList(new MemoryDeviceStore(), crypto, keys.ownerKey);
     await devices.add([ entry ]);
     const [ { scope, generation, publicKey, privateKey } ] = keys.scopeKeys;
     const scopeKeys = { publicKey, privateKey: await importEncryptionKey(nodeCrypto, privateKey) };
     const store = new WaitingStore(keys.log);
-    const traffic = { sent: 0, received: 0 };
+    const traffic = { sent: 0, received: 0, uploaded: 0 };
+    const transport = createHttpTransport(membership);
+    const contents = new Contents(new DatabaseContentStore(), {
+        crypto, hasher, getName,
+        transport: {
+            ...transport,
+            async upload(chunkId, data) {
+                await transport.upload(chunkId, data);
+                traffic.uploaded += data.length;
+            }
+        }
+    });
     let lastId = 0;
     const replica = new Replica(store, {
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
         resolve: () => {
             throw new Error("There can't be a conflict");
-        }
+        },
+        renew: (values, missing) => contents.renew(values, missing)
     });
     const client = await new Promise<SyncClient>((resolve, reject) => {
         const client = new SyncClient(replica, {
@@ -169,6 +201,8 @@ async function connectDevice({ relay, deviceId, signingKeys, keys, entry }: Memb
                 };
             },
             devices,
+            contents,
+            onUploadFailed: (error) => store.fail(error),
             signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
             seal: (change) => sealChange(change, {
                 crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
@@ -198,7 +232,7 @@ async function connectDevice({ relay, deviceId, signingKeys, keys, entry }: Memb
         });
         client.start();
     });
-    return { client, replica, store, traffic };
+    return { client, replica, contents, store, traffic };
 }
 
 function getName(key: RegisterKey) {

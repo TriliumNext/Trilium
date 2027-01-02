@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { BaseEntry, Change } from "./change.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { pushChange } from "./relay.js";
+import { addChunk, pushChange } from "./relay.js";
 
 const LOG = "L1";
 const title = "title" as RegisterKey;
@@ -20,10 +20,12 @@ interface ChangeOptions {
     seen?: number;
     counter?: number;
     log?: string;
+    /** The chunks that each written register names. */
+    chunks?: Record<string, string[]>;
 }
 
 /** Builds a change of a device, with the next counter of this device unless the test gives one. */
-function change(deviceId: string, clientChangeId: string, { writes = {}, reads = {}, seen = 0, counter, log = LOG }: ChangeOptions): Change {
+function change(deviceId: string, clientChangeId: string, { writes = {}, reads = {}, seen = 0, counter, log = LOG, chunks = {} }: ChangeOptions): Change {
     counter ??= (counters.get(deviceId) ?? 0) + 1;
     counters.set(deviceId, counter);
     return {
@@ -33,7 +35,10 @@ function change(deviceId: string, clientChangeId: string, { writes = {}, reads =
             writes: Object.keys(writes) as RegisterKey[],
             segmentHashes: new Map(), erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1
         },
-        signedPart: new Uint8Array(), segments: [], changeKeys: [], addedKeys: [], signature: new Uint8Array()
+        signedPart: new Uint8Array(),
+        segments: Object.keys(writes).map((key) => ({
+            registerKey: key as RegisterKey, changeKey: 0, chunks: chunks[key] ?? [], nonce: new Uint8Array(), ciphertext: new Uint8Array()
+        })), changeKeys: [], addedKeys: [], signature: new Uint8Array()
     };
 }
 
@@ -178,5 +183,53 @@ describe("pushChange", () => {
         expect(pushChange(store, withoutBase)).toEqual(invalid);
 
         expect(store.getLog().end).toBe(1);
+    });
+
+    it("accepts a content only when the relay has its chunks", () => {
+        const upload = (chunkId: string, deviceId: string) => addChunk(store, chunkId, { deviceId, hash: new Uint8Array() }, 0);
+        upload("k1", "A");
+        const edit = { writes: { content: 1, title: 1 }, seen: 1, chunks: { content: [ "k1", "k2", "k3", "k2" ] } };
+        upload("k3", "B");
+        // Nobody can name the chunk of another device before this one does.
+        expect(push("A", "a1", edit)).toEqual({ type: "missingChunks", chunks: [ "k2", "k3" ] });
+        expect(store.getLog().end).toBe(1);
+        upload("k2", "A");
+        expect(push("A", "a2", { ...edit, chunks: { content: [ "k1", "k2" ] } })).toEqual(accepted(2));
+        expect(push("B", "b1", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ "k1" ] } })).toEqual(accepted(3));
+        // A conflict comes first, as its result can name other chunks.
+        expect(push("B", "b2", { ...edit, chunks: { content: [ "k9" ] } })).toMatchObject({ type: "conflict" });
+    });
+
+    it("counts the registers that name a chunk", () => {
+        const pushAt = (now: number, ...args: Parameters<typeof change>) => pushChange(store, change(...args), now).type;
+        const getState = (chunkId: string) => [ store.getChunk(chunkId)?.uses, store.getChunk(chunkId)?.unusedSince ];
+        for (const chunkId of [ "k1", "k2" ]) {
+            addChunk(store, chunkId, { deviceId: "A", hash: new Uint8Array() }, 5);
+        }
+        expect(getState("k1")).toEqual([ 0, 5 ]);
+        pushAt(10, "A", "a1", { writes: { content: 1 }, seen: 1, chunks: { content: [ "k1", "k1", "k2" ] } });
+        expect([ getState("k1"), getState("k2") ]).toEqual([ [ 1, null ], [ 1, null ] ]);
+        // A revision keeps one chunk, and the new content the other one.
+        pushAt(20, "A", "a2", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ "k1" ] } });
+        pushAt(30, "A", "a3", { writes: { content: 2 }, seen: 3, chunks: { content: [ "k2" ] } });
+        expect([ getState("k1"), getState("k2") ]).toEqual([ [ 1, null ], [ 1, null ] ]);
+        // A change that only reads a register leaves its chunks.
+        pushAt(40, "B", "b1", { writes: { title: 1 }, reads: { content: 4 }, seen: 4 });
+        expect(store.getRegister(content)?.chunks).toEqual([ "k2" ]);
+        // The chunk moves to another register in one change, and the last use ends.
+        pushAt(50, "A", "a4", { writes: { content: 4, revision: 3 }, seen: 5, chunks: { content: [ "k1" ] } });
+        expect([ getState("k1"), getState("k2") ]).toEqual([ [ 1, null ], [ 0, 50 ] ]);
+        expect([ store.getUnusedChunks(50), store.getUnusedChunks(51) ]).toEqual([ [], [ "k2" ] ]);
+
+        // An erasure has no segments, and needs no chunks.
+        pushAt(55, "A", "a5", { writes: { revision: 6 }, seen: 6, chunks: { revision: [ "k2" ] } });
+        expect(getState("k2")).toEqual([ 1, null ]);
+        expect(pushChange(store, { ...change("A", "a6", { writes: { revision: 7 }, seen: 7 }), segments: [] }, 57).type).toBe("accepted");
+        expect(getState("k2")).toEqual([ 0, 57 ]);
+
+        // The storage can have lost a chunk that a register still names.
+        store.deleteChunk("k1");
+        expect(pushAt(60, "A", "a7", { writes: { content: 6 }, seen: 8 })).toBe("accepted");
+        expect(store.getChunk("k1")).toBeUndefined();
     });
 });

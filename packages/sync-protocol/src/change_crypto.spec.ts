@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { concatBytes, toHex } from "./bytes.js";
 import type { Change } from "./change.js";
 import { findForgery, findMissingPart, InvalidChangeError, openChange, type OpenOptions, sealChange, type SealOptions, type WriteDetails } from "./change_crypto.js";
+import { createContent, formatContent, getChunkIds } from "./content.js";
 import type { KeyPair } from "./crypto.js";
 import { getPaddedBlobSize, getPaddedValueSize } from "./padding.js";
 import { computeRegisterKey, type RegisterKey } from "./register_key.js";
@@ -19,6 +20,7 @@ const nameKey = new Uint8Array(32).fill(7);
 const note = { home: "abc", type: "note", id: "abc" };
 const NAMES = {
     title: { entity: note, field: "title" },
+    content: { entity: note, field: "content" },
     label: { entity: { home: "abc", type: "attribute", id: "xyz" }, field: "value" },
     branch: { entity: { home: "abc", type: "branch", id: "root_abc" }, field: "position" },
     tree: { entity: null, field: "tree" }
@@ -85,6 +87,39 @@ describe("a change", () => {
             values: { title: "Groceries", label: "red" }, faults: [ [ "branch", "key" ], [ "tree", "key" ] ]
         });
         expect(await readValues(change, holding())).toMatchObject({ values: {}, faults: { length: 4 } });
+    });
+
+    it("tells the relay which chunks a content needs, and nothing else of it", async () => {
+        const content = createContent("blob1", new Uint8Array(9 * 1024 * 1024), { crypto, hasher });
+        const values = { title: "Groceries", content: formatContent(content) };
+        const change = await sealChange(outgoing(values), sealOptions);
+        const segment = change.segments.find(({ registerKey }) => registerKey === keyOf(NAMES.content));
+        expect(change.segments.map(({ chunks }) => chunks.length)).toEqual([ 0, 3 ]);
+        expect(segment?.chunks).toEqual(getChunkIds(content));
+        expect(await readValues(change, holding("home"))).toEqual({ values, faults: [] });
+        for (const secret of [ "blob1", toHex(content.chunks[0].chunkKey), toHex(content.chunks[0].hash) ]) {
+            expect(Buffer.from(encodeChange(change)).includes(secret)).toBe(false);
+        }
+        await expect(sealChange(outgoing({ content: "text" }), sealOptions)).rejects.toThrow("The value of note:abc/content isn't a content");
+    });
+
+    it("refuses a content if the relay was told of other chunks", async () => {
+        const content = formatContent(createContent("blob1", new Uint8Array(3), { crypto, hasher }));
+        const change = await sealChange(outgoing({ content }), sealOptions);
+        const segment = { ...change.segments[0], chunks: [ "f".repeat(32) ] };
+        // The author signs the wrong list, so only the value shows that it is wrong.
+        const signedPart = encodeSignedPart({ ...change.metadata, segmentHashes: new Map([ [ segment.registerKey, hashSegment(hasher, segment) ] ]) });
+        const signature = await crypto.sign(author.privateKey, concatBytes(new TextEncoder().encode("trilium-sync2/change\0"), signedPart));
+        const wrong = decodeChange(encodeChange({ ...change, signedPart, signature, segments: [ segment ] }));
+        expect(await readValues(wrong, holding("home"))).toEqual({ values: {}, faults: [ [ "content", "chunks" ] ] });
+    });
+
+    it("passes on a content that only a newer version can read", async () => {
+        const content = formatContent(createContent("blob1", new Uint8Array(3), { crypto, hasher }));
+        const newer = { ...crypto, encrypt: (key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, data: Uint8Array) =>
+            crypto.encrypt(key, nonce, new Uint8Array(Buffer.from(Buffer.from(plaintext).toString("latin1").replace("blobId", "blobID"), "latin1")), data) };
+        const change = await sealChange(outgoing({ content }), { ...sealOptions, crypto: newer });
+        expect(await readValues(change, holding("home"))).toEqual({ values: { content: content.replace("blobId", "blobID") }, faults: [] });
     });
 
     it("arrives with what belongs to each value", async () => {

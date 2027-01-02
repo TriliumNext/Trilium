@@ -1,13 +1,14 @@
 import {
-    computeRegisterKey, type Conflict, createInvitation, DeviceList, importEncryptionKey, Inviter, type InviterStatus, MemoryDeviceStore, MemoryReplicaStore,
-    openChange, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
+    computeRegisterKey, type Conflict, type Content, Contents, createInvitation, DeviceList, formatContent, importEncryptionKey, Inviter, type InviterStatus,
+    MemoryContentStore, MemoryDeviceStore, MemoryReplicaStore, openChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
 } from "../src/index.js";
 import { crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
-import { connectWebSocket } from "./web_socket.js";
+import { connectWebSocket, createHttpTransport } from "./web_socket.js";
 
 const NOTE = { home: "demo", type: "note", id: "demo" };
 const TITLE: RegisterName = { entity: NOTE, field: "title" };
 const CONTENT: RegisterName = { entity: NOTE, field: "content" };
+const RETRY_DELAY = 1000;
 
 export interface DemoDeviceOptions {
     onStatus(status: SyncStatus): void;
@@ -18,7 +19,8 @@ export interface DemoDeviceOptions {
 }
 
 /** A device with one note in memory. */
-export async function createDemoDevice({ relay, deviceId, signingKeys, keys, entry, ownerKey }: Membership, { onStatus, onInviterStatus, onConflict }: DemoDeviceOptions) {
+export async function createDemoDevice(membership: Membership, { onStatus, onInviterStatus, onConflict }: DemoDeviceOptions) {
+    const { relay, deviceId, signingKeys, keys, entry, ownerKey } = membership;
     const devices = new DeviceList(new MemoryDeviceStore(), crypto, keys.ownerKey);
     await devices.add([ entry ]);
     const [ { scope, generation, publicKey, privateKey } ] = keys.scopeKeys;
@@ -30,20 +32,52 @@ export async function createDemoDevice({ relay, deviceId, signingKeys, keys, ent
 
     const title = computeRegisterKey(hasher, keys.nameKey, TITLE);
     const content = computeRegisterKey(hasher, keys.nameKey, CONTENT);
+    const getName = (key: RegisterKey) => key === title ? TITLE : CONTENT;
+    const blobs = new MemoryContentStore();
+    const contents = new Contents(blobs, { crypto, hasher, getName, transport: createHttpTransport(membership) });
+    /** Stores a text as a blob, and returns the value for the register. */
+    const createText = (text: string, previous?: string) => {
+        const blob = new Uint8Array(Buffer.from(text));
+        const blobId = Buffer.from(hasher.sha256(blob)).toString("hex");
+        blobs.blobs.set(blobId, blob);
+        return formatContent(contents.create(blobId, blob, parseContent(previous ?? "") ?? undefined));
+    };
+    /** Returns `null` until the blob is downloaded. */
+    const readText = (value: string | undefined) => {
+        const blob = value === undefined ? new Uint8Array() : blobs.blobs.get(parseContent(value)?.blobId ?? "");
+        return blob ? Buffer.from(blob).toString() : null;
+    };
+    const download = async (content: Content) => {
+        try {
+            const blob = blobs.blobs.get(content.blobId) ?? await contents.download(content);
+            if (blob) {
+                blobs.blobs.set(content.blobId, blob);
+                // A conflict can wait for the text of the other device.
+                replica.resolveConflicts();
+                client.push();
+            }
+        } catch (error) {
+            console.error(error);
+            schedule(() => void download(content), RETRY_DELAY);
+        }
+    };
     let inviter: Inviter | null = null;
     let lastId = 0;
     const replica = new Replica(new MemoryReplicaStore(keys.log), {
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
-        resolve: (conflict) => resolve(conflict, { title, content }, onConflict)
+        resolve: (conflict) => resolve(conflict, { title, content }, { readText, createText, onConflict }),
+        renew: (values, missing) => contents.renew(values, missing)
     });
     const client = new SyncClient(replica, {
         connect: (handlers) => connectWebSocket(relay, handlers),
         devices,
+        contents,
+        onUploadFailed: console.error,
         signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
         seal: (change) => sealChange(change, {
             crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
-            describe: (key) => ({ name: key === title ? TITLE : CONTENT, time: Date.now(), minReaderVersion: "0" }),
+            describe: (key) => ({ name: getName(key), time: Date.now(), minReaderVersion: "0" }),
             getScopeKeys: () => [ { scope, generation, publicKey } ]
         }),
         open: async (seq, change) => {
@@ -52,6 +86,10 @@ export async function createDemoDevice({ relay, deviceId, signingKeys, keys, ent
                 getSigningKey: (id) => devices.getSigningKey(id),
                 getScopeKey: () => scopeKeys
             });
+            const text = parseContent(opened.change.values.get(content) ?? "");
+            if (text) {
+                void download(text);
+            }
             return opened.change;
         },
         schedule,
@@ -81,9 +119,17 @@ export async function createDemoDevice({ relay, deviceId, signingKeys, keys, ent
         },
         approve: async (code: string) => inviter?.approve(code, requireOwnerKey(ownerKey)),
         getTitle: () => replica.getValue(title) ?? "",
-        getContent: () => replica.getValue(content) ?? "",
+        /** Returns `null` while the content is on its way. */
+        getContent: () => readText(replica.getValue(content)),
         setTitle: (value: string) => write(title, value),
-        addLine: (line: string) => write(content, [ ...toLines(replica.getValue(content)), line ].join("\n"))
+        addLine(line: string) {
+            const value = replica.getValue(content);
+            const text = readText(value);
+            if (text === null) {
+                throw new Error("The content is on its way");
+            }
+            write(content, createText([ ...toLines(text), line ].join("\n"), value));
+        }
     };
 }
 
@@ -95,21 +141,34 @@ function requireOwnerKey(ownerKey: Membership["ownerKey"]) {
     return ownerKey;
 }
 
+interface ResolveOptions extends Pick<DemoDeviceOptions, "onConflict"> {
+    readText(value: string | undefined): string | null;
+    createText(text: string, previous?: string): string;
+}
+
 /** The accepted title stays, and the content keeps the lines of both sides. */
-function resolve({ writes }: Conflict, { title, content }: Record<"title" | "content", RegisterKey>, onConflict: DemoDeviceOptions["onConflict"]) {
+function resolve({ writes }: Conflict, { title, content }: Record<"title" | "content", RegisterKey>, { readText, createText, onConflict }: ResolveOptions) {
     const result = new Map<RegisterKey, string>();
+    const contents = writes.get(content);
+    if (contents) {
+        const [ accepted, local ] = [ readText(contents.accepted), readText(contents.local) ];
+        if (accepted === null || local === null) {
+            return null;
+        }
+        const merged = [ ...new Set([ ...toLines(accepted), ...toLines(local) ]) ].join("\n");
+        if (merged !== accepted) {
+            result.set(content, createText(merged, contents.accepted));
+        }
+    }
+
     const titles = writes.get(title);
     if (titles && titles.local !== titles.accepted) {
         onConflict(`Another device renamed the note to "${titles.accepted}" first. Your title was "${titles.local}".`);
     }
 
-    const contents = writes.get(content);
-    if (contents) {
-        result.set(content, [ ...new Set([ ...toLines(contents.accepted), ...toLines(contents.local) ]) ].join("\n"));
-    }
     return result;
 }
 
-function toLines(text: string | undefined) {
+function toLines(text: string) {
     return text ? text.split("\n") : [];
 }

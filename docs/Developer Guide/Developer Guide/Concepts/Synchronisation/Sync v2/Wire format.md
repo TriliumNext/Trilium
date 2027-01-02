@@ -57,10 +57,11 @@ An answer is an array of the same form, with the number of its type and an objec
 | 1 | `accepted` | 1 `seq` |
 | 2 | `conflict` | 1 `conflicts`, each with 1 `registerKey`, 2 `head`, 3 `lastRead`. 2 `checkedUpTo` |
 | 3 | `refused` | 1 `reason`: 1 `log`, 2 `counter`, 3 `invalid` |
+| 4 | `missingChunks` | 1 `chunks`, the IDs of the chunks that the relay doesn't have, or that the device can't name |
 
 An entry of the stream is `[seq, clientChangeId]` for a change of the device itself, and `[seq, [change]]` for a change of another one.
 
-The messages for several scopes, chunks and files don't exist yet.
+The messages for several scopes and for files don't exist yet. Chunks don't use messages, see [Chunks](#chunks).
 
 ## Changes
 
@@ -140,6 +141,26 @@ What `sealed` encrypts with HPKE is an object with 1 `ownerKey`, 2 `nameKey`, 3 
 
 The signature of the random number and the confirmation code cover the same values, by position: `[inviterKey, deviceId, signingKey, encryptionKey, random]`. The code is the first six bytes of the HMAC as an integer, modulo 1,000,000, with zeros in front.
 
+## Chunks
+
+A chunk is sent over HTTP, as `PUT` or `GET` to `chunks/<chunkId>`. The ID is 32 lowercase hexadecimal digits. The body of an upload, and the answer to a download, are the encrypted bytes and nothing else, with at most 4 MB and the 16 bytes of the tag. The code is in `packages/sync-protocol/src/chunk_requests.ts`.
+
+The header `Authorization` is `Trilium-Sync2`, a space, and an object by number in hexadecimal: 1 `deviceId` and 2 `signature`.
+
+| Status | Meaning |
+| --- | --- |
+| 200 | The chunk is stored, or is in the answer |
+| 403 | The signature is wrong, or the device isn't in the list or was revoked |
+| 404 | There is no such chunk, or the device can't read it |
+| 409 | The ID belongs to another chunk |
+| 413 | The chunk is too large |
+
+The value of a `content` register is JSON, as the values of registers are text. Keys and hashes are in lowercase hexadecimal:
+
+```json
+{ "blobId": "…", "size": 3481223, "chunks": [ { "chunkId": "…", "chunkKey": "…", "hash": "…" } ] }
+```
+
 ## Encryption
 
 The reasons are in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>, and the code is in `packages/sync-protocol/src/change_crypto.ts`. A test compares a change that is made from fixed keys with a known hash, so that the format can't change unnoticed.
@@ -155,6 +176,8 @@ Each use of a key or a hash has its own input, which names its purpose. Those in
 | Signature of the random number | The text `trilium-sync2/pairing-random`, a byte 0, and the values above |
 | Signature of the keys of a pairing | The text `trilium-sync2/pairing-keys`, a byte 0, and `[id, ephemeralKey, sealed]` |
 | `info` of HPKE for the keys of a pairing | `["trilium-sync2/pairing-keys", id, deviceId]` |
+| Signature of a request for a chunk | The text `trilium-sync2/chunk-request`, a byte 0, and `[method, deviceId, chunkId, SHA-256 of the body]` |
+| Associated data of a chunk | `["trilium-sync2/chunk", chunkId]`, with the ID as 16 bytes |
 | Associated data of a segment | `["trilium-sync2/segment", registerKey, deviceId, clientChangeId]` |
 | `info` of HPKE for a change key | `["trilium-sync2/change-key", scope, generation, deviceId, clientChangeId]` |
 | Hash of a change key (SHA-256) | `["trilium-sync2/change-key", key]` |

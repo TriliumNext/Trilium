@@ -83,7 +83,7 @@ The blob of a protected note or attachment is encrypted twice in the same way: i
 
 ### Blobs
 
-The relay stores a blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is the associated data, so a relay that returns another chunk makes the decryption fail.
+The relay stores a blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is part of the associated data, so a relay that returns another chunk makes the decryption fail. The nonce is always zero. This is safe only because a chunk key never encrypts anything else: a device checks the hash of the chunk before it encrypts it, also when it repeats an upload.
 
 The value of a `content` register tells a device which chunks to download, and how to open them:
 
@@ -95,7 +95,9 @@ The value of a `content` register tells a device which chunks to download, and h
 }
 ```
 
-This value is encrypted in its segment, like a title. Outside the encryption, the segment only lists the IDs of its chunks, so that the relay knows which chunks are still needed.
+This value is encrypted in its segment, like a title. Outside the encryption, the segment only lists the IDs of its chunks, so that the relay knows which chunks are still needed. A device that opens the value compares the two, as the relay would otherwise delete a chunk that is still needed.
+
+The `hash` is the SHA-256 of the chunk with its padding, before its encryption.
 
 *   **Nothing about a blob depends on a scope.** Who can open the `content` register can open the chunk. If a note moves to another scope, or a scope gets a new generation of its key, neither the chunks nor their IDs change.
 *   **The relay can't recognize a known file by its ID**, as the ID isn't made from the content. The local blob ID, which is a hash of the content, never leaves the encryption.

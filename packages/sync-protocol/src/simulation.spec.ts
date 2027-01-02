@@ -1,16 +1,28 @@
 import { describe, expect, it } from "vitest";
 
+import { type Content, formatContent, getChunkIds, parseContent } from "./content.js";
+import { Contents } from "./contents.js";
+import type { Crypto } from "./crypto.js";
+import { MemoryContentStore } from "./memory_content_store.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { pushChange, readStream } from "./relay.js";
+import { addChunk, canUseChunk, pushChange, readStream } from "./relay.js";
 import { type Conflict, Replica } from "./replica.js";
-import { createTestKey, open, seal } from "./test_encryption.js";
+import { createTestKey, open, seal, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
+
+interface Device {
+    id: string;
+    store: MemoryReplicaStore;
+    contents: MemoryContentStore;
+}
 
 const LOG = "L1";
 const SEEDS = 1500;
 const STEPS = 150;
+/** In steps of the simulation. It is short, so that chunks often disappear before a change names them. */
+const CHUNK_LIFETIME = 20;
 const NOTES = [ "n1", "n2" ];
 
 const NAMES = new Map(NOTES.flatMap((note) => [ "existence", "title", "content" ].map((field) => [ createTestKey(`${note}/${field}`), { note, field } ])));
@@ -22,6 +34,9 @@ const fieldOf = (register: RegisterKey) => NAMES.get(register)?.field;
 /** A value is the set of the edits that it contains, so a lost edit is a missing element. */
 const toEdits = (value: string | undefined) => new Set(value ? value.split(",") : []);
 const toValue = (edits: Iterable<string>) => [ ...new Set(edits) ].sort().join(",");
+/** The ID of a blob is its text, which shows the edits in it without a download. */
+const readContent = (value: string | undefined) => toEdits(parseContent(value ?? "")?.blobId);
+const findChunks = (value: string) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, chunks: [] });
 const isDeleted = (value: string | undefined) => value?.startsWith("deleted") ?? false;
 
 /** Everything random comes from the seed, so a failure can be run again. */
@@ -41,7 +56,9 @@ function createRandom(seed: number) {
 
 class Simulation {
     readonly relay = new MemoryRelayStore(LOG);
-    readonly devices = [ "A", "B", "C" ].map((id) => ({ id, store: new MemoryReplicaStore(LOG) }));
+    readonly devices: Device[] = [ "A", "B", "C" ].map((id) => ({ id, store: new MemoryReplicaStore(LOG), contents: new MemoryContentStore() }));
+    /** How often the relay missed a chunk, and how often a conflict waited for a download. */
+    readonly counts = { missing: 0, waiting: 0 };
     /** The edits that a resolution left out, and told the user about. */
     readonly recorded = new Set<string>();
     readonly edits = new Set<string>();
@@ -49,23 +66,37 @@ class Simulation {
     /** Messages on their way. The network delivers them in any order, more than once, or never. */
     private network: { deviceId: string, deliver: () => void }[] = [];
     private lastId = 0;
+    private lastChunk = 0;
+    private now = 0;
 
     constructor(seed: number) {
         this.random = createRandom(seed);
     }
 
     /** A new object for each call, as if the app had been restarted since the last one. */
-    replica(device: { id: string, store: MemoryReplicaStore }) {
+    replica(device: Device) {
         return new Replica(device.store, {
             deviceId: device.id,
             createId: () => `c${++this.lastId}`,
-            resolve: (conflict) => this.resolve(conflict)
+            resolve: (conflict) => this.resolve(device, conflict),
+            renew: (values, missing) => this.contents(device).renew(values, missing)
+        });
+    }
+
+    contents({ contents }: Device) {
+        // Nothing is encrypted here. The IDs of the chunks only have to differ.
+        const crypto = { getRandomBytes: (length: number) => new Uint8Array(new Uint32Array(length / 4).fill(++this.lastChunk).buffer) } as Crypto;
+        return new Contents(contents, {
+            crypto, hasher: testHasher,
+            getName: (register) => ({ entity: { home: "n", type: "note", id: "n" }, field: String(fieldOf(register)) }),
+            transport: { upload: () => Promise.reject(), download: () => Promise.reject() }
         });
     }
 
     step() {
+        this.now++;
         const device = this.random.pick(this.devices);
-        const action = this.random.below(20);
+        const action = this.random.below(24);
         if (action < 5) {
             this.edit(device);
         } else if (action < 6) {
@@ -78,7 +109,13 @@ class Simulation {
             this.requestStream(device);
         } else if (action < 18) {
             this.deliver();
-        } else if (action < 19 && this.network.length > 0) {
+        } else if (action < 20) {
+            this.upload(device);
+        } else if (action < 21) {
+            this.download(device);
+        } else if (action < 22) {
+            this.expireChunks();
+        } else if (action < 23 && this.network.length > 0) {
             this.network.splice(this.random.below(this.network.length), 1);
         } else {
             this.network = this.network.filter(({ deviceId }) => deviceId !== device.id);
@@ -91,6 +128,9 @@ class Simulation {
             for (const device of this.devices) {
                 this.requestStream(device);
                 this.deliverAll();
+                this.download(device);
+                this.upload(device);
+                this.deliverAll();
                 this.push(device, true);
                 this.deliverAll();
             }
@@ -101,7 +141,7 @@ class Simulation {
         return false;
     }
 
-    private edit(device: Simulation["devices"][number]) {
+    private edit(device: Device) {
         const replica = this.replica(device);
         const note = this.random.pick(NOTES);
         const existence = key(note, "existence");
@@ -112,21 +152,75 @@ class Simulation {
         const register = key(note, this.random.pick([ "title", "content" ]));
         const edit = `e${this.edits.size + 1}`;
         this.edits.add(edit);
-        replica.write(new Map([ [ register, toValue([ ...toEdits(replica.getValue(register)), edit ]) ] ]), [ existence ]);
+        const value = replica.getValue(register);
+        const isContent = fieldOf(register) === "content";
+        const edits = toValue([ ...isContent ? readContent(value) : toEdits(value), edit ]);
+        replica.write(new Map([ [ register, isContent ? this.createContent(device, edits, value) : edits ] ]), [ existence ]);
+    }
+
+    private createContent(device: Device, text: string, previous?: string) {
+        device.contents.blobs.set(text, Buffer.from(text));
+        return formatContent(this.contents(device).create(text, Buffer.from(text), parseContent(previous ?? "") ?? undefined));
+    }
+
+    private upload(device: Device) {
+        for (const { chunkId } of this.contents(device).findPending(this.replica(device).getWaiting())) {
+            this.network.push({ deviceId: device.id, deliver: () => {
+                addChunk(this.relay, chunkId, { deviceId: device.id, hash: new Uint8Array() }, this.now);
+                this.network.push({ deviceId: device.id, deliver: () => device.contents.setPending(chunkId, false) });
+            } });
+        }
+    }
+
+    private download(device: Device) {
+        for (const content of this.getAcceptedContents(device)) {
+            if (!device.contents.blobs.has(content.blobId)) {
+                this.network.push({ deviceId: device.id, deliver: () => {
+                    if (this.canDownload(device, content)) {
+                        this.network.push({ deviceId: device.id, deliver: () => {
+                            device.contents.blobs.set(content.blobId, Buffer.from(content.blobId));
+                            this.replica(device).resolveConflicts();
+                        } });
+                    }
+                } });
+            }
+        }
+    }
+
+    getAcceptedContents({ store }: Device) {
+        return NOTES.map((note) => parseContent(store.getAccepted(key(note, "content"))?.value ?? "")).filter((content) => content !== null);
+    }
+
+    canDownload(device: Device, content: Content) {
+        return getChunkIds(content).every((chunkId) => canUseChunk(this.relay.getChunk(chunkId), device.id));
+    }
+
+    private expireChunks() {
+        for (const chunkId of this.relay.getUnusedChunks(this.now - CHUNK_LIFETIME)) {
+            this.relay.deleteChunk(chunkId);
+        }
     }
 
     /** The deletion names the edits that its device knew, to find out whether it removed others. */
-    private delete(device: Simulation["devices"][number]) {
+    private delete(device: Device) {
         const replica = this.replica(device);
         const note = this.random.pick(NOTES);
         const existence = key(note, "existence");
         if (!isDeleted(replica.getValue(existence))) {
-            const known = [ "title", "content" ].flatMap((field) => [ ...toEdits(replica.getValue(key(note, field))) ]);
+            const known = [ ...toEdits(replica.getValue(key(note, "title"))), ...readContent(replica.getValue(key(note, "content"))) ];
             replica.write(new Map([ [ existence, `deleted:${toValue(known)}` ] ]));
         }
     }
 
-    private resolve({ writes, changedByOthers, readByOthers }: Conflict) {
+    private resolve(device: Device, { writes, changedByOthers, readByOthers }: Conflict) {
+        for (const register of changedByOthers) {
+            const accepted = fieldOf(register) === "content" ? parseContent(writes.get(register)?.accepted ?? "") : null;
+            if (accepted && !device.contents.blobs.has(accepted.blobId)) {
+                this.counts.waiting++;
+                return null;
+            }
+        }
+
         const result = new Map<RegisterKey, string>();
         for (const [ register, { accepted, local } ] of writes) {
             if (fieldOf(register) === "existence") {
@@ -138,7 +232,8 @@ class Simulation {
             } else if (!changedByOthers.has(register)) {
                 result.set(register, local);
             } else if (fieldOf(register) === "content") {
-                result.set(register, toValue([ ...toEdits(accepted), ...toEdits(local) ]));
+                const merged = toValue([ ...readContent(accepted), ...readContent(local) ]);
+                result.set(register, merged === parseContent(accepted ?? "")?.blobId ? accepted ?? "" : this.createContent(device, merged, accepted));
             } else {
                 // The accepted title stays, and the other one is recorded.
                 this.record(local);
@@ -168,7 +263,7 @@ class Simulation {
     private discard(note: string, writes: Conflict["writes"], result: Map<RegisterKey, string>) {
         for (const [ register, { local } ] of writes) {
             if (noteOf(register) === note && fieldOf(register) !== "existence") {
-                this.record(local);
+                this.record(fieldOf(register) === "content" ? toValue(readContent(local)) : local);
                 result.delete(register);
             }
         }
@@ -180,22 +275,23 @@ class Simulation {
         }
     }
 
-    private push(device: Simulation["devices"][number], again: boolean) {
-        for (const outgoing of this.replica(device).takeOutgoing(again)) {
-            this.sendToRelay(device, { type: "push", changes: [ seal(outgoing) ] });
+    private push(device: Device, again: boolean) {
+        for (const outgoing of this.replica(device).takeOutgoing(again, (values) => this.contents(device).areUploaded(values))) {
+            this.sendToRelay(device, { type: "push", changes: [ seal(outgoing, findChunks) ] });
         }
     }
 
-    private requestStream(device: Simulation["devices"][number]) {
+    private requestStream(device: Device) {
         this.sendToRelay(device, { type: "read", cursor: device.store.getCursor() });
     }
 
-    private handleOnRelay(sender: Simulation["devices"][number], message: Message) {
+    private handleOnRelay(sender: Device, message: Message) {
         if (message.type === "read") {
             this.sendStream(sender, message.cursor.seq);
         } else if (message.type === "push") {
             for (const change of message.changes) {
-                const answer = pushChange(this.relay, change);
+                const answer = pushChange(this.relay, change, this.now);
+                this.counts.missing += Number(answer.type === "missingChunks");
                 this.sendToDevice(sender, { type: "answer", clientChangeId: change.metadata.clientChangeId, answer });
                 if (answer.type === "accepted" && answer.isNew) {
                     for (const receiver of this.devices) {
@@ -206,24 +302,30 @@ class Simulation {
         }
     }
 
-    private handleOnDevice(device: Simulation["devices"][number], message: Message) {
+    private handleOnDevice(device: Device, message: Message) {
         if (message.type === "answer") {
             this.replica(device).receiveAnswer(message.clientChangeId, message.answer);
         } else if (message.type === "stream") {
-            this.replica(device).receiveStream(open(message.part));
+            const part = open(message.part);
+            for (const entry of part.entries) {
+                if ("values" in entry) {
+                    this.contents(device).remember(entry.values);
+                }
+            }
+            this.replica(device).receiveStream(part);
         }
     }
 
-    private sendStream(device: Simulation["devices"][number], after: number) {
+    private sendStream(device: Device, after: number) {
         this.sendToDevice(device, { type: "stream", part: readStream(this.relay, device.id, after) });
     }
 
-    private sendToRelay(device: Simulation["devices"][number], message: Message) {
+    private sendToRelay(device: Device, message: Message) {
         const data = encodeMessage(message);
         this.network.push({ deviceId: device.id, deliver: () => this.handleOnRelay(device, decodeMessage(data)) });
     }
 
-    private sendToDevice(device: Simulation["devices"][number], message: Message) {
+    private sendToDevice(device: Device, message: Message) {
         const data = encodeMessage(message);
         this.network.push({ deviceId: device.id, deliver: () => this.handleOnDevice(device, decodeMessage(data)) });
     }
@@ -256,7 +358,7 @@ function check(simulation: Simulation) {
     const value = (note: string, field: string) => first.get(key(note, field))?.value;
     const kept = new Set<string>();
     for (const note of NOTES) {
-        const edits = [ ...toEdits(value(note, "title")), ...toEdits(value(note, "content")) ];
+        const edits = [ ...toEdits(value(note, "title")), ...readContent(value(note, "content")) ];
         for (const edit of edits) {
             kept.add(edit);
         }
@@ -267,6 +369,12 @@ function check(simulation: Simulation) {
         }
     }
 
+    for (const device of simulation.devices) {
+        for (const content of simulation.getAcceptedContents(device)) {
+            expect(simulation.canDownload(device, content), "an accepted content can be downloaded").toBe(true);
+        }
+    }
+
     const lost = [ ...simulation.edits ].filter((edit) => !kept.has(edit) && !simulation.recorded.has(edit));
     expect(lost, "edits lost without a record").toEqual([]);
 }
@@ -274,6 +382,7 @@ function check(simulation: Simulation) {
 describe("simulation", () => {
     it("ends with the same data on all devices, and loses no edit silently", { timeout: 180_000 }, () => {
         let conflicts = 0;
+        const counts = { missing: 0, waiting: 0 };
         for (let seed = 1; seed <= SEEDS; seed++) {
             try {
                 const simulation = new Simulation(seed);
@@ -283,6 +392,8 @@ describe("simulation", () => {
                 expect(simulation.settle(), "the devices finish").toBe(true);
                 check(simulation);
                 conflicts += simulation.recorded.size;
+                counts.missing += simulation.counts.missing;
+                counts.waiting += simulation.counts.waiting;
             } catch (error) {
                 throw new Error(`Seed ${seed} fails: ${error}`, { cause: error });
             }
@@ -290,5 +401,6 @@ describe("simulation", () => {
 
         // Without conflicts, the simulation would prove nothing.
         expect(conflicts).toBeGreaterThan(SEEDS);
+        expect(Math.min(counts.missing, counts.waiting)).toBeGreaterThan(SEEDS / 10);
     });
 });
