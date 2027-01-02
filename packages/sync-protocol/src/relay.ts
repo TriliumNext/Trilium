@@ -1,5 +1,6 @@
 import type { BaseEntry, Change, ChangeMetadata, SequenceNumber } from "./change.js";
 import type { RegisterKey } from "./register_key.js";
+import type { Snapshot } from "./snapshot.js";
 
 /** What a relay knows of a register. It never knows its name or its value. */
 export interface RegisterState {
@@ -22,9 +23,9 @@ export interface ChunkState {
     deviceId: string;
     /** The hash of the encrypted bytes, to recognize an upload that is sent again. */
     hash: Uint8Array;
-    /** The number of registers whose last write names it. */
+    /** The number of registers whose last write names it, and of snapshots with it. */
     uses: number;
-    /** When it was uploaded or last named, in milliseconds since 1970, or `null` while a register names it. */
+    /** When it was uploaded or last named, in milliseconds since 1970, or `null` while something names it. */
     unusedSince: number | null;
 }
 
@@ -43,6 +44,10 @@ export interface RelayStore {
     deleteChunk(chunkId: string): void;
     /** The chunks whose `unusedSince` is before the given time. */
     getUnusedChunks(before: number): string[];
+    /** The current snapshots, one for each scope that has one. */
+    getSnapshots(): Snapshot[];
+    /** Replaces the snapshot of the same scope. */
+    setSnapshot(snapshot: Snapshot): void;
     /** Adds an accepted change to the end of the log, and keeps its counter and its `clientChangeId`. */
     append(seq: SequenceNumber, change: Change): void;
     /** The accepted changes after a sequence number, in their order, but not more than `limit`. */
@@ -159,6 +164,31 @@ export function readStream(store: RelayStore, deviceId: string, after: SequenceN
             ? { seq, clientChangeId: change.metadata.clientChangeId }
             : { seq, change })
     };
+}
+
+/**
+ * Keeps a snapshot in place of the one that the scope had. Returns `false`, and changes nothing, if it
+ * is older, belongs to another log, or names a chunk that the device didn't upload. The host verifies
+ * the signature before.
+ */
+export function publishSnapshot(store: RelayStore, snapshot: Snapshot, now: number): boolean {
+    const { deviceId, scope, position, chunks } = snapshot.record;
+    const { id, end } = store.getLog();
+    const current = store.getSnapshots().find(({ record }) => record.scope === scope);
+    const isCurrent = position.log === id && position.seq <= end
+        && !(current?.record.position.log === id && current.record.position.seq > position.seq);
+    if (!isCurrent || !chunks.every((chunkId) => canUseChunk(store.getChunk(chunkId), deviceId))) {
+        return false;
+    }
+
+    store.setSnapshot(snapshot);
+    for (const chunkId of new Set(chunks)) {
+        addUses(store, chunkId, 1, now);
+    }
+    for (const chunkId of new Set(current?.record.chunks)) {
+        addUses(store, chunkId, -1, now);
+    }
+    return true;
 }
 
 /** Records a chunk after its bytes were stored. */

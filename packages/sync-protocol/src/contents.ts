@@ -123,25 +123,7 @@ export class Contents {
      * way to the device. Throws `InvalidChunkError` if the relay altered a chunk.
      */
     async download(content: Content): Promise<Uint8Array | null> {
-        if (content.data) {
-            return content.data;
-        }
-
-        const parts: Uint8Array[] = [];
-        for (const [ index, { chunkId } ] of content.chunks.entries()) {
-            const data = await this.options.transport.download(chunkId);
-            if (!data) {
-                return null;
-            }
-
-            const part = await decryptChunk(this.options, content, index, data);
-            if (!part) {
-                throw new InvalidChunkError(`The relay returned something else for the chunk ${chunkId}`);
-            }
-            parts.push(part);
-        }
-
-        return concatBytes(...parts);
+        return content.data ?? downloadContent(this.options, content);
     }
 
     /** Stores a content, and marks the chunks that are new in it for the upload. */
@@ -163,6 +145,25 @@ export class Contents {
     private parse(key: RegisterKey, value: string) {
         return isContentRegister(this.options.getName(key)) ? parseContent(value) : null;
     }
+}
+
+/** Downloads and joins the chunks of a content. Returns `null` if the relay lacks one of them. */
+export async function downloadContent(options: Omit<ContentsOptions, "getName">, content: Content): Promise<Uint8Array | null> {
+    const parts: Uint8Array[] = [];
+    for (const [ index, { chunkId } ] of content.chunks.entries()) {
+        const data = await options.transport.download(chunkId);
+        if (!data) {
+            return null;
+        }
+
+        const part = await decryptChunk(options, content, index, data);
+        if (!part) {
+            throw new InvalidChunkError(`The relay returned something else for the chunk ${chunkId}`);
+        }
+        parts.push(part);
+    }
+
+    return concatBytes(...parts);
 }
 
 function isMissing(content: Content, missing: ReadonlySet<string>) {

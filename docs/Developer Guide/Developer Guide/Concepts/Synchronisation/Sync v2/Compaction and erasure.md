@@ -19,9 +19,48 @@ Compaction happens for each scope, and needs no key. It goes on unchanged after 
 
 ## A new device
 
-A new device downloads the compacted state of its scopes, which is about what `entity_changes` is today, and then follows the live changes from the sequence number of the state.
+A new device downloads a snapshot, and then follows the live changes from its sequence number. A snapshot holds the current value of every register of a scope after a given change.
 
-The compacted state is downloaded over HTTP, as a snapshot. In the <a class="reference-link" href="Cloudflare%20relay.md">Cloudflare relay</a>, the snapshot is a file in R2.
+### Why a device makes the snapshot
+
+The relay could pack the encrypted segments that it has, but the new device would then have to open each one by itself. A device can decrypt them once, and pack the values together. These are the measurements with a database of 513,834 registers, in Node on a desktop, with the relay on the same computer:
+
+|  | Downloaded | Time until the device has all values |
+| --- | --- | --- |
+| The stream from its start | 199 MB | 24.8 s |
+| A snapshot made by a device | 41 MB | 8.5 s |
+
+Making the snapshot took 5.2 s. Larger blobs aren't part of these numbers, as both ways only bring their chunk IDs and keys.
+
+### What it consists of
+
+*   **Blocks** of about 1 MB of values, which are compressed and encrypted together. Next to each value are its register key and name, the time and the version that were encrypted with it, and the change that wrote it: its sequence number, `deviceId` and `clientChangeId`. A block is stored as a chunk, like a part of a large blob, and is uploaded before the snapshot.
+*   **A record**, signed by the device that made the snapshot. It names the log and the sequence number, the scope and the chunks. The keys of the blocks and the state hash are encrypted in it for the key of the scope.
+
+There is one snapshot for each scope, and it never holds anything of another one. It isn't a backup, as it lacks the larger blobs, and the next one replaces it. The bytes are described in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
+
+### Who makes it, and when
+
+A desktop or a server makes it ahead of time, so that no other device needs to be online when a new one joins. A phone doesn't, as it would upload the whole state.
+
+*   **Only a device that is up to date** and can read every value makes a snapshot. One unreadable value would otherwise be missing on every new device.
+*   **The log must have grown** by at least 100 changes and by a quarter since the last snapshot. A new device reads the rest from the stream.
+*   **Each device waits a random time** before it asks the relay for the current snapshot, so that one usually makes it for all.
+*   **Changes aren't held up.** The device reads its state in one transaction and uploads the blocks in the background. Later changes aren't part of the snapshot.
+
+The relay replaces the old snapshot only with one that isn't older, whose chunks it has. It counts a snapshot like a register that names chunks, so the old blocks are deleted after the grace period. Only the chunks of the current snapshot can be downloaded by other devices.
+
+An erasure also needs a new snapshot, as the old one still holds the erased values. The blocks of the old one must then be deleted without the grace period. This isn't built yet.
+
+### Loading it
+
+1.  The device asks for the snapshot right after it has signed in, and checks the signature and the author.
+2.  It downloads four blocks at once, and stores them in their order. Each block and the number of stored blocks are written in one transaction, so an interrupted download continues with the next block.
+3.  It compares its state hash with that in the record, sets its cursor to the sequence number of the snapshot, and reads the stream from there.
+
+If a newer snapshot replaced this one in the meantime, the device starts with the newer one. If the snapshot is damaged, has a newer format or comes from a revoked device, or if there is none, it reads the stream from its start.
+
+Only an empty device loads a snapshot. Changes that it made before can wait in its outbox, as long as none was sent: the relay could have accepted one without the device knowing, and the stream would tell it.
 
 ## Deletions
 

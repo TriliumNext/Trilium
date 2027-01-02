@@ -4,7 +4,8 @@ import type { Change, LogPosition, SequenceNumber } from "./change.js";
 import { findMissingPart } from "./change_crypto.js";
 import type { Crypto } from "./crypto.js";
 import { type DeviceEntry, type DeviceList, InvalidEntryError, verifyChallenge } from "./device_list.js";
-import { pushChange, readStream, type RelayStore } from "./relay.js";
+import { publishSnapshot, pushChange, readStream, type RelayStore } from "./relay.js";
+import { parseSnapshot, type SignedSnapshot, verifySnapshot } from "./snapshot.js";
 import { CHALLENGE_BYTES, decodeMessage, encodeMessage, type Message, NewerFormatError } from "./wire_format.js";
 
 /** The side of the relay of a connection, such as a WebSocket. It delivers messages in their order. */
@@ -127,6 +128,10 @@ export class RelayHub {
             this.invite(connection, message.id);
         } else if (message.type === "pairing" || message.type === "pairingEnded") {
             this.forward(connection, message);
+        } else if (message.type === "readSnapshots") {
+            this.sendSnapshots(connection);
+        } else if (message.type === "publishSnapshot") {
+            await this.publish(connection, message.snapshot);
         } else {
             this.close(connection, `A device can't send a message of the type ${message.type}`);
         }
@@ -267,6 +272,29 @@ export class RelayHub {
         for (const receiver of this.connections.values()) {
             this.sendStream(receiver);
         }
+    }
+
+    private async publish(connection: SignedInConnection, signed: SignedSnapshot) {
+        const { id, signingKey } = connection.device;
+        const snapshot = parseSnapshot(signed);
+        // One with a newer format isn't kept, as the relay doesn't know its chunks.
+        if (snapshot) {
+            const isValid = snapshot.record.deviceId === id && await verifySnapshot(this.options.crypto, signingKey, snapshot);
+            if (!connection.isOpen) {
+                return;
+            }
+            if (!isValid) {
+                this.close(connection, "A device can publish only its own snapshots");
+                return;
+            }
+            publishSnapshot(this.store, snapshot, Date.now());
+        }
+
+        this.sendSnapshots(connection);
+    }
+
+    private sendSnapshots(connection: SignedInConnection) {
+        send(connection, { type: "snapshots", snapshots: this.store.getSnapshots() });
     }
 
     private read(connection: SignedInConnection, { log, seq }: LogPosition) {

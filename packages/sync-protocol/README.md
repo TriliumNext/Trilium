@@ -9,8 +9,9 @@ their encryption, and the rules by which a relay accepts or rejects them.
 > compares the base of a change, the device side with its outbox and the resolution of conflicts, and the
 > connection between the two. Devices pair with a code, sign in, and hold the signed list of devices. The
 > contents of notes and files are inside the changes up to 4 KB, and larger ones move over HTTP in
-> encrypted chunks. Passwords, the recovery key, rights,
-> moves between scopes, erasures, snapshots and restored relays are missing. Nobody has reviewed the encryption yet. The design is in the Developer Guide, under
+> encrypted chunks. A new device starts from an encrypted snapshot that another device made. Passwords, the
+> recovery key, rights, moves between scopes, compaction, erasures, devices that return after months and
+> restored relays are missing. Nobody has reviewed the encryption yet. The design is in the Developer Guide, under
 > [Sync v2](../../docs/Developer%20Guide/Developer%20Guide/Concepts/Synchronisation/Sync%20v2.md).
 
 ## Rules of this package
@@ -32,9 +33,10 @@ pnpm --filter sync-protocol test
 CI runs them with `--coverage`, and fails below 100%.
 
 `src/simulation.spec.ts` lets three devices edit and delete notes over a network that loses, repeats and
-reorders messages, and checks that they end with the same data and that no edit disappears silently. A
-failure names its seed, which repeats the same run. After a change to the rules, raise `SEEDS` to
-20,000 once, which takes about a minute: some faults appear in fewer than one of 10,000 runs.
+reorders messages, while a fourth one joins later, mostly from a snapshot. It checks that they end with
+the same data and that no edit disappears silently. A failure names its seed, which repeats the same run.
+After a change to the rules, raise `SEEDS` to 20,000 once, which takes about a minute: some faults appear
+in fewer than one of 10,000 runs.
 
 ## Trying it
 
@@ -65,7 +67,8 @@ pnpm --filter sync-protocol dev:benchmark /path/to/copy-of-document.db
 ```
 
 This starts a relay on this computer, uploads the registers and the blobs of the database from one device,
-and downloads them on a second one. It opens the file read-only and prints only numbers. Use a copy, as
+and downloads them on a second one, which reads the stream from its start. A third one starts from a
+snapshot, so the two can be compared. It opens the file read-only and prints only numbers. Use a copy, as
 Trilium can write to the original at the same time. The relay keeps the encrypted chunks in the folder for
 temporary files until the end, which needs up to as much space as the blobs. Everything else stays in memory.
 

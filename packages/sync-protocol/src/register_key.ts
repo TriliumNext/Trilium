@@ -35,6 +35,22 @@ export function computeRegisterKey(hasher: Hasher, nameKey: Uint8Array, name: Re
         + hashName(hasher, nameKey, formatRegisterName(name), FIELD_BYTES)) as RegisterKey;
 }
 
+/**
+ * Returns a function that computes many register keys. It is fastest if the registers of an entity, and
+ * the entities of a home, follow each other.
+ */
+export function createRegisterKeyMaker(hasher: Hasher, nameKey: Uint8Array) {
+    let last: { name: string, handle: EntityHandle } | null = null;
+    return ({ entity, field }: RegisterName) => {
+        const name = formatEntityName(entity);
+        if (last?.name !== name) {
+            last = { name, handle: computeEntityHandle(hasher, nameKey, entity) };
+        }
+
+        return (last.handle + hashName(hasher, nameKey, `${name}/${field}`, FIELD_BYTES)) as RegisterKey;
+    };
+}
+
 /** Checks the form of a key from another device. Whether it was made from the right name needs the name key. */
 export function isRegisterKey(text: string): text is RegisterKey {
     return text.length === KEY_LENGTH && /^[0-9a-f]+$/.test(text);

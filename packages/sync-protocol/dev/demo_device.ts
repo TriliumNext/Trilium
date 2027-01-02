@@ -1,5 +1,5 @@
 import {
-    computeRegisterKey, type Conflict, type Content, Contents, createInvitation, DeviceList, formatContent, importEncryptionKey, Inviter, type InviterStatus,
+    computeRegisterKey, type Conflict, type Content, Contents, createInvitation, createWriteHasher, DeviceList, formatContent, importEncryptionKey, Inviter, type InviterStatus,
     MemoryContentStore, MemoryDeviceStore, MemoryReplicaStore, openChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
 } from "../src/index.js";
 import { compressor, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
@@ -64,9 +64,10 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
     };
     let inviter: Inviter | null = null;
     let lastId = 0;
-    const replica = new Replica(new MemoryReplicaStore(keys.log), {
+    const replica = new Replica(new MemoryReplicaStore(keys.log, keys.state), {
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
+        hashWrite: createWriteHasher(hasher, keys.nameKey),
         resolve: (conflict) => resolve(conflict, { title, content }, { readText, createText, onConflict }),
         renew: (values, missing) => contents.renew(values, missing)
     });
@@ -113,7 +114,12 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
             requireOwnerKey(ownerKey);
             const invitation = createInvitation(crypto, relay, signingKeys.publicKey);
             inviter = new Inviter({
-                crypto, hasher, invitation, deviceId, signingKeys, devices, schedule, getKeys: () => keys, now: Date.now, onStatus: onInviterStatus
+                crypto, hasher, invitation, deviceId, signingKeys, devices, schedule, 
+                getKeys() {
+                    const { cursor, stateHash } = replica.getState();
+                    return { ...keys, state: { seq: cursor.seq, stateHash } };
+                },
+                now: Date.now, onStatus: onInviterStatus
             });
             client.invite(inviter);
             return invitation;

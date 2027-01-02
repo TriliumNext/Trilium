@@ -2,7 +2,7 @@ import { createHash, createHmac, generateKeyPairSync, type KeyObject, randomByte
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import {
-    type Compressor, createWebCrypto, type DeviceEntry, type DocumentKeys, type Hasher, type Invitation, Joiner, type JoinerStatus, type KeyPair, type PrivateKey, signDeviceRecord,
+    type Compressor, createWebCrypto, type DeviceEntry, type DocumentKeys, EMPTY_STATE_HASH, type Hasher, type Invitation, Joiner, type JoinerStatus, type KeyPair, type PrivateKey, signDeviceRecord,
     type WebCrypto
 } from "../src/index.js";
 import { connectWebSocket } from "./web_socket.js";
@@ -65,7 +65,8 @@ export async function createDocument(port: number, deviceId: string): Promise<Me
                 scope: "root", generation: 1,
                 publicKey: getLastBytes(scopeKeys.publicKey, "spki"), privateKey: getLastBytes(scopeKeys.privateKey, "pkcs8")
             } ],
-            log
+            log,
+            state: { seq: 0, stateHash: EMPTY_STATE_HASH }
         },
         entry: await signDeviceRecord(crypto, ownerKeys.privateKey, {
             type: "added", deviceId, author: deviceId, time: Date.now(), signingKey: signingKeys.publicKey, encryptionKey: encryptionKeys.publicKey

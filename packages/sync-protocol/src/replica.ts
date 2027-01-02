@@ -1,6 +1,9 @@
+import { isSameBytes } from "./bytes.js";
 import type { BaseEntry, ChangeMetadata, LogPosition, SequenceNumber } from "./change.js";
 import type { RegisterKey } from "./register_key.js";
 import type { PushAnswer, RegisterConflict, StreamPart } from "./relay.js";
+import { InvalidSnapshotError } from "./snapshot.js";
+import { addHashes, EMPTY_STATE_HASH, type StateCheck, StateMismatchError, subtractHashes, type WriteHasher } from "./state_hash.js";
 
 /** The last accepted write of a register. */
 export interface AcceptedWrite {
@@ -54,8 +57,38 @@ export interface ReplicaStore {
     takeCounter(): number;
     getAccepted(key: RegisterKey): AcceptedWrite | undefined;
     setAccepted(key: RegisterKey, write: AcceptedWrite): void;
+    /**
+     * Returns all accepted writes as they are now. The result is read later, and writes in the meantime
+     * don't change it. The registers of an entity should follow each other, which makes a snapshot smaller.
+     */
+    readAccepted(): Iterable<[ RegisterKey, AcceptedWrite ]>;
+    clearAccepted(): void;
+    /** The state hash of the accepted writes, and `EMPTY_STATE_HASH` at first. */
+    getStateHash(): Uint8Array;
+    setStateHash(hash: Uint8Array): void;
+    /** What the device that invited this one had, until this one has compared it. */
+    getExpectedState(): StateCheck | null;
+    setExpectedState(expected: StateCheck | null): void;
+    /** The snapshot that is being loaded, or `null`. */
+    getLoading(): SnapshotLoading | null;
+    setLoading(loading: SnapshotLoading | null): void;
     getOutbox(): readonly OutboxChange[];
     setOutbox(outbox: readonly OutboxChange[]): void;
+}
+
+/** How far a device has loaded a snapshot. The rows of these blocks are in its store. */
+export interface SnapshotLoading {
+    /** Names the snapshot, by its `signedPart`. */
+    signedPart: Uint8Array;
+    /** The number of blocks that were stored. */
+    blocks: number;
+}
+
+/** Everything that the relay has accepted up to the cursor. */
+export interface ReplicaState {
+    cursor: LogPosition;
+    stateHash: Uint8Array;
+    accepted: Iterable<[ RegisterKey, AcceptedWrite ]>;
 }
 
 /** A change that wasn't sent yet. */
@@ -110,6 +143,8 @@ export interface ReplicaOptions {
     deviceId: string;
     createId(): string;
     resolve: ConflictResolver;
+    /** By `createWriteHasher()`. */
+    hashWrite: WriteHasher;
     /** Replaces chunks that the relay doesn't have, by `Contents.renew()`. Returns the values that changed. */
     renew(values: ReadonlyMap<RegisterKey, string>, missingChunks: readonly string[]): ReadonlyMap<RegisterKey, string>;
 }
@@ -209,21 +244,110 @@ export class Replica {
             return false;
         }
 
+        this.cancelSnapshot();
         for (const entry of entries) {
             if (entry.seq > cursor) {
+                this.checkState(entry.seq - 1);
                 this.applyEntry("clientChangeId" in entry ? this.confirmOwnChange(entry.seq, entry.clientChangeId) : entry);
             }
         }
 
+        this.checkState(to);
         this.store.setCursor({ log, seq: Math.max(cursor, to) });
         this.resolveConflicts();
         return true;
     }
 
-    private applyEntry({ seq, metadata: { deviceId, clientChangeId, writes }, values }: IncomingChange) {
-        for (const key of writes) {
-            this.store.setAccepted(key, { seq, deviceId, clientChangeId, value: values.get(key) });
+    /**
+     * Whether the device can start from a snapshot, which replaces everything that was accepted. The relay
+     * can have accepted a change that was sent, and only the stream tells this.
+     */
+    canLoadSnapshot() {
+        return this.store.getCursor().seq === 0 && this.store.getOutbox().every(({ counter }) => counter === null);
+    }
+
+    /** Returns the number of blocks that the device already has of this snapshot. What it has of another one is deleted. */
+    startSnapshot(signedPart: Uint8Array): number {
+        const loading = this.store.getLoading();
+        if (loading && isSameBytes(loading.signedPart, signedPart)) {
+            return loading.blocks;
         }
+
+        this.cancelSnapshot();
+        this.store.setLoading({ signedPart, blocks: 0 });
+        return 0;
+    }
+
+    /** Stores the next block. The values aren't complete until the end, so the host doesn't show them yet. */
+    addSnapshotBlock(writes: Iterable<[ RegisterKey, AcceptedWrite ]>) {
+        const loading = this.store.getLoading();
+        if (!loading) {
+            throw new Error("No snapshot is being loaded");
+        }
+
+        this.accept(writes);
+        this.store.setLoading({ ...loading, blocks: loading.blocks + 1 });
+    }
+
+    /** Ends the loading, if the device now has the state that the snapshot promises. Throws `InvalidSnapshotError` otherwise. */
+    finishSnapshot({ log, seq }: LogPosition, stateHash: Uint8Array) {
+        if (log !== this.store.getCursor().log || !isSameBytes(this.store.getStateHash(), stateHash)) {
+            throw new InvalidSnapshotError("The snapshot isn't complete, or belongs to another log");
+        }
+
+        const expected = this.store.getExpectedState();
+        if (expected && expected.seq < seq) {
+            // The device never had the state that the other one knew. Later changes can still reveal a difference.
+            this.store.setExpectedState(null);
+        }
+        this.checkState(seq);
+        this.store.setLoading(null);
+        this.store.setCursor({ log, seq });
+    }
+
+    /** Deletes what was loaded, as the stream or another snapshot takes its place. */
+    private cancelSnapshot() {
+        if (this.store.getLoading()) {
+            this.store.clearAccepted();
+            this.store.setStateHash(EMPTY_STATE_HASH);
+            this.store.setLoading(null);
+        }
+    }
+
+    /** Returns what the device holds, for a snapshot or for a device that it invites. */
+    getState(): ReplicaState {
+        return { cursor: this.store.getCursor(), stateHash: this.store.getStateHash(), accepted: this.store.readAccepted() };
+    }
+
+    private applyEntry({ seq, metadata: { deviceId, clientChangeId, writes }, values }: IncomingChange) {
+        this.accept(writes.map((key) => [ key, { seq, deviceId, clientChangeId, value: values.get(key) } ]));
+    }
+
+    private accept(writes: Iterable<[ RegisterKey, AcceptedWrite ]>) {
+        const { hashWrite } = this.options;
+        let hash = this.store.getStateHash();
+        for (const [ key, write ] of writes) {
+            const replaced = this.store.getAccepted(key);
+            if (replaced) {
+                hash = subtractHashes(hash, hashWrite(key, replaced));
+            }
+            hash = addHashes(hash, hashWrite(key, write));
+            this.store.setAccepted(key, write);
+        }
+        this.store.setStateHash(hash);
+    }
+
+    /** Compares the state with that of the device that invited this one, once everything up to `seq` is applied. */
+    private checkState(seq: SequenceNumber) {
+        const expected = this.store.getExpectedState();
+        if (!expected || expected.seq > seq) {
+            return;
+        }
+        if (!isSameBytes(expected.stateHash, this.store.getStateHash())) {
+            throw new StateMismatchError("The device that invited this one holds other data");
+        }
+
+        this.store.setExpectedState(null);
     }
 
     /** Removes a change from the outbox, and returns it with its values, which the stream leaves out. */

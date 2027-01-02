@@ -7,6 +7,7 @@ import { DeviceList, MemoryDeviceStore, signDeviceRecord } from "./device_list.j
 import type { Hasher, RegisterKey } from "./register_key.js";
 import type { StreamPart } from "./relay.js";
 import type { IncomingChange, OutgoingChange } from "./replica.js";
+import { createWriteHasher } from "./state_hash.js";
 import { createWebCrypto, type WebCrypto } from "./web_crypto.js";
 import { encodeSignedPart, hashSegment } from "./wire_format.js";
 
@@ -18,6 +19,9 @@ export const testHasher: Hasher = {
     hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message).digest()),
     sha256: (message) => new Uint8Array(createHash("sha256").update(message).digest())
 };
+
+export const testNameKey = new Uint8Array(32).fill(7);
+export const hashTestWrite = createWriteHasher(testHasher, testNameKey);
 
 export const testCompressor: Compressor = {
     deflate: (data) => new Uint8Array(deflateRawSync(data)),

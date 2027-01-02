@@ -4,7 +4,10 @@ import { type DeviceList, signChallenge } from "./device_list.js";
 import type { RegisterKey } from "./register_key.js";
 import { BYTES_PER_PART, CHANGES_PER_PART, RelayHub } from "./relay_hub.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
-import { createDeviceList, createTestDevice, createTestKey, seal, signTestRevocation, testCrypto, type TestDevice } from "./test_encryption.js";
+import { type SignedSnapshot, Snapshots } from "./snapshot.js";
+import {
+    createDeviceList, createTestDevice, createTestKey, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher, testNameKey
+} from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
@@ -76,6 +79,55 @@ beforeEach(async () => {
     devices = createDeviceList();
     await devices.add(Object.values(known).map(({ entry }) => entry));
     hub = createHub();
+});
+
+describe("snapshots", () => {
+    const create = async (deviceId: string, signer = deviceId) => {
+        const device = known[signer];
+        const { publicKey } = await testCrypto.generateEncryptionKeys();
+        const snapshots = new Snapshots({
+            crypto: testCrypto, hasher: testHasher, compressor: testCompressor, devices, deviceId, signingKey: device.signingKeys.privateKey, nameKey: testNameKey,
+            transport: { upload: async () => {}, download: async () => null }, scopeKey: { scope: "root", generation: 1, publicKey },
+            getScopeKey: () => undefined, describe: () => ({ name: { entity: null, field: "tree" }, time: 0, minReaderVersion: "" }), remember: () => {}
+        });
+        return await snapshots.make({ cursor: { log: LOG, seq: 0 }, stateHash: new Uint8Array(32), accepted: [] }, () => false) as SignedSnapshot;
+    };
+    const publish = (snapshot: SignedSnapshot): Message => ({ type: "publishSnapshot", snapshot });
+
+    it("are kept for the other devices, which ask for them", async () => {
+        const [ a, b ] = await connectAll("a", "b");
+        await b.send({ type: "readSnapshots" });
+        expect(b.take()).toEqual([ { type: "snapshots", snapshots: [] } ]);
+        const snapshot = await create("a");
+        await a.send(publish(snapshot));
+        expect(a.take()).toEqual([ { type: "snapshots", snapshots: [ snapshot ] } ]);
+        expect(b.take()).toEqual([]);
+        await b.send({ type: "readSnapshots" });
+        expect(b.take()).toEqual([ { type: "snapshots", snapshots: [ snapshot ] } ]);
+
+        // The relay doesn't understand one with a newer format, and keeps the one that it has.
+        await a.send(publish({ ...snapshot, signedPart: snapshot.signedPart.map((byte, index) => index === 2 ? 2 : byte) }));
+        expect(a.take()).toEqual([ { type: "snapshots", snapshots: [ snapshot ] } ]);
+        expect(a.closed).toEqual([]);
+    });
+
+    it("are refused from a device that didn't make them", async () => {
+        for (const snapshot of [ await create("b"), await create("a", "b"), await create("b", "a") ]) {
+            const a = await connect("a");
+            await a.send(publish(snapshot));
+            expect(a.closed).toEqual([ "A device can publish only its own snapshots" ]);
+        }
+        expect(store.getSnapshots()).toEqual([]);
+    });
+
+    it("are ignored if the device leaves during the check", async () => {
+        const a = await connect("a");
+        const sent = a.send(publish(await create("a")));
+        await Promise.resolve();
+        a.connection.disconnect();
+        await sent;
+        expect([ a.take(), store.getSnapshots() ]).toEqual([ [], [] ]);
+    });
 });
 
 describe("signing in", () => {

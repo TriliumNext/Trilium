@@ -1,12 +1,14 @@
 import type { Change, SequenceNumber } from "./change.js";
 import type { RegisterKey } from "./register_key.js";
 import type { ChunkState, RegisterState, RelayStore } from "./relay.js";
+import type { Snapshot } from "./snapshot.js";
 
 /** The store of a relay in memory, for tests and the simulation. It keeps every change. */
 export class MemoryRelayStore implements RelayStore {
     readonly changes: { seq: SequenceNumber, change: Change }[] = [];
     private readonly registers = new Map<RegisterKey, RegisterState>();
     private readonly chunks = new Map<string, ChunkState>();
+    private readonly snapshots = new Map<string, Snapshot>();
     private readonly counters = new Map<string, number>();
 
     constructor(private readonly logId: string) {}
@@ -46,6 +48,14 @@ export class MemoryRelayStore implements RelayStore {
 
     getUnusedChunks(before: number) {
         return [ ...this.chunks ].filter(([ , { unusedSince } ]) => unusedSince !== null && unusedSince < before).map(([ chunkId ]) => chunkId);
+    }
+
+    getSnapshots() {
+        return [ ...this.snapshots.values() ];
+    }
+
+    setSnapshot(snapshot: Snapshot) {
+        this.snapshots.set(snapshot.record.scope, snapshot);
     }
 
     getChanges(after: SequenceNumber, limit: number) {

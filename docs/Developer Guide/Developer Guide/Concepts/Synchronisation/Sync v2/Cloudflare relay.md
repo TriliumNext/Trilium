@@ -64,7 +64,7 @@ Going over the limit stops more than the writes: until midnight UTC, no Durable 
 *   **It doesn't store a large change row by row.** The segments stay in the file in R2. The heads, the scopes and the names of the chunks go into 256 pages, one for each first byte of the entity in a register key, so a file with any number of registers writes at most 256 rows for them. The chunks of such a file get no rows either: the relay looks in R2 whether one is stored. To look up a head, the relay reads one row of `heads` and one page.
 *   **It counts the rows it writes**, and refuses pushes before it reaches the limit, with the time at which it accepts them again. The devices keep their changes in the outbox, still receive what was accepted before, and tell the user. As the limit applies to the account, other Durable Objects of the user count too, which the relay can't see.
 
-From time to time, the relay writes the current segments of its rows and files into new files. It deletes the old files once all active devices have passed the changes in them. These files are also the snapshot for new devices.
+From time to time, the relay writes the current segments of its rows and files into new files. It deletes the old files once all active devices have passed the changes in them. A new device starts from a snapshot that another device made, and reads these files only if there is none. See _A new device_ in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 
 ## Rules that keep it cheap
 

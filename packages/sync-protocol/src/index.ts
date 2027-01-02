@@ -18,6 +18,8 @@ export * from "./relay.js";
 export * from "./relay_chunks.js";
 export * from "./relay_hub.js";
 export * from "./replica.js";
+export * from "./snapshot.js";
+export * from "./state_hash.js";
 export * from "./sync_client.js";
 export * from "./web_crypto.js";
 export { decodeMessage, encodeMessage, type Message, NewerFormatError } from "./wire_format.js";

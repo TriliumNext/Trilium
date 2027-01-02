@@ -12,6 +12,7 @@ import { MemoryReplicaStore } from "./memory_replica_store.js";
 import { createInvitation, decodeInvitation, encodeInvitation, type Invitation, type JoinRequest, PairingChannel, type PairingPart } from "./pairing.js";
 import { RelayHub } from "./relay_hub.js";
 import { Replica } from "./replica.js";
+import { createWriteHasher } from "./state_hash.js";
 import { type ClientSocketHandlers, SyncClient, type SyncStatus } from "./sync_client.js";
 import {
     createDeviceList, createTestDevice, openChange, ownerKeys, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher as hasher
@@ -20,7 +21,7 @@ import { decodeMessage, encodeMessage, type Message, NewerFormatError } from "./
 
 const filled = (length: number, value: number) => new Uint8Array(length).fill(value);
 const keys = {
-    ownerKey: ownerKeys.publicKey, nameKey: filled(32, 1), log: "L1",
+    ownerKey: ownerKeys.publicKey, nameKey: filled(32, 1), log: "L1", state: { seq: 7, stateHash: filled(32, 9) },
     scopeKeys: [ { scope: "root", generation: 1, publicKey: filled(32, 2), privateKey: filled(32, 3) } ]
 };
 
@@ -109,7 +110,7 @@ beforeEach(async () => {
     devices = createDeviceList();
     await devices.add([ laptop.entry ]);
     hub = new RelayHub(new MemoryRelayStore("L1"), { crypto: testCrypto, devices: createDeviceList(), findForgery: async () => null });
-    client = new SyncClient(new Replica(new MemoryReplicaStore("L1"), { deviceId: "laptop", createId: () => "c", resolve: () => new Map(), renew: () => new Map() }), {
+    client = new SyncClient(new Replica(new MemoryReplicaStore("L1"), { deviceId: "laptop", createId: () => "c", resolve: () => new Map(), hashWrite: createWriteHasher(hasher, keys.nameKey), renew: () => new Map() }), {
         connect(handlers) {
             clientHandlers = handlers;
             return connect(handlers);

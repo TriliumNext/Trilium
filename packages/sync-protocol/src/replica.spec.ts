@@ -5,7 +5,8 @@ import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
 import { type PushAnswer, pushChange, readStream } from "./relay.js";
 import { type Conflict, type ConflictResolver, type OutgoingChange, Replica } from "./replica.js";
-import { createTestKey, open, seal } from "./test_encryption.js";
+import { addHashes, EMPTY_STATE_HASH, StateMismatchError } from "./state_hash.js";
+import { createTestKey, hashTestWrite, open, seal } from "./test_encryption.js";
 
 const LOG = "L1";
 const title = createTestKey("title");
@@ -29,6 +30,7 @@ class Device {
         this.replica = new Replica(this.store, {
             deviceId: id,
             createId: () => `${id}${++this.lastId}`,
+            hashWrite: hashTestWrite,
             resolve: (conflict) => {
                 this.conflicts.push(conflict);
                 return this.resolve(conflict);
@@ -82,6 +84,88 @@ describe("Replica", () => {
         a.write({ existence: "exists", title: "Groceries", content: "Milk" });
         expect(a.sync()).toEqual([ "accepted" ]);
         b.receiveStream();
+    });
+
+    it("starts from a snapshot only if the relay can't have a change of it", () => {
+        expect(a.replica.canLoadSnapshot()).toBe(false);
+        const c = new Device("c");
+        expect(c.replica.canLoadSnapshot()).toBe(true);
+        c.write({ title: "Mine" });
+        expect(c.replica.canLoadSnapshot()).toBe(true);
+        c.send();
+        expect(c.replica.canLoadSnapshot()).toBe(false);
+    });
+
+    it("loads a snapshot in steps, and starts again with another one", () => {
+        const { cursor, stateHash, accepted } = a.replica.getState();
+        const [ first, ...others ] = accepted;
+        const c = new Device("c");
+        expect(() => c.replica.addSnapshotBlock([])).toThrow("No snapshot is being loaded");
+        const [ one, two ] = [ new Uint8Array([ 1 ]), new Uint8Array([ 2 ]) ];
+        expect(c.replica.startSnapshot(one)).toBe(0);
+        c.replica.addSnapshotBlock([ [ createTestKey("old"), first[1] ] ]);
+        expect(c.replica.startSnapshot(one)).toBe(1);
+        expect(c.replica.startSnapshot(two)).toBe(0);
+        expect(c.store.accepted.size).toBe(0);
+        c.replica.addSnapshotBlock([ first ]);
+        expect(() => c.replica.finishSnapshot(cursor, stateHash)).toThrow("isn't complete");
+        c.replica.addSnapshotBlock(others);
+        expect(() => c.replica.finishSnapshot({ ...cursor, log: "L0" }, stateHash)).toThrow("another log");
+        expect(c.store.getLoading()).toEqual({ signedPart: two, blocks: 2 });
+        c.replica.finishSnapshot(cursor, stateHash);
+        expect(c.replica.getState()).toEqual(a.replica.getState());
+        expect(c.store.getLoading()).toBeNull();
+        // Nothing is deleted once the snapshot is complete.
+        c.receiveStream();
+        expect(c.replica.getValue(title)).toBe("Groceries");
+    });
+
+    it("forgets a part of a snapshot when it reads the stream", () => {
+        const c = new Device("c");
+        c.replica.startSnapshot(new Uint8Array([ 1 ]));
+        c.replica.addSnapshotBlock([ [ createTestKey("old"), { seq: 1, deviceId: "a", clientChangeId: "a1", value: "x" } ] ]);
+        expect(c.replica.receiveStream({ from: 1, to: 1, end: 1, entries: [] })).toBe(false);
+        expect(c.store.getLoading()).not.toBeNull();
+        c.receiveStream();
+        expect(c.replica.getState()).toEqual(a.replica.getState());
+        expect(c.store.getLoading()).toBeNull();
+    });
+
+    it("keeps the state hash of what is accepted, however it got there", () => {
+        const before = a.store.getStateHash();
+        a.write({ title: "Shopping" });
+        expect(a.store.getStateHash()).toEqual(before);
+        a.sync();
+        b.receiveStream();
+        expect(b.store.getStateHash()).toEqual(a.store.getStateHash());
+        expect(a.store.getStateHash()).not.toEqual(before);
+        const sum = [ ...a.store.accepted ].reduce((hash, [ key, write ]) => addHashes(hash, hashTestWrite(key, write)), EMPTY_STATE_HASH);
+        expect(a.store.getStateHash()).toEqual(sum);
+        // A view of the state doesn't change with later writes.
+        const { accepted } = a.replica.getState();
+        a.write({ title: "Later" });
+        a.sync();
+        expect(new Map(accepted).get(title)?.value).toBe("Shopping");
+    });
+
+    it("compares its state with that of the device that invited it, at the same position", () => {
+        const expected = { seq: 1, stateHash: a.store.getStateHash() };
+        a.write({ title: "Shopping" });
+        a.sync();
+        const c = new Device("c");
+        c.store.setExpectedState({ ...expected, seq: 3 });
+        c.receiveStream();
+        expect(c.store.getExpectedState()).not.toBeNull();
+
+        const d = new Device("d");
+        d.store.setExpectedState(expected);
+        d.receiveStream();
+        expect(d.store.getExpectedState()).toBeNull();
+
+        const e = new Device("e");
+        e.store.setExpectedState({ seq: 1, stateHash: a.store.getStateHash() });
+        expect(() => e.receiveStream()).toThrow(StateMismatchError);
+        expect(e.store.getCursor().seq).toBe(0);
     });
 
     it("shows a local change at once, and keeps it in the outbox until the stream confirms it", () => {

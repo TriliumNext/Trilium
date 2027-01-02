@@ -62,7 +62,11 @@ const messages: Message[] = [
     { type: "join", id: filled(32, 18), data: filled(3, 19) },
     { type: "pairing", id: filled(32, 18), data: filled(3, 19) },
     { type: "pairingEnded", id: filled(32, 18) },
-    { type: "answer", clientChangeId: "c1", answer: { type: "missingChunks", chunks: [ "k1", "k2" ] } }
+    { type: "answer", clientChangeId: "c1", answer: { type: "missingChunks", chunks: [ "k1", "k2" ] } },
+    { type: "readSnapshots" },
+    { type: "snapshots", snapshots: [] },
+    { type: "snapshots", snapshots: [ { signedPart: filled(3, 20), signature: filled(64, 21) } ] },
+    { type: "publishSnapshot", snapshot: { signedPart: filled(3, 20), signature: filled(64, 21) } }
 ];
 
 /** Replaces the signed part of a change with other bytes. */
@@ -89,10 +93,12 @@ describe("messages", () => {
         expect(toHex(added.signedPart)).toBe(`a20001018201a50161440261410305045820${"0e".repeat(32)}055820${"0f".repeat(32)}`);
         expect(toHex(revoked.signedPart)).toBe("a20001018202a3016144026141" + "0306");
         expect(toHex(encodeMessage({ type: "devices", entries: [ revoked ] }))).toBe(`8207a10181a2014f${toHex(revoked.signedPart)}025840${"0d".repeat(64)}`);
+        const snapshot = `a20143141414025840${"15".repeat(64)}`;
         const id = `015820${"12".repeat(32)}`;
         expect(messages.slice(11).map((message) => toHex(encodeMessage(message)))).toEqual([
             `8208a1${id}`, `8209a2${id}0243131313`, `820aa2${id}0243131313`, `820ba1${id}`,
-            "8203a20162633102" + "8204a10182626b31626b32"
+            "8203a20162633102" + "8204a10182626b31626b32",
+            "820ca0", "820da0", `820da10181${snapshot}`, `820ea101${snapshot}`
         ]);
         expect(toHex(hashSegment(testHasher, titleSegment))).toBe("d3ff4c832a88ff8a90a887c9dd0c7e8b57a467c23476083ee28ad583232fb42a");
         expect(toHex(encodeSignedPart(metadata))).toBe([

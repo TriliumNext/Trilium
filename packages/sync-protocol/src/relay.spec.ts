@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { BaseEntry, Change } from "./change.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { addChunk, pushChange, readStream } from "./relay.js";
+import { addChunk, canUseChunk, publishSnapshot, pushChange, readStream } from "./relay.js";
+import type { Snapshot } from "./snapshot.js";
 
 const LOG = "L1";
 const title = "title" as RegisterKey;
@@ -231,6 +232,56 @@ describe("pushChange", () => {
         store.deleteChunk("k1");
         expect(pushAt(60, "A", "a7", { writes: { content: 6 }, seen: 8 })).toBe("accepted");
         expect(store.getChunk("k1")).toBeUndefined();
+    });
+});
+
+describe("publishSnapshot", () => {
+    const publish = (deviceId: string, seq: number, chunks: string[], { scope = "root", log = LOG } = {}, now = 100) => publishSnapshot(store, {
+        signedPart: new Uint8Array(), signature: new Uint8Array(),
+        record: { deviceId, scope, generation: 1, position: { log, seq }, chunks, ephemeralKey: new Uint8Array(), index: new Uint8Array() }
+    } satisfies Snapshot, now);
+    const getSnapshots = () => store.getSnapshots().map(({ record: { deviceId, scope, position } }) => [ deviceId, scope, position.seq ]);
+
+    beforeEach(() => {
+        counters.clear();
+        store = new MemoryRelayStore(LOG);
+        for (let index = 0; index < 5; index++) {
+            push("A", `a${index}`, { writes: { [`r${index}`]: 0 } });
+        }
+        for (const chunkId of [ "k1", "k2", "k3" ]) {
+            addChunk(store, chunkId, { deviceId: "A", hash: new Uint8Array() }, 5);
+        }
+    });
+
+    it("keeps the newest snapshot of each scope, and the chunks of it", () => {
+        const getUses = () => [ "k1", "k2", "k3" ].map((chunkId) => [ store.getChunk(chunkId)?.uses, store.getChunk(chunkId)?.unusedSince ]);
+        expect(canUseChunk(store.getChunk("k1"), "B")).toBe(false);
+        expect(publish("A", 3, [ "k1", "k2", "k2" ])).toBe(true);
+        expect(getUses()).toEqual([ [ 1, null ], [ 1, null ], [ 0, 5 ] ]);
+        expect(canUseChunk(store.getChunk("k1"), "B")).toBe(true);
+        expect(publish("A", 2, [ "k3" ], { scope: "other" })).toBe(true);
+        expect(publish("A", 4, [ "k2" ], {}, 200)).toBe(true);
+        expect(getSnapshots()).toEqual([ [ "A", "root", 4 ], [ "A", "other", 2 ] ]);
+        expect(getUses()).toEqual([ [ 0, 200 ], [ 1, null ], [ 1, null ] ]);
+        // Another one at the same position can replace that of a device that was revoked.
+        expect(publish("A", 4, [ "k3" ])).toBe(true);
+        expect(getUses()).toEqual([ [ 0, 200 ], [ 0, 100 ], [ 2, null ] ]);
+    });
+
+    it("refuses one that is older, from another log, or not complete", () => {
+        expect(publish("A", 5, [ "k1" ])).toBe(true);
+        expect([ publish("A", 4, [ "k2" ]), publish("A", 6, [ "k2" ]), publish("A", 5, [ "k2" ], { log: "L0" }) ]).toEqual([ false, false, false ]);
+        // A chunk that the relay doesn't have, and one of another device that nothing names.
+        expect([ publish("A", 5, [ "k2", "k9" ]), publish("B", 5, [ "k2" ]) ]).toEqual([ false, false ]);
+        expect(getSnapshots()).toEqual([ [ "A", "root", 5 ] ]);
+        expect(store.getChunk("k2")).toMatchObject({ uses: 0, unusedSince: 5 });
+    });
+
+    it("replaces a snapshot of a log that a restored relay has left", () => {
+        expect(publish("A", 5, [ "k1" ])).toBe(true);
+        store.getLog = () => ({ id: "L2", end: 1 });
+        expect(publish("A", 1, [ "k2" ], { log: "L2" })).toBe(true);
+        expect(getSnapshots()).toEqual([ [ "A", "root", 1 ] ]);
     });
 });
 

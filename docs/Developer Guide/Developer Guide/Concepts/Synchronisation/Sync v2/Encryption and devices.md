@@ -409,6 +409,6 @@ It can still:
 *   Show different histories to different devices.
 *   Claim that it was restored from a backup, to drop recent changes. The devices bring them back, and tell the user each time.
 
-Devices detect different histories, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. An incomplete snapshot is found in the same way, by the state hash. See <a class="reference-link" href="Checks.md">Checks</a>.
+Devices detect different histories, as every change carries the log hash of the device that made it, signed. A device that has another hash for the same sequence number knows that the relay forked the log. A snapshot is signed by the device that made it, so the relay can withhold it, but can't alter it. See <a class="reference-link" href="Checks.md">Checks</a>.
 
 A relay that keeps two devices apart completely, so that none of them ever receives a change of the other, can't be detected by this. To the user, it looks like a device that no longer synchronizes.

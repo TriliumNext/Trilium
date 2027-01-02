@@ -5,6 +5,7 @@ import { array, bytes, type Codec, convert, decode, either, encode, field, type 
 import type { DeviceEntry, DeviceRecord } from "./device_list.js";
 import type { EntityHandle, Hasher, RegisterKey } from "./register_key.js";
 import type { OwnEntry, PushAnswer, RegisterConflict, StreamEntry, StreamPart } from "./relay.js";
+import type { SignedSnapshot } from "./snapshot.js";
 
 /**
  * The format of the signed part. It grows only if an older version would misunderstand a change, not
@@ -37,7 +38,13 @@ export type Message =
     /** From both devices of a pairing. The relay forwards it, and can't read the data. */
     | { type: "pairing", id: Uint8Array, data: Uint8Array }
     /** From both sides: the invitation is no longer valid. */
-    | { type: "pairingEnded", id: Uint8Array };
+    | { type: "pairingEnded", id: Uint8Array }
+    /** From the device: asks for the current snapshots. */
+    | { type: "readSnapshots" }
+    /** From the relay: one for each scope that has one. The answer to both other messages about snapshots. */
+    | { type: "snapshots", snapshots: SignedSnapshot[] }
+    /** From the device, after it has uploaded the blocks. The answer shows whether the relay took it. */
+    | { type: "publishSnapshot", snapshot: SignedSnapshot };
 
 /** A device with a newer version of Trilium made the change or the entry, so this one must be updated first. */
 export class NewerFormatError extends Error {}
@@ -70,7 +77,7 @@ const listField = <T>(id: number, item: Codec<T>): Field<T[]> => ({ id, codec: a
 const mapField = <K, V>(id: number, key: Codec<K>, value: Codec<V>): Field<ReadonlyMap<K, V>> =>
     ({ id, codec: map(key, value), empty: () => new Map() });
 
-const registerKey = convert(bytes(REGISTER_KEY_BYTES), (key: RegisterKey) => fromHex(key), (key) => toHex(key) as RegisterKey);
+export const registerKey = convert(bytes(REGISTER_KEY_BYTES), (key: RegisterKey) => fromHex(key), (key) => toHex(key) as RegisterKey);
 const entityHandle = convert(bytes(ENTITY_HANDLE_BYTES), (handle: EntityHandle) => fromHex(handle), (handle) => toHex(handle) as EntityHandle);
 const hash = bytes(HASH_BYTES);
 const baseEntry = either(integer, text, (entry): entry is number => typeof entry === "number");
@@ -194,6 +201,9 @@ export const deviceEntry = convert(
     (value) => ({ ...value, record: decode(deviceRecord, value.signedPart) })
 );
 
+/** What the signed part holds is read where it is used, as a snapshot with a newer format does no harm. */
+const signedSnapshot = struct<SignedSnapshot>({ signedPart: field(1, bytes()), signature: field(2, bytes(SIGNATURE_BYTES)) });
+
 const invitationId = bytes(INVITATION_ID_BYTES);
 
 const message = variants<Message>({
@@ -220,7 +230,10 @@ const message = variants<Message>({
     invite: { id: 8, codec: struct({ id: field(1, invitationId) }) },
     join: { id: 9, codec: struct({ id: field(1, invitationId), data: field(2, bytes()) }) },
     pairing: { id: 10, codec: struct({ id: field(1, invitationId), data: field(2, bytes()) }) },
-    pairingEnded: { id: 11, codec: struct({ id: field(1, invitationId) }) }
+    pairingEnded: { id: 11, codec: struct({ id: field(1, invitationId) }) },
+    readSnapshots: { id: 12, codec: struct({}) },
+    snapshots: { id: 13, codec: struct({ snapshots: listField(1, signedSnapshot) }) },
+    publishSnapshot: { id: 14, codec: struct({ snapshot: field(1, signedSnapshot) }) }
 });
 
 export function encodeMessage(value: Message): Uint8Array {

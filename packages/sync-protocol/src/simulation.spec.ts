@@ -7,15 +7,24 @@ import { MemoryContentStore } from "./memory_content_store.js";
 import { MemoryRelayStore } from "./memory_relay_store.js";
 import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { addChunk, canUseChunk, pushChange, readStream } from "./relay.js";
-import { type Conflict, Replica } from "./replica.js";
-import { createNoise, createTestKey, open, seal, testCompressor, testHasher } from "./test_encryption.js";
+import { addChunk, canUseChunk, publishSnapshot, pushChange, readStream } from "./relay.js";
+import { type AcceptedWrite, type Conflict, Replica } from "./replica.js";
+import type { Snapshot } from "./snapshot.js";
+import { createNoise, createTestKey, hashTestWrite, open, seal, testCompressor, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 interface Device {
     id: string;
     store: MemoryReplicaStore;
     contents: MemoryContentStore;
+    /** The snapshot that the relay last offered. */
+    snapshot?: Snapshot;
+}
+
+/** What is encrypted in a snapshot. Each block has one row. */
+interface SimulatedSnapshot {
+    stateHash: Uint8Array;
+    blocks: [ RegisterKey, AcceptedWrite ][];
 }
 
 const LOG = "L1";
@@ -59,20 +68,24 @@ function createRandom(seed: number) {
 class Simulation {
     readonly relay = new MemoryRelayStore(LOG);
     readonly devices: Device[] = [ "A", "B", "C" ].map((id) => ({ id, store: new MemoryReplicaStore(LOG), contents: new MemoryContentStore() }));
-    /** How often the relay missed a chunk, and how often a conflict waited for a download. */
-    readonly counts = { missing: 0, waiting: 0 };
+    /** How often the relay missed a chunk, a conflict waited for a download, and a snapshot was loaded or replaced meanwhile. */
+    readonly counts = { missing: 0, waiting: 0, loaded: 0, replaced: 0 };
     /** The edits that a resolution left out, and told the user about. */
     readonly recorded = new Set<string>();
     readonly edits = new Set<string>();
     readonly random: ReturnType<typeof createRandom>;
     /** Messages on their way. The network delivers them in any order, more than once, or never. */
     private network: { deviceId: string, deliver: () => void }[] = [];
+    /** By the ID in their `signedPart`. */
+    private readonly snapshots: SimulatedSnapshot[] = [];
     private lastId = 0;
     private lastChunk = 0;
     private now = 0;
+    private readonly joinsAt: number;
 
     constructor(seed: number) {
         this.random = createRandom(seed);
+        this.joinsAt = this.random.below(STEPS);
     }
 
     /** A new object for each call, as if the app had been restarted since the last one. */
@@ -81,6 +94,7 @@ class Simulation {
             deviceId: device.id,
             createId: () => `c${++this.lastId}`,
             resolve: (conflict) => this.resolve(device, conflict),
+            hashWrite: hashTestWrite,
             renew: (values, missing) => this.contents(device).renew(values, missing)
         });
     }
@@ -97,8 +111,17 @@ class Simulation {
 
     step() {
         this.now++;
+        if (this.now >= this.joinsAt) {
+            this.join();
+        }
         const device = this.random.pick(this.devices);
-        const action = this.random.below(24);
+        // A new device sends nothing before it has what the others have.
+        if (device.id === "D" && device.store.getCursor().seq === 0 && this.random.below(10) > 0) {
+            this.loadBlocks(device);
+            return;
+        }
+
+        const action = this.random.below(27);
         if (action < 5) {
             this.edit(device);
         } else if (action < 6) {
@@ -119,6 +142,8 @@ class Simulation {
             this.expireChunks();
         } else if (action < 23 && this.network.length > 0) {
             this.network.splice(this.random.below(this.network.length), 1);
+        } else if (action < 26) {
+            this.makeSnapshot(device);
         } else {
             this.network = this.network.filter(({ deviceId }) => deviceId !== device.id);
         }
@@ -141,6 +166,57 @@ class Simulation {
             }
         }
         return false;
+    }
+
+    /** A new device, which another one invited. It compares its state with that of the other one. */
+    private join() {
+        if (this.devices.length === 3 && this.relay.getLog().end > 0) {
+            const { cursor, stateHash } = this.replica(this.random.pick(this.devices)).getState();
+            this.devices.push({ id: "D", store: new MemoryReplicaStore(LOG, { seq: cursor.seq, stateHash }), contents: new MemoryContentStore() });
+        }
+    }
+
+    private makeSnapshot(device: Device) {
+        const { cursor, stateHash, accepted } = this.replica(device).getState();
+        const blocks = [ ...accepted ];
+        const id = this.snapshots.push({ stateHash, blocks }) - 1;
+        const chunks = blocks.map((_, index) => `s${id}-${index}`);
+        const snapshot: Snapshot = {
+            signedPart: new Uint8Array([ id >> 8, id ]), signature: new Uint8Array(),
+            record: { deviceId: device.id, scope: "root", generation: 1, position: cursor, chunks, ephemeralKey: new Uint8Array(), index: new Uint8Array() }
+        };
+        this.network.push({ deviceId: device.id, deliver: () => {
+            for (const chunkId of chunks) {
+                addChunk(this.relay, chunkId, { deviceId: device.id, hash: new Uint8Array() }, this.now);
+            }
+            publishSnapshot(this.relay, snapshot, this.now);
+        } });
+    }
+
+    /** Takes the next step of a device that starts from a snapshot. Parts of the stream can arrive in between. */
+    private loadBlocks(device: Device) {
+        const replica = this.replica(device);
+        device.snapshot ??= this.relay.getSnapshots()[0];
+        if (!device.snapshot || !replica.canLoadSnapshot()) {
+            return;
+        }
+
+        const { signedPart, record } = device.snapshot;
+        this.counts.replaced += Number(!!device.store.getLoading() && device.store.getLoading()?.signedPart !== signedPart);
+        const { stateHash, blocks } = this.snapshots[signedPart[0] * 256 + signedPart[1]];
+        const first = replica.startSnapshot(signedPart);
+        for (const [ index, row ] of blocks.slice(first, first + this.random.below(3)).entries()) {
+            if (!canUseChunk(this.relay.getChunk(record.chunks[first + index]), device.id)) {
+                device.snapshot = undefined;
+                return;
+            }
+            this.contents(device).remember(new Map([ [ row[0], row[1].value ?? "" ] ]));
+            replica.addSnapshotBlock([ row ]);
+        }
+        if (device.store.getLoading()?.blocks === blocks.length) {
+            replica.finishSnapshot(record.position, stateHash);
+            this.counts.loaded += Number(record.position.seq > 0);
+        }
     }
 
     private edit(device: Device) {
@@ -354,6 +430,11 @@ class Simulation {
 }
 
 function check(simulation: Simulation) {
+    for (const { store } of simulation.devices) {
+        expect(store.getStateHash(), "the devices have the same state hash").toEqual(simulation.devices[0].store.getStateHash());
+        expect([ store.getLoading(), store.getExpectedState() ]).toEqual([ null, null ]);
+    }
+
     const [ first, ...others ] = simulation.devices.map(({ store }) => store.accepted);
     for (const other of others) {
         expect([ ...other ].sort()).toEqual([ ...first ].sort());
@@ -386,7 +467,7 @@ function check(simulation: Simulation) {
 describe("simulation", () => {
     it("ends with the same data on all devices, and loses no edit silently", { timeout: 180_000 }, () => {
         let conflicts = 0;
-        const counts = { missing: 0, waiting: 0 };
+        const counts = { missing: 0, waiting: 0, loaded: 0, replaced: 0 };
         for (let seed = 1; seed <= SEEDS; seed++) {
             try {
                 const simulation = new Simulation(seed);
@@ -398,6 +479,8 @@ describe("simulation", () => {
                 conflicts += simulation.recorded.size;
                 counts.missing += simulation.counts.missing;
                 counts.waiting += simulation.counts.waiting;
+                counts.loaded += simulation.counts.loaded;
+                counts.replaced += simulation.counts.replaced;
             } catch (error) {
                 throw new Error(`Seed ${seed} fails: ${error}`, { cause: error });
             }
@@ -405,6 +488,8 @@ describe("simulation", () => {
 
         // Without conflicts, the simulation would prove nothing.
         expect(conflicts).toBeGreaterThan(SEEDS);
-        expect(Math.min(counts.missing, counts.waiting)).toBeGreaterThan(SEEDS / 10);
+        const { replaced, ...frequent } = counts;
+        expect(Math.min(...Object.values(frequent))).toBeGreaterThan(SEEDS / 10);
+        expect(replaced).toBeGreaterThan(0);
     });
 });

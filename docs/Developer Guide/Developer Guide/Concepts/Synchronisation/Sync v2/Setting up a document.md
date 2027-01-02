@@ -35,7 +35,7 @@ The keys never pass through the relay in plain text, and aren't in the QR code e
 
 The new device must be empty: merging two documents that were created separately isn't possible, as in v1. The only exception is a device that holds an older state of the same document. See [Converting a v1 document](#converting-a-v1-document).
 
-1.  It downloads the compacted state of its scopes as a snapshot over HTTP, from R2 on the Cloudflare relay. A snapshot is split into parts listed by a manifest, so that an interrupted download continues where it stopped.
+1.  It downloads a snapshot of each of its scopes over HTTP, which another device made. A snapshot is split into blocks, so that an interrupted download continues where it stopped. Without a snapshot, the device reads the stream from its start. See _A new device_ in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 2.  It decrypts and writes the snapshot into its database, and sets its cursor to the sequence number of the snapshot. The head of each register is the sequence number of its own last write, which the snapshot holds next to the value. A snapshot at 342 can hold a title last written at 118, and the relay accepts an edit of that title only with 118 as its base.
 3.  It downloads the larger blobs that are needed at startup, such as a long script or theme. The snapshot already holds all small blobs, which includes most notes. The database is then ready, and the interface opens.
 4.  It connects over the WebSocket from its cursor, and receives the changes made since the snapshot.

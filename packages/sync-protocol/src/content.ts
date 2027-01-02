@@ -65,7 +65,7 @@ const WORTHWHILE = 0.9;
 const SAMPLE_BYTES = 64 * 1024;
 /** The first byte inside the encryption of a chunk. */
 const FORM = { plain: 0, deflated: 1 };
-const CHUNK_ID_BYTES = 16;
+export const CHUNK_ID_BYTES = 16;
 const KEY_BYTES = 32;
 const HASH_BYTES = 32;
 
@@ -99,12 +99,21 @@ export function createContent(blobId: string, blob: Uint8Array, { crypto, hasher
         return { blobId, size: blob.length, data: blob, chunks: [] };
     }
 
+    return { blobId, size: blob.length, data: null, chunks: splitIntoChunks(blob, { crypto, hasher }, previous) };
+}
+
+/** Describes the chunks of a blob, or of a block of a snapshot. */
+export function splitIntoChunks(data: Uint8Array, { crypto, hasher }: Omit<Algorithms, "compressor">, previous?: Content): ContentChunk[] {
     const known = new Map(previous?.chunks.map((chunk) => [ toHex(chunk.hash), chunk ]));
-    const chunks = getChunkLengths(blob.length).map((length, index) => {
-        const hash = hasher.sha256(padChunk(blob.subarray(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES), length));
+    return getChunkLengths(data.length).map((length, index) => {
+        const hash = hasher.sha256(padChunk(readChunk(data, index), length));
         return known.get(toHex(hash)) ?? createChunk(crypto, hash);
     });
-    return { blobId, size: blob.length, data: null, chunks };
+}
+
+/** Returns the part of the data that a chunk holds. */
+export function readChunk(data: Uint8Array, index: number) {
+    return data.subarray(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES);
 }
 
 /** Gives new IDs and keys to chunks that the relay no longer has. */
@@ -198,7 +207,8 @@ function deflateIfWorthwhile(compressor: Compressor, data: Uint8Array) {
     return isWorthwhile(data, deflated) ? deflated : null;
 }
 
-function countChunks(size: number) {
+/** The number of chunks for a blob of this size. */
+export function countChunks(size: number) {
     return Math.ceil(getPaddedBlobSize(size) / CHUNK_BYTES);
 }
 

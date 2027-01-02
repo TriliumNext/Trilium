@@ -11,7 +11,7 @@ import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_
 import { RelayHub } from "./relay_hub.js";
 import { type ConflictResolver, Replica } from "./replica.js";
 import { BYTES_PER_PUSH, CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus, UPLOADS_AT_ONCE } from "./sync_client.js";
-import { createDeviceList, createNoise, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
+import { createDeviceList, createNoise, createTestDevice, createTestKey, hashTestWrite, openChange, seal, signTestRevocation, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
@@ -81,7 +81,7 @@ class Device {
             }
         });
         this.replica = new Replica(this.store, {
-            deviceId: id, createId: () => `${id}${++this.lastId}`, resolve, renew: (values, missing) => this.contents.renew(values, missing)
+            deviceId: id, createId: () => `${id}${++this.lastId}`, resolve, hashWrite: hashTestWrite, renew: (values, missing) => this.contents.renew(values, missing)
         });
         this.client = new SyncClient(this.replica, {
             connect: (handlers) => this.connect(handlers),

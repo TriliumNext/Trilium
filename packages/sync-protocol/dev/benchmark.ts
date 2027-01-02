@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 
 import {
-    type Content, Contents, computeRegisterKey, DeviceList, formatContent, importEncryptionKey, isContentRegister, MemoryContentStore, MemoryDeviceStore,
-    MemoryReplicaStore, openChange, type OutboxChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient
+    type ChunkTransport, type Content, Contents, computeRegisterKey, createWriteHasher, decodeMessage, DeviceList, formatContent, importEncryptionKey, isContentRegister, MemoryContentStore, MemoryDeviceStore,
+    MemoryReplicaStore, openChange, type OutboxChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, Snapshots, SyncClient, type WriteDetails
 } from "../src/index.js";
 import { compressor, createDocument, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
 import { readBlob, readRegisters } from "./trilium_database.js";
@@ -106,6 +106,12 @@ await measure("First device: encrypt and upload all blobs, sign and push all cha
     }
     return `${changes.length.toLocaleString("en")} changes, ${formatSize(first.traffic.sent)} of changes, ${formatSize(first.traffic.uploaded)} of chunks`;
 });
+await measure("First device: make a snapshot and upload it", async () => {
+    const before = first.traffic.uploaded;
+    first.client.updateSnapshot();
+    await first.snapshotMade;
+    return `${formatSize(first.traffic.uploaded - before)}`;
+});
 first.client.stop();
 
 const second = await measure("Second device: receive, verify and decrypt all changes", async (report) => {
@@ -113,6 +119,12 @@ const second = await measure("Second device: receive, verify and decrypt all cha
     report(`${formatSize(device.traffic.received)} received`);
     return device;
 });
+const third = await measure("Third device: start from the snapshot", async (report) => {
+    const device = await connectDevice(await addDevice("third"), { usesSnapshots: true });
+    report(`${formatSize(device.traffic.downloaded)} of blocks, ${formatSize(device.traffic.received)} received`);
+    return device;
+});
+third.client.stop();
 await measure("Second device: download, decrypt and check all blobs", async () => {
     const waiting = new Map([ ...second.store.accepted ].filter(([ key ]) => isContentRegister(getName(key)))
         .map(([ , { value } ]) => parseContent(value ?? "")).map((content) => [ content?.blobId, content ])).values();
@@ -130,8 +142,8 @@ await measure("Second device: download, decrypt and check all blobs", async () =
     return `${count.toLocaleString("en")} blobs, ${formatSize(size)}`;
 });
 second.client.stop();
-const different = [ ...values ].filter(([ key, value ]) => second.replica.getValue(key) !== value).length;
-console.log(different === 0 && second.store.accepted.size === values.size ? "Both devices have the same data." : `${different} registers differ!`);
+const different = [ second, third ].flatMap(({ replica }) => [ ...values ].filter(([ key, value ]) => replica.getValue(key) !== value)).length;
+console.log(different === 0 && [ second, third ].every(({ store }) => store.accepted.size === values.size) ? "All devices have the same data." : `${different} registers differ!`);
 
 process.exit();
 
@@ -178,29 +190,51 @@ async function addDevice(deviceId: string): Promise<Membership> {
 }
 
 /** Connects a device with an empty replica, and waits until it is up to date. */
-async function connectDevice(membership: Membership) {
+async function connectDevice(membership: Membership, { usesSnapshots = false } = {}) {
     const { relay, deviceId, signingKeys, keys, entry } = membership;
     const devices = new DeviceList(new MemoryDeviceStore(), crypto, keys.ownerKey);
     await devices.add([ entry ]);
     const [ { scope, generation, publicKey, privateKey } ] = keys.scopeKeys;
     const scopeKeys = { publicKey, privateKey: await importEncryptionKey(nodeCrypto, privateKey) };
     const store = new WaitingStore(keys.log);
-    const traffic = { sent: 0, received: 0, uploaded: 0 };
-    const transport = createHttpTransport(membership);
-    const contents = new Contents(new DatabaseContentStore(), {
-        crypto, hasher, compressor, getName,
-        transport: {
-            ...transport,
-            async upload(chunkId, data) {
-                await transport.upload(chunkId, data);
-                traffic.uploaded += data.length;
+    const traffic = { sent: 0, received: 0, uploaded: 0, downloaded: 0 };
+    const httpTransport = createHttpTransport(membership);
+    const transport: ChunkTransport = {
+        async upload(chunkId, data) {
+            await httpTransport.upload(chunkId, data);
+            traffic.uploaded += data.length;
+        },
+        async download(chunkId) {
+            const data = await httpTransport.download(chunkId);
+            traffic.downloaded += data?.length ?? 0;
+            return data;
+        }
+    };
+    const details = new Map<RegisterKey, WriteDetails>();
+    const snapshots = new Snapshots({
+        crypto, hasher, compressor, transport, devices, deviceId, signingKey: signingKeys.privateKey, nameKey: keys.nameKey,
+        scopeKey: { scope, generation, publicKey }, getScopeKey: () => scopeKeys,
+        describe: (key) => details.get(key) ?? describe(key),
+        remember(rows) {
+            for (const row of rows) {
+                details.set(row.registerKey, row.details);
             }
         }
     });
+    let onSnapshotEnd = (_error?: unknown) => {};
+    const snapshotMade = new Promise<void>((resolve, reject) => {
+        onSnapshotEnd = (error) => error ? reject(error) : resolve();
+    });
+    snapshotMade.catch(() => {});
+    const contents = new Contents(new DatabaseContentStore(), {
+        crypto, hasher, compressor, getName, transport
+    });
     let lastId = 0;
+    let isPublished = false;
     const replica = new Replica(store, {
         deviceId,
         createId: () => `${deviceId}-${++lastId}`,
+        hashWrite: createWriteHasher(hasher, keys.nameKey),
         resolve: () => {
             throw new Error("There can't be a conflict");
         },
@@ -213,6 +247,10 @@ async function connectDevice(membership: Membership) {
                     onMessage(data) {
                         traffic.received += data.length;
                         onMessage(data);
+                        // The relay answers in this way to a snapshot that it got.
+                        if (isPublished && decodeMessage(data).type === "snapshots") {
+                            onSnapshotEnd();
+                        }
                     },
                     onClose
                 });
@@ -220,6 +258,7 @@ async function connectDevice(membership: Membership) {
                     ...socket,
                     send(data) {
                         traffic.sent += data.length;
+                        isPublished ||= decodeMessage(data).type === "publishSnapshot";
                         socket.send(data);
                     }
                 };
@@ -227,10 +266,11 @@ async function connectDevice(membership: Membership) {
             devices,
             contents,
             onUploadFailed: (error) => store.fail(error),
+            ...((usesSnapshots || membership.ownerKey) && { snapshots, onSnapshotFailed: onSnapshotEnd }),
             signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
             seal: (change) => sealChange(change, {
                 crypto, hasher, compressor, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
-                describe: (key) => ({ name: getName(key), time: Date.now(), minReaderVersion: "0.112.0" }),
+                describe,
                 getScopeKeys: () => [ { scope, generation, publicKey } ]
             }),
             async open(seq, change) {
@@ -256,7 +296,11 @@ async function connectDevice(membership: Membership) {
         });
         client.start();
     });
-    return { client, replica, contents, store, traffic };
+    return { client, replica, contents, store, traffic, snapshotMade };
+}
+
+function describe(key: RegisterKey): WriteDetails {
+    return { name: getName(key), time: Date.now(), minReaderVersion: "0.112.0" };
 }
 
 function getName(key: RegisterKey) {

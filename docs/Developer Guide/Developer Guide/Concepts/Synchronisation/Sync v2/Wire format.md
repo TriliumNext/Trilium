@@ -49,6 +49,9 @@ A message is an array with the number of its type and an object by number:
 | 9 | `join` | New device | 1 `id`, 2 `data` for the device that made the invitation. It takes the place of `signIn`. |
 | 10 | `pairing` | Both devices | 1 `id`, 2 `data`, which the relay forwards |
 | 11 | `pairingEnded` | All | 1 `id` of an invitation that is no longer valid |
+| 12 | `readSnapshots` | Device | None |
+| 13 | `snapshots` | Relay | 1 `snapshots`, one for each scope that has one. The answer to both other messages about snapshots. |
+| 14 | `publishSnapshot` | Device | 1 `snapshot`, whose chunks the relay already has |
 
 An answer is an array of the same form, with the number of its type and an object:
 
@@ -137,7 +140,7 @@ The `data` of `join` and `pairing` is a random nonce of 12 bytes, followed by on
 | 3 | `keys` | Existing device | 1 `ephemeralKey`, 2 `sealed`, 3 `signature` |
 | 4 | `done` | New device | None |
 
-What `sealed` encrypts with HPKE is an object with 1 `ownerKey`, 2 `nameKey`, 3 `scopeKeys`, 4 `log` and 5 `entry`. Each scope key has 1 `scope`, 2 `generation`, 3 `publicKey` and 4 `privateKey`.
+What `sealed` encrypts with HPKE is an object with 1 `ownerKey`, 2 `nameKey`, 3 `scopeKeys`, 4 `log`, 5 `entry` and 6 `state`, which is `[seq, state hash]` of the existing device. Each scope key has 1 `scope`, 2 `generation`, 3 `publicKey` and 4 `privateKey`.
 
 The signature of the random number and the confirmation code cover the same values, by position: `[inviterKey, deviceId, signingKey, encryptionKey, random]`. The code is the first six bytes of the HMAC as an integer, modulo 1,000,000, with zeros in front.
 
@@ -174,6 +177,25 @@ The value of a `content` register of a note, an attachment or a revision is JSON
 
 The first two hold the blob itself: `text` if it is valid UTF-8, and otherwise `data`, its bytes in hexadecimal. A device writes them for a blob of up to 4,096 bytes, and for one of up to 64 KB that takes at most 4,096 bytes when it is compressed. It reads them at any size. The third one names the chunks of a larger blob. All hexadecimal digits are lowercase.
 
+## Snapshots
+
+The steps are in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>, and the code is in `packages/sync-protocol/src/snapshot.ts`. A snapshot is an object by number with 1 `signedPart` and 2 `signature`, which has 64 bytes. The signed part is an object by number too:
+
+| Number | Field | Value |
+| --- | --- | --- |
+| 0 | `format` | 1. It grows with every change of this object or of the rows. A device that doesn't know the format reads the stream instead. |
+| 1 | `deviceId` | The device that made the snapshot |
+| 2 | `scope` | Text |
+| 3 | `generation` | The generation of the scope key for the index |
+| 4 | `position` | `[log, seq]` of the last change in the snapshot |
+| 5 | `chunks` | The IDs of the chunks of all blocks |
+| 6 | `ephemeralKey` | 32 bytes |
+| 7 | `index` | The index, encrypted with HPKE for the key of the scope |
+
+The index has 1 `stateHash` and 2 `blocks`. Each block is `[size, chunks]`, and each of its chunks `[chunkId, chunkKey, hash]`, with 16, 32 and 32 bytes. The chunks are like those of a large blob, see [Chunks](#chunks).
+
+A block is an array of rows by position: `[registerKey, name, value, time, minReaderVersion, migratedFrom, seq, deviceId, clientChangeId]`. The fields from the name to `migratedFrom` are those that a segment encrypts, and the last three name the change that wrote the value.
+
 ## Encryption
 
 The reasons are in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>, and the code is in `packages/sync-protocol/src/change_crypto.ts`. A test compares a change that is made from fixed keys with a known hash, so that the format can't change unnoticed.
@@ -189,6 +211,10 @@ Each use of a key or a hash has its own input, which names its purpose. Those in
 | Signature of the random number | The text `trilium-sync2/pairing-random`, a byte 0, and the values above |
 | Signature of the keys of a pairing | The text `trilium-sync2/pairing-keys`, a byte 0, and `[id, ephemeralKey, sealed]` |
 | `info` of HPKE for the keys of a pairing | `["trilium-sync2/pairing-keys", id, deviceId]` |
+| Signature of a snapshot | The text `trilium-sync2/snapshot`, a byte 0, and the bytes of the signed part |
+| `info` of HPKE for the index of a snapshot | `["trilium-sync2/snapshot", scope, generation, deviceId, [log, seq]]` |
+| Key of the state hash (HMAC with the name key) | The text `trilium-sync2/state-hash` |
+| Number of a register in the state hash (HMAC with this key) | `[registerKey, seq, deviceId, clientChangeId, [value]]`, with an empty list if the device can't read the value |
 | Signature of a request for a chunk | The text `trilium-sync2/chunk-request`, a byte 0, and `[method, deviceId, chunkId, SHA-256 of the body]` |
 | Nonce of a chunk (the first 12 bytes of an HMAC with the chunk key) | The text `trilium-sync2/chunk-nonce`, a byte 0, and what the chunk encrypts |
 | Associated data of a chunk | `["trilium-sync2/chunk", chunkId]`, with the ID as 16 bytes |

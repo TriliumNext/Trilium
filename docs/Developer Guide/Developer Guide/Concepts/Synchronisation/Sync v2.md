@@ -2,7 +2,7 @@
 Sync v2 is the planned successor of the current synchronization protocol, described in <a class="reference-link" href="../Synchronisation.md">Synchronisation</a>. It replaces the comparison of dates with a shared order of changes, so that all devices end up with the same data by construction, and a conflict is settled by the device that caused it instead of being lost.
 
 > [!IMPORTANT]
-> Sync v2 is a design. Nothing of it is built yet. These pages describe the target and the decisions behind it, and change as the design is tested. The current protocol stays the only one that changes data until a document is converted.
+> Sync v2 is in development. The package `packages/sync-protocol` has a part of the protocol, and Trilium doesn't use it yet. These pages describe the target and the decisions behind it, and change as the design is tested. The current protocol stays the only one that changes data until a document is converted.
 
 ## The idea in short
 

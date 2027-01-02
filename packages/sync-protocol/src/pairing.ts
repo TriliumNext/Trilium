@@ -4,6 +4,7 @@ import type { Crypto, KeyPair, PrivateKey } from "./crypto.js";
 import type { DeviceEntry } from "./device_list.js";
 import { createHpkeRecipient, createHpkeSender } from "./hpke.js";
 import type { Hasher } from "./register_key.js";
+import type { StateCheck } from "./state_hash.js";
 import { deviceEntry, formatField } from "./wire_format.js";
 
 /** What a device shows as a QR code, and another one scans. */
@@ -34,6 +35,8 @@ export interface DocumentKeys {
     scopeKeys: { scope: string, generation: number, publicKey: Uint8Array, privateKey: Uint8Array }[];
     /** The ID of the current log. */
     log: string;
+    /** What the other device holds of the log, for `ReplicaStore.getExpectedState()`. */
+    state: StateCheck;
 }
 
 /** What the two devices tell each other. The relay forwards it, but can't read it. */
@@ -102,7 +105,8 @@ const keyPackage = struct<DocumentKeys & { entry: DeviceEntry }>({
         scope: field(1, text), generation: field(2, integer), publicKey: field(3, key), privateKey: field(4, key)
     }))),
     log: field(4, text),
-    entry: field(5, deviceEntry)
+    entry: field(5, deviceEntry),
+    state: field(6, positional<StateCheck>({ seq: integer, stateHash: bytes(32) }))
 });
 
 /** What both the signature of the random number and the code cover. */

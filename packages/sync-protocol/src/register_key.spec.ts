@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { computeEntityHandle, computeRegisterKey, type Hasher, getEntityHandle, getHomeHandle, isRegisterKey } from "./register_key.js";
+import { computeEntityHandle, computeRegisterKey, createRegisterKeyMaker, type Hasher, getEntityHandle, getHomeHandle, isRegisterKey } from "./register_key.js";
 import { TREE_REGISTER } from "./register_name.js";
 import { testHasher as hasher } from "./test_encryption.js";
 
@@ -36,6 +36,13 @@ describe("register keys", () => {
         expect(labelHandle).not.toBe(noteHandle);
         expect(getHomeHandle(labelHandle)).toBe(noteHandle);
         expect(getHomeHandle(noteHandle)).toBe(noteHandle);
+    });
+
+    it("is the same if many are computed", () => {
+        const compute = createRegisterKeyMaker(hasher, nameKey);
+        for (const name of [ { entity: NOTE, field: "title" }, { entity: NOTE, field: "type" }, { entity: LABEL, field: "value" }, TREE_REGISTER, { entity: NOTE, field: "title" } ]) {
+            expect(compute(name)).toBe(computeRegisterKey(hasher, nameKey, name));
+        }
     });
 
     it("depends on the name key", () => {

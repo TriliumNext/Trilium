@@ -1,10 +1,12 @@
 import { WireFormatError } from "./cbor.js";
 import type { Change } from "./change.js";
+import type { Content } from "./content.js";
 import type { Contents, PendingChunk } from "./contents.js";
 import { type DeviceEntry, type DeviceList, type DeviceRevocation, getEntryId } from "./device_list.js";
 import type { Inviter } from "./inviter.js";
 import type { StreamPart } from "./relay.js";
 import type { IncomingChange, OutgoingChange, Replica } from "./replica.js";
+import { InvalidSnapshotError, isSnapshotDue, type SignedSnapshot, type Snapshot, type SnapshotRecord, type SnapshotRow, type Snapshots } from "./snapshot.js";
 import { decodeChange, decodeMessage, encodeChange, encodeMessage, type Message } from "./wire_format.js";
 
 /** The side of the device of a connection, such as a WebSocket. It delivers messages in their order. */
@@ -45,6 +47,10 @@ export interface SyncClientOptions {
     /** An upload failed. The client tries it again by itself, and sends the changes that don't need it. */
     onUploadFailed(error: unknown): void;
     /** Calls a function later. Returns a function that cancels this. */
+    /** Without it, a new device reads the stream from its start. */
+    snapshots?: Snapshots;
+    /** Called for a snapshot that couldn't be made, or that the device can't use. It goes on without one. */
+    onSnapshotFailed?(error: unknown): void;
     schedule(callback: () => void, delay: number): () => void;
     /** A number from 0 up to, but not including, 1. */
     random(): number;
@@ -56,6 +62,10 @@ interface Connection {
     isUpToDate: boolean;
     /** The entries of the list of devices that the relay has, by their IDs, or `null` until it has sent them. */
     relayEntries: Set<string> | null;
+    /** Whether the device has asked for the snapshots to find out whether it should make one. */
+    isCheckingSnapshot: boolean;
+    /** Whether the relay already lacked a block. */
+    hasLostBlock: boolean;
 }
 
 interface Upload {
@@ -70,6 +80,8 @@ export const CHANGES_PER_PUSH = 100;
 export const BYTES_PER_PUSH = 1024 * 1024;
 /** Most blobs are small, so the time of an upload is mostly the wait for the answer. */
 export const UPLOADS_AT_ONCE = 6;
+/** The blocks of a snapshot that are downloaded at once. The device holds as many in memory. */
+export const BLOCKS_AT_ONCE = 4;
 export const FIRST_DELAY = 1000;
 export const LONGEST_DELAY = 60_000;
 
@@ -86,6 +98,8 @@ export class SyncClient {
     private uploadAttempts = 0;
     private cancelUploadRetry: (() => void) | null = null;
     private inviter: Inviter | null = null;
+    /** The snapshot that the device is making, or `null`. It doesn't hold up the messages either. */
+    private making: Promise<void> | null = null;
     /** The tasks run one after the other, as messages must be handled and sent in their order. */
     private queue: Promise<void> = Promise.resolve();
 
@@ -130,13 +144,26 @@ export class SyncClient {
         inviter.start({ send: (message) => this.send(connection, message), sendEntries: () => this.sendEntries(connection) });
     }
 
+    /**
+     * Makes a snapshot for new devices, if the current one is missing or old. The host calls this from time
+     * to time on a desktop or a server, and not at the same time on all of them.
+     */
+    updateSnapshot() {
+        const { connection } = this;
+        if (connection?.isUpToDate && this.options.snapshots && !this.making) {
+            connection.isCheckingSnapshot = true;
+            this.send(connection, { type: "readSnapshots" });
+        }
+    }
+
     /** Resolves once everything that was received so far is handled. */
     async whenIdle() {
         let last: Promise<void> | undefined;
-        while (last !== this.queue || this.uploads) {
+        while (last !== this.queue || this.uploads || this.making) {
             last = this.queue;
             await last;
             await this.uploads;
+            await this.making;
         }
     }
 
@@ -147,6 +174,8 @@ export class SyncClient {
         const connection: Connection = {
             isUpToDate: false,
             relayEntries: null,
+            isCheckingSnapshot: false,
+            hasLostBlock: false,
             socket: this.options.connect({
                 onMessage: (data) => this.enqueue(connection, () => this.receive(connection, decodeMessage(data))),
                 onClose: (reason) => this.reconnectLater(connection, reason)
@@ -214,6 +243,8 @@ export class SyncClient {
             await this.receiveStream(connection, message.part);
         } else if (message.type === "answer") {
             this.replica.receiveAnswer(message.clientChangeId, message.answer);
+        } else if (message.type === "snapshots") {
+            await this.receiveSnapshots(connection, message.snapshots);
         } else if (message.type === "pairing" || message.type === "pairingEnded") {
             await this.inviter?.receive(message);
         } else {
@@ -230,7 +261,115 @@ export class SyncClient {
         const entries = this.options.devices.getEntries().filter(({ record }) => record.type === "added" && record.deviceId === deviceId);
         this.send(connection, { type: "signIn", deviceId, signature, entries });
         // The relay handles this only if it accepts the signature.
+        if (this.options.snapshots && this.replica.canLoadSnapshot()) {
+            this.send(connection, { type: "readSnapshots" });
+        } else {
+            this.requestStream(connection);
+        }
+    }
+
+    private async receiveSnapshots(connection: Connection, signed: SignedSnapshot[]) {
+        const { snapshots } = this.options;
+        if (!snapshots) {
+            return;
+        }
+
+        const snapshot = snapshots.find(signed);
+        if (!connection.isUpToDate) {
+            await this.startFromSnapshot(connection, snapshots, snapshot);
+        } else if (connection.isCheckingSnapshot) {
+            connection.isCheckingSnapshot = false;
+            if (isSnapshotDue(snapshot, this.replica.getCursor())) {
+                this.making = this.makeSnapshot(snapshots);
+            }
+        }
+    }
+
+    /** Loads the snapshot, if there is one, and then reads the stream from the cursor. */
+    private async startFromSnapshot(connection: Connection, snapshots: Snapshots, snapshot: Snapshot | undefined) {
+        try {
+            if (snapshot && this.replica.canLoadSnapshot() && !await this.loadSnapshot(connection, snapshots, snapshot)) {
+                return;
+            }
+        } catch (error) {
+            if (!(error instanceof InvalidSnapshotError)) {
+                throw error;
+            }
+            this.options.onSnapshotFailed?.(error);
+        }
+
         this.requestStream(connection);
+    }
+
+    /** Returns `false` if the device has to connect again, or if the relay is asked for a newer snapshot. */
+    private async loadSnapshot(connection: Connection, snapshots: Snapshots, { signedPart, signature, record }: Snapshot) {
+        const { stateHash, blocks } = await snapshots.open({ signedPart, signature, record });
+        const first = this.replica.startSnapshot(signedPart);
+        const waiting = blocks.slice(first);
+        const downloads: ReturnType<typeof this.downloadBlock>[] = [];
+        const startNext = () => {
+            const block = waiting.shift();
+            if (block) {
+                downloads.push(this.downloadBlock(snapshots, record, block));
+            }
+        };
+        for (let count = 0; count < BLOCKS_AT_ONCE; count++) {
+            startNext();
+        }
+        for (let download = downloads.shift(); download; download = downloads.shift()) {
+            const { rows, error } = await download;
+            if (this.connection !== connection) {
+                return false;
+            }
+            if (error instanceof InvalidSnapshotError) {
+                throw error;
+            }
+            if (error) {
+                // The next connection continues with this block.
+                this.reconnectLater(connection, String(error));
+                connection.socket.close();
+                return false;
+            }
+            if (!rows) {
+                if (connection.hasLostBlock) {
+                    throw new InvalidSnapshotError("The relay doesn't have all blocks of its snapshot");
+                }
+                connection.hasLostBlock = true;
+                this.send(connection, { type: "readSnapshots" });
+                return false;
+            }
+
+            snapshots.remember(rows);
+            this.options.contents.remember(new Map(rows.map(({ registerKey, write }) => [ registerKey, write.value ])));
+            this.replica.addSnapshotBlock(rows.map(({ registerKey, write }) => [ registerKey, write ]));
+            startNext();
+        }
+
+        this.replica.finishSnapshot(record.position, stateHash);
+        return true;
+    }
+
+    /** Never fails, as an error counts only once the blocks before this one are stored. */
+    private async downloadBlock(snapshots: Snapshots, record: SnapshotRecord, block: Content): Promise<{ rows: SnapshotRow[] | null, error?: unknown }> {
+        try {
+            return { rows: await snapshots.download(record, block) };
+        } catch (error) {
+            return { rows: null, error };
+        }
+    }
+
+    private async makeSnapshot(snapshots: Snapshots) {
+        try {
+            const snapshot = await snapshots.make(this.replica.getState(), () => !this.isRunning);
+            const { connection } = this;
+            if (snapshot && connection?.isUpToDate) {
+                this.send(connection, { type: "publishSnapshot", snapshot });
+            }
+        } catch (error) {
+            this.options.onSnapshotFailed?.(error);
+        }
+
+        this.making = null;
     }
 
     private async receiveEntries(connection: Connection, entries: DeviceEntry[]) {
