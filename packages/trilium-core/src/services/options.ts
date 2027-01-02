@@ -141,6 +141,18 @@ function getOptionMap() {
     return map as OptionMap;
 }
 
+/**
+ * Options that contain secrets (API keys, tokens, etc.). They can be written by the
+ * client but are never sent back: `getOptions()` omits their values, and the
+ * frontend-update broadcast blanks them, so no session ever learns another's value.
+ */
+export const WRITE_ONLY_OPTIONS = new Set<string>([
+    "openaiApiKey",
+    "anthropicApiKey",
+    "ocrPaddleAccessToken",
+    "ocrOpenAiCompatibleAccessToken"
+]);
+
 export default {
     getOption,
     getOptionInt,

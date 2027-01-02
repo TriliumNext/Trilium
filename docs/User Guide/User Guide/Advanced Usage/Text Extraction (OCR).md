@@ -61,6 +61,28 @@ There are three ways to trigger the OCR:
 *   By pressing _Start Batch Processing_ which will process all the existing notes.
 *   By manually requesting for an image or file to have its text extracted, regardless of whether the automatic processing is enabled or not.
 
+### OCR engines
+
+By default, Trilium recognizes images and scanned PDF pages locally with Tesseract.js. Options → Media → _Text Extraction (OCR)_ can switch the engine to PaddleOCR, in two forms:
+
+*   **Self-hosted server.** Run PaddleX v3 serving yourself and point Trilium at it:
+    
+    ```sh
+    paddlex --install serving
+    paddlex --serve --pipeline OCR --port 8080
+    ```
+    
+    Then set the engine to _PaddleOCR (self-hosted server)_ and the server URL (default `http://localhost:8080`). PaddleX v3 is required: the older hubserving protocol is not supported. The server has no authentication, so only use a non-localhost address behind a reverse proxy. On CPU, if inference fails with a OneDNN error, restart the server with `--engine onnxruntime` (and `onnxruntime` installed).
+*   **Hosted API.** Set the engine to _PaddleOCR (hosted API)_, enter the access token from PaddleOCR Aistudio, and choose `PP-OCRv5` or `PP-OCRv6`. Each scanned page is submitted as its own job. The token is stored on this device only and is never shown again.
+*   **OpenAI-compatible vision model.** Set the engine to _OpenAI-compatible vision model_ and enter any OpenAI-compatible chat API's base URL, access token and model — SiliconFlow (default `https://api.siliconflow.cn/v1`, `Qwen/Qwen3-VL-32B-Instruct`), OpenRouter, a vLLM server on your own network (`http://192.168.1.10:8000/v1`), and others. A vision-language model transcribes each image, so it can hallucinate on handwriting or dense pages, and the minimum confidence does not apply. Prefer `https://` for remote providers; `http://` is allowed for servers you trust, such as a LAN vLLM. The token is stored on this device only and is never shown again.
+
+PaddleOCR models are multilingual, so the content languages used by Tesseract do not apply. PDFs with a text layer are still read from that layer and never sent to a provider. Switching engines does not re-extract files that already have text; reprocess them individually to use the new engine.
+
+With a remote engine, _Fall back to Tesseract on failure_ retries a failed image or page locally instead of recording a failure. It is off by default, and an empty result is not treated as a failure.
+
+> [!WARNING]
+> Protected notes and attachments are skipped while a remote engine is selected, unless _Send protected content to a remote OCR provider_ is enabled. With that opt-in, protected images and PDFs are decrypted and sent to the provider, which sees their content. The extracted text is still stored encrypted. Office documents are always extracted locally.
+
 ### Minimum confidence
 
 When extracting text from an image, there is a certain level of confidence which indicates whether the extracted text appears relevant.

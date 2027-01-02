@@ -22,9 +22,10 @@ vi.mock("../pdf_renderer.js", () => ({
 }));
 
 const mockRecognize = vi.fn();
+const mockGetOcrRecognizer = vi.fn(() => ({ recognize: mockRecognize }));
 
-vi.mock("../tesseract_recognizer.js", () => ({
-    default: { recognize: mockRecognize }
+vi.mock("../recognizer_factory.js", () => ({
+    getOcrRecognizer: () => mockGetOcrRecognizer()
 }));
 
 const mockLog = { info: vi.fn(), error: vi.fn() };
@@ -158,6 +159,17 @@ describe("PDFProcessor", () => {
         expect(Buffer.from(renderBytes as Uint8Array).toString()).toBe("%PDF-1.4 fake");
     });
 
+    it("consults the factory once per extraction, so an engine switch cannot leak protected pages", async () => {
+        const processor = new PDFProcessor();
+        mockExtractText.mockResolvedValue({ totalPages: 2, text: ["", ""] });
+        mockRecognize.mockResolvedValue({ text: "page", confidence: 0.9 });
+
+        await processor.extractText(buffer, { language: "eng" });
+
+        expect(mockGetOcrRecognizer).toHaveBeenCalledTimes(1);
+        expect(mockRecognize).toHaveBeenCalledTimes(2);
+    });
+
     it("handles a mixed PDF, combining embedded text and OCR per page", async () => {
         const processor = new PDFProcessor();
         mockExtractText.mockResolvedValue({
@@ -242,6 +254,18 @@ describe("PDFProcessor", () => {
         expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("PDF OCR failed for page 1"));
     });
 
+    it("keeps text-layer pages when the recognizer cannot be set up", async () => {
+        const processor = new PDFProcessor();
+        mockExtractText.mockResolvedValue({ totalPages: 2, text: [densePage("kept text page"), ""] });
+        mockGetOcrRecognizer.mockImplementationOnce(() => { throw new Error("token not set"); });
+
+        const result = await processor.extractText(buffer, { language: "eng" });
+
+        expect(result.text).toBe(densePage("kept text page").trim());
+        expect(result.failedPageCount).toBe(1);
+        expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("PDF OCR failed for page 2"));
+    });
+
     it("fails the document when OCR fails on every scanned page", async () => {
         const processor = new PDFProcessor();
         mockExtractText.mockResolvedValue({ totalPages: 2, text: [ "", "" ] });
@@ -289,7 +313,7 @@ describe("PDFProcessor", () => {
 
         expect(result.text).toBe("Page 1 header\n\nPage 2 header");
         expect(result.confidence).toBe(0.99);
-        expect(result.language).toBe("eng");
+        expect(result.language).toBeUndefined();
         expect(result.failedPageCount).toBe(1);
     });
 

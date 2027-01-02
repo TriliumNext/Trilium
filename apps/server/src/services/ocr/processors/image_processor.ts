@@ -1,11 +1,11 @@
 import { getLog } from "@triliumnext/core";
 
 import { OCRProcessingOptions, OCRResult } from '../ocr_service.js';
-import recognizer from '../tesseract_recognizer.js';
+import { getOcrRecognizer } from '../recognizer_factory.js';
 import { FileProcessor } from './file_processor.js';
 
 /**
- * Image processor for extracting text from image files using Tesseract
+ * Image processor for extracting text from image files using the configured OCR engine
  */
 export class ImageProcessor extends FileProcessor {
     // Formats that tesseract.js can actually decode (see its docs/image-format.md);
@@ -29,18 +29,18 @@ export class ImageProcessor extends FileProcessor {
     }
 
     async extractText(buffer: Buffer, options: OCRProcessingOptions = {}): Promise<OCRResult> {
-        const language = options.language || "eng";
-
         try {
-            getLog().info(`Starting image OCR text extraction (language: ${language})...`);
+            getLog().info("Starting image OCR text extraction...");
 
-            const { text, confidence } = await recognizer.recognize(buffer, language);
+            const { text, confidence } = await getOcrRecognizer().recognize(buffer, options.language);
 
             return {
                 text,
                 confidence,
                 extractedAt: new Date().toISOString(),
-                language,
+                // Only Tesseract has a language; Paddle models are multilingual and
+                // OCRService passes none for them, so the result carries none either.
+                ...(options.language ? { language: options.language } : {}),
                 pageCount: 1
             };
         } catch (error) {

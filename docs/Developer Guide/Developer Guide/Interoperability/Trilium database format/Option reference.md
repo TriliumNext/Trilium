@@ -189,6 +189,19 @@ Most of these options apply when an image or a file comes into the document. Whe
 | `downloadImagesAutomatically` | Boolean | `true` | synchronized | Trilium downloads the images of pasted content and stores them in the document. |
 | `ocrAutoProcessImages` | Boolean | `false` | synchronized | Trilium [extracts the text](Content%20storage.md?bookmark=extracted-text) of new images and files. |
 | `ocrMinConfidence` | `0` to `1` | `0.75` | synchronized | How sure the recognition must be of a word in an image. Trilium leaves out the other words. |
+| `ocrEngine` | `tesseract`, `paddle-self-hosted`, `paddle-hosted`, `openai-compatible` | `tesseract` | device | The engine that extracts text from images and scanned PDF pages. The PaddleOCR and OpenAI-compatible engines send the image to a provider outside this device. |
+| `ocrPaddleSelfHostedUrl` | URL | `http://localhost:8080` | device | The base URL of a self-hosted PaddleX v3 serving server used by the `paddle-self-hosted` engine. |
+| `ocrPaddleHostedBaseUrl` | URL | `https://paddleocr.aistudio-app.com` | device | The base URL of the hosted PaddleOCR API used by the `paddle-hosted` engine. |
+| `ocrPaddleAccessToken` | Text | Empty | device, secret | The access token of the hosted PaddleOCR API. |
+| `ocrPaddleHostedModel` | `PP-OCRv5`, `PP-OCRv6` | `PP-OCRv6` | device | The model of the hosted PaddleOCR API. |
+| `ocrPaddleTimeoutMs` | Integer, milliseconds | `120000` | device | The time after which one self-hosted recognition request fails. |
+| `ocrPaddleHostedPollTimeoutMs` | Integer, milliseconds | `600000` | device | The time after which a hosted job is treated as failed. |
+| `ocrAllowProtectedRemoteOcr` | Boolean | `false` | device | Decrypt protected images and PDFs and send them to a remote OCR provider instead of skipping them. |
+| `ocrFallbackToTesseract` | Boolean | `false` | device | Retry a failed remote recognition with Tesseract on this device. |
+| `ocrOpenAiCompatibleBaseUrl` | URL | `https://api.siliconflow.cn/v1` | device | The base URL of an OpenAI-compatible chat API used by the `openai-compatible` engine. |
+| `ocrOpenAiCompatibleAccessToken` | Text | Empty | device, secret | The access token of the OpenAI-compatible API. |
+| `ocrOpenAiCompatibleModel` | Text | `Qwen/Qwen3-VL-32B-Instruct` | device | The vision-language model of the OpenAI-compatible API, in the provider's naming. |
+| `ocrOpenAiCompatibleTimeoutMs` | Integer, milliseconds | `120000` | device | The time after which one OpenAI-compatible recognition request fails. |
 
 ## Look
 

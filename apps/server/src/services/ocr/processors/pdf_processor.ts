@@ -2,7 +2,8 @@ import { getLog } from "@triliumnext/core";
 
 import { OCRProcessingOptions, OCRResult } from "../ocr_service.js";
 import renderer, { RenderedPage } from "../pdf_renderer.js";
-import recognizer from "../tesseract_recognizer.js";
+import type { OcrRecognizer } from "../recognizer.js";
+import { getOcrRecognizer } from "../recognizer_factory.js";
 import { FileProcessor } from "./file_processor.js";
 
 type PdfDocument = Awaited<ReturnType<typeof import("unpdf").getDocumentProxy>>;
@@ -30,7 +31,7 @@ const EMBEDDED_TEXT_CONFIDENCE = 0.99;
 /**
  * PDF processor. Prefers the PDF's embedded text layer (fast and exact) and falls back to OCR for
  * pages carrying too little text for their size, rasterizing those through {@link renderer} and
- * reading them with the shared Tesseract recognizer. Detection is per page, so a mixed PDF of real
+ * reading them with the configured OCR recognizer. Detection is per page, so a mixed PDF of real
  * text pages and scans is handled correctly.
  */
 export class PDFProcessor extends FileProcessor {
@@ -46,7 +47,7 @@ export class PDFProcessor extends FileProcessor {
     async extractText(buffer: Buffer, options: OCRProcessingOptions = {}): Promise<OCRResult> {
         getLog().info("Starting PDF text extraction...");
 
-        const language = options.language || "eng";
+        const language = options.language;
         // Dynamically imported so unpdf only loads when a PDF is actually processed.
         const { extractText, getDocumentProxy } = await import("unpdf");
         const pdf = await getDocumentProxy(new Uint8Array(buffer));
@@ -57,6 +58,10 @@ export class PDFProcessor extends FileProcessor {
         // pdf.js takes ownership of the bytes it is handed, so the renderer gets a copy of its own.
         // Made on the first page that needs it, since a PDF with a full text layer never renders.
         let renderBytes: Uint8Array | null = null;
+        // Resolved once, on the first scanned page, so every page of one extraction uses the
+        // recognizer the protected-content check approved; an engine switched mid-job
+        // cannot send later pages to a remote provider.
+        let recognizer: OcrRecognizer | undefined;
         let ocrPagesProcessed = 0;
         let ocrPagesSkipped = 0;
         let ocrPagesFailed = 0;
@@ -83,7 +88,7 @@ export class PDFProcessor extends FileProcessor {
 
             ocrPagesProcessed++;
             renderBytes ??= new Uint8Array(buffer);
-            const ocr = await this.ocrPage(renderBytes, pageNum, language);
+            const ocr = await this.ocrPage(renderBytes, pageNum, language, () => (recognizer ??= getOcrRecognizer()));
             if ("error" in ocr) {
                 ocrPagesFailed++;
                 firstOcrError ??= ocr.error;
@@ -117,7 +122,8 @@ export class PDFProcessor extends FileProcessor {
             text,
             confidence,
             extractedAt: new Date().toISOString(),
-            language,
+            // Only Tesseract has a language; see ImageProcessor.
+            ...(language ? { language } : {}),
             pageCount: totalPages,
             ...(ocrPagesFailed > 0 && { failedPageCount: ocrPagesFailed })
         };
@@ -131,11 +137,13 @@ export class PDFProcessor extends FileProcessor {
      * OCR a single page by rasterizing it and recognizing the result. A failure is logged and
      * returned rather than thrown, so one bad page never aborts the whole document.
      */
-    private async ocrPage(pdf: Uint8Array, pageNum: number, language: string):
+    private async ocrPage(pdf: Uint8Array, pageNum: number, language: string | undefined, getRecognizer: () => OcrRecognizer):
         Promise<{ text: string; confidence: number } | { error: unknown }> {
         try {
             const page = await renderer.renderPage(pdf, pageNum);
-            return await recognizer.recognize(await toPngBuffer(page), language);
+            // Resolved inside the try, so a setup failure (missing token, invalid
+            // URL) counts as this page failing, like any other OCR error.
+            return await getRecognizer().recognize(await toPngBuffer(page), language);
         } catch (error) {
             getLog().error(`PDF OCR failed for page ${pageNum}: ${error}`);
             return { error };
@@ -158,7 +166,7 @@ async function getPageArea(pdf: PdfDocument, pageNum: number): Promise<number> {
 }
 
 /**
- * Encode a rendered page into a PNG buffer that Tesseract can decode. The renderer produces BGRA
+ * Encode a rendered page into a PNG buffer. The renderer produces BGRA
  * and Jimp bitmaps are RGBA, so blue and red swap places within the page's own buffer, which
  * belongs to this call. Alpha is forced opaque, or a transparent page background reaches Tesseract
  * as black.

@@ -23,7 +23,8 @@ const mockOptions = {
 
 const mockLog = {
     info: vi.fn(),
-    error: vi.fn()
+    error: vi.fn(),
+    warn: vi.fn()
 };
 
 const mockSql = {
@@ -432,6 +433,98 @@ describe('OCRService', () => {
             expect(mockEntityChangesService.putBlobTextRepresentation).not.toHaveBeenCalled();
             expect(mockLog.info).toHaveBeenCalledWith(
                 'note note123 is protected and no protected session is available, skipping OCR'
+            );
+        });
+
+        it('skips a protected note under a Paddle engine before decrypting, unless opted in', async () => {
+            mockNote.isProtected = true;
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrAllowProtectedRemoteOcr') return 'false';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+
+            const result = await ocrService.processNoteOCR('note123');
+
+            expect(result).toBeNull();
+            expect(mockNote.getContent).not.toHaveBeenCalled();
+            expect(mockLog.info).toHaveBeenCalledWith(
+                'note note123 is protected and remote OCR is not allowed for protected content, skipping OCR'
+            );
+
+            // With the opt-in on the gate passes and content is fetched; the string
+            // content then fails the binary check before any provider is contacted.
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrAllowProtectedRemoteOcr') return 'true';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+            mockNote.getContent.mockReturnValue('not a buffer');
+
+            await expect(ocrService.processNoteOCR('note123')).rejects.toThrow(
+                'Cannot get content for note note123'
+            );
+            expect(mockNote.getContent).toHaveBeenCalled();
+        });
+
+        it('skips a protected note under the OpenAI-compatible engine the same way', async () => {
+            mockNote.isProtected = true;
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'openai-compatible';
+                if (name === 'ocrAllowProtectedRemoteOcr') return 'false';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+
+            expect(await ocrService.processNoteOCR('note123')).toBeNull();
+            expect(mockNote.getContent).not.toHaveBeenCalled();
+        });
+
+        it('resolves the Tesseract language for a remote engine when fallback is on, so the retry keeps it', async () => {
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrFallbackToTesseract') return 'true';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+            const extractSpy = vi.spyOn(ocrService, 'extractTextFromFile').mockResolvedValue({
+                text: 'x', confidence: 0.9, extractedAt: new Date().toISOString()
+            });
+
+            await ocrService.processNoteOCR('note123', { language: 'fra' });
+
+            expect(extractSpy).toHaveBeenCalledWith(
+                Buffer.from('fake-image-data'),
+                'image/jpeg',
+                expect.objectContaining({ language: 'fra' })
+            );
+        });
+
+        it('leaves the language unresolved for a remote engine without fallback, so a bad code cannot fail it', async () => {
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrFallbackToTesseract') return 'false';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+            const extractSpy = vi.spyOn(ocrService, 'extractTextFromFile').mockResolvedValue({
+                text: 'x', confidence: 0.9, extractedAt: new Date().toISOString()
+            });
+
+            // 'en' is not a Tesseract code; resolving it would throw, but a remote
+            // engine without fallback never reads the language.
+            await ocrService.processNoteOCR('note123', { language: 'en' });
+
+            expect(extractSpy).toHaveBeenCalledWith(
+                Buffer.from('fake-image-data'),
+                'image/jpeg',
+                expect.objectContaining({ language: undefined })
             );
         });
 

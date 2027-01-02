@@ -789,5 +789,44 @@
     "approve_detail": "If you were not expecting to be asked, cancel: a note or a script may have requested this.",
     "approve_cancel": "Cancel",
     "approve_create": "Create"
+  },
+  "ocr": {
+    "provider": {
+      "invalid-url": "The {{label}} URL '{{- url}}' is not a valid URL.",
+      "https-required": "The {{label}} URL must use https://.",
+      "scheme-required": "The {{label}} URL must use http:// or https://."
+    },
+    "openai": {
+      "invalid-url": "The OpenAI-compatible API URL '{{- url}}' is not a valid URL.",
+      "scheme-required": "The OpenAI-compatible API URL must use http:// or https://.",
+      "token-not-set": "The OpenAI-compatible access token (ocrOpenAiCompatibleAccessToken) is not set.",
+      "model-not-set": "The OpenAI-compatible model (ocrOpenAiCompatibleModel) is not set.",
+      "no-choice": "The OpenAI-compatible service returned no completion choice.",
+      "truncated": "The OpenAI-compatible transcription was truncated at the {{maxTokens}}-token limit.",
+      "timed-out": "OpenAI-compatible OCR timed out after {{timeoutMs}} ms.",
+      "rejected": "{{action}} was rejected: the access token is invalid or unauthorized (HTTP {{status}}){{- detail}}.",
+      "rate-limited": "{{action}} was rate-limited (HTTP 429){{- detail}}.",
+      "insufficient-balance": "{{action}} was refused: the provider account balance is insufficient (HTTP 402){{- detail}}.",
+      "http-failed": "{{action}} failed with HTTP {{status}}{{- detail}}."
+    },
+    "paddle-self-hosted": {
+      "http-failed": "Self-hosted PaddleX OCR failed with HTTP {{status}}.",
+      "error-code": "Self-hosted PaddleX OCR failed: {{- message}}.",
+      "timed-out": "Self-hosted PaddleX OCR timed out after {{timeoutMs}} ms."
+    },
+    "paddle-hosted": {
+      "token-not-set": "The hosted PaddleOCR access token (ocrPaddleAccessToken) is not set.",
+      "model-not-supported": "The hosted PaddleOCR model '{{- model}}' is not supported; use one of {{models}}.",
+      "no-job-id": "The hosted PaddleOCR service did not return a job id.",
+      "job-deadline": "Hosted PaddleOCR job {{jobId}} did not finish within {{timeoutMs}} ms.",
+      "no-result-url": "Hosted PaddleOCR job {{jobId}} finished without a result URL.",
+      "job-failed": "Hosted PaddleOCR job {{jobId}} failed: {{- message}}",
+      "result-http-failed": "Downloading the hosted PaddleOCR result failed with HTTP {{status}}.",
+      "result-invalid-json": "The hosted PaddleOCR result contained a line that is not valid JSON.",
+      "timed-out": "{{action}} timed out after {{timeoutMs}} ms.",
+      "rejected": "{{action}} was rejected: the hosted PaddleOCR access token is invalid or unauthorized (HTTP {{status}}).",
+      "rate-limited": "{{action}} was rate-limited (HTTP 429); try again later.",
+      "http-failed": "{{action}} failed with HTTP {{status}}."
+    }
   }
 }

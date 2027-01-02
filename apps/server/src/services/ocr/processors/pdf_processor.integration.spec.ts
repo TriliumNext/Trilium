@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // otherwise need a live database.
 
 const mockOptions = { getOption: vi.fn().mockReturnValue("0") };
-const mockLog = { info: vi.fn(), error: vi.fn() };
+const mockLog = { info: vi.fn(), error: vi.fn(), warn: vi.fn() };
 
 vi.mock("@triliumnext/core", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@triliumnext/core")>();

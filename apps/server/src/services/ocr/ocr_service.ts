@@ -7,6 +7,8 @@ import { FileProcessor } from './processors/file_processor.js';
 import { ImageProcessor } from './processors/image_processor.js';
 import { OfficeProcessor } from './processors/office_processor.js';
 import { PDFProcessor } from './processors/pdf_processor.js';
+import { readOcrBool } from './ocr_config.js';
+import { getOcrEngine, isRemoteOcrEngine } from './recognizer_factory.js';
 
 /**
  * One or more Tesseract language codes, such as `eng+chi_sim`. tesseract.js makes a file name in its
@@ -35,8 +37,9 @@ export interface OCRProcessingOptions {
 }
 
 /**
- * OCR Service for extracting text from images and other OCR-able objects
- * Uses Tesseract.js for text recognition
+ * OCR Service for extracting text from images and other OCR-able objects.
+ * Recognition goes through the configured engine (Tesseract locally, or PaddleOCR
+ * self-hosted or hosted); Office documents are extracted locally, not recognized.
  */
 class OCRService {
     private processors: Map<string, FileProcessor> = new Map();
@@ -118,7 +121,7 @@ class OCRService {
      * Extract text from file buffer using appropriate processor
      */
     async extractTextFromFile(fileBuffer: Buffer, mimeType: string, options: OCRProcessingOptions = {}): Promise<OCRResult> {
-        getLog().info(`Starting OCR text extraction for MIME type: ${mimeType} with language: ${options.language || "eng"}`);
+        getLog().info(`Starting OCR text extraction for MIME type: ${mimeType}${options.language ? ` with language: ${options.language}` : ""}`);
 
         const processor = this.getProcessorForMimeType(mimeType);
         if (!processor) {
@@ -216,13 +219,32 @@ class OCRService {
             return null;
         }
 
+        // A remote provider sees the decrypted bytes. Protected images and PDFs are
+        // therefore skipped, before `getContent()` decrypts anything, unless the user
+        // opted in. Office documents never leave the device, so they are not gated.
+        // Like the locked-vault skip this returns null rather than failing, so the
+        // entity is picked up again once the opt-in is on or the engine is local.
+        const processor = this.getProcessorForMimeType(mime);
+        const goesToRemoteOcr = processor instanceof ImageProcessor || processor instanceof PDFProcessor;
+        if (isProtected && goesToRemoteOcr
+            && isRemoteOcrEngine(getOcrEngine()) && !readOcrBool("ocrAllowProtectedRemoteOcr", false)) {
+            getLog().info(`${entityType} ${entityId} is protected and remote OCR is not allowed for protected content, skipping OCR`);
+            return null;
+        }
+
         try {
             const content = toBinaryContent(entity.getContent());
             if (!content) {
                 throw new Error(`Cannot get content for ${entityType} ${entityId}`);
             }
 
-            const language = this.resolveOcrLanguage(languageNoteId, options.language);
+            // Remote models are multilingual, so they ignore a Tesseract code. The
+            // code is still resolved when the Tesseract fallback can need it, so a
+            // failed remote recognition retries in the note's language instead of
+            // falling back to English.
+            const language = getOcrEngine() === "tesseract" || readOcrBool("ocrFallbackToTesseract", false)
+                ? this.resolveOcrLanguage(languageNoteId, options.language)
+                : undefined;
             const ocrResult = await this.extractTextFromFile(content, mime, { ...options, language });
 
             this.storeOCRResult(blobId, ocrResult, isProtected);
