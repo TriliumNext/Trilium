@@ -46,6 +46,7 @@ export const UPLOAD = "PUT";
 export const DOWNLOAD = "GET";
 const OK = 200;
 const NOT_FOUND = 404;
+const CONFLICT = 409;
 
 const SCHEME = "Trilium-Sync2 ";
 const REQUEST_PREFIX = encodeUtf8("trilium-sync2/chunk-request\0");
@@ -65,7 +66,8 @@ export function createChunkTransport({ send, deviceId, signingKey, ...algorithms
     return {
         async upload(chunkId, data) {
             const { status } = await request(UPLOAD, chunkId, data);
-            if (status !== OK) {
+            // The relay already has the chunk, compressed in another way. Each ID is random, so it is the same one.
+            if (status !== OK && status !== CONFLICT) {
                 throw new ChunkRequestError(status, chunkId);
             }
         },

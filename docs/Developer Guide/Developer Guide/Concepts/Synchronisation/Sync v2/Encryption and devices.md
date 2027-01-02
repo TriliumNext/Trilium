@@ -67,6 +67,7 @@ Each write of a change is a segment of its own, encrypted with the change key an
 
 *   **The associated data** of a segment holds its register key, the `deviceId` and the `clientChangeId`. A relay that copies a segment to another register, such as a title to another note, makes its decryption fail.
 *   **The name of the register is encrypted with the value.** The device computes the register key from it and compares the two, so the two can't differ.
+*   **Values are compressed** if that makes them smaller with their padding. See [Compression](#compression).
 *   **Values are padded** with zeros before encryption, so that the size of a segment doesn't reveal the length of a title. The sizes are the powers of two from 128 bytes to 4 KB, and above that those of [blobs](#padding). The size includes the name of the register and the other fields next to the value.
 *   **The nonce is random**, so the same title written twice gives different ciphertext, and the relay can't tell that two notes have the same title.
 *   **The signature** covers the metadata of the change and the hash of each segment, so a segment that compaction dropped doesn't stop the rest from being verified.
@@ -83,9 +84,9 @@ The blob of a protected note or attachment is encrypted twice in the same way: i
 
 ### Blobs
 
-A blob of up to 4 KB is part of the value of its `content` register, and is encrypted and padded with it like a title. See _Small blobs_ in <a class="reference-link" href="Transport.md">Transport</a>.
+A blob that takes up to 4 KB when it is compressed is part of the value of its `content` register, and is compressed, padded and encrypted with it like a title. See _Small blobs_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
-The relay stores a larger blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is part of the associated data, so a relay that returns another chunk makes the decryption fail. The nonce is always zero. This is safe only because a chunk key never encrypts anything else: a device checks the hash of the chunk before it encrypts it, also when it repeats an upload.
+The relay stores a larger blob as one or more **chunks**. Each chunk has a random ID, and is encrypted with a chunk key of its own. A blob of up to 4 MB has a single chunk. The ID of the chunk is part of the associated data, so a relay that returns another chunk makes the decryption fail. The nonce is made from the chunk key and the bytes to encrypt, with an HMAC, and is stored in front of the chunk. A device checks the hash of the chunk before it encrypts it, also when it repeats an upload.
 
 For such a blob, the value of `content` tells a device which chunks to download, and how to open them:
 
@@ -99,7 +100,7 @@ For such a blob, the value of `content` tells a device which chunks to download,
 
 This value is encrypted in its segment, like a title. Outside the encryption, the segment only lists the IDs of its chunks, so that the relay knows which chunks are still needed. A device that opens the value compares the two, as the relay would otherwise delete a chunk that is still needed.
 
-The `hash` is the SHA-256 of the chunk with its padding, before its encryption.
+The `hash` is the SHA-256 of the chunk with its padding, before its compression and its encryption.
 
 *   **Nothing about a blob depends on a scope.** Who can open the `content` register can open the chunk. If a note moves to another scope, or a scope gets a new generation of its key, neither the chunks nor their IDs change.
 *   **The relay can't recognize a known file by its ID**, as the ID isn't made from the content. The local blob ID, which is a hash of the content, never leaves the encryption.
@@ -114,11 +115,13 @@ Encryption doesn't hide the size of a blob. An exact size is enough to recognize
 
 | Size of the blob | Padded to | Extra space |
 | --- | --- | --- |
-| Up to 4 KB | Padded with the value of `content`, to a power of two from 128 bytes | Up to the size of the value |
+| Inside the value of `content` | Padded with the value: up to 4 KB, to a power of two from 128 bytes | Up to the size of the value |
 | From 4 KB to 64 KB | The next multiple of a step that grows with the size, such as 512 bytes for 10 KB | At most 6.3% |
 | From 64 KB | The same, such as 64 KB for 3 MB, up to a step of 4 MB | At most 3.2% |
 
-A PDF of 3,481,223 bytes, for example, is stored with 3,538,944 bytes, like every other blob in the same range of 64 KB.
+For a compressed blob, this is the size after the compression.
+
+A JPEG image of 3,481,223 bytes, for example, is stored with 3,538,944 bytes, like every other blob in the same range of 64 KB.
 
 The steps are those of Padmé, a padding scheme that Etebase also uses. For a blob of `L` bytes, with `E = floor(log2(L))` and `S = floor(log2(E)) + 1`, the step is `2^(E - S)` bytes. Sync v2 limits it to 4 MB, so that padding never adds more than one chunk.
 
@@ -126,6 +129,18 @@ The steps are those of Padmé, a padding scheme that Etebase also uses. For a bl
 *   **Padding is part of the format from the start.** If it came later, the blobs that are already stored would have to be uploaded again.
 *   **The size of a short note is hidden less.** The relay sees to which power of two its value was padded. Padding all small blobs to 4 KB would hide this too, but would make them several times larger for every device.
 *   **It doesn't hide everything.** Few very large files have a similar size, and several files uploaded together can still form a pattern.
+
+#### Compression
+
+Encrypted bytes can't be compressed, neither by the relay nor by HTTP, so the device does it before the encryption, with DEFLATE. In a real database, this makes the encrypted data about 13% smaller. Most of the space is taken by images, PDFs and other files that are already compressed, while small notes take about half.
+
+*   **A value is compressed as a whole**, and not only the blob in it. A protected or binary blob, which is in hexadecimal, therefore takes little more than its own size.
+*   **A chunk is compressed only if it gets at least 10% smaller.** The device tries the first 64 KB before the rest, as most large files gain nothing.
+*   **The chunks of a blob of more than 4 MB aren't compressed.** Each would have a size of its own, and together they form a pattern by which the relay could recognize a known file.
+*   **Two devices can compress the same bytes in another way**, for example the desktop app with zlib and a browser with a JavaScript library. Nothing in the value of `content` depends on the result, so any device that holds the blob can upload a missing chunk again. The same key then encrypts other bytes, which would reveal both with the same nonce. This is why the nonce depends on the bytes.
+*   **Each value and each blob is compressed by itself.** If two were compressed together, the size would show what they have in common, and somebody who can write one of them could guess the other.
+*   **The size shows how well a text compresses**, and no longer how long it is. The padding hides most of this, as it does for the length.
+*   **A reader limits the result to 4 MB**, so a small change can't fill the memory of the other devices.
 
 #### Large blobs
 

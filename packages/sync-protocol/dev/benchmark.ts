@@ -6,7 +6,7 @@ import {
     type Content, Contents, computeRegisterKey, DeviceList, formatContent, importEncryptionKey, isContentRegister, MemoryContentStore, MemoryDeviceStore,
     MemoryReplicaStore, openChange, type OutboxChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient
 } from "../src/index.js";
-import { createDocument, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
+import { compressor, createDocument, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
 import { readBlob, readRegisters } from "./trilium_database.js";
 import { connectWebSocket, createHttpTransport } from "./web_socket.js";
 
@@ -165,7 +165,7 @@ async function connectDevice(membership: Membership) {
     const traffic = { sent: 0, received: 0, uploaded: 0 };
     const transport = createHttpTransport(membership);
     const contents = new Contents(new DatabaseContentStore(), {
-        crypto, hasher, getName,
+        crypto, hasher, compressor, getName,
         transport: {
             ...transport,
             async upload(chunkId, data) {
@@ -206,13 +206,13 @@ async function connectDevice(membership: Membership) {
             onUploadFailed: (error) => store.fail(error),
             signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
             seal: (change) => sealChange(change, {
-                crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
+                crypto, hasher, compressor, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
                 describe: (key) => ({ name: getName(key), time: Date.now(), minReaderVersion: "0.112.0" }),
                 getScopeKeys: () => [ { scope, generation, publicKey } ]
             }),
             async open(seq, change) {
                 const { change: opened, faults } = await openChange(seq, change, {
-                    crypto, hasher, nameKey: keys.nameKey, getSigningKey: (id) => devices.getSigningKey(id), getScopeKey: () => scopeKeys
+                    crypto, hasher, compressor, nameKey: keys.nameKey, getSigningKey: (id) => devices.getSigningKey(id), getScopeKey: () => scopeKeys
                 });
                 if (faults.length > 0) {
                     throw new Error(`${faults.length} values can't be read`);

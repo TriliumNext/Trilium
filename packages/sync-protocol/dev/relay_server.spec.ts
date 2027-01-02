@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 
-import { CHUNK_BYTES, encodeMessage, type InviterStatus, type SyncClient, type SyncStatus } from "../src/index.js";
+import { CHUNK_BYTES, encodeMessage, type InviterStatus, MAX_ENCRYPTED_CHUNK_BYTES, type SyncClient, type SyncStatus } from "../src/index.js";
 import { createDemoDevice } from "./demo_device.js";
 import { createDocument, joinDocument, type Membership } from "./demo_document.js";
 import { startRelayServer } from "./relay_server.js";
@@ -127,7 +127,7 @@ describe("the relay for development", () => {
         expect(await request()).toBe(403);
         expect(await request({ method: "DELETE" })).toBe(405);
         expect(await request({ headers: { origin: "https://example.com" } })).toBe(403);
-        expect(await request({ method: "PUT", body: new Uint8Array(CHUNK_BYTES + 17) })).toBe(413);
+        expect(await request({ method: "PUT", body: new Uint8Array(MAX_ENCRYPTED_CHUNK_BYTES + 1) })).toBe(413);
     });
 
     it("refuses a revoked device, which then stops", async () => {

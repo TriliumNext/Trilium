@@ -1,8 +1,8 @@
-import { compareBytes, concatBytes, encodeUtf8, fromHex, toHex } from "./bytes.js";
+import { compareBytes, concatBytes, decodeUtf8, encodeUtf8, fromHex, toHex } from "./bytes.js";
 import { CborReader, WireFormatError } from "./cbor.js";
 import type { Change, ChangeMetadata, EncryptedKey, LogPosition, ScopeChecks, Segment, SequenceNumber } from "./change.js";
-import { array, bytes, encode, integer, positional, struct, text } from "./codec.js";
-import { getChunkIds, isContentRegister, parseContent } from "./content.js";
+import { array, bytes, either, encode, integer, positional, struct, text } from "./codec.js";
+import { CHUNK_BYTES, type Compressor, getChunkIds, isContentRegister, parseContent } from "./content.js";
 import type { Crypto, KeyPair, PrivateKey } from "./crypto.js";
 import { createHpkeRecipient, createHpkeSender, type HpkeRecipient } from "./hpke.js";
 import { getPaddedValueSize } from "./padding.js";
@@ -35,6 +35,7 @@ export interface ScopePublicKey {
 }
 
 export interface SealOptions extends Algorithms {
+    compressor: Compressor;
     signingKey: PrivateKey;
     describe(key: RegisterKey): WriteDetails;
     /**
@@ -48,6 +49,7 @@ export interface SealOptions extends Algorithms {
 }
 
 export interface OpenOptions extends Algorithms {
+    compressor: Compressor;
     nameKey: Uint8Array;
     /** The public half of the signing key of a device, or `undefined` if the device isn't in the list. */
     getSigningKey(deviceId: string): Uint8Array | undefined;
@@ -79,6 +81,8 @@ export class InvalidChangeError extends Error {}
 const KEY_BYTES = 32;
 const NONCE_BYTES = 12;
 const BRANCH = "branch";
+/** The largest value that is compressed, so that a small change can't fill the memory of a device. */
+const MAX_DEFLATED_SIZE = CHUNK_BYTES;
 
 // Each use of a key or a hash starts with its own text, so that no result is valid for another use.
 const SIGNATURE_PREFIX = encodeUtf8("trilium-sync2/change\0");
@@ -93,9 +97,16 @@ const scopeContext = positional<{ label: string, scope: string, generation: numb
 });
 const changeKeyHash = positional<{ label: string, key: Uint8Array }>({ label: text, key: bytes() });
 
-const sealedValue = struct<Omit<WriteDetails, "name" | "migratedFrom"> & { name: string, value: string, migratedFrom: LogPosition[] }>({
+/** A text that is compressed, with the number of its bytes before that. */
+interface DeflatedText {
+    size: number;
+    data: Uint8Array;
+}
+
+const deflatedText = positional<DeflatedText>({ size: integer, data: bytes() });
+const sealedValue = struct<Omit<WriteDetails, "name" | "migratedFrom"> & { name: string, value: string | DeflatedText, migratedFrom: LogPosition[] }>({
     name: { id: 1, codec: text },
-    value: { id: 2, codec: text },
+    value: { id: 2, codec: either(text, deflatedText, (value) => typeof value === "string") },
     time: { id: 3, codec: integer },
     minReaderVersion: { id: 4, codec: text },
     migratedFrom: { id: 5, codec: array(logPosition), empty: () => [] }
@@ -103,7 +114,7 @@ const sealedValue = struct<Omit<WriteDetails, "name" | "migratedFrom"> & { name:
 
 /** Encrypts the values of a change for its scopes, and signs it. Each call gives another result. */
 export async function sealChange({ metadata, values }: Pick<OutgoingChange, "metadata" | "values">, options: SealOptions): Promise<Change> {
-    const { crypto, hasher } = options;
+    const { crypto, hasher, compressor } = options;
     const groups = new Map<string, { key: Uint8Array, index: number, scopeKeys: ScopePublicKey[] }>();
     const segments: Segment[] = [];
     for (const [ registerKey, value ] of values) {
@@ -114,7 +125,7 @@ export async function sealChange({ metadata, values }: Pick<OutgoingChange, "met
         groups.set(groupId, group);
 
         const nonce = crypto.getRandomBytes(NONCE_BYTES);
-        const ciphertext = await crypto.encrypt(group.key, nonce, encodeValue(value, details), getSegmentContext(registerKey, metadata));
+        const ciphertext = await crypto.encrypt(group.key, nonce, encodeValue(value, details, compressor), getSegmentContext(registerKey, metadata));
         segments.push({ registerKey, changeKey: group.index, chunks: findChunks(value, details), nonce, ciphertext });
     }
 
@@ -190,7 +201,7 @@ export async function openChange(seq: SequenceNumber, change: Change, options: O
         const { registerKey } = segment;
         const key = await findChangeKey(segment.changeKey);
         const plaintext = key && await options.crypto.decrypt(key, segment.nonce, segment.ciphertext, getSegmentContext(registerKey, metadata));
-        const content = plaintext && decodeValue(plaintext);
+        const content = plaintext && decodeValue(plaintext, options.compressor);
         if (!content) {
             faults.push({ registerKey, reason: key ? "value" : "key" });
         } else if (computeRegisterKey(options.hasher, options.nameKey, content.details.name) !== registerKey) {
@@ -288,21 +299,39 @@ function namesItsChunks({ chunks }: Segment, { value, details: { name } }: { val
     return !content || getChunkIds(content).join() === chunks.join();
 }
 
-function encodeValue(value: string, { name, migratedFrom, ...details }: WriteDetails) {
-    const encoded = encode(sealedValue, { ...details, name: formatRegisterName(name), value, migratedFrom: migratedFrom ? [ migratedFrom ] : [] });
+/** Compresses the value if the result is smaller with its padding. */
+function encodeValue(value: string, { name, migratedFrom, ...details }: WriteDetails, compressor: Compressor) {
+    const fields = { ...details, name: formatRegisterName(name), migratedFrom: migratedFrom ? [ migratedFrom ] : [] };
+    const plain = pad(encode(sealedValue, { ...fields, value }));
+    const bytes = encodeUtf8(value);
+    if (plain.length === getPaddedValueSize(0) || bytes.length > MAX_DEFLATED_SIZE) {
+        return plain;
+    }
+
+    const deflated = pad(encode(sealedValue, { ...fields, value: { size: bytes.length, data: compressor.deflate(bytes) } }));
+    return deflated.length < plain.length ? deflated : plain;
+}
+
+function pad(encoded: Uint8Array) {
     const padded = new Uint8Array(getPaddedValueSize(encoded.length));
     padded.set(encoded);
     return padded;
 }
 
+function inflateValue({ size, data }: DeflatedText, compressor: Compressor) {
+    const bytes = size <= MAX_DEFLATED_SIZE ? compressor.inflate(data, size) : null;
+    return bytes && decodeUtf8(bytes);
+}
+
 /** Returns `null` if the content isn't valid. */
-function decodeValue(padded: Uint8Array) {
+function decodeValue(padded: Uint8Array, compressor: Compressor) {
     try {
         const reader = new CborReader(padded);
-        const { name: nameText, value, migratedFrom: [ migratedFrom ], ...details } = sealedValue.read(reader);
+        const { name: nameText, value: sealed, migratedFrom: [ migratedFrom ], ...details } = sealedValue.read(reader);
         const name = parseRegisterName(nameText);
+        const value = typeof sealed === "string" ? sealed : inflateValue(sealed, compressor);
         const isPadding = padded.subarray(reader.getPosition()).every((byte) => byte === 0);
-        return name && isPadding ? { value, details: { ...details, name, ...(migratedFrom && { migratedFrom }) } } : null;
+        return name && isPadding && value !== null ? { value, details: { ...details, name, ...(migratedFrom && { migratedFrom }) } } : null;
     } catch (error) {
         if (error instanceof WireFormatError) {
             return null;

@@ -1,5 +1,5 @@
 import { concatBytes } from "./bytes.js";
-import { CHUNK_BYTES, type Content, createContent, decryptChunk, encryptChunk, formatContent, getChunkIds, isContentRegister, parseContent, renewContent } from "./content.js";
+import { CHUNK_BYTES, type Compressor, type Content, createContent, decryptChunk, encryptChunk, formatContent, getChunkIds, isContentRegister, parseContent, renewContent } from "./content.js";
 import type { Crypto } from "./crypto.js";
 import type { Hasher, RegisterKey } from "./register_key.js";
 import type { RegisterName } from "./register_name.js";
@@ -27,6 +27,7 @@ export interface ChunkTransport {
 export interface ContentsOptions {
     crypto: Crypto;
     hasher: Hasher;
+    compressor: Compressor;
     transport: ChunkTransport;
     getName(key: RegisterKey): RegisterName;
 }

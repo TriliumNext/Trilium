@@ -14,7 +14,7 @@ import { RelayHub } from "./relay_hub.js";
 import { Replica } from "./replica.js";
 import { type ClientSocketHandlers, SyncClient, type SyncStatus } from "./sync_client.js";
 import {
-    createDeviceList, createTestDevice, openChange, ownerKeys, seal, signTestRevocation, testCrypto, type TestDevice, testHasher as hasher
+    createDeviceList, createTestDevice, openChange, ownerKeys, seal, signTestRevocation, testCompressor, testCrypto, type TestDevice, testHasher as hasher
 } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message, NewerFormatError } from "./wire_format.js";
 
@@ -115,7 +115,7 @@ beforeEach(async () => {
             return connect(handlers);
         },
         contents: new Contents(new MemoryContentStore(), {
-            crypto: testCrypto, hasher, getName: () => ({ entity: null, field: "tree" }), transport: { upload: async () => {}, download: async () => null }
+            crypto: testCrypto, hasher, compressor: testCompressor, getName: () => ({ entity: null, field: "tree" }), transport: { upload: async () => {}, download: async () => null }
         }),
         onUploadFailed: () => {},
         devices, seal: async (change) => seal(change), open: async (seq, change) => openChange(seq, change),

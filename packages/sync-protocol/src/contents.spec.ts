@@ -4,7 +4,7 @@ import { CHUNK_BYTES, type Content, formatContent, getChunkIds, parseContent } f
 import { Contents, InvalidChunkError } from "./contents.js";
 import { MemoryContentStore } from "./memory_content_store.js";
 import type { RegisterKey } from "./register_key.js";
-import { createTestKey, testCrypto, testHasher } from "./test_encryption.js";
+import { createNoise, createTestKey, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
 
 const noteContent = createTestKey("content");
 const revisionContent = createTestKey("revision");
@@ -18,7 +18,7 @@ let contents: Contents;
 
 function createContents(contentStore: MemoryContentStore) {
     return new Contents(contentStore, {
-        crypto: testCrypto, hasher: testHasher,
+        crypto: testCrypto, hasher: testHasher, compressor: testCompressor,
         getName: (key) => ({ entity: { home: "n", type: "note", id: "n" }, field: key === title ? "title" : "content" }),
         transport: {
             async upload(chunkId, data) {
@@ -52,7 +52,7 @@ beforeEach(() => {
 
 describe("Contents", () => {
     it("moves a blob to another device", async () => {
-        const blob = new Uint8Array(CHUNK_BYTES + 5).fill(1).fill(2, CHUNK_BYTES);
+        const blob = createNoise(CHUNK_BYTES + 5);
         const content = create("b", blob);
         const values = new Map([ ...toValues(content), ...toValues(content, revisionContent), [ title, formatContent(content) ] ]);
         expect(contents.areUploaded(values)).toBe(false);
@@ -82,16 +82,16 @@ describe("Contents", () => {
     });
 
     it("uploads a blob once, and of a new version only what changed", async () => {
-        const first = create("b1", new Uint8Array(CHUNK_BYTES + 5).fill(1));
+        const first = create("b1", createNoise(CHUNK_BYTES + 5));
         await uploadAll(toValues(first));
-        expect(create("b1", new Uint8Array(CHUNK_BYTES + 5).fill(1))).toEqual(first);
-        const second = create("b2", new Uint8Array(CHUNK_BYTES + 6).fill(1), first);
+        expect(create("b1", createNoise(CHUNK_BYTES + 5))).toEqual(first);
+        const second = create("b2", createNoise(CHUNK_BYTES + 6), first);
         expect(contents.findPending([ toValues(second) ]).map(({ index }) => index)).toEqual([ 1 ]);
 
         // The same holds for a blob of another device.
         const other = createContents(new MemoryContentStore());
         other.remember(new Map([ ...toValues(first), [ title, "Groceries" ] ]));
-        expect(other.create("b1", new Uint8Array(CHUNK_BYTES + 5).fill(1))).toEqual(first);
+        expect(other.create("b1", createNoise(CHUNK_BYTES + 5))).toEqual(first);
         expect(other.areUploaded(toValues(first))).toBe(true);
     });
 
@@ -107,7 +107,7 @@ describe("Contents", () => {
     });
 
     it("replaces the chunks that the relay deleted, once for all changes that name them", async () => {
-        const content = create("b", new Uint8Array(CHUNK_BYTES + 5).fill(1));
+        const content = create("b", createNoise(CHUNK_BYTES + 5));
         await uploadAll(toValues(content));
         const [ kept, missing ] = getChunkIds(content);
         const renewed = contents.renew(new Map([ ...toValues(content), [ title, "Groceries" ] ]), [ missing ]);
@@ -126,7 +126,7 @@ describe("Contents", () => {
     });
 
     it("tells a content that was replaced from one that was altered", async () => {
-        const content = create("b", new Uint8Array(5000));
+        const content = create("b", createNoise(5000));
         await uploadAll(toValues(content));
         chunks.set(content.chunks[0].chunkId, new Uint8Array(5136));
         await expect(contents.download(content)).rejects.toThrow(InvalidChunkError);

@@ -2,7 +2,7 @@ import {
     computeRegisterKey, type Conflict, type Content, Contents, createInvitation, DeviceList, formatContent, importEncryptionKey, Inviter, type InviterStatus,
     MemoryContentStore, MemoryDeviceStore, MemoryReplicaStore, openChange, parseContent, type RegisterKey, type RegisterName, Replica, sealChange, signChallenge, signDeviceRecord, SyncClient, type SyncStatus
 } from "../src/index.js";
-import { crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
+import { compressor, crypto, hasher, type Membership, nodeCrypto } from "./demo_document.js";
 import { connectWebSocket, createHttpTransport } from "./web_socket.js";
 
 const NOTE = { home: "demo", type: "note", id: "demo" };
@@ -34,7 +34,7 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
     const content = computeRegisterKey(hasher, keys.nameKey, CONTENT);
     const getName = (key: RegisterKey) => key === title ? TITLE : CONTENT;
     const blobs = new MemoryContentStore();
-    const contents = new Contents(blobs, { crypto, hasher, getName, transport: createHttpTransport(membership) });
+    const contents = new Contents(blobs, { crypto, hasher, compressor, getName, transport: createHttpTransport(membership) });
     /** Stores a text as a blob, and returns the value for the register. */
     const createText = (text: string, previous?: string) => {
         const blob = new Uint8Array(Buffer.from(text));
@@ -77,13 +77,13 @@ export async function createDemoDevice(membership: Membership, { onStatus, onInv
         onUploadFailed: console.error,
         signIn: (challenge) => signChallenge(crypto, signingKeys.privateKey, deviceId, challenge),
         seal: (change) => sealChange(change, {
-            crypto, hasher, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
+            crypto, hasher, compressor, signingKey: signingKeys.privateKey, checks: new Map(), dataVersion: 0,
             describe: (key) => ({ name: getName(key), time: Date.now(), minReaderVersion: "0" }),
             getScopeKeys: () => [ { scope, generation, publicKey } ]
         }),
         open: async (seq, change) => {
             const opened = await openChange(seq, change, {
-                crypto, hasher, nameKey: keys.nameKey,
+                crypto, hasher, compressor, nameKey: keys.nameKey,
                 getSigningKey: (id) => devices.getSigningKey(id),
                 getScopeKey: () => scopeKeys
             });

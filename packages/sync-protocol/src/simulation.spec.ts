@@ -9,7 +9,7 @@ import { MemoryReplicaStore } from "./memory_replica_store.js";
 import type { RegisterKey } from "./register_key.js";
 import { addChunk, canUseChunk, pushChange, readStream } from "./relay.js";
 import { type Conflict, Replica } from "./replica.js";
-import { createTestKey, open, seal, testHasher } from "./test_encryption.js";
+import { createNoise, createTestKey, open, seal, testCompressor, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 interface Device {
@@ -38,7 +38,7 @@ const toValue = (edits: Iterable<string>) => [ ...new Set(edits) ].sort().join("
 const readContent = (value: string | undefined) => toEdits(parseContent(value ?? "")?.blobId);
 const findChunks = (value: string) => getChunkIds(parseContent(value) ?? { blobId: "", size: 0, data: null, chunks: [] });
 /** About half of the contents need a chunk, by the last edit in them. */
-const toBlob = (text: string) => Buffer.from(text.padEnd(text.charCodeAt(text.length - 1) % 2 ? MAX_INLINE_BYTES + 1 : 0));
+const toBlob = (text: string) => Buffer.concat([ Buffer.from(text), createNoise(text.charCodeAt(text.length - 1) % 2 ? MAX_INLINE_BYTES : 0) ]);
 const isDeleted = (value: string | undefined) => value?.startsWith("deleted") ?? false;
 
 /** Everything random comes from the seed, so a failure can be run again. */
@@ -89,7 +89,7 @@ class Simulation {
         // Nothing is encrypted here. The IDs of the chunks only have to differ.
         const crypto = { getRandomBytes: (length: number) => new Uint8Array(new Uint32Array(length / 4).fill(++this.lastChunk).buffer) } as Crypto;
         return new Contents(contents, {
-            crypto, hasher: testHasher,
+            crypto, hasher: testHasher, compressor: testCompressor,
             getName: (register) => ({ entity: { home: "n", type: "note", id: "n" }, field: String(fieldOf(register)) }),
             transport: { upload: () => Promise.reject(), download: () => Promise.reject() }
         });

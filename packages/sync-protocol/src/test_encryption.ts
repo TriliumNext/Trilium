@@ -1,6 +1,8 @@
-import { createHash, createHmac, webcrypto } from "node:crypto";
+import { createCipheriv, createHash, createHmac, webcrypto } from "node:crypto";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import type { Change } from "./change.js";
+import type { Compressor } from "./content.js";
 import { DeviceList, MemoryDeviceStore, signDeviceRecord } from "./device_list.js";
 import type { Hasher, RegisterKey } from "./register_key.js";
 import type { StreamPart } from "./relay.js";
@@ -16,6 +18,23 @@ export const testHasher: Hasher = {
     hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message).digest()),
     sha256: (message) => new Uint8Array(createHash("sha256").update(message).digest())
 };
+
+export const testCompressor: Compressor = {
+    deflate: (data) => new Uint8Array(deflateRawSync(data)),
+    inflate(data, size) {
+        try {
+            const result = new Uint8Array(inflateRawSync(data, { maxOutputLength: Math.max(1, size) }));
+            return result.length === size ? result : null;
+        } catch {
+            return null;
+        }
+    }
+};
+
+/** Bytes that can't be compressed. A longer result starts with the shorter one of the same `seed`. */
+export function createNoise(length: number, seed = 1) {
+    return new Uint8Array(createCipheriv("aes-256-ctr", Buffer.alloc(32, seed), Buffer.alloc(16)).update(new Uint8Array(length)));
+}
 
 /** A register key with the right form, which shows its short name to whoever reads a failure. */
 export function createTestKey(name: string) {

@@ -143,7 +143,16 @@ The signature of the random number and the confirmation code cover the same valu
 
 ## Chunks
 
-A chunk is sent over HTTP, as `PUT` or `GET` to `chunks/<chunkId>`. The ID is 32 lowercase hexadecimal digits. The body of an upload, and the answer to a download, are the encrypted bytes and nothing else, with at most 4 MB and the 16 bytes of the tag. The code is in `packages/sync-protocol/src/chunk_requests.ts`.
+A chunk is sent over HTTP, as `PUT` or `GET` to `chunks/<chunkId>`. The ID is 32 lowercase hexadecimal digits. The body of an upload, and the answer to a download, are the nonce of 12 bytes and the encrypted bytes with their tag of 16 bytes, and nothing else. The requests are in `packages/sync-protocol/src/chunk_requests.ts`, and the chunks in `content.ts`.
+
+What a chunk encrypts starts with one byte for its form:
+
+| Form | What follows |
+| --- | --- |
+| 0 | The part of the blob, with its padding. At most 4 MB. |
+| 1 | The same, compressed with DEFLATE (RFC 1951) without a header, followed by zeros up to the padded size of the result |
+
+The `hash` of a chunk in the value of `content` is always that of form 0, without the byte for the form.
 
 The header `Authorization` is `Trilium-Sync2`, a space, and an object by number in hexadecimal: 1 `deviceId` and 2 `signature`.
 
@@ -152,7 +161,7 @@ The header `Authorization` is `Trilium-Sync2`, a space, and an object by number 
 | 200 | The chunk is stored, or is in the answer |
 | 403 | The signature is wrong, or the device isn't in the list or was revoked |
 | 404 | There is no such chunk, or the device can't read it |
-| 409 | The ID belongs to another chunk |
+| 409 | The relay already has other bytes under this ID |
 | 413 | The chunk is too large |
 
 The value of a `content` register of a note, an attachment or a revision is JSON, as the values of registers are text. It has one of three forms:
@@ -163,7 +172,7 @@ The value of a `content` register of a note, an attachment or a revision is JSON
 { "blobId": "…", "size": 3481223, "chunks": [ { "chunkId": "…", "chunkKey": "…", "hash": "…" } ] }
 ```
 
-The first two hold the blob itself: `text` if it is valid UTF-8, and otherwise `data`, its bytes in hexadecimal. A device writes them for a blob of up to 4,096 bytes, and reads them at any size. The third one names the chunks of a larger blob. All hexadecimal digits are lowercase.
+The first two hold the blob itself: `text` if it is valid UTF-8, and otherwise `data`, its bytes in hexadecimal. A device writes them for a blob of up to 4,096 bytes, and for one of up to 64 KB that takes at most 4,096 bytes when it is compressed. It reads them at any size. The third one names the chunks of a larger blob. All hexadecimal digits are lowercase.
 
 ## Encryption
 
@@ -181,6 +190,7 @@ Each use of a key or a hash has its own input, which names its purpose. Those in
 | Signature of the keys of a pairing | The text `trilium-sync2/pairing-keys`, a byte 0, and `[id, ephemeralKey, sealed]` |
 | `info` of HPKE for the keys of a pairing | `["trilium-sync2/pairing-keys", id, deviceId]` |
 | Signature of a request for a chunk | The text `trilium-sync2/chunk-request`, a byte 0, and `[method, deviceId, chunkId, SHA-256 of the body]` |
+| Nonce of a chunk (the first 12 bytes of an HMAC with the chunk key) | The text `trilium-sync2/chunk-nonce`, a byte 0, and what the chunk encrypts |
 | Associated data of a chunk | `["trilium-sync2/chunk", chunkId]`, with the ID as 16 bytes |
 | Associated data of a segment | `["trilium-sync2/segment", registerKey, deviceId, clientChangeId]` |
 | `info` of HPKE for a change key | `["trilium-sync2/change-key", scope, generation, deviceId, clientChangeId]` |
@@ -191,7 +201,7 @@ What a segment encrypts is an object by number, followed by zeros up to the padd
 | Number | Field | Value |
 | --- | --- | --- |
 | 1 | `name` | The name of the register, such as `note:abc123/title` |
-| 2 | `value` | Text |
+| 2 | `value` | Text, or `[size, data]`: the text compressed with DEFLATE, and the number of its bytes before that, at most 4 MB |
 | 3 | `time` | The time of the write, in milliseconds since 1970 |
 | 4 | `minReaderVersion` | Text |
 | 5 | `migratedFrom` | A list with one position, `[log, seq]`, or left out |

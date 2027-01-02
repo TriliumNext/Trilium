@@ -1,7 +1,8 @@
 import { createHash, createHmac, generateKeyPairSync, type KeyObject, randomBytes, webcrypto } from "node:crypto";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import {
-    createWebCrypto, type DeviceEntry, type DocumentKeys, type Hasher, type Invitation, Joiner, type JoinerStatus, type KeyPair, type PrivateKey, signDeviceRecord,
+    type Compressor, createWebCrypto, type DeviceEntry, type DocumentKeys, type Hasher, type Invitation, Joiner, type JoinerStatus, type KeyPair, type PrivateKey, signDeviceRecord,
     type WebCrypto
 } from "../src/index.js";
 import { connectWebSocket } from "./web_socket.js";
@@ -11,6 +12,18 @@ export const crypto = createWebCrypto(nodeCrypto);
 export const hasher: Hasher = {
     hmacSha256: (key, message) => new Uint8Array(createHmac("sha256", key).update(message).digest()),
     sha256: (message) => new Uint8Array(createHash("sha256").update(message).digest())
+};
+
+export const compressor: Compressor = {
+    deflate: (data) => new Uint8Array(deflateRawSync(data)),
+    inflate(data, size) {
+        try {
+            const result = new Uint8Array(inflateRawSync(data, { maxOutputLength: Math.max(1, size) }));
+            return result.length === size ? result : null;
+        } catch {
+            return null;
+        }
+    }
 };
 
 /** What a device knows of the document and of itself. */

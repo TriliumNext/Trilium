@@ -1,20 +1,24 @@
+import { deflateRawSync } from "node:zlib";
+
 import { describe, expect, it } from "vitest";
 
-import { toHex } from "./bytes.js";
+import { concatBytes, toHex } from "./bytes.js";
 import {
     CHUNK_BYTES, type Content, createContent, decryptChunk, encryptChunk, formatContent, getChunkIds, isContentRegister, MAX_ENCRYPTED_CHUNK_BYTES,
-    MAX_INLINE_BYTES, parseContent, renewContent
+    MAX_INLINE_BYTES, MAX_INLINE_SIZE, parseContent, renewContent
 } from "./content.js";
-import { testCrypto, testHasher } from "./test_encryption.js";
+import { getPaddedBlobSize } from "./padding.js";
+import { createNoise, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
 
-const options = { crypto: testCrypto, hasher: testHasher };
+const options = { crypto: testCrypto, hasher: testHasher, compressor: testCompressor };
+/** Takes the place of another implementation, whose results differ. */
+const otherCompressor = { ...testCompressor, deflate: (data: Uint8Array) => new Uint8Array(deflateRawSync(data, { level: 1 })) };
 const filled = (length: number, value: number) => new Uint8Array(length).fill(value);
 
 const partOf = (blob: Uint8Array, index: number) => blob.subarray(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES);
 
 /** Two full chunks with different bytes, and a part of a third one. */
-const large = filled(2 * CHUNK_BYTES + 1000, 1);
-large.fill(2, CHUNK_BYTES);
+const large = createNoise(2 * CHUNK_BYTES + 1000);
 
 describe("a content", () => {
     it("holds a small blob itself", () => {
@@ -23,19 +27,70 @@ describe("a content", () => {
             expect(content).toEqual({ blobId: "b", size: blob.length, data: blob, chunks: [] });
             expect(parseContent(formatContent(content))).toEqual(content);
         }
-        expect(createContent("b", filled(MAX_INLINE_BYTES + 1, 1), options)).toMatchObject({ data: null, chunks: { length: 1 } });
+        expect(createContent("b", createNoise(MAX_INLINE_BYTES + 1), options)).toMatchObject({ data: null, chunks: { length: 1 } });
     });
 
     it("has one chunk up to 4 MB, and hides the exact size of the blob", async () => {
         for (const [ size, padded ] of [ [ 4097, 4352 ], [ 4352, 4352 ], [ 5000, 5120 ] ]) {
-            const blob = filled(size, 1);
+            const blob = createNoise(size);
             const content = createContent("b", blob, options);
             expect(content).toMatchObject({ blobId: "b", size, chunks: [ { chunkId: expect.stringMatching(/^[0-9a-f]{32}$/) } ] });
             const data = await encryptChunk(options, content, 0, blob);
-            expect(data).toHaveLength(padded + 16);
+            expect(data).toHaveLength(padded + 29);
             expect(await decryptChunk(options, content, 0, data)).toEqual(blob);
         }
-        expect(createContent("b", filled(CHUNK_BYTES, 1), options).chunks).toHaveLength(1);
+        expect(createContent("b", createNoise(CHUNK_BYTES), options).chunks).toHaveLength(1);
+    });
+
+    it("holds a larger blob itself if it compresses well", () => {
+        const text = (length: number) => new TextEncoder().encode("Milk, eggs. ".repeat(length / 12 + 1)).subarray(0, length);
+        for (const [ size, isInline ] of [ [ MAX_INLINE_BYTES + 1, true ], [ MAX_INLINE_SIZE, true ], [ MAX_INLINE_SIZE + 1, false ] ] as const) {
+            const content = createContent("b", text(size), options);
+            expect(content).toMatchObject({ size, chunks: { length: isInline ? 0 : 1 } });
+            expect(parseContent(formatContent(content))).toEqual(content);
+        }
+        const withSize = (length: number) => createContent("b", createNoise(5000), { ...options, compressor: { ...testCompressor, deflate: () => new Uint8Array(length) } });
+        expect([ withSize(MAX_INLINE_BYTES).data, withSize(MAX_INLINE_BYTES + 1).data ]).toEqual([ createNoise(5000), null ]);
+    });
+
+    it("compresses a chunk if that is worthwhile, and the implementations can differ", async () => {
+        // A third of the blob can't be compressed.
+        const blob = concatBytes(new TextEncoder().encode("Milk, eggs and milk. ".repeat(10_000)), createNoise(100_000));
+        const content = createContent("b", blob, options);
+        const [ first, second ] = await Promise.all([ options, { ...options, compressor: otherCompressor } ].map((device) => encryptChunk(device, content, 0, blob)));
+        expect(first.length).toBeLessThan(blob.length / 2);
+        // Each size has the steps of the padding.
+        expect((first.length - 29) % 2048).toBe(0);
+        // The results differ, so the nonce must too.
+        expect(first.subarray(12)).not.toEqual(second.subarray(12));
+        expect(first.subarray(0, 12)).not.toEqual(second.subarray(0, 12));
+        for (const data of [ first, second ]) {
+            expect(await decryptChunk(options, content, 0, data)).toEqual(blob);
+        }
+
+        const sizes = await Promise.all([ 0.89, 0.91 ].map(async (ratio) =>
+            (await encryptChunk({ ...options, compressor: { ...testCompressor, deflate: (data) => new Uint8Array(data.length * ratio) } }, content, 0, blob)).length));
+        expect(sizes[0]).toBeLessThan(blob.length);
+        expect(sizes[1]).toBeGreaterThan(blob.length);
+
+        // Only the start of a chunk that can't be compressed is tried, and a short chunk is compressed once.
+        const calls: number[] = [];
+        const recording = { ...options, compressor: { ...testCompressor, deflate: (data: Uint8Array) => {
+            calls.push(data.length);
+            return testCompressor.deflate(data);
+        } } };
+        const short = concatBytes(new Uint8Array(40_000), createNoise(20_000));
+        for (const data of [ createNoise(200_000), short, blob, concatBytes(new Uint8Array(65_536), createNoise(1_000_000)) ]) {
+            const length = (await encryptChunk(recording, createContent("b", data, options), 0, data)).length;
+            expect(length < data.length, `${data.length} bytes`).toBe(data === short || data === blob);
+        }
+        expect(calls).toEqual([ 65_536, getPaddedBlobSize(short.length), 65_536, getPaddedBlobSize(blob.length), 65_536, getPaddedBlobSize(1_065_536) ]);
+    });
+
+    it("isn't compressed if it has several chunks, as their sizes could reveal a known file", async () => {
+        const blob = filled(CHUNK_BYTES + 1, 1);
+        const content = createContent("b", blob, options);
+        expect((await encryptChunk(options, content, 0, partOf(blob, 0))).length).toBe(MAX_ENCRYPTED_CHUNK_BYTES);
     });
 
     it("is split into several chunks if it is larger", async () => {
@@ -61,7 +116,7 @@ describe("a content", () => {
         expect(second.chunks[2].chunkId).not.toBe(first.chunks[2].chunkId);
 
         // The two halves are the same now, and the relay needs the ID of their chunk once.
-        const repeated = createContent("b3", filled(2 * CHUNK_BYTES, 1), options, first);
+        const repeated = createContent("b3", concatBytes(partOf(large, 0), partOf(large, 0)), options, first);
         expect(repeated.chunks).toEqual([ first.chunks[0], first.chunks[0] ]);
         expect(getChunkIds(repeated)).toEqual([ first.chunks[0].chunkId ]);
     });
@@ -76,22 +131,25 @@ describe("a content", () => {
     });
 
     it("encrypts each time to the same bytes, and never another blob with the same key", async () => {
-        const content = createContent("b", filled(5000, 1), options);
-        expect(await encryptChunk(options, content, 0, filled(5000, 1))).toEqual(await encryptChunk(options, content, 0, filled(5000, 1)));
-        await expect(encryptChunk(options, content, 0, filled(5000, 2))).rejects.toThrow("isn't the one for which the chunk");
-        await expect(encryptChunk(options, content, 0, filled(4999, 1))).rejects.toThrow("isn't the one for which the chunk");
+        const content = createContent("b", createNoise(5000), options);
+        expect(await encryptChunk(options, content, 0, createNoise(5000))).toEqual(await encryptChunk(options, content, 0, createNoise(5000)));
+        await expect(encryptChunk(options, content, 0, createNoise(5000, 2))).rejects.toThrow("isn't the one for which the chunk");
+        await expect(encryptChunk(options, content, 0, createNoise(4999))).rejects.toThrow("isn't the one for which the chunk");
     });
 
     it("can't be opened if the relay returns something else", async () => {
-        const [ content, other ] = [ createContent("b", filled(5000, 1), options), createContent("b", filled(5000, 1), options) ];
-        const data = await encryptChunk(options, content, 0, filled(5000, 1));
+        const [ content, other ] = [ createContent("b", createNoise(5000), options), createContent("b", createNoise(5000), options) ];
+        const data = await encryptChunk(options, content, 0, createNoise(5000));
         expect(await decryptChunk(options, other, 0, data)).toBeNull();
         // The ID of the chunk is part of the encryption, and the hash belongs to the value.
         const withChunk = (chunk: object): Content => ({ ...content, chunks: [ { ...content.chunks[0], ...chunk } ] });
         expect(await decryptChunk(options, withChunk({ chunkId: "0".repeat(32) }), 0, data)).toBeNull();
         expect(await decryptChunk(options, withChunk({ hash: filled(32, 0) }), 0, data)).toBeNull();
-        data[0] ^= 1;
-        expect(await decryptChunk(options, content, 0, data)).toBeNull();
+        for (const position of [ 0, 12, data.length - 1 ]) {
+            const altered = data.slice();
+            altered[position] ^= 1;
+            expect(await decryptChunk(options, content, 0, altered)).toBeNull();
+        }
     });
 
     // Other versions must be able to open the chunks, so these bytes must never change.
@@ -103,7 +161,9 @@ describe("a content", () => {
         expect(parseContent(value)).toEqual(content);
         const inline = (...data: number[]) => formatContent({ blobId: "b", size: data.length, data: new Uint8Array(data), chunks: [] });
         expect([ inline(0x68, 0x69), inline(0xff, 0) ]).toEqual([ `{"blobId":"b","text":"hi"}`, `{"blobId":"b","data":"ff00"}` ]);
-        expect(toHex(testHasher.sha256(await encryptChunk(options, content, 0, blob)))).toBe("69ab5f07e1a3076a68489f18bf7f3d2374da09b01be7d85486351c35ca06c6a4");
+        const hashes = [ (data: Uint8Array) => data, () => new Uint8Array([ 1, 2, 3 ]) ].map(async (deflate) =>
+            toHex(testHasher.sha256(await encryptChunk({ ...options, compressor: { ...testCompressor, deflate } }, content, 0, blob))));
+        expect(await Promise.all(hashes)).toEqual([ "f215438b57a55ae86b959e8e79cdfcb8f9acb489c08e2a1a9cb4e0003c1c8c2b", "8b6b4174c7024daab4b86f0d71ee5b333699465d097990c05ef6b06d43c0cd57" ]);
     });
 
     it("refuses a value with another form", () => {

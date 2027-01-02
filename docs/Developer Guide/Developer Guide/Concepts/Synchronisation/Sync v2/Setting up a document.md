@@ -13,7 +13,7 @@ The first device then:
 1.  Creates a random document ID, its own device keys, the name key of the document, the owner key, the recovery key, and the scope key of the scope `root`. It asks for a password if none is set, and offers to save the recovery key. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 2.  Registers the document and its public keys on the relay, as the first entry of the list of devices, signed with the owner key.
 3.  Uploads the current state as the start of the log: the latest value of each register, encrypted as described in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. For a new, empty document, this is the hidden subtree and the synced options. It is uploaded as files, as described under _Large changes_ in <a class="reference-link" href="Transport.md">Transport</a>.
-4.  Uploads the blobs of more than 4 KB in the background. The smaller ones are already in the values.
+4.  Uploads the larger blobs in the background. The small ones are already in the values, see _Small blobs_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
 ### Blobs of the first upload
 
@@ -37,7 +37,7 @@ The new device must be empty: merging two documents that were created separately
 
 1.  It downloads the compacted state of its scopes as a snapshot over HTTP, from R2 on the Cloudflare relay. A snapshot is split into parts listed by a manifest, so that an interrupted download continues where it stopped.
 2.  It decrypts and writes the snapshot into its database, and sets its cursor to the sequence number of the snapshot. The head of each register is the sequence number of its own last write, which the snapshot holds next to the value. A snapshot at 342 can hold a title last written at 118, and the relay accepts an edit of that title only with 118 as its base.
-3.  It downloads the larger blobs that are needed at startup, such as a long script or theme. The snapshot already holds all blobs of up to 4 KB, which includes most notes. The database is then ready, and the interface opens.
+3.  It downloads the larger blobs that are needed at startup, such as a long script or theme. The snapshot already holds all small blobs, which includes most notes. The database is then ready, and the interface opens.
 4.  It connects over the WebSocket from its cursor, and receives the changes made since the snapshot.
 5.  It downloads the other large blobs in the background, or when a note is opened, according to what the device keeps offline.
 

@@ -5,12 +5,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { concatBytes, toHex } from "./bytes.js";
 import type { Change } from "./change.js";
 import { findForgery, findMissingPart, InvalidChangeError, openChange, type OpenOptions, sealChange, type SealOptions, type WriteDetails } from "./change_crypto.js";
-import { createContent, formatContent, getChunkIds } from "./content.js";
+import { CHUNK_BYTES, createContent, formatContent, getChunkIds } from "./content.js";
 import type { KeyPair } from "./crypto.js";
 import { getPaddedBlobSize, getPaddedValueSize } from "./padding.js";
 import { computeRegisterKey, type RegisterKey } from "./register_key.js";
 import type { RegisterName } from "./register_name.js";
-import { testHasher as hasher } from "./test_encryption.js";
+import { createNoise, testCompressor as compressor, testHasher as hasher } from "./test_encryption.js";
 import { createWebCrypto, type WebCrypto } from "./web_crypto.js";
 import { decodeChange, encodeChange, encodeSignedPart, hashSegment } from "./wire_format.js";
 
@@ -62,14 +62,14 @@ beforeAll(async () => {
     author = await crypto.generateSigningKeys();
     scopes = { home: await crypto.generateEncryptionKeys(), shared: await crypto.generateEncryptionKeys() };
     sealOptions = {
-        crypto, hasher, signingKey: author.privateKey, checks: new Map(), dataVersion: 251,
+        crypto, hasher, compressor, signingKey: author.privateKey, checks: new Map(), dataVersion: 251,
         describe: (key) => details.get(key) ?? { name: NAMES.title, time: 0, minReaderVersion: "" },
         // The note is in both scopes, and its branch and the tree only in the first.
         getScopeKeys: ({ entity }) => ([ "home", "shared" ] as const)
             .filter((scope) => scope === "home" || (entity !== null && entity.type !== "branch"))
             .map((scope) => ({ scope, generation: 2, publicKey: scopes[scope].publicKey }))
     };
-    openOptions = { crypto, hasher, nameKey, getSigningKey: (id) => id === "D" ? author.publicKey : undefined, getScopeKey: () => undefined };
+    openOptions = { crypto, hasher, compressor, nameKey, getSigningKey: (id) => id === "D" ? author.publicKey : undefined, getScopeKey: () => undefined };
 });
 
 describe("a change", () => {
@@ -90,7 +90,7 @@ describe("a change", () => {
     });
 
     it("tells the relay which chunks a content needs, and nothing else of it", async () => {
-        const content = createContent("blob1", new Uint8Array(9 * 1024 * 1024), { crypto, hasher });
+        const content = createContent("blob1", createNoise(9 * 1024 * 1024), { crypto, hasher, compressor });
         const values = { title: "Groceries", content: formatContent(content) };
         const change = await sealChange(outgoing(values), sealOptions);
         const segment = change.segments.find(({ registerKey }) => registerKey === keyOf(NAMES.content));
@@ -104,7 +104,7 @@ describe("a change", () => {
     });
 
     it("refuses a content if the relay was told of other chunks", async () => {
-        const content = formatContent(createContent("blob1", new Uint8Array(5000), { crypto, hasher }));
+        const content = formatContent(createContent("blob1", createNoise(5000), { crypto, hasher, compressor }));
         const change = await sealChange(outgoing({ content }), sealOptions);
         const segment = { ...change.segments[0], chunks: [ "f".repeat(32) ] };
         // The author signs the wrong list, so only the value shows that it is wrong.
@@ -115,11 +115,64 @@ describe("a change", () => {
     });
 
     it("passes on a content that only a newer version can read", async () => {
-        const content = formatContent(createContent("blob1", new Uint8Array(5000), { crypto, hasher }));
+        const content = formatContent(createContent("blob1", createNoise(5000), { crypto, hasher, compressor }));
         const newer = { ...crypto, encrypt: (key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, data: Uint8Array) =>
             crypto.encrypt(key, nonce, new Uint8Array(Buffer.from(Buffer.from(plaintext).toString("latin1").replace("blobId", "blobID"), "latin1")), data) };
-        const change = await sealChange(outgoing({ content }), { ...sealOptions, crypto: newer });
+        const change = await sealChange(outgoing({ content }), { ...sealOptions, crypto: newer, compressor: { ...compressor, deflate: (data) => data } });
         expect(await readValues(change, holding("home"))).toEqual({ values: { content: content.replace("blobId", "blobID") }, faults: [] });
+    });
+
+    it("is smaller if a value can be compressed", async () => {
+        const sealed = async (title: string, options = sealOptions) => {
+            const change = await sealChange(outgoing({ title }), options);
+            expect(await readValues(change, holding("home"))).toEqual({ values: { title }, faults: [] });
+            return change.segments[0].ciphertext.length - 16;
+        };
+        expect(await sealed("Milk. 🍓 ".repeat(400))).toBe(128);
+        expect(await sealed("a".repeat(CHUNK_BYTES))).toBeLessThan(10_000);
+        // A binary content is in hexadecimal, which takes twice its size.
+        const binary = formatContent(createContent("b", createNoise(4096), { crypto, hasher, compressor }));
+        expect(binary.length).toBeGreaterThan(8192);
+        expect(await sealed(binary)).toBeLessThan(5000);
+        // The padding can hide what the compression saves. Then the value stays as it is.
+        const calls: number[] = [];
+        const recording = { ...sealOptions, compressor: { ...compressor, deflate: (data: Uint8Array) => {
+            calls.push(data.length);
+            return data;
+        } } };
+        expect([ await sealed("a", recording), calls ]).toEqual([ 128, [] ]);
+        expect([ await sealed("a".repeat(200), recording), calls ]).toEqual([ 256, [ 200 ] ]);
+        await sealed("a".repeat(CHUNK_BYTES + 1), recording);
+        expect(calls).toHaveLength(1);
+    });
+
+    it("refuses a compressed value that isn't valid", async () => {
+        const read = async (deflate: (data: Uint8Array) => Uint8Array, inflate = compressor.inflate, length = 1000) => {
+            const change = await sealChange(outgoing({ title: "a".repeat(length) }), { ...sealOptions, compressor: { deflate, inflate } });
+            return readValues(change, { ...holding("home"), compressor: { deflate, inflate } });
+        };
+        const fault = { values: {}, faults: [ [ "title", "value" ] ] };
+        expect(await read(() => new Uint8Array([ 255 ]))).toEqual(fault);
+        expect(await read((data) => compressor.deflate(data.subarray(1)))).toEqual(fault);
+        expect(await read(compressor.deflate, () => new Uint8Array([ 0xff ]))).toEqual(fault);
+        // A value that says that it is huge isn't even opened.
+        let isHuge = false;
+        const huge = { ...crypto, encrypt: (key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, data: Uint8Array) => {
+            const start = Buffer.from(plaintext).indexOf(Buffer.from([ 0x1a, 0, 0x40, 0, 0 ]));
+            // The change key is encrypted too.
+            if (start > 0) {
+                plaintext[start + 4] = 1;
+                isHuge = true;
+            }
+            return crypto.encrypt(key, nonce, plaintext, data);
+        } };
+        const sizes: number[] = [];
+        const change = await sealChange(outgoing({ title: "a".repeat(CHUNK_BYTES) }), { ...sealOptions, crypto: huge });
+        expect(await readValues(change, { ...holding("home"), compressor: { ...compressor, inflate: (_, size) => {
+            sizes.push(size);
+            return null;
+        } } })).toEqual(fault);
+        expect([ isHuge, sizes ]).toEqual([ true, [] ]);
     });
 
     it("arrives with what belongs to each value", async () => {

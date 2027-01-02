@@ -83,7 +83,7 @@ sequenceDiagram
 *   **State hash**: a hash of the current values of a scope, which shows whether two devices hold the same data.
 *   **Scope**: a subtree with its own key, which a device can hold or leave out.
 *   **Name key**: the key that turns the IDs of registers and entities into names for the relay. It never changes, and opens nothing.
-*   **Chunk**: a blob of more than 4 KB, or a part of one, as the relay stores it: encrypted, under a random ID.
+*   **Chunk**: a blob that is too large for the value of its register, or a part of one, as the relay stores it: encrypted, under a random ID.
 *   **Scope key**: a pair of keys for a scope. The private half opens its changes and blobs, and the public half encrypts for it. Revoking a device creates a new **generation** of it.
 *   **Owner key**: the key that approves adding and revoking devices. It opens only with the password of the user or with the **recovery key**, which the user keeps outside the devices.
 *   **Trusted mode**: a relay that is also a replica, and can read and check the notes.

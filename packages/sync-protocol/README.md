@@ -51,7 +51,7 @@ terminal. The new device shows a code. Type `approve <code>` on the first device
 
 A device also understands `title <text>`, `add <line>`, `show`, `devices`, `revoke <device>`, `offline`,
 `online` and `quit`. To see a conflict, take one device offline and change the title on both. `PORT` sets
-another port than 8765. The content of the note is a blob, which goes over HTTP once it has more than 4 KB.
+another port than 8765. The content of the note is a blob, which goes over HTTP once it takes more than 4 KB compressed.
 
 > [!WARNING]
 > Only for trying the protocol. The first device that reaches the relay creates the document, without a
@@ -67,7 +67,7 @@ pnpm --filter sync-protocol dev:benchmark /path/to/copy-of-document.db
 This starts a relay on this computer, uploads the registers and the blobs of the database from one device,
 and downloads them on a second one. It opens the file read-only and prints only numbers. Use a copy, as
 Trilium can write to the original at the same time. The relay keeps the encrypted chunks in the folder for
-temporary files until the end, which needs about as much space as the blobs. Everything else stays in memory.
+temporary files until the end, which needs up to as much space as the blobs. Everything else stays in memory.
 
 ## License
 

@@ -26,20 +26,45 @@ export interface ContentChunk {
     hash: Uint8Array;
 }
 
+/**
+ * DEFLATE without a header (RFC 1951), from the host. It is synchronous, as a device creates a content
+ * inside a database transaction. The results of two implementations can differ.
+ */
+export interface Compressor {
+    deflate(data: Uint8Array): Uint8Array;
+    /**
+     * Returns `null` if the data isn't valid, or doesn't give exactly `size` bytes. It must stop after
+     * `size` bytes, and ignore the zeros that can follow the compressed data.
+     */
+    inflate(data: Uint8Array, size: number): Uint8Array | null;
+}
+
 interface Algorithms {
     crypto: Crypto;
     hasher: Hasher;
+    compressor: Compressor;
 }
 
 /**
- * The largest blob that a value holds itself. Most notes are smaller, and a request for each of them
- * takes longer than their bytes. A reader accepts larger ones, so that this limit can change.
+ * The largest blob that a value holds itself, by its compressed size. Most notes are smaller, and a
+ * request for each of them takes longer than their bytes. A reader accepts larger ones, so that this
+ * limit can change.
  */
 export const MAX_INLINE_BYTES = 4096;
+/** A larger blob is never in a value, however well it compresses, as a device holds values in memory. */
+export const MAX_INLINE_SIZE = 64 * 1024;
 /** The size of each chunk but the last one. */
 export const CHUNK_BYTES = 4 * 1024 * 1024;
-/** The largest chunk that a relay stores, with the tag of AES-GCM. */
-export const MAX_ENCRYPTED_CHUNK_BYTES = CHUNK_BYTES + 16;
+/** The nonce, the form and the tag of AES-GCM. */
+const CHUNK_OVERHEAD = 12 + 1 + 16;
+/** The largest chunk that a relay stores. */
+export const MAX_ENCRYPTED_CHUNK_BYTES = CHUNK_BYTES + CHUNK_OVERHEAD;
+/** A chunk is compressed only if it gets smaller than this part of its size. */
+const WORTHWHILE = 0.9;
+/** The start of a chunk that is compressed first, as most large files are already compressed. */
+const SAMPLE_BYTES = 64 * 1024;
+/** The first byte inside the encryption of a chunk. */
+const FORM = { plain: 0, deflated: 1 };
 const CHUNK_ID_BYTES = 16;
 const KEY_BYTES = 32;
 const HASH_BYTES = 32;
@@ -50,8 +75,8 @@ const CHUNK_ID = new RegExp(`^[0-9a-f]{${CHUNK_ID_BYTES * 2}}$`);
 const KEY = new RegExp(`^[0-9a-f]{${KEY_BYTES * 2}}$`);
 const HASH = new RegExp(`^[0-9a-f]{${HASH_BYTES * 2}}$`);
 
-/** A chunk key encrypts one sequence of bytes, so the nonce can be the same for all chunks. */
-const NONCE = new Uint8Array(12);
+const NONCE_BYTES = 12;
+const NONCE_PREFIX = encodeUtf8("trilium-sync2/chunk-nonce\0");
 const CHUNK_LABEL = "trilium-sync2/chunk";
 const chunkContext = positional<{ label: string, chunkId: Uint8Array }>({ label: text, chunkId: bytes(CHUNK_ID_BYTES) });
 
@@ -69,8 +94,8 @@ export function isChunkId(value: unknown): value is string {
  *
  * @param previous is the content that the blob replaces. Its chunks are used again where the bytes are the same.
  */
-export function createContent(blobId: string, blob: Uint8Array, { crypto, hasher }: Algorithms, previous?: Content): Content {
-    if (blob.length <= MAX_INLINE_BYTES) {
+export function createContent(blobId: string, blob: Uint8Array, { crypto, hasher, compressor }: Algorithms, previous?: Content): Content {
+    if (blob.length <= MAX_INLINE_BYTES || (blob.length <= MAX_INLINE_SIZE && compressor.deflate(blob).length <= MAX_INLINE_BYTES)) {
         return { blobId, size: blob.length, data: blob, chunks: [] };
     }
 
@@ -125,26 +150,52 @@ export function parseContent(value: string): Content | null {
 }
 
 /**
- * Encrypts one chunk. The same bytes give the same result, so an upload can be repeated. Throws if they
- * aren't the bytes that the chunk was made for, as a second use of its key would reveal both.
+ * Encrypts one chunk. Throws if the bytes aren't those that the chunk was made for.
+ *
+ * Another device can compress the same bytes in another way. The nonce depends on the result, so that
+ * the key never encrypts two different ones with the same nonce.
  *
  * @param part is the part of the blob at the position of the chunk, without the padding.
  */
-export async function encryptChunk({ crypto, hasher }: Algorithms, { size, chunks }: Content, index: number, part: Uint8Array): Promise<Uint8Array> {
+export async function encryptChunk({ crypto, hasher, compressor }: Algorithms, { size, chunks }: Content, index: number, part: Uint8Array): Promise<Uint8Array> {
     const { chunkId, chunkKey, hash } = chunks[index];
     const padded = padChunk(part, getChunkLengths(size)[index]);
     if (!isSameBytes(hasher.sha256(padded), hash)) {
         throw new Error(`The blob isn't the one for which the chunk ${chunkId} was made`);
     }
 
-    return crypto.encrypt(chunkKey, NONCE, padded, getChunkContext(chunkId));
+    // The chunks of a larger blob stay as they are, as the relay could recognize a known file by their sizes.
+    const deflated = chunks.length === 1 ? deflateIfWorthwhile(compressor, padded) : null;
+    const plaintext = deflated
+        ? concatBytes(new Uint8Array([ FORM.deflated ]), padChunk(deflated, getPaddedBlobSize(deflated.length)))
+        : concatBytes(new Uint8Array([ FORM.plain ]), padded);
+    const nonce = hasher.hmacSha256(chunkKey, concatBytes(NONCE_PREFIX, plaintext)).slice(0, NONCE_BYTES);
+    return concatBytes(nonce, await crypto.encrypt(chunkKey, nonce, plaintext, getChunkContext(chunkId)));
 }
 
 /** Returns the part of the blob that the chunk holds, or `null` if the chunk isn't the one that was written. */
-export async function decryptChunk({ crypto, hasher }: Algorithms, { size, chunks }: Content, index: number, data: Uint8Array): Promise<Uint8Array | null> {
+export async function decryptChunk({ crypto, hasher, compressor }: Algorithms, { size, chunks }: Content, index: number, data: Uint8Array): Promise<Uint8Array | null> {
     const { chunkId, chunkKey, hash } = chunks[index];
-    const padded = await crypto.decrypt(chunkKey, NONCE, data, getChunkContext(chunkId));
+    const plaintext = await crypto.decrypt(chunkKey, data.subarray(0, NONCE_BYTES), data.subarray(NONCE_BYTES), getChunkContext(chunkId));
+    if (!plaintext) {
+        return null;
+    }
+
+    const body = plaintext.subarray(1);
+    const padded = plaintext[0] === FORM.deflated ? compressor.inflate(body, getChunkLengths(size)[index]) : body;
     return padded && isSameBytes(hasher.sha256(padded), hash) ? padded.subarray(0, Math.max(0, size - index * CHUNK_BYTES)) : null;
+}
+
+function deflateIfWorthwhile(compressor: Compressor, data: Uint8Array) {
+    const isWorthwhile = (part: Uint8Array, deflated: Uint8Array) => deflated.length < part.length * WORTHWHILE;
+    const sample = data.subarray(0, SAMPLE_BYTES);
+    const start = compressor.deflate(sample);
+    if (!isWorthwhile(sample, start)) {
+        return null;
+    }
+
+    const deflated = sample.length === data.length ? start : compressor.deflate(data);
+    return isWorthwhile(data, deflated) ? deflated : null;
 }
 
 function countChunks(size: number) {

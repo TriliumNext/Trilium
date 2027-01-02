@@ -143,7 +143,7 @@ On the Cloudflare relay, this is also what keeps a large change within the Free 
 
 ## Blobs
 
-A blob of up to 4 KB is inside the change, in the value of `content`, and arrives with it. Larger blobs don't travel over the WebSocket:
+A blob that takes up to 4 KB when it is compressed is inside the change, in the value of `content`, and arrives with it. Larger blobs don't travel over the WebSocket:
 
 *   A device uploads a larger blob as one or more encrypted chunks, before the change that refers to them. The relay accepts the change only when all chunks of its segments are stored. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   The relay lets a device download a chunk if a current segment in one of its scopes names it. In the same way, a change can name a chunk only if its device uploaded it, or can download it. Otherwise, a person who holds one scope could keep the chunks of another one alive.
@@ -151,9 +151,10 @@ A blob of up to 4 KB is inside the change, in the value of `content`, and arrive
 
 ### Small blobs
 
-Most notes are short. In a real database with 37,809 blobs, 71% of them have at most 4 KB, and together they make up 1.6% of the data. If each were a chunk, it would cost a request to upload and another one to download, which takes much longer than sending its bytes.
+Most notes are short. In a real database with 37,809 blobs, 85% of them take at most 4 KB when they are compressed. If each were a chunk, it would cost a request to upload and another one to download, which takes much longer than sending its bytes.
 
-*   **The limit is 4 KB.** With 16 KB, 87% of the blobs would be inside their changes, but every device would also have to receive more data before it is up to date.
+*   **The limit is 4 KB.** A higher one would put a few more blobs inside their changes, but every device would also have to receive more data before it is up to date.
+*   **The blob has at most 64 KB without compression**, however well it compresses, as a device holds the values of its outbox in memory.
 *   **Every device receives all small blobs**, also those of notes that it doesn't keep offline. They can be read without a connection to the relay.
 *   **A copy is sent again.** A revision or a copy of a note holds the small blob itself, as there is no chunk that both could name.
 *   **The limit isn't part of the format.** Only the device that writes a value decides where the blob goes. The others accept a blob of any size in a value, so a later version can change the limit.
@@ -164,7 +165,7 @@ An accepted change is sent to the other devices at once. If it could arrive befo
 
 Accepting a change only when its blobs are stored makes availability part of acceptance: the content of every accepted change can be downloaded.
 
-*   **Uploads can be retried.** The device chooses the ID and the key of a chunk once, and keeps them in the outbox as part of the value. Uploading the chunk again sends the same bytes, and an interrupted upload continues with the next chunk. An upload that fails is tried again by itself, each time after a longer wait, without closing the WebSocket.
+*   **Uploads can be retried.** The device chooses the ID and the key of a chunk once, and keeps them in the outbox as part of the value. A chunk can be uploaded again at any time, and an interrupted upload continues with the next chunk. An upload that fails is tried again by itself, each time after a longer wait, without closing the WebSocket.
 *   **A chunk without a change is harmless.** A device can upload a chunk and then crash, or have its change rejected and merge into another blob. No segment names that chunk, and the relay deletes it after a grace period of 24 hours. The period starts with the upload, or when the last segment that named the chunk was dropped. Without it, the relay could delete a chunk just before the change that needs it arrives, the race that `requeueEntityChange()` describes in v1.
 *   **A chunk can be gone when it is named again.** A device that was offline can save a revision of a content that another device replaced in the meantime, and whose chunks the relay deleted. The relay rejects the change and names the missing chunks. The device uploads its local copy of the blob as new chunks, and pushes the change again.
 *   **A download can come too late.** If a content was replaced before a device downloaded it, its chunks can be gone. The change that replaced it is then already on its way to the device, which downloads the new content instead.
@@ -180,9 +181,10 @@ A change that refers to a large file therefore waits until the upload finishes, 
 A device uploads a chunk with `PUT`, and downloads it with `GET`, at the path `chunks/<chunkId>` of the relay. It signs each request with its device key, including the method, the ID and the hash of the body. The format is in <a class="reference-link" href="Wire%20format.md">Wire format</a>.
 
 *   **There is no session and no token**, so a request doesn't depend on the WebSocket, and somebody on the way can't replace a chunk.
-*   **A request that is sent again does no harm.** An upload stores the same bytes, and a download returns encrypted bytes that the eavesdropper has already seen. The relay refuses it once the device is revoked.
+*   **A request that is sent again does no harm.** An upload changes nothing once the chunk is stored, and a download returns encrypted bytes that the eavesdropper has already seen. The relay refuses it once the device is revoked.
 *   **A device sends up to six uploads at once.** Most chunks are small, so their time is mostly the wait for an answer.
-*   **The relay refuses to replace a chunk**, and answers in the same way whether a chunk doesn't exist or the device can't read it.
+*   **The relay refuses to replace a chunk.** A device that uploads it again after an update can send other bytes, as another version can compress them in another way. It takes the refusal as a success: the ID is random, so the chunk that the relay has is the same one.
+*   **The relay doesn't tell more than it has to.** It answers in the same way whether a chunk doesn't exist or the device can't read it.
 
 ## The mobile app
 

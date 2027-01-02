@@ -11,7 +11,7 @@ import { MemoryChunkStorage, RelayChunks, UNUSED_CHUNK_LIFETIME } from "./relay_
 import { RelayHub } from "./relay_hub.js";
 import { type ConflictResolver, Replica } from "./replica.js";
 import { BYTES_PER_PUSH, CHANGES_PER_PUSH, type ClientSocketHandlers, FIRST_DELAY, LONGEST_DELAY, SyncClient, type SyncClientOptions, type SyncStatus, UPLOADS_AT_ONCE } from "./sync_client.js";
-import { createDeviceList, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCrypto, testHasher } from "./test_encryption.js";
+import { createDeviceList, createNoise, createTestDevice, createTestKey, openChange, seal, signTestRevocation, testCompressor, testCrypto, testHasher } from "./test_encryption.js";
 import { decodeMessage, encodeMessage, type Message } from "./wire_format.js";
 
 const LOG = "L1";
@@ -70,7 +70,7 @@ class Device {
             crypto: testCrypto, hasher: testHasher, deviceId: id, signingKey: this.identity.signingKeys.privateKey, send: (request) => relayChunks.handle(request)
         });
         this.contents = new Contents(this.blobs, {
-            crypto: testCrypto, hasher: testHasher,
+            crypto: testCrypto, hasher: testHasher, compressor: testCompressor,
             getName: (key) => ({ entity: { home: "n", type: "note", id: "n" }, field: key === title ? "title" : "content" }),
             transport: {
                 ...transport,
@@ -175,8 +175,7 @@ class Device {
 
     /** Writes a blob, whose ID is its text. It is large enough to need a chunk, unless the test says otherwise. */
     writeContent(text: string, key = content, length = MAX_INLINE_BYTES + 1) {
-        const blob = new Uint8Array(length);
-        blob.set(new TextEncoder().encode(text));
+        const blob = Buffer.concat([ Buffer.from(`${text}\0`), createNoise(length) ], length);
         this.blobs.blobs.set(text, blob);
         this.replica.write(new Map([ [ key, formatContent(this.contents.create(text, blob)) ] ]));
         this.client.push();
@@ -185,7 +184,7 @@ class Device {
     async readContent(key = content) {
         const value = parseContent(this.replica.getValue(key) ?? "");
         const blob = value && await this.contents.download(value);
-        return blob && new TextDecoder().decode(blob).replace(/\0+$/, "");
+        return blob && new TextDecoder().decode(blob).split("\0")[0];
     }
 
     takeSent() {

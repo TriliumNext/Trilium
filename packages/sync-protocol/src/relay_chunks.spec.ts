@@ -64,8 +64,8 @@ describe("RelayChunks", () => {
         await transport(a).upload(CHUNK, data);
         // The day starts again.
         expect(store.getChunk(CHUNK)).toMatchObject({ uses: 0, unusedSince: START + 5 });
-        await expect(transport(a).upload(CHUNK, new Uint8Array([ 4 ]))).rejects.toEqual(new ChunkRequestError(409, CHUNK));
-        await expect(transport(b).upload(CHUNK, data)).rejects.toThrow("status 409");
+        await expect(transport(a).upload(CHUNK, new Uint8Array([ 4 ]))).resolves.toBeUndefined();
+        await transport(b).upload(CHUNK, data);
         expect(storage.chunks.get(CHUNK)).toEqual(data);
 
         // Two copies at once, and a change that names the chunk before the second one is stored.
