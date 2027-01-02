@@ -15,7 +15,10 @@ Sync v2 is built on `main` in small steps behind a flag, not on a branch that li
 
 ### Before step 1
 
-A small test page checks which targets support AES-GCM, Ed25519 and X25519 in WebCrypto: Node, Electron, the worker of the standalone version and the WebViews of Android and iOS. Steps 1 and 3 already encrypt and verify signatures, and a target without one of them needs a library, which changes the cost of the standalone bundle.
+Steps 1 and 3 already encrypt and verify signatures, so the support of AES-GCM, Ed25519 and X25519 in WebCrypto had to be known first. The results are under _Crypto in core_ in <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. Node, Electron, Chromium, Firefox and WebKit on Linux were tested. Two tests on real devices remain:
+
+*   **The iOS app**, whose page has the address `capacitor://localhost`: whether `crypto.subtle` exists in its worker, and whether the wrapped device keys survive a restart.
+*   **The time on a phone** to open and verify the changes of a large snapshot, with WebCrypto and with the library.
 
 ### 1\. The protocol library
 

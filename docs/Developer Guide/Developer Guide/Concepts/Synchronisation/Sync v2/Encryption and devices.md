@@ -251,13 +251,17 @@ Where the device keys are depends on the platform:
 | Platform | Place |
 | --- | --- |
 | Server, desktop | The keyring, with the owner `trilium:sync`. It encrypts its items in the table `keyring`, and keeps its own key outside the database, in `keyring.json`. The keyring of the operating system or a password can protect this key. |
-| Standalone, mobile | IndexedDB, as WebCrypto keys that can't be exported. These platforms have no keyring. |
+| Standalone, mobile | IndexedDB, encrypted with an AES key that can't be exported. These platforms have no keyring. See [In the browser](#in-the-browser). |
 
 A server in trusted mode also keeps its owner key in the keyring.
 
 ### In the browser
 
-With `extractable: false`, a script can use the device keys, but can't read them. This matters because a script that runs in the page, through a vulnerability or as a frontend script of the user, can open the same IndexedDB as the worker.
+IndexedDB holds two things: an AES-GCM key with `extractable: false`, and the private halves of the device keys, encrypted with it by `wrapKey()`. At each start, `unwrapKey()` gives them back as keys that can't be exported. Only when they are created can they be exported, for as long as it takes to encrypt them.
+
+The device keys aren't stored in IndexedDB directly, as WebKit can't read an X25519 key back: `structuredClone()` fails, and the request to IndexedDB can stay without an answer. The [fix](https://github.com/WebKit/WebKit/pull/77448) was merged in November 2026, and older versions of iOS keep the bug.
+
+With `extractable: false`, a script can use the keys, but can't read them. This matters because a script that runs in the page, through a vulnerability or as a frontend script of the user, can open the same IndexedDB as the worker.
 
 It limits the damage, but doesn't prevent it. While it runs, such a script can read the notes, sign as the device, and open the scope keys and send them away. Once the page is closed:
 
@@ -266,7 +270,7 @@ It limits the damage, but doesn't prevent it. While it runs, such a script can r
 
 The owner key stays closed, unless the user types the password while the script runs.
 
-If a target lacks Ed25519 or X25519 in WebCrypto, a library needs the private key as bytes. It is then stored encrypted with an AES key that can't be exported. This keeps it out of a copied file, but not from a script in the page.
+If a target lacks Ed25519 or X25519 in WebCrypto, a library needs the private key as bytes. It is stored in the same way, but `decrypt()` gives its bytes to the worker. This keeps it out of a copied file, but not from a script in the page.
 
 `extractable: false` applies only to scripts. The browser writes the key to its profile on the disk, where a program with access to the files of the user can read it. On Android, the system can also back up the data of the app, so IndexedDB is excluded from this.
 
@@ -293,6 +297,21 @@ The keyring can be locked, for example because its password is missing, or `keyr
 ## Crypto in core
 
 Encryption goes through `getCrypto()`, so that core stays free of Node built-ins. WebCrypto must support AES-GCM, Ed25519 and X25519 on every target: Node, Electron, the worker of the standalone version and the WebViews of Android and iOS. A library loaded on demand covers a target that lacks one of them.
+
+| Target | Ed25519 | X25519 |
+| --- | --- | --- |
+| Node 22 and 24, Electron 45 (main process) | Yes | Yes |
+| Chromium and the Android WebView | From 137 | From 133 |
+| Firefox | From 129 | From 130 |
+| Safari and the WebView of iOS | From 17.0 | From 18.4 |
+| Cloudflare Workers | Yes | Yes |
+
+AES-GCM and HKDF work on all of them. The library is needed on these devices:
+
+*   **iOS 16.0 to 18.3**, as the mobile app supports iOS from 16.0.
+*   **Android with a WebView from 109 to 136.** The WebView is updated through the Play Store, so this mostly concerns devices without it. Before 109, the database of the standalone version doesn't work either, as it needs `createSyncAccessHandle()`.
+
+`@noble/curves` adds 14 KB (compressed) for both algorithms, and the standalone version already uses `@noble/ciphers` and `@noble/hashes`. It is between 4 and 20 times slower than WebCrypto: on a desktop, a verification takes 0.2 to 0.8 ms instead of 0.03 to 0.06 ms. The device chooses for each algorithm by generating a key, not by the version of the browser.
 
 WebCrypto is asynchronous, but `transactional()` isn't, so nothing is encrypted, decrypted, signed or verified inside a transaction of the database:
 

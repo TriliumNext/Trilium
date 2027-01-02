@@ -15,7 +15,7 @@ These questions aren't settled yet. Each needs a prototype, a measurement or a d
 
 ## Encryption
 
-*   **WebCrypto support** for Ed25519 and X25519 in the WebViews of Android and iOS, and which library covers a gap without weighing on the standalone bundle. This is checked before step 1 of the <a class="reference-link" href="Development%20plan.md">Development plan</a>.
+*   **WebCrypto in the iOS app.** Whether `crypto.subtle` exists at `capacitor://localhost` was only concluded from OPFS, which needs a secure context too, and works there. If it doesn't exist, every algorithm needs a library. This is checked before step 1 of the <a class="reference-link" href="Development%20plan.md">Development plan</a>.
 *   **Device keys on mobile.** Whether the Android Keystore and the iOS Keychain should protect them, instead of IndexedDB alone. This needs a native plugin.
 *   **The cost of opening the owner key.** Which function and parameters derive a key from the password, so that guessing is slow, but a phone and the standalone version still have enough memory for it.
 *   **The number of scopes with many grants.** Each note with a grant is the root of a scope, and the change keys of a note are encrypted for every scope that holds it. Each scope costs an X25519 exchange when a change is written and when it is opened. How many grants inside each other a server can handle needs a measurement, and so does the time that a phone needs to open a large snapshot.
