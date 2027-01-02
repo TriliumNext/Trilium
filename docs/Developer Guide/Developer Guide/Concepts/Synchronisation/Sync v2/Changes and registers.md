@@ -109,7 +109,41 @@ The text extracted from a file, by OCR or from a document, is the `extractedText
 
 ## Register keys
 
-The key of a register is `HMAC(nameKey, "note:abc123/title")`. It is a name, not a key that encrypts something, and never changes. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>. The relay can compare keys, but can't tell which entity or field they name.
+The key of a register is a name, not a key that encrypts something, and never changes. It has three parts, each an HMAC with the name key. For the value of the label `xyz789` of the note `abc123`:
+
+| Part | Made from | Size |
+| --- | --- | --- |
+| The **home**: the note that the entity belongs to | `HMAC(nameKey, "note:abc123")` | 16 bytes |
+| The entity | `HMAC(nameKey, "note:abc123/attribute:xyz789")` | 16 bytes |
+| The field | `HMAC(nameKey, "note:abc123/attribute:xyz789/value")` | 8 bytes |
+
+The first two parts together are the **handle** of the entity. For a note that is its own home, both are the same. The relay can compare the parts, but can't tell which entity or field they name. As the field is made from the whole name, it also can't tell that two registers of different notes are both titles.
+
+### The home of an entity
+
+| Entity | Home |
+| --- | --- |
+| Note | The note itself |
+| Branch | The parent note |
+| Attribute, attachment, revision | The note it belongs to. For an attachment of a revision, the note of the revision. |
+| Record of a notification channel | The note of the channel |
+| The register of a device for a scope | The root note of the scope |
+| Built-in note, whose ID starts with `_`, and every entity above whose home would be such a note | `_hidden` |
+| Synced option, ETAPI token, notification, context of a scope | `_hidden` |
+
+The home never changes, as an entity never moves to another note. Apart from the built-in entities, it is also what decides the scopes of an entity: a branch is in the scopes of its parent, and an attribute in those of its note.
+
+### Why the key holds the handle
+
+Everybody who receives a scope has the name key, and some names can be predicted, such as the branch `_lbBookmarks_<noteId>` of a future bookmark. If each change only stated to which entity and scope a register belongs, a person with one shared scope could create such a register in their own scope first. The real creation, with a base of 0, would then be rejected each time. Its device might never receive the write that blocks it, as it is in a scope that it doesn't hold.
+
+*   **A register can't belong to the wrong entity**, as its key holds the handle. There is nothing to state, and nothing that the relay must compare.
+*   **An entity can't be created in the wrong scope.** When a handle is new, the relay looks up its home. The home must be a note that is its own home, and exist or be created by the same change, and the device must have the right to write in one of its scopes. The entity then gets the scopes of its home. The branch of a bookmark has the home `_hidden`, as its parent is a built-in note, so only devices that can write to the system scope can create it.
+*   **A new note is its own home**, and its change names its scopes, in which the device must have the right to write. Its ID is random, so nobody can take it in advance. The IDs of built-in notes are known, also those that a later version adds. This is why these notes, and everything that belongs to them, have the home `_hidden`. It is created with the document, like `root` and the `tree` register.
+
+The relay can't check that the parts were made from the right names. A writer can therefore create registers without a meaning, but only in a home that they can write to. The devices find them, as the name inside the encryption doesn't match the key. See _Wrong names_ in <a class="reference-link" href="Checks.md">Checks</a>.
+
+With several users, the server is in trusted mode. It can read the names, and applies the rules of <a class="reference-link" href="Multiple%20users.md">Multiple users</a> instead, which put some entities of the hidden subtree into personal scopes.
 
 ## Changes
 
@@ -122,8 +156,7 @@ A change is a group of register writes that must succeed or fail together. Creat
     base: { registerKey → seq, or clientChangeId of an own change, it is based on },
     seen: seq,
     writes: [ registerKey, … ],
-    entityHandles: [ HMAC(nameKey, entityId), … ],
-    erases: [ HMAC(nameKey, entityId), … ], only for an erasure,
+    erases: [ entityHandle, … ], only for an erasure,
     scopes: [ scopeId, … ],
     changeKeys: [ { scopeId → { generation, change key encrypted with the scope key } }, … ],
     segments: [ { registerKey, changeKey: index in changeKeys, chunks: [ chunkId, … ], nonce, ciphertext }, … ],
@@ -138,8 +171,7 @@ A change is a group of register writes that must succeed or fail together. Creat
 *   `log` is the ID of the log in which the numbers of `base` and `seen` were given. The relay refuses a change that names another log than its current one. The device then connects again, adapts the change, and sends it again. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.
 *   `base` holds, for each register the change writes, the head that the device knew. It also holds the registers that the change reads, which means that it depends on them without writing them. See [What a change reads](#what-a-change-reads) below. If the device itself wrote the register in a change that isn't accepted yet, the entry names that change instead. See [Changes that wait in the outbox](#changes-that-wait-in-the-outbox) below.
 *   `seen` is the cursor of the device when it made the change: the last sequence number it had applied. For a change in several scopes, it is the lowest of their cursors. It tells the relay which changes the device didn't know about. See <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>.
-*   `segments` holds one encrypted value for each write. Inside the encryption, next to the value, are the name of the register, such as `note:abc123/title`, the time of the write, and `minReaderVersion`, the oldest version of Trilium that can read the value. A value that only a data migration wrote is also marked as migrated. Any device can read these fields, even if it can't read the value. The device needs the name, as it can't get it back from the register key. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>. `changeKeys` holds the keys that open them: one for each note and each branch that the change writes, encrypted for each scope that holds it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
-*   `entityHandles` lets the relay know to which entity each write belongs, in the order of `writes`, for <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.
+*   `segments` holds one encrypted value for each write. Inside the encryption, next to the value, are the name of the register, such as `note:abc123/title` or `note:abc123/attribute:xyz789/value`, the time of the write, and `minReaderVersion`, the oldest version of Trilium that can read the value. A value that only a data migration wrote is also marked as migrated. Any device can read these fields, even if it can't read the value. The device needs the name, as it can't get it back from the register key. See <a class="reference-link" href="Compatibility%20between%20versions.md">Compatibility between versions</a>. `changeKeys` holds the keys that open them: one for each note and each branch that the change writes, encrypted for each scope that holds it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 *   `erases` names entities that are erased. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>.
 *   `chunks` lists the chunks that the value of the segment needs, which only a `content` register has. The relay accepts the change only when all of them are stored.
 *   `recovers` names the position that a write had before the relay was restored from a backup, so that several devices can bring back the same write. See <a class="reference-link" href="Backups%20and%20restores.md">Backups and restores</a>.

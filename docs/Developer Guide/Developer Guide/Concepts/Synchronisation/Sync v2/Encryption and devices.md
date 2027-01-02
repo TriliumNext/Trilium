@@ -48,7 +48,7 @@ The signature of the change doesn't cover the encrypted change keys, as a later 
 Each write of a change is a segment of its own, encrypted with the change key and a random nonce, with AES-GCM or XChaCha20-Poly1305.
 
 *   **The associated data** of a segment holds its register key, the `deviceId` and the `clientChangeId`. A relay that copies a segment to another register, such as a title to another note, makes its decryption fail.
-*   **The name of the register is encrypted with the value.** The device compares its HMAC with the register key, so the two can't differ.
+*   **The name of the register is encrypted with the value.** The device computes the register key from it and compares the two, so the two can't differ.
 *   **Values are padded** to a few fixed sizes before encryption, so that the size of a segment doesn't reveal the length of a title.
 *   **The nonce is random**, so the same title written twice gives different ciphertext, and the relay can't tell that two notes have the same title.
 *   **The signature** covers the metadata of the change and the hash of each segment, so a segment that compaction dropped doesn't stop the rest from being verified.
@@ -296,7 +296,7 @@ In trusted mode, the server holds the data, and an admin can help a member who l
 
 ## What the relay still sees
 
-The time of each change, the padded size of each segment, the padded size of each blob, which registers share a chunk, how many registers it writes, how often each register is written, which registers belong to the same entity, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
+The time of each change, the padded size of each segment, the padded size of each blob, which registers share a chunk, how many registers it writes, how often each register is written, which registers belong to the same entity, which entities belong to the same note, such as its attributes and the branches below it, which registers a change reads, and the size of each scope. The reads reveal which entities are related, such as a note and its parent, but not what they are. It doesn't see IDs, titles or content.
 
 ## A relay in bad faith
 

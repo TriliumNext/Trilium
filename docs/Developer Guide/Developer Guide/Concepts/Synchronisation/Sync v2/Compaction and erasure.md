@@ -29,7 +29,7 @@ Deleting a note writes "deleted" to its `existence` register, and to those of ev
 
 ## Erasure
 
-Erasing an entity, after `eraseEntitiesAfterTimeInSeconds` or by hand, is a change like any other, but with a list of entities instead of values. Once it is accepted, the relay drops every segment of the entity, and with them the chunks that no other segment names. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 40 bytes. Erasing a note also erases its branches, attributes, revisions and attachments, each with a marker of its own.
+Erasing an entity, after `eraseEntitiesAfterTimeInSeconds` or by hand, is a change like any other, but with a list of entities instead of values. Once it is accepted, the relay drops every segment of the entity, and with them the chunks that no other segment names. Only a marker remains: the handle of the entity and the sequence number of the erasure, about 50 bytes. Erasing a note also erases its branches, attributes, revisions and attachments, each with a marker of its own.
 
 ### The change that erases
 
@@ -37,7 +37,7 @@ Erasing an entity, after `eraseEntitiesAfterTimeInSeconds` or by hand, is a chan
 {
     deviceId, clientChangeId, counter, log, seen, scopes, checks, …
     base: { the existence register of each entity → seq },
-    erases: [ HMAC(nameKey, entityId), … ],
+    erases: [ entityHandle, … ],
     signature
 }
 ```
@@ -51,7 +51,7 @@ It has no segments. The relay and the devices treat it as a write of every regis
 
 After a rejection, the device applies what it missed, and erases what is still due. The user isn't told.
 
-The relay must know which registers belong to an entity, to drop their segments. It learns this from `entityHandles`, which names the entity of each write.
+The relay must know which registers belong to an entity, to drop their segments. Each register key starts with the handle of its entity. See _Register keys_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 
 ### Who erases
 

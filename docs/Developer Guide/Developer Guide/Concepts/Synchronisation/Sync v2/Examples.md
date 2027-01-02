@@ -25,7 +25,7 @@ Alice renames the note to _Groceries for Saturday_ on her desktop, while her pho
 
 A few seconds after the last local change, the desktop prepares the push:
 
-1.  The register key is `HMAC(nameKey, "note:Kx8mW2pQr4Tn/title")`, for example `a41f…`.
+1.  The register key consists of the handle of the note and an HMAC of `note:Kx8mW2pQr4Tn/title`, 40 bytes in all. It is shortened to `a41f…` here. See _Register keys_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 2.  A random change key encrypts the value with the name of the register, its time and its `minReaderVersion`, padded to 128 bytes, with the register key, `D` and `c_7Hq2vLm0` as associated data.
 3.  The change key is encrypted with the scope key of `root`, which is in its first generation.
 4.  The device key of `D` signs the metadata and the hash of the segment.
@@ -40,7 +40,6 @@ A few seconds after the last local change, the desktop prepares the push:
     "base": { "a41f…": 118, "e02c…": 7 },
     "seen": 341,
     "writes": [ "a41f…" ],
-    "entityHandles": [ "91bd…" ],
     "scopes": [ "root" ],
     "changeKeys": [ { "root": { "generation": 1, "key": "…" } } ],
     "segments": [ { "registerKey": "a41f…", "changeKey": 0, "nonce": "…", "ciphertext": "…" } ],
@@ -50,7 +49,7 @@ A few seconds after the last local change, the desktop prepares the push:
 }
 ```
 
-`e02c…` is the `existence` register of the note, which the change reads but doesn't write. See [Deleted while edited](#deleted-while-edited) below.
+`e02c…` is the `existence` register of the note, and starts with the same handle. The change reads it, but doesn't write it. See [Deleted while edited](#deleted-while-edited) below.
 
 ### 3\. The relay accepts it
 

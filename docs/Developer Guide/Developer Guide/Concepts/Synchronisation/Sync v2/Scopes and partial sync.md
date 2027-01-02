@@ -46,7 +46,7 @@ With several users, the branch of a bookmark or of a note in the launch bar is i
 
 The relay, not the writer, decides which scopes a change reaches.
 
-*   Each change carries the handles of its entities, `HMAC(nameKey, entityId)`, and the relay keeps a table `entityHandle → scopes`.
+*   Each register key starts with the handle of its entity, and the relay keeps a table `entityHandle → scopes`. A new entity gets the scopes of its home, the note that it belongs to, and only a device that can write there can create it. See _Register keys_ in <a class="reference-link" href="Changes%20and%20registers.md">Changes and registers</a>.
 *   The relay sends a change according to its current table. An edit that races with a move therefore can't reach the old scope only.
 *   Writers change the table only with explicit scope changes, which go with moves, clones, and deletions that take a note out of a scope. Those take turns on the `tree` register, so whoever recomputes the membership knows all other moves.
 *   A scope change also writes the `scopes` register of every note that it moves. Creating a note doesn't write `tree`, so a device can add a note to a subtree while another device moves that subtree to a new scope. The new note reads the `scopes` of its parent, so the relay rejects whichever of the two comes second: the new note then gets the scopes of its parent, or the move includes the new note.
