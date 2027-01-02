@@ -95,11 +95,31 @@ describe("highlightSearchResults", () => {
         [ "Hebrew vowel marks", "שלום", "שָׁלוֹם" ],
         [ "a decomposed accent", "café", DECOMPOSED_CAFE ],
         // `ー` counts as a diacritic, so the tokens arrive without it.
-        [ "the Japanese long vowel mark", "コヒ", "コーヒー" ]
+        [ "the Japanese long vowel mark", "コヒ", "コーヒー" ],
+        [ "a Hangul syllable written as separate jamo", "가나", "가나".normalize("NFD") ]
     ])("highlights a word with %s together with its marks", (_, token, word) => {
         const result = makeResult("Note", `a ${word} b`);
         searchService.highlightSearchResults([result], [ token ]);
         expect(result.highlightedContentSnippet).toBe(`a <b>${word}</b> b`);
+    });
+
+    it("highlights a token of separate jamo in a text that has the same", () => {
+        const word = "가나".normalize("NFD");
+        const result = makeResult("Note", `a ${word} b`);
+        searchService.highlightSearchResults([result], [ word ]);
+        expect(result.highlightedContentSnippet).toBe(`a <b>${word}</b> b`);
+    });
+
+    it.each([
+        [ "only diacritics", `${"^".repeat(7)}\u00b4`, "^".repeat(80) ],
+        // U+0345, the iota below another Greek letter, equals `ι` when case is ignored.
+        [ "letters that equal a diacritic", "ι".repeat(8), "\u0345".repeat(80) ]
+    ])("rejects a near miss of %s without retrying it in pieces", (_, token, text) => {
+        const result = makeResult("Note", `${text} ${text} ${text}x`);
+        const start = performance.now();
+        searchService.highlightSearchResults([result], [ token ]);
+        expect(performance.now() - start).toBeLessThan(1000);
+        expect(result.highlightedContentSnippet).not.toContain("<b>");
     });
 
     it("highlights a token that is only a diacritic, and one with regex characters", () => {

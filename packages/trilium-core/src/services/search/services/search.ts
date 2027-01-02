@@ -12,7 +12,7 @@ import { getLog } from "../../log.js";
 import scriptService from "../../script.js";
 import { isScriptingEnabled } from "../../scripting_guard.js";
 import {
-    escapeHtml, normalize, normalizePreservingLength, stripTags, unescapeHtml
+    escapeHtml, escapeRegExp, normalize, normalizePreservingLength, stripTags, unescapeHtml
 } from "../../utils/index.js";
 import type Expression from "../expressions/expression.js";
 import NoteSet from "../note_set.js";
@@ -1093,6 +1093,11 @@ function normalizeHighlightTokens(tokens: HighlightedTokenInfo[] | string[]): Hi
     return result;
 }
 
+/** The text as `\u{…}` escapes, which a regex with the `u` flag reads as the characters themselves. */
+function escapeCodePoints(text: string) {
+    return [ ...text ].map((char) => `\\u{${char.codePointAt(0)?.toString(16)}}`).join("");
+}
+
 /** Builds the case-insensitive matching regex for a token, or null for an invalid regex pattern. */
 function buildHighlightRegex(info: HighlightedTokenInfo): RegExp | null {
     if (info.type === "regex") {
@@ -1103,12 +1108,23 @@ function buildHighlightRegex(info: HighlightedTokenInfo): RegExp | null {
         }
     }
 
+    const letters = [ ...normalize(info.token) ];
+    if (!letters.length) {
+        // Nothing but diacritics, such as `^`, so there is no letter for them to follow.
+        return new RegExp(escapeRegExp(info.token), "gi");
+    }
+
     // The field is normalized before matching, so the token must be too, or an accented query
     // highlights nothing in a note the diacritic-insensitive search just matched. The field keeps
     // its length, and with it the diacritics that are characters of their own, such as the vowel
-    // marks of Arabic and Hebrew or the `ー` of Japanese, so those may follow any letter.
-    const letters = [ ...(normalize(info.token) || normalizePreservingLength(info.token)) ];
-    const pattern = letters.map((letter) => `\\u{${letter.codePointAt(0)?.toString(16)}}${DIACRITICS.source}*`);
+    // marks of Arabic and Hebrew or the `ー` of Japanese, so those may follow any letter. It also
+    // keeps a Hangul syllable that was written as separate jamo, hence the second spelling.
+    const pattern = letters.map((letter) => {
+        const spellings = [ ...new Set([ letter, letter.normalize("NFD") ]) ].map(escapeCodePoints);
+        // Ignoring case, `ι` also matches the iota below another Greek letter, a diacritic. With the
+        // lookahead no letter does, so there is one way to match a run of them and no backtracking.
+        return `(?!${DIACRITICS.source})(?:${spellings.join("|")})${DIACRITICS.source}*`;
+    });
     return new RegExp(pattern.join(""), "giu");
 }
 
