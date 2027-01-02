@@ -111,7 +111,7 @@ Older devices receive the migrated data too. If they can't read it, the migratio
 
 ### Repairs
 
-The consistency checks repair shared data, for example a branch without a parent. An older device can't tell damage from something that it doesn't know, such as a new type of note. It therefore only reports what it finds, and leaves repairs to a device with the version in `builtInNotesVersion` or a newer one, which holds the same data.
+The consistency checks repair shared data, for example a branch without a parent. An older device can't tell damage from something that it doesn't know, such as a new type of note. It therefore only reports what it finds, and leaves repairs to a device with the version in `builtInNotesVersion` or a newer one, which holds the same data. No device runs the checks before it is up to date. See _When a device is up to date_ in <a class="reference-link" href="Transport.md">Transport</a>.
 
 ### An example
 

@@ -284,6 +284,36 @@ A device that was offline for a long time can have hundreds of changes in its ou
 
 The result doesn't depend on how many changes the device sends at a time, as the base of each change names everything it depends on.
 
+### Reminders while changes wait
+
+A change that doesn't depend on a blocked one overtakes it. For most data, this is harmless. Reminders, however, depend on several values together: the labels of a note, those of its parents and templates, and its place in the tree. Another device could receive the new date of a task, but not yet that it was done, and notify the user.
+
+The other devices can't see what is still missing. In v1, the sync server tells them, with the `reminderHolds` in its answers, but a relay can't read the notes. In Sync v2, the device that pushes therefore writes the list itself:
+
+1.  Before it pushes the changes that waited while it was offline, or a change that overtakes a blocked one, it writes a **list of waiting notes**. It holds the notes that the waiting changes touch, by the rules of `getTouchedNotes()`, so most changes add none.
+2.  When changes were accepted, and others are still blocked, it writes the list again with the notes of the blocked ones.
+3.  When nothing is left, it empties the list.
+
+A device that receives the list raises no reminder for these notes, or for the notes that depend on them, as `isNoteWaiting()` decides today.
+
+*   **The list is a register of its own** for each device and scope, in that scope. It names only notes of the scope. No other device writes it, so it never has a conflict.
+*   **It is the first change of the push.** The relay handles the changes of a push in order, so the list arrives before the changes that it is about.
+*   **A single change needs no list**, as it is accepted as a whole. Neither do changes that are made while the device is connected and accepted in order.
+*   **A wait ends after an hour**, as in v1, counted from when the receiving device first saw the note in the list. Otherwise, a device that never returns, or a conflict that waits for the user, would stop a reminder for good. A new list doesn't extend the wait of a note that was already in the last one.
+*   **The list and the stream are separate reasons to wait.** A device that is behind also waits for the notes that the stream changed, until it is up to date. See _When a device is up to date_ in <a class="reference-link" href="Transport.md">Transport</a>.
+
+For example, Alice moves _Dentist_ from Monday to Friday on her phone, offline, and attaches a large photo to it. She then marks it as done:
+
+| Change | On the relay |
+| --- | --- |
+| The list with _Dentist_ | Accepted first |
+| The new date | Accepted. The desktop shows Friday, and raises no reminder. |
+| The photo | Waits for its upload |
+| The state _done_ | Accepted, as it doesn't depend on the photo |
+| The empty list | Accepted. The desktop evaluates the reminders of _Dentist_, and finds it done. |
+
+The last list doesn't wait for the photo, as an attachment doesn't touch reminders.
+
 ### Merging a chain of changes
 
 When several rejected changes write the same register, the device doesn't merge each of them. It joins them into one change, and merges once:

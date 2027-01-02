@@ -14,6 +14,7 @@ Sync v2 splits each entity into **registers**, fields that are independent units
 | Revision | `description`, `title`, `content`, `protection`, `existence`, and `origin`: its source and its dates, written once. Only the description is edited. The title and the content change only when the note is protected or unprotected. |
 | Notification | One register for each generation, its marks and its private text, all written once, and one for each notification ID with its newest erased generations. See <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
 | Record of a notification channel | `content` |
+| Device | For each scope, the notes whose reminders wait for its changes. See _Reminders while changes wait_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. |
 
 A blob has no registers, as it never changes. It belongs to the `content` registers that name it. See <a class="reference-link" href="Encryption%20and%20devices.md">Encryption and devices</a>.
 

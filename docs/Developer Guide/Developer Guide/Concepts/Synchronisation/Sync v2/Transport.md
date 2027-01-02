@@ -59,6 +59,22 @@ A change that was rejected isn't remembered by the relay. If the rejection was l
 
 The relay remembers the `clientChangeId` of an accepted change until the cursor of its device has passed the change. From then on, the device knows that it was accepted, and never sends it again.
 
+### When a device is up to date
+
+A device is **up to date** when it is connected, and has applied the stream of each of its scopes up to the point that the relay marked when it connected. This replaces the converged sync of v1. Changes that still wait in its own outbox don't matter, as the database already holds them.
+
+The device emits `SYNC_CONVERGED` at this moment, once for each connection. Before it:
+
+| What waits | Why |
+| --- | --- |
+| The consistency checks and their repairs | Each position of the log is a valid state, but the scopes of a device can be at different positions. A note can then seem to lack its parent. This replaces `syncIncomplete`. |
+| The reminders of the notes that the stream changed | A later change can hold the dismissal, or a new date. See _Reminders while changes wait_ in <a class="reference-link" href="Conflicts%20and%20merges.md">Conflicts and merges</a>. |
+| Erasures | See _Who erases_ in <a class="reference-link" href="Compaction%20and%20erasure.md">Compaction and erasure</a>. |
+
+*   **The device records in its database that it is behind**, in the same transaction as the first part of the stream that doesn't reach the mark, and the notes whose reminders wait. If the app is closed in between, both still hold at the next start, also without a connection.
+*   **A snapshot, a conversion and a restore of the relay** count as being behind until they are complete.
+*   **Once it is up to date, a device stays so while it is connected.** Each change that arrives is complete by itself.
+
 ### Not the WebSocket of the interface
 
 Trilium already has a WebSocket, but it connects the backend to its own interface: `MessagingProvider` sends entity changes from core to the client. It exists only on the server (`WebSocketMessagingProvider`), and is replaced by IPC on the desktop (`IpcMessagingProvider`) and by `postMessage` in the standalone version (`WorkerMessagingProvider`). Its connections are authenticated by the session cookie and the CSRF token of a page.

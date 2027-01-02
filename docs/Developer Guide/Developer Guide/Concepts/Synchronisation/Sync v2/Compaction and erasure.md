@@ -57,7 +57,7 @@ The relay must know which registers belong to an entity, to drop their segments.
 
 Each device that can write to the scopes of an entity checks from time to time what is due, as today. It no longer deletes the rows at once, but pushes the change, and deletes them when it is accepted:
 
-*   **Only a device that is connected and has received all changes** erases. A device that returns after a week first receives the erasures of the others, and usually finds nothing left to do.
+*   **Only a device that is up to date** erases. See _When a device is up to date_ in <a class="reference-link" href="Transport.md">Transport</a>. A device that returns after a week first receives the erasures of the others, and usually finds nothing left to do.
 *   **It waits a random time of up to an hour.** One device then usually erases for all. If two do it at the same time, the second is rejected and drops its change, as the entities are already gone.
 *   **The time counts from the deletion**, but at the earliest from when this device received it. A device with a wrong clock could otherwise write a deletion dated years ago, which the others would erase at once.
 *   **Erasing by hand**, such as _Erase deleted notes now_, pushes the same change at once. Offline, it waits in the outbox, and the rows stay until it is accepted.
