@@ -284,7 +284,7 @@ function recordAnimations({ animatedHeights }: TreeLayout) {
             list: this, heights, isCanceled: false,
             moveTo: (height) => void animatedHeights.set(this, height),
             finish: () => {
-                animatedHeights.set(this, heights.at(-1) ?? 0);
+                if (!animation.isCanceled) animatedHeights.set(this, heights.at(-1) ?? 0);
                 resolve();
                 return settle();
             }
@@ -328,6 +328,17 @@ export function defer<T>() {
         reject = onReject;
     });
     return { promise, resolve, reject };
+}
+
+/** Random numbers from 0 to 1 (Mulberry32), the same ones for each seed. */
+export function makeRandom(seed: number) {
+    let state = seed;
+    return () => {
+        state = (state + 0x6D2B79F5) | 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
 }
 
 /** Runs the pending promises, and the drawing that follows. */

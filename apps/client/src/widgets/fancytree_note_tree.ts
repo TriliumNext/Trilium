@@ -154,7 +154,7 @@ export default class FancytreeNoteTreeWidget
             dnd5: {
                 autoExpandMS: 600,
                 preventLazyParents: false,
-                dragStart: (node, data) => this.startDrag(node, data.dataTransfer),
+                dragStart: (node, data) => this.startDrag(node, data.dataTransfer).length > 0,
                 dragEnter: (node, data) => {
                     publishDropMarkerShift(node);
                     return this.getDropPlaces(node, data.dataTransfer);

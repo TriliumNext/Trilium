@@ -78,6 +78,15 @@ export interface MakeVisibleOptions extends ExpandOptions {
     scrollIntoView?: boolean;
 }
 
+/** A load that runs. All its callers wait for the answer to the last request. */
+interface PendingLoad {
+    /** When that request was made, as `Tree.tick()` counts. */
+    requestedAt: number;
+    done: Promise<void>;
+    resolve(): void;
+    reject(reason: unknown): void;
+}
+
 /** Returns `false` to end the visit, or `"skip"` to leave out the children of the node. */
 type Visitor<T> = (node: TreeNode<T>) => unknown;
 
@@ -99,8 +108,12 @@ export class Tree<T = unknown> {
 
     private readonly nodesByRef = new Map<string, TreeNode<T>[]>();
     private readonly selectedNodes = new Set<TreeNode<T>>();
+    /** Goes up with each scroll that is requested, and with one of the user. */
+    scrollCount = 0;
     private currentRows: TreeNode<T>[] | null = null;
-    private isBranchOpened = false;
+    private time = 0;
+    /** The branch that shows, if it is open only for that. */
+    private openedBranch: TreeNode<T> | null = null;
     private isFocused = false;
     private isUpdateEnabled = true;
 
@@ -115,6 +128,9 @@ export class Tree<T = unknown> {
     reload(source: TreeNodeInit<T>[]) {
         this.rootNode.setChildren(source);
     }
+
+    /** Counts the requests of children and the changes of nodes, to tell which came later. */
+    tick() { return ++this.time; }
 
     getRootNode() { return this.rootNode; }
     getActiveNode() { return this.activeNode; }
@@ -202,17 +218,25 @@ export class Tree<T = unknown> {
         const previous = this.branch;
         const quietly = { noAnimation: true, noEvents: true };
         if (previous !== branch) {
-            if (this.isBranchOpened) void previous?.setExpanded(false, quietly);
+            void this.openedBranch?.setExpanded(false, quietly);
             this.branch = branch;
-            this.isBranchOpened = false;
+            this.openedBranch = null;
             previous?.renderTitle();
             branch?.renderTitle();
             this.structureChanged();
         }
-        if (branch && !branch.expanded) {
-            this.isBranchOpened = true;
+        if (branch && !branch.expanded && !branch.isOpening()) {
+            this.openedBranch = branch;
             void branch.setExpanded(true, quietly);
         }
+    }
+
+    /** Whether the node is open only because no other branch shows. */
+    isOpenedBranch(node: TreeNode<T>) { return this.openedBranch === node; }
+
+    /** Somebody opens or closes the node, which then stays so, whatever shows. */
+    releaseBranch(node: TreeNode<T>) {
+        if (this.openedBranch === node) this.openedBranch = null;
     }
 
     /** Puts a class on the row of `node`, and takes it off the row that has it. */
@@ -357,11 +381,13 @@ export class TreeNode<T = unknown> {
     shownChildren = 0;
 
     private content: TreeNodeContent | undefined;
-    /** The state that the last call of {@link setExpanded} requested. */
-    private isToExpand = false;
-    /** What the children are being loaded from. A later load takes its place. */
-    private source: Promise<TreeNodeInit<T>[]> | undefined;
-    private pendingLoad: Promise<void> | undefined;
+    /** How the node opens once its children are loaded, as the last call asked for. */
+    private opening: ExpandOptions | undefined;
+    private pendingLoad: PendingLoad | undefined;
+    // When the current children were requested, and when the node opened or closed. The answer to
+    // an earlier request, also of a parent, does not change them.
+    private childrenTime = 0;
+    private expandedTime = 0;
 
     constructor(
         readonly tree: Tree<T>, public parent: TreeNode<T> | null, init: TreeNodeInit<T>
@@ -400,7 +426,9 @@ export class TreeNode<T = unknown> {
     isSelected() { return this.tree.isNodeSelected(this); }
     isExpanded() { return this.expanded; }
     isLoaded() { return !!this.children; }
-    isLoading() { return !!this.source; }
+    isLoading() { return !!this.pendingLoad; }
+    /** Whether the node opens once its children are loaded. */
+    isOpening() { return !!this.opening; }
     hasFocus() { return this.tree.hasFocus() && this.tree.focusNode === this; }
 
     /** Whether the node has a row, in view or not. */
@@ -492,34 +520,47 @@ export class TreeNode<T = unknown> {
     }
 
     /** Settles once the children are loaded and have stopped moving. */
-    async setExpanded(isExpanded = true, { noAnimation, noEvents }: ExpandOptions = {}) {
+    async setExpanded(isExpanded = true, options: ExpandOptions = {}) {
         const { tree } = this;
         if (!isExpanded && tree.options.hasFixedTopLevel && this.getLevel() === 1) return;
-        this.isToExpand = isExpanded;
-        if (isExpanded && !this.children) await this.load();
-        // The node can close again while its children load.
-        if (this.isToExpand !== isExpanded || this.expanded === isExpanded) return;
+        if (!options.noEvents) tree.releaseBranch(this);
+        this.opening = isExpanded ? options : undefined;
+        // An answer for a parent can take the children away again before the node opens.
+        while (this.opening && this.parent && !this.children) await this.load();
+        // While its children load, the node can close again or leave the tree. Of several calls,
+        // the first one opens it, as the last one asked for.
+        if (isExpanded && (!this.opening || !this.parent)) return;
+        const { noAnimation, noEvents } = this.opening ?? options;
+        this.opening = undefined;
+        if (this.expanded === isExpanded) return;
 
         this.expanded = isExpanded;
+        this.expandedTime = tree.tick();
         tree.structureChanged();
         if (!noEvents) tree.options.toggle?.(this);
         if (!noAnimation && this.isVisible()) await tree.renderer?.animateToggle(this);
     }
 
-    /** Expands the parents, and scrolls to the node. */
+    /** Expands the parents, and scrolls to the node if nothing else scrolled in the meantime. */
     async makeVisible({ scrollIntoView = true, ...options }: MakeVisibleOptions = {}) {
+        const { tree } = this;
         const collapsed: TreeNode<T>[] = [];
-        const top = this.tree.branch?.parent;
+        const top = tree.branch?.parent;
+        if (scrollIntoView) tree.scrollCount++;
+        const { scrollCount } = tree;
         for (let node = this.parent; node && node !== top; node = node.parent) {
             if (!node.expanded) collapsed.push(node);
         }
         if (collapsed.length) {
             await Promise.all(collapsed.map((node) => node.setExpanded(true, options)));
         }
-        if (scrollIntoView) await this.scrollIntoView(!options.noAnimation);
+        if (scrollIntoView && scrollCount === tree.scrollCount) {
+            await this.scrollIntoView(!options.noAnimation);
+        }
     }
 
     async scrollIntoView(isAnimated = false) {
+        this.tree.scrollCount++;
         await this.tree.renderer?.scrollToNode(this, isAnimated);
     }
 
@@ -527,25 +568,26 @@ export class TreeNode<T = unknown> {
 
     /**
      * Loads the children if they are not, or again with `forceReload`. They stay until the new ones
-     * are there, and a later load takes the place of one that still runs.
+     * are there, and a later load, also of a parent, takes the place of one that still runs.
      */
     load(forceReload = false): Promise<void> {
         if (!forceReload && this.children) return Promise.resolve();
-        if (!forceReload && this.pendingLoad) return this.pendingLoad;
+        if (!forceReload && this.pendingLoad) return this.pendingLoad.done;
 
         const source = this.tree.options.lazyLoad(this);
         if (Array.isArray(source)) {
-            this.source = this.pendingLoad = undefined;
             this.setChildren(source);
             return Promise.resolve();
         }
-        this.source = source;
-        this.pendingLoad = this.receiveChildren(source);
+        const requestedAt = this.tree.tick();
+        this.pendingLoad ??= createPendingLoad();
+        this.pendingLoad.requestedAt = requestedAt;
+        void this.receiveChildren(source, requestedAt);
         this.tree.changed();
-        return this.pendingLoad;
+        return this.pendingLoad.done;
     }
 
-    private async receiveChildren(source: Promise<TreeNodeInit<T>[]>): Promise<void> {
+    private async receiveChildren(source: Promise<TreeNodeInit<T>[]>, requestedAt: number) {
         let children: TreeNodeInit<T>[] = [];
         let failure: { error: unknown } | undefined;
         try {
@@ -553,23 +595,47 @@ export class TreeNode<T = unknown> {
         } catch (error) {
             failure = { error };
         }
-        if (this.source !== source) return this.pendingLoad;
+        if (this.pendingLoad?.requestedAt !== requestedAt) return;
 
-        this.source = this.pendingLoad = undefined;
-        this.tree.changed();
-        if (failure) throw failure.error;
         // The node can leave the tree while its children load.
-        if (this.parent) this.setChildren(children);
+        if (failure || !this.parent) {
+            this.endLoad(failure);
+        } else {
+            this.setChildren(children, requestedAt);
+        }
     }
 
-    /** Replaces the children. A child that stays keeps its node and the state of it. */
-    setChildren(inits: TreeNodeInit<T>[]) {
+    /** Ends a load that was requested up to this time, as a later answer is there. */
+    private endLoadUntil(time: number) {
+        if (this.pendingLoad && this.pendingLoad.requestedAt <= time) this.endLoad();
+    }
+
+    /** Lets the callers of {@link load} go on. After a failure, the node does not open. */
+    private endLoad(failure?: { error: unknown }) {
+        const { pendingLoad } = this;
+        this.pendingLoad = undefined;
+        this.tree.changed();
+        if (failure) {
+            this.opening = undefined;
+            pendingLoad?.reject(failure.error);
+        } else {
+            pendingLoad?.resolve();
+        }
+    }
+
+    /**
+     * Replaces the children. A child that stays keeps its node and the state of it, and also what
+     * is newer than `requestedAt`: whether it is open, and its own children.
+     */
+    setChildren(inits: TreeNodeInit<T>[], requestedAt = this.tree.tick()) {
+        this.childrenTime = requestedAt;
+        this.endLoadUntil(requestedAt);
         const previous = new Map(this.children?.map((child) => [ child.id, child ]));
         this.children = inits.map((init) => {
             const child = previous.get(init.id);
             if (!child) return new TreeNode(this.tree, this, init);
             previous.delete(init.id);
-            child.update(init);
+            child.update(init, requestedAt);
             return child;
         });
         for (const child of previous.values()) child.leaveTree();
@@ -580,17 +646,36 @@ export class TreeNode<T = unknown> {
         }
     }
 
-    private update(init: TreeNodeInit<T>) {
+    private update(init: TreeNodeInit<T>, requestedAt: number) {
         this.data = init.data;
-        this.expanded = !!init.isExpanded;
         this.isHidden = !!init.isHidden;
+        if (this.expandedTime < requestedAt && !this.tree.isOpenedBranch(this)) {
+            this.expanded = !!init.isExpanded;
+        }
         this.renderTitle();
+        // The children stay if they are newer, or until the answer to a newer request comes.
+        const { pendingLoad } = this;
+        const isLoadNewer = !!pendingLoad && pendingLoad.requestedAt > requestedAt;
+        if (this.childrenTime > requestedAt || this.children && isLoadNewer) return;
         if (init.children) {
-            this.setChildren(init.children);
-        } else {
+            this.setChildren(init.children, requestedAt);
+        } else if (this.expanded && !init.isExpanded) {
+            // The answer leaves out the children, as the node was closed then.
+            void this.load(true);
+        } else if (!this.awaitsAnswerAfter(requestedAt)) {
             for (const child of this.children ?? []) child.leaveTree();
             this.children = undefined;
+            // A node that is opening asks for its children again.
+            this.endLoadUntil(requestedAt);
         }
+    }
+
+    /** Whether the answer to a request after `time` is still to come, for the node or a parent. */
+    private awaitsAnswerAfter(time: number) {
+        for (let node: TreeNode<T> | null = this; node; node = node.parent) {
+            if (node.pendingLoad && node.pendingLoad.requestedAt > time) return true;
+        }
+        return false;
     }
 
     addChildren(inits: TreeNodeInit<T>[]) {
@@ -618,4 +703,10 @@ export class TreeNode<T = unknown> {
         this.tree.removeNode(this);
         for (const child of this.children ?? []) child.leaveTree();
     }
+}
+
+function createPendingLoad(): PendingLoad {
+    const load = { requestedAt: 0, resolve: () => {}, reject: (_reason: unknown) => {} };
+    const done = new Promise<void>((resolve, reject) => Object.assign(load, { resolve, reject }));
+    return Object.assign(load, { done });
 }

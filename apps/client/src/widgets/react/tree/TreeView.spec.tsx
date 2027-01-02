@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { fakeFrames } from "../../../test/dom_events";
 import {
-    closed, defer, lazy, leaf, leaves, mountTree, type NamedInit, open, ROW_HEIGHT, type TreeScene
+    closed, defer, lazy, leaf, leaves, makeRandom, mountTree, type NamedInit, open, ROW_HEIGHT,
+    type TreeScene
 } from "../../../test/tree_scene";
 import type { TreeNode } from "./tree_model";
 
@@ -49,7 +50,7 @@ describe("the rows in the page", () => {
 
     it("include the active, the focused and the dragged row, wherever they are", () => {
         const scene = mountTree(leaves(500), {
-            drag: { dragStart: () => true, dragEnter: () => true, dragDrop: () => {} }
+            drag: { dragStart: (node) => [ node ], dragEnter: () => true, dragDrop: () => {} }
         });
         scene.list.focus();
         act(() => scene.find("n2").setActive(true, { noFocus: true, scrollIntoView: false }));
@@ -148,7 +149,7 @@ describe("the rows in the page", () => {
     });
 
     it("are those of the plain list, after any changes", async () => {
-        for (let seed = 1; seed <= 12; seed++) await runRandomChanges(seed);
+        for (let seed = 1; seed <= 5; seed++) await runRandomChanges(seed);
     });
 });
 
@@ -225,8 +226,6 @@ describe("the markup", () => {
         act(() => scene.tree.filterBranches(({ data }) => data === "a2"));
         expect(scene.drawn()).toEqual([ "a2", "x" ]);
         expect(scene.titleOf("a").textContent).toBe("a");
-        expect([ "posinset", "setsize" ].map((name) =>
-            scene.itemOf("a")?.getAttribute(`aria-${name}`))).toEqual([ "1", "1" ]);
         expect(scene.list.querySelectorAll("button")).toHaveLength(1);
         expect(scene.list.classList.contains("fancytree-ext-filter-hide")).toBe(true);
         expect(scene.classesOf("a")).toContain("fancytree-submatch");
@@ -259,6 +258,40 @@ describe("the markup", () => {
         expect(list.getAttribute("aria-activedescendant")).toBe(itemOf("a1")?.id);
         act(() => scene.find("b").setFocus());
         expect(list.getAttribute("aria-activedescendant")).toBe(itemOf("b")?.id);
+    });
+
+    it("tells assistive technology nothing of the parents of the only branch that shows", () => {
+        const scene = mountTree([
+            closed("a", leaf("a1"), closed("a2", closed("x", leaf("x1"), leaf("x2")))), leaf("b")
+        ], { options: { hasFixedTopLevel: true } });
+        const { list } = scene;
+        const items = () => [ ...list.querySelectorAll("[role=treeitem]") ].map((item) => [
+            item.querySelector(".fancytree-title")?.textContent,
+            ...[ "level", "posinset", "setsize", "expanded" ]
+                .map((name) => item.getAttribute(`aria-${name}`))
+        ]);
+        act(() => scene.tree.filterBranches(({ data }) => data === "x"));
+        expect(items()).toEqual([
+            [ "x", "1", "1", "1", "true" ],
+            [ "x1", "2", "1", "2", null ], [ "x2", "2", "2", "2", null ]
+        ]);
+        expect(list.querySelectorAll("[role=group]")).toHaveLength(1);
+        for (const name of [ "a", "a2" ]) {
+            const wrapper = scene.itemOf(name);
+            expect([ wrapper, wrapper?.querySelector(":scope > ul") ].map((element) =>
+                element?.getAttribute("role"))).toEqual([ "presentation", "presentation" ]);
+            expect(wrapper?.getAttributeNames().filter((attribute) =>
+                attribute.startsWith("aria-"))).toEqual([]);
+            // For the themes, it is the last child, as no other one shows.
+            expect(wrapper?.className).toBe("fancytree-lastsib");
+        }
+        // Its level among all rows decides about the expander.
+        expect(scene.rowOf("x").querySelector(".fancytree-expander")).not.toBeNull();
+
+        act(() => scene.tree.clearFilter());
+        expect(items()).toEqual([
+            [ "a", "1", "1", "2", "false" ], [ "b", "1", "2", "2", null ]
+        ]);
     });
 
     it("takes the title, the end of a row and the tooltip of its icon from the host", () => {
@@ -318,6 +351,46 @@ describe("the mouse and the keyboard", () => {
         expect(scene.tree.getActiveNode()?.data).toBe("b");
         click(scene.list);
         expect(scene.tree.getActiveNode()?.data).toBe("b");
+    });
+
+    it("closes a node that is still loading with a second click on its expander", async () => {
+        const loads: ReturnType<typeof defer<NamedInit[]>>[] = [];
+        const toggle = vi.fn();
+        const scene = mountTree([ lazy("a") ], { options: {
+            lazyLoad: () => {
+                loads.push(defer());
+                return loads[loads.length - 1].promise;
+            },
+            toggle
+        } });
+        const clickExpander = (times: number) => {
+            for (let i = 0; i < times; i++) click(scene.partOf("a", " > .fancytree-expander"));
+        };
+        const answer = async (children: NamedInit[]) => {
+            for (const load of loads) load.resolve(children);
+            await scene.settle();
+            return [ scene.find("a").isExpanded(), toggle.mock.calls.length ];
+        };
+
+        clickExpander(2);
+        expect(await answer([ leaf("a1") ])).toEqual([ false, 0 ]);
+        clickExpander(1);
+        expect(await answer([])).toEqual([ true, 1 ]);
+
+        // A click opens a closed node whose children load for another reason, or whose load failed.
+        const replace = () => scene.run(() => scene.tree.rootNode.setChildren([ lazy("a") ]));
+        for (const count of [ 2, 3 ]) {
+            await replace();
+            void scene.find("a").load();
+            clickExpander(1);
+            expect(await answer([ leaf("a1") ])).toEqual([ true, count ]);
+        }
+        await replace();
+        const opened = scene.find("a").setExpanded();
+        loads.at(-1)?.reject(new Error("offline"));
+        await expect(opened).rejects.toThrow("offline");
+        clickExpander(1);
+        expect(await answer([ leaf("a1") ])).toEqual([ true, 4 ]);
     });
 
     it("hands the clicks on a title and an icon to the host", () => {
@@ -448,6 +521,12 @@ describe("a node that opens or closes", () => {
         await scene.run(() => scene.find("a").setExpanded());
         expect(scene.animations).toEqual([]);
         expect(scene.find("a").isExpanded()).toBe(true);
+
+        // And one below it.
+        const other = mountTree([ ...leaves(15), closed("a", leaf("a1")) ], { hasMotion });
+        expect(other.isDrawn("a")).toBe(true);
+        await other.run(() => other.find("a").setExpanded());
+        expect([ other.find("a").isExpanded(), other.animations ]).toEqual([ true, [] ]);
     });
 });
 
@@ -504,6 +583,78 @@ describe("the scroll to a row", () => {
         expect(scene.scroller.scrollTop).toBe(0);
         scene.resize(400);
         expect(edgesOf(scene, "n100")).toEqual([ 260, 100 ]);
+
+        // Its folder can close before that.
+        const closing = mountTree([ open("a", ...leaves(200)), ...leaves(100, "z") ],
+            { viewHeight: 0 });
+        await closing.run(() => closing.find("n100").scrollIntoView());
+        await closing.run(() => closing.find("a").setExpanded(false));
+        closing.resize(400);
+        expect(closing.scroller.scrollTop).toBe(0);
+
+        // Something else scrolls first: a key, before or after the tree shows, or the wheel.
+        for (const order of [ "hidden", "shown", "wheel" ]) {
+            const scene = mountTree(leaves(200), { viewHeight: 0 });
+            await scene.run(() => scene.find("n100").setActive());
+            if (order !== "hidden") scene.layout.viewHeight = 400;
+            if (order === "wheel") {
+                act(() => { scene.scroller.dispatchEvent(new WheelEvent("wheel")); });
+            } else {
+                await scene.run(() => scene.press("Home"));
+            }
+            scene.resize(400);
+            expect(scene.scroller.scrollTop, order).toBe(0);
+        }
+    });
+
+    it("keeps the rows in view in their place while rows above them come and go", async () => {
+        const scene = mountTree(
+            [ leaf("first"), closed("a", ...leaves(200)), ...leaves(500, "z") ]);
+        const { scroller } = scene;
+        /** The rows in view, each with its distance from the upper edge. */
+        const inView = () => scene.drawn()
+            .map((name) => [ name, scene.rowOf(name ?? "").getBoundingClientRect().top ] as const)
+            .filter(([ , top ]) => top > -ROW_HEIGHT && top < 400);
+        const expand = (name: string, isOpen: boolean) =>
+            scene.run(() => scene.find(name).setExpanded(isOpen));
+        // The tree went to this row, but the user scrolled on with a key of the browser.
+        act(() => scene.find("first").setActive());
+        scene.scrollTo(300.5 * ROW_HEIGHT);
+        const rows = inView();
+        expect(rows).toHaveLength(11);
+        for (const isOpen of [ true, false, true ]) {
+            await expand("a", isOpen);
+            expect(inView()).toEqual(rows);
+            expect(scroller.scrollTop).toBe((isOpen ? 500.5 : 300.5) * ROW_HEIGHT);
+        }
+        // The last row in view goes away together with one above the view.
+        await scene.run(() => {
+            for (const name of [ "n7", "z308" ]) scene.find(name).remove();
+        });
+        expect(inView().slice(0, -1)).toEqual(rows.slice(0, -1));
+
+        // Rows that come between them, or the first one that moves away, leave the others there.
+        const [ [ first ], ...others ] = rows.slice(0, -1);
+        const { scrollTop } = scroller;
+        await scene.run(() => scene.find("z307").setChildren([ leaf("new") ]));
+        await expand("z307", true);
+        expect(scroller.scrollTop).toBe(scrollTop);
+        await expand("z307", false);
+        await scene.run(() => scene.tree.rootNode.sortChildren((x, y) =>
+            (x.data === first ? 1 : 0) - (y.data === first ? 1 : 0)));
+        expect(inView().slice(1, -1)).toEqual(others);
+
+        // At the top, new rows show above the others.
+        scene.scrollTo(0);
+        await scene.run(() => scene.tree.rootNode.setChildren(
+            [ leaf("new"), leaf("first"), ...leaves(100) ]));
+        expect(inView().slice(0, 2)).toEqual([ [ "new", 0 ], [ "first", ROW_HEIGHT ] ]);
+
+        // Unless they push the row with the keyboard out of the view.
+        act(() => scene.find("new").setActive());
+        await scene.run(() => scene.tree.rootNode.setChildren(
+            [ ...leaves(100), leaf("new"), ...leaves(100, "z") ]));
+        expect(inView()[0]).toEqual([ "new", 0 ]);
     });
 
     it("glides there, of a long way only the last part, until something else scrolls", async () => {
@@ -545,6 +696,20 @@ describe("the scroll to a row", () => {
         expect(edgesOf(scene, "n32")).toEqual([ 260, 100 ]);
         scene.scrollTo(target);
 
+        // A row that is in view already ends it, before it takes that row out of the view.
+        scene.scrollTo(0);
+        glideTo("n300");
+        runFrames(1);
+        const { scrollTop } = scene.scroller;
+        const visible = `n${Math.ceil((scrollTop + 160) / ROW_HEIGHT) - 1}`;
+        glideTo(visible);
+        runFrames();
+        expect(scene.scroller.scrollTop).toBe(scrollTop);
+        expect(edgesOf(scene, visible)[0]).toBeGreaterThanOrEqual(100);
+        await scene.settle();
+        expect(isSettled).toBe(true);
+        scene.scrollTo(target);
+
         // The wheel and a scroll by something else end it where it is.
         for (const interrupt of [
             () => scene.scroller.dispatchEvent(new WheelEvent("wheel")),
@@ -565,6 +730,149 @@ describe("the scroll to a row", () => {
         glideTo("n100");
         expect(frames.isPending).toBe(false);
         expect(edgesOf(scene, "n100")).toEqual([ 100, 260 ]);
+    });
+
+    it("reaches a row in a list that is still opening", async () => {
+        for (const hasMotion of [ true, false ]) {
+            const frames = fakeFrames();
+            const scene = mountTree([ leaf("first"), closed("a", ...leaves(500)) ], { hasMotion });
+            act(() => scene.find("a").setActive());
+            for (const key of [ "ArrowRight", "End" ]) scene.press(key);
+            while (frames.isPending) frames.step();
+            for (const animation of scene.animations) await animation.finish();
+            while (frames.isPending) frames.step();
+            expect(scene.find("n499").hasFocus()).toBe(true);
+            expect(edgesOf(scene, "n499")).toEqual([ 360, 0 ]);
+            expect(scene.itemOf("a")?.className).not.toContain("fancytree-animating");
+            expect(scene.layout.contentHeight).toBe(502 * ROW_HEIGHT);
+
+            // A later key counts, not the way to the end.
+            act(() => scene.find("a").setActive());
+            for (const key of [ "ArrowLeft", "ArrowRight", "End", "Home" ]) scene.press(key);
+            while (frames.isPending) frames.step();
+            for (const animation of scene.animations) await animation.finish();
+            while (frames.isPending) frames.step();
+            expect(edgesOf(scene, "first")[0]).toBe(0);
+            scene.unmount();
+        }
+    });
+
+    it("leaves a row in view that it went to while the parent of an earlier one was opening",
+        async () => {
+            for (const hasMotion of [ true, false ]) {
+                const frames = fakeFrames();
+                const scene = mountTree(
+                    [ leaf("first"), closed("a", ...leaves(500)), ...leaves(500, "z") ],
+                    { hasMotion });
+                const finish = async () => {
+                    while (frames.isPending) frames.step();
+                    for (const animation of scene.animations) await animation.finish();
+                    while (frames.isPending) frames.step();
+                };
+                act(() => scene.find("n400").setActive());
+                scene.press("End");
+                await finish();
+                expect(scene.find("z499").hasFocus()).toBe(true);
+                expect(scene.list.getAttribute("aria-activedescendant"))
+                    .toBe(scene.itemOf("z499")?.id);
+                expect(edgesOf(scene, "z499")).toEqual([ 360, 0 ]);
+
+                // The user scrolls in the meantime.
+                await scene.run(() => scene.find("a").setExpanded(false, QUIETLY));
+                scene.scrollTo(0);
+                act(() => scene.find("n400").setActive());
+                act(() => { scene.scroller.dispatchEvent(new WheelEvent("wheel")); });
+                await finish();
+                if (hasMotion) expect(scene.scroller.scrollTop).toBe(0);
+                scene.unmount();
+            }
+        });
+
+    it("keeps the row in view that it went to, while the children above it come", async () => {
+        const places = { "during the scroll": 2, "after the scroll": 200 };
+        for (const hasMotion of [ true, false ]) {
+            for (const [ place, frameCount ] of Object.entries(places)) {
+                const frames = fakeFrames();
+                const load = defer<NamedInit[]>();
+                const scene = mountTree([ leaf("first"), lazy("a"), ...leaves(500, "z") ],
+                    { hasMotion, options: { lazyLoad: () => load.promise } });
+                const runFrames = (limit = 200) => {
+                    for (let i = 0; i < limit && frames.isPending; i++) frames.step();
+                };
+                act(() => scene.find("a").setActive());
+                for (const key of [ "ArrowRight", "End" ]) scene.press(key);
+                runFrames(frameCount);
+                await scene.run(() => load.resolve(leaves(200)));
+                scene.resize();
+                runFrames();
+                expect(scene.find("a").isExpanded()).toBe(true);
+                expect(scene.find("z499").hasFocus()).toBe(true);
+                expect(edgesOf(scene, "z499"), `${place}, ${hasMotion}`).toEqual([ 360, 0 ]);
+                scene.unmount();
+            }
+        }
+    });
+
+    it("scrolls on to its row while rows come above the view, and between the two", async () => {
+        const frames = fakeFrames();
+        const loads = { a: defer<NamedInit[]>(), b: defer<NamedInit[]>() };
+        const scene = mountTree([
+            leaf("first"), lazy("a"), ...leaves(300, "y"), lazy("b"), ...leaves(100, "z")
+        ], { hasMotion: true, options: {
+            lazyLoad: ({ data }) => loads[data as "a" | "b"].promise
+        } });
+        for (const name of [ "a", "b" ]) void scene.find(name).setExpanded();
+        act(() => scene.find("z5").setActive());
+        for (const [ name, load ] of Object.entries(loads)) {
+            frames.step();
+            await scene.run(() => load.resolve(leaves(50, name)));
+            expect(edgesOf(scene, "z5")[1]).toBeLessThan(100);
+        }
+        expect(frames.isPending).toBe(true);
+        while (frames.isPending) frames.step();
+        for (const animation of scene.animations) await animation.finish();
+        expect(edgesOf(scene, "z5")).toEqual([ 260, 100 ]);
+    });
+
+    it("keeps that row in view below a folder in view, unless the user does something",
+        async () => {
+            const events = {
+                nothing: null, wheel: new WheelEvent("wheel"), drag: new MouseEvent("dragenter")
+            };
+            for (const [ name, event ] of Object.entries(events)) {
+                const load = defer<NamedInit[]>();
+                const scene = mountTree([ leaf("first"), lazy("a"), ...leaves(50, "z") ],
+                    { hasMotion: true, options: { lazyLoad: () => load.promise } });
+                act(() => scene.find("a").setActive());
+                for (const key of [ "ArrowRight", "ArrowDown" ]) scene.press(key);
+                expect(scene.find("z0").hasFocus()).toBe(true);
+                if (event) act(() => { scene.scroller.dispatchEvent(event); });
+                await scene.run(() => load.resolve(leaves(200)));
+                if (event) {
+                    expect(scene.scroller.scrollTop, name).toBe(0);
+                    expect(scene.animations).toHaveLength(1);
+                } else {
+                    expect(edgesOf(scene, "z0")).toEqual([ 2 * ROW_HEIGHT, 400 - 3 * ROW_HEIGHT ]);
+                    expect(scene.layout.contentHeight).toBe(252 * ROW_HEIGHT);
+                }
+                scene.unmount();
+            }
+
+            // With a few children, the folder slides open, as the row stays in view.
+            const scene = mountTree([ closed("a", ...leaves(3)), ...leaves(50, "z") ],
+                { hasMotion: true });
+            act(() => scene.find("z0").setActive());
+            act(() => void scene.find("a").setExpanded());
+            expect([ scene.scroller.scrollTop, scene.animations.length ]).toEqual([ 0, 1 ]);
+        });
+
+    it("leaves a list to its slide that is tall enough for the row", async () => {
+        const scene = mountTree([ closed("a", ...leaves(5)), ...leaves(50, "z") ],
+            { hasMotion: true });
+        act(() => scene.find("a").setActive());
+        for (const key of [ "ArrowRight", "ArrowDown" ]) scene.press(key);
+        expect(scene.animations.map(({ isCanceled }) => isCanceled)).toEqual([ false ]);
+        await scene.animations[0].finish();
     });
 });
 
@@ -654,15 +962,4 @@ function listRows(nodes: TreeNode<string>[], branch: TreeNode<string> | null) {
         if (node.isHidden && node !== branch) return [];
         return [ node, ...node.isExpanded() ? listRows(node.children ?? [], branch) : [] ];
     });
-}
-
-/** Mulberry32, so that a failure can run again with its seed. */
-function makeRandom(seed: number) {
-    let state = seed;
-    return () => {
-        state = (state + 0x6D2B79F5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
 }

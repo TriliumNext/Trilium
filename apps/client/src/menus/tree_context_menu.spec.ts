@@ -172,6 +172,9 @@ describe("buildTreeContextMenuItems", () => {
 
         expect(await enabledStates({ selectedOrActiveNoteIds: [ child.noteId, "other" ] }))
             .toStrictEqual([ false, [ false, false ] ]);
+        // A selected parent takes the note along, so only the parent is a target.
+        expect(await enabledStates({ selectedOrActiveNoteIds: [ "parent" ] }))
+            .toStrictEqual([ false, [ false, false ] ]);
         const help = buildNote({ id: "_help_reminders", title: "Help" });
         expect(await enabledStates({ note: help })).toStrictEqual([ false, [ false, false ] ]);
         const search = buildNote({ title: "Search", type: "search" });

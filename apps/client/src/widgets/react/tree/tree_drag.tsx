@@ -13,8 +13,11 @@ import { getZoom, type TreeViewport } from "./tree_viewport";
 export type DropPlace = "before" | "after" | "over";
 
 export interface TreeDragOptions<T> {
-    /** Fills in what is dragged. Returns `false` if the node stays in its place. */
-    dragStart(node: TreeNode<T>, data: DataTransfer): boolean;
+    /**
+     * Fills in what is dragged. Returns the nodes that move in the order that a drop gives them,
+     * or none to refuse the drag.
+     */
+    dragStart(node: TreeNode<T>, data: DataTransfer): TreeNode<T>[];
     /** Where the node takes the drop: everywhere with `true`. */
     dragEnter(node: TreeNode<T>, data: DataTransfer): boolean | DropPlace[];
     /** The drop itself. */
@@ -54,7 +57,7 @@ const SCROLL_STEP = 5;
 export function useTreeDrag<T>(
     tree: Tree<T>, viewport: TreeViewport<T>, options: TreeDragOptions<T> | undefined
 ) {
-    const draggedRef = useRef<TreeNode<T> | null>(null);
+    const draggedRef = useRef<TreeNode<T>[]>([]);
     const hoverRef = useRef<Hover<T> | null>(null);
     const [ dropLine, setDropLine ] = useState<DropLine | null>(null);
 
@@ -68,7 +71,7 @@ export function useTreeDrag<T>(
     }
 
     function finish() {
-        draggedRef.current = null;
+        draggedRef.current = [];
         viewport.pinnedNode = null;
         leave();
     }
@@ -78,11 +81,11 @@ export function useTreeDrag<T>(
         const node = viewport.getNodeAt(row);
         if (!node || !event.dataTransfer) return;
         event.dataTransfer.effectAllowed = "all";
-        if (!dragStart(node, event.dataTransfer)) {
+        draggedRef.current = dragStart(node, event.dataTransfer);
+        if (!draggedRef.current.length) {
             event.preventDefault();
             return;
         }
-        draggedRef.current = node;
         // The browser ends a drag whose element leaves the page.
         viewport.pinnedNode = node;
         const title = row?.querySelector(".fancytree-title");
@@ -101,14 +104,15 @@ export function useTreeDrag<T>(
 
         const dragged = draggedRef.current;
         if (hoverRef.current?.node !== node) {
-            const isInside = !!dragged && (node === dragged || node.isDescendantOf(dragged));
+            const isInside = dragged.some((source) =>
+                node === source || node.isDescendantOf(source));
             const answer = !isInside && dragEnter(node, event.dataTransfer);
             const places = answer === true ? ALL_PLACES : answer || [];
             hoverRef.current = { node, places, place: null, restingSince: event.timeStamp };
         }
         const hover = hoverRef.current;
         const place = getPlace(row, event.clientY, hover.places);
-        hover.place = place && dragged && staysInPlace(dragged, node, place) ? null : place;
+        hover.place = place && staysInPlace(dragged, node, place) ? null : place;
         markTarget(tree, node, hover.place);
         setDropLine(hover.place && getDropLine(list, row, node, hover.place));
 
@@ -173,11 +177,19 @@ function getPlace(row: HTMLElement, clientY: number, places: readonly DropPlace[
     return places.includes("over") ? "over" : null;
 }
 
-/** Whether the drop puts the dragged node where it is already. */
-function staysInPlace<T>(dragged: TreeNode<T>, target: TreeNode<T>, place: DropPlace) {
-    if (place === "before") return dragged.getNextSibling() === target;
-    if (place === "after") return dragged.getPrevSibling() === target && !target.isExpanded();
-    return dragged.parent === target && !dragged.getNextSibling();
+/** Whether the drop puts the dragged nodes where they are already, one after the other. */
+function staysInPlace<T>(dragged: TreeNode<T>[], target: TreeNode<T>, place: DropPlace) {
+    const [ first ] = dragged;
+    const last = dragged.at(-1);
+    const isThere = {
+        before: () => last?.getNextSibling() === target,
+        after: () => first?.getPrevSibling() === target && !target.isExpanded(),
+        over: () => last?.parent === target && !last.getNextSibling()
+    }[place]();
+    if (!isThere) return false;
+    const siblings = first?.parent?.children?.filter(({ isHidden }) => !isHidden) ?? [];
+    const start = siblings.indexOf(first);
+    return dragged.every((node, index) => node === siblings[start + index]);
 }
 
 function markTarget<T>(tree: Tree<T>, node: TreeNode<T> | null, place: DropPlace | null) {

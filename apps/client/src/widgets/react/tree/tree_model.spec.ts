@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-    closed, defer, lazy, leaf, makeTree, type NamedInit, open
+    closed, defer, lazy, leaf, makeRandom, makeTree, type NamedInit, open
 } from "../../../test/tree_scene";
 import { runTreeKey } from "./tree_keys";
 import type { Tree, TreeNode, TreeRenderer } from "./tree_model";
@@ -136,6 +136,214 @@ describe("the children of a node", () => {
         expect(names()).toEqual([ "a", "known" ]);
     });
 
+    it("are those of the last request, also with a request for the children of a parent",
+        async () => {
+            const loads = new Map<string, ReturnType<typeof defer<NamedInit[]>>>();
+            const { tree, find, names } = makeTree([ open("p", open("a", leaf("a1"))) ], {
+                lazyLoad: ({ data }) => {
+                    const load = defer<NamedInit[]>();
+                    loads.set(data, load);
+                    return load.promise;
+                }
+            });
+            /** Asks for the children of the two, and answers in the other order. */
+            const loadBoth = async (first: string, second: string, answers: object) => {
+                const requests = [ first, second ].map((name) => find(name).load(true));
+                for (const name of [ second, first ]) {
+                    loads.get(name)?.resolve(Reflect.get(answers, name));
+                    await loads.get(name)?.promise;
+                    await new Promise((resume) => setTimeout(resume));
+                    for (const added of tree.getNodesByRef("a2")) added.setSelected();
+                }
+                await Promise.all(requests);
+            };
+
+            const older = [ leaf("a1") ], newer = [ leaf("a1"), leaf("a2") ];
+            await loadBoth("a", "p", { a: older, p: [ open("a", ...newer) ] });
+            expect(names()).toEqual([ "p", "a", "a1", "a2" ]);
+            expect(find("a2").isSelected()).toBe(true);
+            expect([ "p", "a" ].map((name) => find(name).isLoading())).toEqual([ false, false ]);
+            await loadBoth("a", "p", { a: older, p: [ open("a") ] });
+            expect(names()).toEqual([ "p", "a" ]);
+
+            await loadBoth("p", "a", { a: newer, p: [ open("a", ...older), leaf("b") ] });
+            expect(names()).toEqual([ "p", "a", "a1", "a2", "b" ]);
+            expect(find("a2").isSelected()).toBe(true);
+
+            // The answer for the parent comes first, but was asked for first too. The children stay
+            // until the other one comes, and a node without any has the older ones until then.
+            const a2 = find("a2");
+            for (const [ parent, children, shown ] of [
+                [ open("a", ...older), [ a2.id, "a3" ], [ "a1", "a2" ] ],
+                [ lazy("a"), [ a2.id, "a4" ], [] ]
+            ] as [NamedInit, string[], string[]][]) {
+                const requests = [ "p", "a" ].map((name) => find(name).load(true));
+                loads.get("p")?.resolve([ parent ]);
+                await requests[0];
+                expect(find("a").isLoading()).toBe(true);
+                expect(names()).toEqual([ "p", "a", ...shown ]);
+                expect(find("a2")).toBe(a2);
+                loads.get("a")?.resolve(children.map(leaf));
+                await requests[1];
+                expect(find("a").children?.map(({ data }) => data)).toEqual(children);
+                expect(find("a2")).toBe(a2);
+            }
+            find("p").setChildren([ lazy("a") ]);
+            const requests = [ "p", "a" ].map((name) => find(name).load(true));
+            loads.get("p")?.resolve([ open("a", ...older) ]);
+            await requests[0];
+            expect(names()).toEqual([ "p", "a", "a1" ]);
+            loads.get("a")?.resolve(newer);
+            await requests[1];
+            expect(names()).toEqual([ "p", "a", "a1", "a2" ]);
+        });
+
+    it("come with a state that is older than what happened to the node since", async () => {
+        const loads = new Map<string, ReturnType<typeof defer<NamedInit[]>>>();
+        const { find, names } = makeTree([ open("p", lazy("a"), closed("b", leaf("b1"))) ], {
+            lazyLoad: ({ data }) => {
+                const load = defer<NamedInit[]>();
+                loads.set(data, load);
+                return load.promise;
+            }
+        });
+        const answer = async (name: string, children: NamedInit[]) => {
+            loads.get(name)?.resolve(children);
+            await new Promise((resume) => setTimeout(resume));
+        };
+        const closedNodes = () => [ lazy("a"), lazy("b") ];
+
+        // `a` loads and opens, and `b` opens with the children that it has.
+        void find("p").load(true);
+        void find("a").setExpanded();
+        await answer("a", [ leaf("a1") ]);
+        await find("b").setExpanded();
+        const [ a1, b1 ] = [ find("a1"), find("b1") ];
+        for (const node of [ a1, b1 ]) node.setSelected();
+        await answer("p", closedNodes());
+        expect(names()).toEqual([ "p", "a", "a1", "b", "b1" ]);
+        expect([ find("a1"), find("b1") ]).toEqual([ a1, b1 ]);
+        // The children of `b` are older than the answer, so they load again.
+        expect([ find("a").isLoading(), find("b").isLoading() ]).toEqual([ false, true ]);
+        await answer("b", [ leaf("b1"), leaf("b2") ]);
+        expect(names()).toEqual([ "p", "a", "a1", "b", "b1", "b2" ]);
+        expect([ a1.isSelected(), b1.isSelected() ]).toEqual([ true, true ]);
+
+        // `a` closes after the request, in which it is open.
+        void find("p").load(true);
+        await find("a").setExpanded(false);
+        await answer("p", [ open("a", leaf("a2")), open("b") ]);
+        expect(names()).toEqual([ "p", "a", "b" ]);
+        expect(find("a").getChildren()).toEqual([ find("a2") ]);
+
+        // A later answer counts again.
+        await find("a").setExpanded();
+        void find("p").load(true);
+        await answer("p", closedNodes());
+        expect(names()).toEqual([ "p", "a", "b" ]);
+    });
+
+    it("stay in a closed node until a newer answer for one of its parents comes", async () => {
+        const loads = new Map<string, ReturnType<typeof defer<NamedInit[]>>>();
+        const { find } = makeTree([ open("g", open("p", closed("a", open("a1", leaf("x"))))) ], {
+            lazyLoad: ({ data }) => {
+                const load = defer<NamedInit[]>();
+                loads.set(data, load);
+                return load.promise;
+            }
+        });
+        const answer = async (name: string, children: NamedInit[]) => {
+            loads.get(name)?.resolve(children);
+            await new Promise((resume) => setTimeout(resume));
+        };
+        const a1 = find("a1");
+        for (const name of [ "p", "g" ]) void find(name).load(true);
+        await a1.setExpanded(false);
+        await answer("p", [ lazy("a") ]);
+        expect(find("a").children).toEqual([ a1 ]);
+        await answer("g", [ open("p", open("a", open("a1", leaf("x")))) ]);
+        expect(find("a1")).toBe(a1);
+        expect([ find("a").isExpanded(), a1.isExpanded() ]).toEqual([ true, false ]);
+        // Without a newer one, they go, and load again once the node opens.
+        void find("a").load(true);
+        find("p").setChildren([ lazy("a") ]);
+        expect([ find("a").isLoaded(), find("a").isLoading() ]).toEqual([ false, false ]);
+    });
+
+    it("open their node with the answer to the last request, while an older one is out",
+        async () => {
+            const loads: ReturnType<typeof defer<NamedInit[]>>[] = [];
+            const toggle = vi.fn();
+            const { find, names } = makeTree([ lazy("a") ], {
+                lazyLoad: () => {
+                    loads.push(defer());
+                    return loads[loads.length - 1].promise;
+                },
+                toggle
+            });
+            const a = find("a");
+            const readState = () => [
+                a.isLoaded(), a.isExpanded(), a.isOpening(), a.isLoading(), toggle.mock.calls.length
+            ];
+            /** Opens the node and loads it again. The answer to the second request comes first. */
+            const openTwice = () => {
+                loads.length = 0;
+                find("a").tree.rootNode.setChildren([ lazy("a") ]);
+                return [ a.setExpanded(), a.load(true) ];
+            };
+
+            const opened = openTwice();
+            expect(readState()).toEqual([ false, false, true, true, 0 ]);
+            loads[1].resolve([ leaf("a1") ]);
+            await Promise.all(opened);
+            expect(readState()).toEqual([ true, true, false, false, 1 ]);
+            loads[0].resolve([ leaf("old") ]);
+            await new Promise((resume) => setTimeout(resume));
+            expect(names()).toEqual([ "a", "a1" ]);
+
+            const failed = Promise.allSettled(openTwice());
+            loads[1].reject(new Error("offline"));
+            expect((await failed).map(({ status }) => status)).toEqual([ "rejected", "rejected" ]);
+            loads[0].resolve([ leaf("old") ]);
+            await new Promise((resume) => setTimeout(resume));
+            expect(readState()).toEqual([ false, false, false, false, 1 ]);
+
+            // It can be tried again, and a node without children opens too.
+            const retried = a.setExpanded();
+            loads[2].resolve([]);
+            await retried;
+            expect(readState()).toEqual([ true, true, false, false, 2 ]);
+        });
+
+    it("open their node when an answer for the parent takes them away at the same time",
+        async () => {
+            const answers: Record<string, NamedInit[][]> = {
+                a: [ [ leaf("a1") ], [ leaf("a2") ] ], p: [ [ lazy("a") ] ]
+            };
+            const { find, names } = makeTree([ open("p", lazy("a")) ], {
+                lazyLoad: ({ data }) => Promise.resolve(answers[data].shift() ?? [])
+            });
+            await Promise.all([ find("a").setExpanded(), find("p").load(true) ]);
+            await new Promise((resume) => setTimeout(resume));
+            expect(names()).toEqual([ "p", "a", "a2" ]);
+        });
+
+    it("open their node as the last call asked for, and report it", async () => {
+        const quietly = { noEvents: true };
+        for (const [ calls, count ] of [
+            [ [ quietly, {} ], 1 ], [ [ {}, quietly ], 0 ], [ [ {}, {} ], 1 ]
+        ] as const) {
+            const load = defer<NamedInit[]>();
+            const toggle = vi.fn();
+            const { find } = makeTree([ lazy("a") ], { lazyLoad: () => load.promise, toggle });
+            const opened = calls.map((options) => find("a").setExpanded(true, options));
+            load.resolve([ leaf("a1") ]);
+            await Promise.all(opened);
+            expect(find("a").isExpanded()).toBe(true);
+            expect(toggle).toHaveBeenCalledTimes(count);
+        }
+    });
+
     it("stay closed when the node was closed before they came", async () => {
         const sources = [ "p", "q" ].map((name) => [ name, defer<NamedInit[]>() ] as const);
         const toggle = vi.fn();
@@ -176,15 +384,31 @@ describe("the children of a node", () => {
 
     it("are dropped when the node leaves the tree before they come", async () => {
         const source = defer<NamedInit[]>();
+        const toggle = vi.fn();
         const { tree, find } = makeTree([ lazy("a"), leaf("b") ],
-            { lazyLoad: () => source.promise });
+            { lazyLoad: () => source.promise, toggle });
         const a = find("a");
-        const loaded = a.load();
+        const opened = a.setExpanded();
         a.remove();
         source.resolve([ leaf("a1") ]);
-        await loaded;
-        expect(a.isLoaded()).toBe(false);
+        await opened;
+        expect([ a.isLoaded(), a.isExpanded() ]).toEqual([ false, false ]);
+        expect(toggle).not.toHaveBeenCalled();
         expect(tree.getNodesByRef("a1")).toEqual([]);
+    });
+
+    it("open their node when its parent loads again before they come", async () => {
+        const source = defer<NamedInit[]>();
+        const toggle = vi.fn();
+        const { find, names } = makeTree([ open("a", lazy("a1")) ],
+            { lazyLoad: () => source.promise, toggle });
+        const opened = find("a1").setExpanded();
+        find("a1").renderTitle();
+        find("a").setChildren([ lazy("a1"), leaf("a2") ]);
+        source.resolve([ leaf("x") ]);
+        await opened;
+        expect(names()).toEqual([ "a", "a1", "x", "a2" ]);
+        expect(toggle).toHaveBeenCalledOnce();
     });
 
     it("keep their nodes and state when they are replaced, and the others leave the tree", () => {
@@ -213,6 +437,21 @@ describe("the children of a node", () => {
 
         find("a").setChildren([]);
         expect([ tree.getActiveNode(), tree.getFocusNode() ]).toEqual([ null, null ]);
+
+        // An open node that is no folder any more has none.
+        const last = makeTree([ open("b", leaf("b1")) ], {
+            lazyLoad: () => new Promise(() => {}),
+            describe: ({ data }) => ({ title: data, isFolder: data !== "b" })
+        });
+        last.tree.rootNode.setChildren([ { ...lazy("b"), isExpanded: true } ]);
+        expect(last.names()).toEqual([ "b" ]);
+        expect(last.find("b").isLoading()).toBe(false);
+    });
+});
+
+describe("a tree that loads from a server", () => {
+    it("shows what the server has, after any order of requests, answers and clicks", async () => {
+        for (let seed = 1; seed <= 200; seed++) await runRandomLoads(seed);
     });
 });
 
@@ -251,6 +490,35 @@ describe("the state of a tree", () => {
         tree.reactivate();
         expect(calls).toHaveLength(5);
     });
+
+    it("scrolls only to the last node, also when the parents of an earlier one are open later",
+        async () => {
+            const { tree, find } = makeTree(
+                [ closed("a", leaf("a1")), leaf("b"), leaf("c"), closed("d", leaf("d1")) ]);
+            const renderer = draw(tree);
+            const later: Record<string, () => unknown> = {
+                b: () => find("b").setActive(), c: () => find("c").scrollIntoView(),
+                // Its parent opens at the same time.
+                d1: () => find("d1").setActive(),
+                // Neither the keyboard nor an activation without a scroll takes its place.
+                a1: () => {
+                    find("b").setFocus();
+                    find("c").setActive(true, { scrollIntoView: false });
+                }
+            };
+            for (const [ target, scroll ] of Object.entries(later)) {
+                await find("a").setExpanded(false, QUIETLY);
+                renderer.scrollToNode.mockClear();
+                const slide = defer<void>();
+                renderer.animateToggle.mockReturnValue(slide.promise);
+                void find("a1").makeVisible();
+                void scroll();
+                slide.resolve();
+                await new Promise((resume) => setTimeout(resume));
+                expect(renderer.scrollToNode.mock.calls.map(([ { data } ]) => data), target)
+                    .toEqual([ target ]);
+            }
+        });
 
     it("leaves out what the options of an activation turn off", async () => {
         const activate = vi.fn();
@@ -382,6 +650,65 @@ describe("a tree that shows one branch", () => {
         expect(names()).toEqual([ "a" ]);
     });
 
+    it("leaves a branch open that somebody opened, before, while or after it was alone",
+        async () => {
+            const isBranch = ({ data }: TreeNode<string>) => data === "a";
+            const steps: Record<string, (tree: Tree<string>, a: TreeNode<string>) => void> = {
+                before: (tree, a) => {
+                    void a.setExpanded();
+                    tree.filterBranches(isBranch);
+                    tree.clearFilter();
+                },
+                while: (tree, a) => {
+                    tree.filterBranches(isBranch);
+                    void a.setExpanded(false);
+                    void a.setExpanded();
+                    tree.clearFilter();
+                },
+                after: (tree, a) => {
+                    tree.filterBranches(isBranch);
+                    tree.clearFilter();
+                    void a.setExpanded();
+                }
+            };
+            for (const [ name, run ] of Object.entries(steps)) {
+                const load = defer<NamedInit[]>();
+                const toggle = vi.fn();
+                const { tree, find } = makeTree([ lazy("a"), leaf("b") ],
+                    { lazyLoad: () => load.promise, toggle });
+                run(tree, find("a"));
+                load.resolve([ leaf("a1") ]);
+                await new Promise((resume) => setTimeout(resume));
+                expect([ find("a").isExpanded(), toggle.mock.calls.length ], name)
+                    .toEqual([ true, 1 ]);
+            }
+
+            // The same while its children are there.
+            const toggle = vi.fn();
+            const { tree, find } = makeTree([ closed("a", leaf("a1")) ], { toggle });
+            tree.filterBranches(isBranch);
+            for (const isOpen of [ false, true ]) await find("a").setExpanded(isOpen);
+            tree.clearFilter();
+            expect([ find("a").isExpanded(), toggle.mock.calls.length ]).toEqual([ true, 2 ]);
+        });
+
+    it("keeps its branch open with its nodes, although it is closed among the others", () => {
+        const load = defer<NamedInit[]>();
+        const { tree, find, names } = makeTree([ closed("a", leaf("a1")), leaf("b") ],
+            { lazyLoad: () => load.promise });
+        tree.filterBranches(({ data }) => data === "a");
+        const a1 = find("a1");
+        a1.setSelected();
+        tree.rootNode.setChildren([ lazy("a"), leaf("b") ]);
+        expect(names()).toEqual([ "a", "a1" ]);
+        expect([ find("a1"), a1.isSelected() ]).toEqual([ a1, true ]);
+        tree.clearFilter();
+        expect(names()).toEqual([ "a", "b" ]);
+        // From now on, it is like any other node.
+        tree.rootNode.setChildren([ open("a", leaf("a1")), leaf("b") ]);
+        expect(names()).toEqual([ "a", "a1", "b" ]);
+    });
+
     it("shows a hidden branch, and everything again once the branch is gone", () => {
         const { tree, find, names } = makeTree([
             leaf("a"), { ...closed("h", leaf("h1")), isHidden: true }
@@ -480,6 +807,21 @@ describe("the keys of a tree", () => {
         expect(press(tree, "Backspace")).toEqual([ "a" ]);
     });
 
+    it("close a node that is still loading, and open it only once", async () => {
+        const load = defer<NamedInit[]>();
+        const toggle = vi.fn();
+        const { tree, find } = makeTree([ open("a", lazy("a1")) ],
+            { lazyLoad: () => load.promise, toggle });
+        find("a1").setActive();
+        expect(press(tree, "ArrowRight", "ArrowLeft")).toEqual([ "a1", "a1" ]);
+        expect(press(tree, "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft"))
+            .toEqual([ "a1", "a1", "a1", "a" ]);
+        load.resolve([ leaf("x") ]);
+        await find("a1").load();
+        expect([ find("a1").isLoaded(), find("a1").isExpanded() ]).toEqual([ true, false ]);
+        expect(toggle).not.toHaveBeenCalled();
+    });
+
     it("go from an open node without children to its parent", () => {
         const { tree, find } = makeTree([ open("a", open("a1"), leaf("a2")) ]);
         find("a1").setActive();
@@ -543,9 +885,151 @@ describe("the keys of a tree", () => {
         expect(runTreeKey(tree, "Escape")).toBe(false);
         expect(runTreeKey(makeTree([]).tree, "ArrowDown")).toBe(false);
     });
+
+    it("go past the active node, without activating it again", () => {
+        const activate = vi.fn();
+        const { tree, find } = makeTree([ leaf("a"), leaf("b"), leaf("c") ], { activate });
+        const { scrollToNode } = draw(tree);
+        for (const [ start, key, end ] of [ [ "a", "ArrowDown", "c" ], [ "c", "ArrowUp", "a" ] ]) {
+            find("b").setActive(true, { noEvents: true });
+            // As after a click with Alt.
+            find(start).setFocus();
+            scrollToNode.mockClear();
+            expect(press(tree, key)).toEqual([ "b" ]);
+            expect(tree.getFocusNode()).toBe(find("b"));
+            expect(scrollToNode).toHaveBeenCalledExactlyOnceWith(find("b"), true);
+            expect(activate).not.toHaveBeenCalled();
+            expect(press(tree, key)).toEqual([ end ]);
+            activate.mockClear();
+        }
+    });
 });
 
 /** Gives the tree a renderer that records its calls. */
+/** A folder as the server has it. */
+interface Folder {
+    name: string;
+    isExpanded: boolean;
+    children: Folder[];
+}
+
+/**
+ * Opens, closes and loads the folders of a tree at random, while the folders on the server change.
+ * Each answer has the state at the time of its request, and the answers come in any order.
+ */
+async function runRandomLoads(seed: number) {
+    const random = makeRandom(seed);
+    const pick = <T,>(items: readonly T[]): T | undefined =>
+        items[Math.floor(random() * items.length)];
+    let count = 0;
+    const makeFolder = (depth: number): Folder => ({
+        name: `f${count++}`, isExpanded: random() < 0.4,
+        children: depth > 0 ? Array.from({ length: 1 + Math.floor(random() * 3) },
+            () => makeFolder(depth - 1)) : []
+    });
+    const top: Folder = { ...makeFolder(3), isExpanded: true };
+    const findFolder = (name: string, folder = top): Folder | undefined => (folder.name === name
+        ? folder : folder.children.map((child) => findFolder(name, child)).find(Boolean));
+    const toInit = ({ name, isExpanded, children }: Folder): NamedInit => ({
+        ...lazy(name), isExpanded, children: isExpanded ? children.map(toInit) : undefined
+    });
+    const answers: (() => void)[] = [];
+    /**
+     * The nodes that loaded their folder again after it changed. If one leaves the tree, an older
+     * answer for a parent can bring its folder back as it was before.
+     */
+    const reloaded = new Map<string, TreeNode<string>>();
+    const { tree } = makeTree([ toInit(top) ], {
+        hasFixedTopLevel: true,
+        describe: ({ data }) => ({ title: data, isFolder: true }),
+        lazyLoad: ({ data }) => {
+            const inits = findFolder(data)?.children.map(toInit) ?? [];
+            const answer = defer<NamedInit[]>();
+            answers.push(() => answer.resolve(inits));
+            return answer.promise;
+        },
+        toggle: (node) => {
+            const folder = findFolder(node.data);
+            if (folder) folder.isExpanded = node.isExpanded();
+        }
+    });
+    const steps: string[] = [];
+    const nodes = () => {
+        const all: TreeNode<string>[] = [];
+        tree.visit((node) => { all.push(node); });
+        return all;
+    };
+    /** Faster than a timer, of which a run has thousands. */
+    const runPromises = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    /** What the user asked for last. A folder that leaves the tree before it opens stays closed. */
+    const wishes = new Map<TreeNode<string>, boolean>();
+    const changes: Record<string, () => string | undefined> = {
+        click: () => {
+            const node = pick(tree.rows.slice(1));
+            if (!node) return;
+            const isOpen = !node.isExpanded() && !node.isOpening();
+            wishes.set(node, isOpen);
+            void node.setExpanded(isOpen);
+            return `${node.data} ${isOpen}`;
+        },
+        load: () => {
+            const node = pick(nodes());
+            void node?.load(true);
+            return node?.data;
+        },
+        "add or remove": () => {
+            const node = pick(nodes());
+            const folder = node && findFolder(node.data);
+            if (!folder) return;
+            if (random() < 0.6) folder.children.push(makeFolder(0));
+            else folder.children.splice(Math.floor(random() * folder.children.length), 1);
+            void node.load(true);
+            reloaded.set(folder.name, node);
+            return folder.name;
+        },
+        answer: () => {
+            const index = Math.floor(random() * answers.length);
+            answers.splice(index, 1)[0]?.();
+            return String(index);
+        },
+        "show a branch": () => {
+            const branch = pick(nodes());
+            tree.filterBranches((node) => node === branch);
+            return branch?.data;
+        },
+        "show all": () => {
+            tree.clearFilter();
+            return "";
+        }
+    };
+    for (let step = 0; step < 40; step++) {
+        const name = pick([ ...Object.keys(changes), "click", "answer", "answer" ]) ?? "";
+        steps.push(`${name} ${changes[name]()}`);
+        // Two things can happen before the promises go on.
+        if (random() < 0.7) await runPromises();
+    }
+    tree.clearFilter();
+    await runPromises();
+    while (answers.length) {
+        steps.push(`answer ${changes.answer()}`);
+        await runPromises();
+    }
+
+    const message = `seed ${seed}: ${steps.join(", ")}`;
+    for (const node of nodes()) {
+        expect([ node.isLoading(), node.isOpening() ], message).toEqual([ false, false ]);
+        const folder = findFolder(node.data);
+        if (!folder) continue;
+        expect(node.isExpanded(), `${node.data}, ${message}`).toBe(folder.isExpanded);
+        if (folder.isExpanded && (reloaded.get(node.data) ?? node) === node) {
+            expect(node.children?.map(({ data }) => data), `${node.data}, ${message}`)
+                .toEqual(folder.children.map(({ name }) => name));
+        }
+        const wish = wishes.get(node);
+        if (wish !== undefined) expect(node.isExpanded(), `${node.data}, ${message}`).toBe(wish);
+    }
+}
+
 function draw(tree: Tree<string>) {
     const renderer = {
         requestDraw: vi.fn<TreeRenderer<string>["requestDraw"]>(),

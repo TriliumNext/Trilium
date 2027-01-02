@@ -5,7 +5,9 @@ import appContext from "../components/app_context.js";
 import type TabManager from "../components/tab_manager.js";
 import FBranch from "../entities/fbranch.js";
 import FNote from "../entities/fnote.js";
+import branchService from "../services/branches.js";
 import froca from "../services/froca.js";
+import keyboardActionsService from "../services/keyboard_actions.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
 import { buildNote } from "../test/easy-froca.js";
@@ -13,6 +15,7 @@ import { addDragProperties, defer } from "../test/tree_scene.jsx";
 import { loadNoteTree } from "./note_tree_view.js";
 import PreactNoteTreeWidget from "./preact_note_tree.js";
 import { TREE_CLIPBOARD_TYPE } from "./react/hooks/drag.js";
+import type { Tree } from "./react/tree/tree_model.js";
 
 const features = vi.hoisted(() => ({ isEnabled: vi.fn((_id: string) => true) }));
 
@@ -38,6 +41,9 @@ describe("PreactNoteTreeWidget", () => {
             getNoteContexts: () => []
         } as unknown as TabManager;
         vi.spyOn(server, "put").mockResolvedValue(undefined);
+        vi.spyOn(keyboardActionsService, "getActionsForScope").mockResolvedValue([
+            { actionName: "deleteNotes", effectiveShortcuts: [ "Delete" ] }
+        ] as unknown as Awaited<ReturnType<typeof keyboardActionsService.getActionsForScope>>);
         vi.spyOn(froca, "loadSubTree").mockImplementation(async (noteId) => froca.notes[noteId]);
     });
 
@@ -146,6 +152,98 @@ describe("PreactNoteTreeWidget", () => {
         expect(widget.$widget.find(".tree").children()).toHaveLength(0);
     });
 
+    it("saves nothing for a folder that a second click closes before its notes come", async () => {
+        const { nodeOf, rowOf } = await renderTree([
+            { id: "folder", title: "Folder", children: [ { id: "child", title: "Child" } ] }
+        ]);
+        const notes = defer<void>();
+        vi.mocked(froca.loadSubTree).mockImplementation(async (noteId) => {
+            await notes.promise;
+            return froca.notes[noteId];
+        });
+        const click = () => act(() => { rowOf("folder")?.querySelector(".fancytree-expander")
+            ?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+        click();
+        click();
+        await act(async () => {
+            notes.resolve();
+            await nodeOf("folder").load();
+        });
+        expect([ nodeOf("folder").isLoaded(), nodeOf("folder").isExpanded() ])
+            .toEqual([ true, false ]);
+        expect(server.put).not.toHaveBeenCalled();
+        click();
+        expect(server.put).toHaveBeenCalledExactlyOnceWith("branches/root_folder/expanded/1");
+    });
+
+    it("leaves the target of a command to the user while its folder loads again", async () => {
+        const { widget, nodeOf } = await renderTree([ { id: "folder", title: "Folder", children: [
+            { id: "search", title: "Search", type: "search" }, { id: "result", title: "Result" }
+        ] } ]);
+        vi.spyOn(froca, "loadSearchNote").mockImplementation(async (noteId) => {
+            froca.notes[noteId].addChild("result", `virt-${noteId}-result`, false);
+            froca.branches[`virt-${noteId}-result`] = new FBranch(froca, {
+                branchId: `virt-${noteId}-result`, noteId: "result", parentNoteId: noteId,
+                notePosition: 10, isExpanded: false, fromSearchNote: true
+            });
+        });
+        vi.spyOn(froca, "getNotes").mockResolvedValue([]);
+        await act(async () => { await nodeOf("folder").setExpanded(); });
+        const notes = defer<void>();
+        vi.mocked(froca.loadSubTree).mockImplementation(async (noteId) => {
+            await notes.promise;
+            return froca.notes[noteId];
+        });
+        const reloaded = nodeOf("folder").load(true);
+        await act(async () => { await nodeOf("search").setExpanded(); });
+        const result = nodeOf("search").getChildren()?.[0];
+        if (!result) throw new Error("The search has no result.");
+        act(() => { result.setActive(); });
+        result.setSelected();
+
+        const triggerCommand = vi.spyOn(widget, "triggerCommand").mockReturnValue(undefined);
+        /** The branches that Delete gets. */
+        const pressDelete = () => {
+            triggerCommand.mockClear();
+            document.querySelector(".fancytree-container")?.dispatchEvent(new KeyboardEvent(
+                "keydown", { key: "Delete", code: "Delete", bubbles: true, cancelable: true }));
+            return triggerCommand.mock.calls.map(([ , data ]) =>
+                (data as { selectedOrActiveBranchIds?: string[] }).selectedOrActiveBranchIds);
+        };
+        expect(pressDelete()).toEqual([ [ "virt-search-result" ] ]);
+        await act(async () => {
+            notes.resolve();
+            await reloaded;
+        });
+        expect(pressDelete()).toEqual([ [ "virt-search-result" ] ]);
+        expect(nodeOf("search").isExpanded()).toBe(true);
+    });
+
+    it("saves a folder as open that a click opens after it was hoisted for a moment",
+        async () => {
+            const { widget, nodeOf, rowOf } = await renderTree([
+                { id: "folder", title: "Folder", children: [ { id: "child", title: "Child" } ] }
+            ]);
+            const notes = defer<void>();
+            vi.mocked(froca.loadSubTree).mockImplementation(async (noteId) => {
+                await notes.promise;
+                return froca.notes[noteId];
+            });
+            const { tree } = widget as unknown as { tree: Tree<{ noteId: string }> };
+            act(() => tree.filterBranches(({ data }) => data.noteId === "folder"));
+            act(() => tree.clearFilter());
+            act(() => { rowOf("folder")?.querySelector(".fancytree-expander")
+                ?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+            await act(async () => {
+                notes.resolve();
+                await nodeOf("folder").load();
+            });
+            expect(nodeOf("folder").isExpanded()).toBe(true);
+            expect(server.put).toHaveBeenCalledExactlyOnceWith("branches/root_folder/expanded/1");
+            act(() => widget.reloadTreeFromCache());
+            expect(nodeOf("folder").isExpanded()).toBe(true);
+        });
+
     it("fills a drag with the dragged notes, and the mark of a drag from the tree", async () => {
         const { rowOf } = await renderTree([ { id: "a", title: "A" } ]);
         const data = new DataTransfer();
@@ -156,6 +254,64 @@ describe("PreactNoteTreeWidget", () => {
         expect(data.getData(TREE_CLIPBOARD_TYPE)).toBe("a");
         expect(JSON.parse(data.getData("text"))).toEqual([
             expect.objectContaining({ noteId: "a", branchId: "root_a" }) ]);
+    });
+
+    it("moves the selected notes alike, whichever of them the drag starts on", async () => {
+        const moveBeforeBranch = vi.spyOn(branchService, "moveBeforeBranch")
+            .mockResolvedValue(true);
+        const { nodeOf, rowOf } = await renderTree(
+            [ "a", "b", "c" ].map((id) => ({ id, title: id })));
+        for (const noteId of [ "a", "c" ]) act(() => nodeOf(noteId).setSelected());
+        const row = rowOf("b");
+        if (row) row.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
+
+        for (const start of [ "a", "c" ]) {
+            const data = new DataTransfer();
+            data.setDragImage = () => {};
+            for (const type of [ "dragstart", "dragover", "drop" ]) {
+                const noteId = type === "dragstart" ? start : "b";
+                const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: 2 });
+                Object.defineProperty(event, "dataTransfer", { value: data });
+                act(() => { rowOf(noteId)?.dispatchEvent(event); });
+            }
+            expect(moveBeforeBranch, start)
+                .toHaveBeenCalledExactlyOnceWith([ "root_a", "root_c" ], "root_b");
+            moveBeforeBranch.mockClear();
+        }
+    });
+
+    it("moves a folder with the notes in it, whichever of them the drag starts on", async () => {
+        const moveToParentNote = vi.spyOn(branchService, "moveToParentNote")
+            .mockResolvedValue(true);
+        const { nodeOf, rowOf } = await renderTree([
+            { id: "a", title: "A", children: [ { id: "a1", title: "A1" } ] },
+            { id: "c", title: "C" }
+        ]);
+        await act(async () => { await nodeOf("a").setExpanded(); });
+        for (const noteId of [ "a", "a1" ]) act(() => nodeOf(noteId).setSelected());
+        const row = rowOf("c");
+        if (row) row.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
+        for (const start of [ "a", "a1" ]) {
+            const data = new DataTransfer();
+            data.setDragImage = () => {};
+            for (const type of [ "dragstart", "dragover", "drop" ]) {
+                const event = new MouseEvent(type,
+                    { bubbles: true, cancelable: true, clientY: 20 });
+                Object.defineProperty(event, "dataTransfer", { value: data });
+                act(() => { rowOf(type === "dragstart" ? start : "c")?.dispatchEvent(event); });
+            }
+            expect(moveToParentNote.mock.calls.map((args) => args.slice(0, 2)), start)
+                .toEqual([ [ [ "root_a" ], "root_c" ] ]);
+            moveToParentNote.mockClear();
+        }
+    });
+
+    it("includes selected notes out of the page in the commands", async () => {
+        const { widget, nodeOf, rowOf } = await renderTree(Array.from({ length: 200 },
+            (_, index) => ({ id: `n${index}`, title: `N${index}` })));
+        for (const noteId of [ "n1", "n150" ]) act(() => nodeOf(noteId).setSelected());
+        expect([ !!rowOf("n1"), !!rowOf("n150") ]).toEqual([ true, false ]);
+        expect(widget.getSelectedOrActiveNoteIds(nodeOf("n1"))).toEqual([ "n1", "n150" ]);
     });
 
     it("keeps the selection and the active note when the tree is built again", async () => {

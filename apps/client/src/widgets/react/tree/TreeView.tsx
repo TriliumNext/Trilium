@@ -57,6 +57,8 @@ export default function TreeView<T>(props: TreeViewProps<T>) {
         return scroller ? viewport.attach(scroller, list) : undefined;
     }, [ viewport ]);
 
+    useLayoutEffect(() => viewport.endDrawing());
+
     viewport.startDrawing();
     const { items, style } = drawChildren(tree.rootNode, 1, {
         tree, viewport, parts, isDraggable: !!drag
@@ -139,6 +141,18 @@ function drawItem<T>(
         isLastSibling(node) && "fancytree-lastsib",
         viewport.toggling.has(node) && "fancytree-animating"
     ];
+    const hiddenLevels = tree.branch ? tree.branch.getLevel() - 1 : 0;
+    // The parents of the only branch that shows are in the page only for its place in the lists.
+    const semantics = node.row < 0 ? { role: "presentation" } as const : {
+        role: "treeitem",
+        // Chromium leaves the row out of the name, as it is draggable.
+        "aria-labelledby": `${id}-title`,
+        "aria-level": level - hiddenLevels,
+        "aria-posinset": node.position,
+        "aria-setsize": node.parent?.shownChildren,
+        "aria-expanded": node.isFolder() ? node.isExpanded() : undefined,
+        "aria-selected": node.isSelected()
+    } as const;
 
     return (
         <li
@@ -146,14 +160,7 @@ function drawItem<T>(
             id={id}
             className={classes.filter(Boolean).join(" ") || undefined}
             style={{ marginTop }}
-            role="treeitem"
-            // Chromium leaves the row out of the name, as it is draggable.
-            aria-labelledby={`${id}-title`}
-            aria-level={level}
-            aria-posinset={node.position}
-            aria-setsize={node.parent?.shownChildren}
-            aria-expanded={node.isFolder() ? node.isExpanded() : undefined}
-            aria-selected={node.isSelected()}
+            {...semantics}
         >
             <span className={getRowClasses(tree, node)} draggable={isDraggable}>
                 <RowContent
@@ -176,7 +183,8 @@ function drawList<T>(node: TreeNode<T>, level: number, drawing: Drawing<T>) {
     const { lists } = drawing.viewport;
     if (node.rowEnd > node.row + 1) {
         const { items, style } = drawChildren(node, level + 1, drawing);
-        lists.set(node, <ul role="group" style={style}>{items}</ul>);
+        const role = node.row < 0 ? "presentation" : "group";
+        lists.set(node, <ul role={role} style={style}>{items}</ul>);
     }
     return lists.get(node);
 }
@@ -260,7 +268,7 @@ function handleKey<T>(tree: Tree<T>, event: TargetedEvent<HTMLElement, KeyboardE
 }
 
 function toggle<T>(node: TreeNode<T>) {
-    void node.setExpanded(!node.isExpanded());
+    void node.setExpanded(!node.isExpanded() && !node.isOpening());
 }
 
 function getRowPart(target: EventTarget | null) {

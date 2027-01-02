@@ -8,6 +8,7 @@ import { hasReminderFlag } from "@triliumnext/commons/src/lib/reminders/classes.
 import { h } from "preact";
 
 import appContext, { type CommandListenerData, type EventData } from "../components/app_context.js";
+import type NoteContext from "../components/note_context.js";
 import type { SetNoteOpts } from "../components/note_context.js";
 import type FBranch from "../entities/fbranch.js";
 import type FNote from "../entities/fnote.js";
@@ -100,6 +101,11 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
     private treeName: "main";
     private autoCollapseTimeoutId?: Timeout;
     private lastFilteredHoistedNotePath?: string | null;
+    /** Whether the filter has to run again although the hoisted note is the same. */
+    private isFilterDue = false;
+    /** The last call of {@link filterBranch}. */
+    private filtering?: Promise<void>;
+    private filterCount = 0;
     private spotlightedNotePath?: string | null;
     private spotlightedNode: NoteTreeNode | null = null;
     private reminderRefreshTimer?: Timeout;
@@ -301,7 +307,7 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
                     const handler = hotKeys[key];
 
                     shortcutService.bindElShortcut(this.getKeyTarget(), key, () => {
-                        const node = this.tree.getActiveNode();
+                        const node = this.getShortcutNode();
                         return node && handler(node, {} as JQuery.KeyDownEvent);
                         // return false from the handler will stop default handling.
                     });
@@ -425,13 +431,17 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
         await noteContext?.setNote(notePath, opts);
     }
 
-    /** Fills in the notes that are dragged from a node. Returns `false` if its note cannot move. */
-    protected startDrag(node: NoteTreeNode, dataTransfer: DataTransfer) {
+    /**
+     * Fills in the notes that are dragged from a node. Returns their nodes, or none if the note of
+     * this one cannot move.
+     */
+    protected startDrag(node: NoteTreeNode, dataTransfer: DataTransfer): NoteTreeNode[] {
         if (node.data.noteId === "root" || utils.isLaunchBarConfig(node.data.noteId) || node.data.noteId.startsWith("_options")) {
-            return false;
+            return [];
         }
 
-        const notes = this.getSelectedOrActiveNodes(node).map((node) => ({
+        const nodes = this.getSelectedOrActiveNodes(node);
+        const notes = nodes.map((node) => ({
             noteId: node.data.noteId,
             branchId: node.data.branchId,
             title: node.title
@@ -448,7 +458,7 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
         }
 
         dataTransfer.setData("text", JSON.stringify(notes));
-        return true; // allow dragging to start
+        return nodes;
     }
 
     /** Where a drop can go at a node: nowhere with `false`, everywhere with `true`. */
@@ -671,7 +681,8 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
 
         this.describeNode(node, note, branch);
 
-        if (node.isExpanded() !== branch.isExpanded) {
+        // A hoisted note is open even if it is saved as closed.
+        if (!this.isHoisted(node) && node.isExpanded() !== branch.isExpanded) {
             await node.setExpanded(branch.isExpanded, { noEvents: true, noAnimation: true });
         }
 
@@ -733,16 +744,17 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
         return extraClasses.join(" ");
     }
 
+    /** The selected notes that show. Those in a closed folder count again when it opens. */
     getSelectedNodes(stopOnParents = false) {
-        return this.tree.getSelectedNodes(stopOnParents);
+        return this.tree.getSelectedNodes(stopOnParents).filter((node) => this.isShown(node));
     }
 
     getSelectedOrActiveNodes(node: NoteTreeNode | null = null) {
-        const nodes = this.getSelectedNodes(true);
+        let nodes = this.getSelectedNodes(true);
 
         // the node you start dragging should be included even if not selected
-        if (node && !nodes.find((n) => n.key === node.key)) {
-            nodes.push(node);
+        if (node) {
+            nodes = this.getHighestNodes([ ...nodes, node ]);
         }
 
         const activeNode = this.getActiveNode();
@@ -755,11 +767,31 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
         return nodes.filter((node) => hoistedNoteService.getHoistedNoteId() !== "root" || node.data.noteId !== "_hidden");
     }
 
+    /** Leaves out the nodes below another one, as they go along with it. From top to bottom. */
+    private getHighestNodes(nodes: NoteTreeNode[]) {
+        const keys = new Set(nodes.map(({ key }) => key));
+        const highest: NoteTreeNode[] = [];
+        this.tree.getRootNode().visit((node) => {
+            if (!keys.has(node.key)) return true;
+            highest.push(node);
+            return "skip";
+        });
+        return highest;
+    }
+
     async setExpandedStatusForSubtree(node: NoteTreeNode | null, isExpanded: boolean) {
         if (!node) {
             const hoistedNoteId = hoistedNoteService.getHoistedNoteId();
 
             node = this.getNodesByNoteId(hoistedNoteId)[0];
+        }
+
+        if (!isExpanded) {
+            // A closed folder can be about to open, once its notes are loaded.
+            node.visit((child) => {
+                if (child.isExpanded()) return;
+                void child.setExpanded(false, { noEvents: true, noAnimation: true });
+            }, true);
         }
 
         const { branchIds } = await server.put<ExpandedSubtreeResponse>(`branches/${node.data.branchId}/expanded-subtree/${isExpanded ? 1 : 0}`);
@@ -805,7 +837,7 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
     }
 
     clearSelectedNodes() {
-        for (const selectedNode of this.getSelectedNodes()) {
+        for (const selectedNode of this.tree.getSelectedNodes()) {
             selectedNode.setSelected(false);
         }
     }
@@ -1449,32 +1481,48 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
             return;
         }
 
-        const hoistedNotePath = await treeService.resolveNotePath(this.noteContext.hoistedNoteId);
-        const hoistChanged = this.lastFilteredHoistedNotePath !== hoistedNotePath;
+        this.isFilterDue ||= forceUpdate;
+        this.filtering = this.filterBranch(this.noteContext);
+        await this.filtering;
+    }
 
-        if (!forceUpdate && !hoistChanged) {
+    /** Settles once the tree is filtered, by this call or by a later one that overtakes it. */
+    private async filterBranch(noteContext: NoteContext): Promise<void> {
+        const { hoistedNoteId } = noteContext;
+        const count = ++this.filterCount;
+        const hoistedNotePath = await treeService.resolveNotePath(hoistedNoteId);
+        const isChanged = () => this.lastFilteredHoistedNotePath !== hoistedNotePath;
+        const isLast = () => count === this.filterCount;
+
+        if (hoistedNotePath && isLast() && (this.isFilterDue || isChanged())) {
+            await this.getNodeFromPath(hoistedNotePath);
+        }
+
+        if (!isLast()) return this.filtering;
+        // The tab or its hoisted note changed, and the refresh that follows filters for it.
+        if (noteContext !== this.noteContext || hoistedNoteId !== noteContext.hoistedNoteId) return;
+
+        const hoistChanged = isChanged();
+        if (!this.isFilterDue && !hoistChanged) {
             // Hoisting did not change, so skip the expensive re-filter (avoids flickering on
             // simple note changes with large subtrees). The hidden-node class must still be
             // reapplied — the <li> may have been recreated by a lazy reload (e.g. via
             // `getNodeFromPath` → `parentNode.load(true)` after an import into root).
-            this.toggleHiddenNode(this.noteContext.hoistedNoteId !== "root");
+            this.toggleHiddenNode(hoistedNoteId !== "root");
             return;
         }
 
+        this.isFilterDue = false;
         this.lastFilteredHoistedNotePath = hoistedNotePath;
 
-        if (hoistedNotePath) {
-            await this.getNodeFromPath(hoistedNotePath);
-        }
-
-        if (this.noteContext.hoistedNoteId === "root") {
+        if (hoistedNoteId === "root") {
             this.tree.clearFilter();
             this.toggleHiddenNode(false); // show everything but the hidden subtree
         } else {
             // hack when hoisted note is cloned then it could be filtered multiple times while we want only 1
             this.tree.filterBranches(
                 (node) =>
-                    node.data.noteId === this.noteContext?.hoistedNoteId && // optimization to not having always resolve the node path
+                    node.data.noteId === hoistedNoteId && // optimization to not having always resolve the node path
                     treeService.getNotePath(node) === hoistedNotePath
             );
 
@@ -1482,7 +1530,7 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
 
             // Automatically expand the hoisted note by default
             const node = this.getActiveNode();
-            if (node && node.data.noteId === this.noteContext.hoistedNoteId){
+            if (node && node.data.noteId === hoistedNoteId) {
                 this.setExpanded(node.data.branchId, true);
             }
         }
@@ -1494,20 +1542,44 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
         // hoist is unchanged (frequent forceUpdate re-filters during editing/sync) to avoid
         // yanking the tree away from wherever the user scrolled.
         if (hoistChanged) {
-            if (hoistedNotePath) this.deselectOutside(hoistedNotePath);
+            // Commands and drags use all selected notes, so those outside lose their selection.
+            for (const node of this.tree.getSelectedNodes()) {
+                if (!this.isInHoistedNote(node)) node.setSelected(false);
+            }
             this.getActiveNode()?.makeVisible({ scrollIntoView: true });
         }
     }
 
-    /** Deselects the notes that do not show, as commands and drags use all selected notes. */
-    private deselectOutside(hoistedNotePath: string) {
-        for (const node of this.getSelectedNodes()) {
-            const notePath = treeService.getNotePath(node);
-            const isShown = hoistedNotePath === "root"
-                ? !treeService.isNotePathInHiddenSubtree(notePath)
-                : `${notePath}/`.startsWith(`${hoistedNotePath}/`);
-            if (!isShown) node.setSelected(false);
+    /** Whether the node is the hoisted one or below it. In the whole tree, `_hidden` is out. */
+    private isInHoistedNote(node: NoteTreeNode) {
+        const hoistedNotePath = this.lastFilteredHoistedNotePath;
+        if (!hoistedNotePath) return true;
+        const notePath = treeService.getNotePath(node);
+        return hoistedNotePath === "root"
+            ? !treeService.isNotePathInHiddenSubtree(notePath)
+            : `${notePath}/`.startsWith(`${hoistedNotePath}/`);
+    }
+
+    private isShown(node: NoteTreeNode) {
+        return node.isVisible() && this.isInHoistedNote(node);
+    }
+
+    /**
+     * The node that a shortcut acts on, beside the selected ones: the active node. If it does not
+     * show, as in a closed folder, it is one of the selected nodes, the focused one if possible.
+     * Without a selection, it is the focused node or its closest parent that shows.
+     */
+    private getShortcutNode() {
+        const activeNode = this.getActiveNode();
+        if (!activeNode || this.isShown(activeNode)) return activeNode;
+        const focusedNode = this.getFocusedNode();
+        const selectedNodes = this.getSelectedNodes(true);
+        if (selectedNodes.length) {
+            return selectedNodes.find((node) => node === focusedNode) ?? selectedNodes[0];
         }
+        let node: NoteTreeNode | null = focusedNode ?? activeNode;
+        while (node && !this.isShown(node)) node = node.getParent();
+        return node;
     }
 
     async frocaReloadedEvent() {
@@ -1616,6 +1688,8 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
 
         if (prevSibling) {
             prevSibling.setActive(true, { noEvents: true });
+            // `setActive()` leaves the keyboard where it is if the sibling is the active node.
+            prevSibling.setFocus();
 
             if (prevSibling.isSelected()) {
                 node.setSelected(false);
@@ -1640,6 +1714,7 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
 
         if (nextSibling) {
             nextSibling.setActive(true, { noEvents: true });
+            nextSibling.setFocus();
 
             if (nextSibling.isSelected()) {
                 node.setSelected(false);

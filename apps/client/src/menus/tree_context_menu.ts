@@ -118,8 +118,8 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
     const isArchived = selectedNotes.every((n) => n.isArchived);
     const canToggleArchived = !selectedNotes.some((n) => n.isArchived !== isArchived);
 
-    // Single-note actions are disabled when more than one note is selected.
-    const noSelectedNotes = resolved.selectedOrActiveNoteIds.length <= 1;
+    // Single-note actions are disabled when another note is selected, such as a parent of this one.
+    const noSelectedNotes = resolved.selectedOrActiveNoteIds.every((id) => id === note.noteId);
 
     const notSearch = note.type !== "search";
     const hasSubtreeHidden = note.isLabelTruthy("subtreeHidden");

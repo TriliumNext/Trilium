@@ -89,6 +89,54 @@ describe("dragging the nodes of a tree", () => {
         expect(dragEnter).not.toHaveBeenCalled();
     });
 
+    it("moves several nodes, whichever of them the drag starts on", () => {
+        const nodes = [
+            open("a", leaf("a1"), leaf("a2"), leaf("a3"), leaf("a4")), open("b", leaf("b1"))
+        ];
+        /** The rows and the offsets that take the drop. */
+        const accepted = (names: string[], start: string) => {
+            const { scene } = mountDrag(nodes, { dragStart: () => names.map(scene.find) });
+            scene.drag("dragstart", scene.rowOf(start));
+            return [ "a", "a1", "a2", "a3", "a4", "b1" ].map((name) => [ 2, 20, 38 ]
+                .filter((offset) => hover(scene, name, offset).defaultPrevented));
+        };
+        const all = [ 2, 20, 38 ];
+        for (const [ names, places ] of [
+            [ [ "a1", "a3" ], [ all, [], all, [], all, all ] ],
+            // Already below a1 and above a4.
+            [ [ "a2", "a3" ], [ all, [ 2, 20 ], [], [], [ 20, 38 ], all ] ],
+            // In another order, the same places change something.
+            [ [ "a3", "a2" ], [ all, all, [], [], all, all ] ],
+            // Already the last ones of a.
+            [ [ "a3", "a4" ], [ [ 2, 38 ], all, [ 2, 20 ], [], [], all ] ],
+            // A node does not go into its own branch.
+            [ [ "b", "a1" ], [ all, [], all, all, all, [] ] ]
+        ] as [string[], number[][]][]) {
+            for (const start of names) {
+                expect(accepted(names, start), `${names.join()} from ${start}`).toEqual(places);
+            }
+        }
+    });
+
+    it("looks at the siblings once for each event, however many nodes move", () => {
+        const names = leaves(1000).map(({ id }) => id);
+        const hidden = { ...leaf("hidden"), isHidden: true };
+        const { scene } = mountDrag(
+            [ open("a", ...leaves(10), hidden, ...leaves(1000).slice(10)) ],
+            { dragStart: () => names.map(scene.find) });
+        const { children } = scene.find("a");
+        if (!children) throw new Error("The node has no children.");
+        scene.drag("dragstart", scene.rowOf("n0"));
+        const indexOf = vi.spyOn(children, "indexOf");
+        // They are the children of `a` already, in the same order.
+        expect(hover(scene, "a", 20).defaultPrevented).toBe(false);
+        expect(indexOf.mock.calls.length).toBeLessThan(5);
+
+        names.reverse();
+        scene.drag("dragstart", scene.rowOf("n0"));
+        expect(hover(scene, "a", 20).defaultPrevented).toBe(true);
+    });
+
     it("goes into an open previous sibling as its first child", () => {
         const { scene, dragDrop } = mountDrag([ open("a", leaf("a1")), leaf("b") ]);
         scene.drag("dragstart", scene.rowOf("b"));
@@ -98,7 +146,7 @@ describe("dragging the nodes of a tree", () => {
     });
 
     it("leaves a node in its place for a host that refuses the drag", () => {
-        const { scene } = mountDrag(leaves(500), { dragStart: () => false });
+        const { scene } = mountDrag(leaves(500), { dragStart: () => [] });
         expect(scene.drag("dragstart", scene.rowOf("n0")).defaultPrevented).toBe(true);
         scene.scrollTo(300 * ROW_HEIGHT);
         expect(scene.isDrawn("n0")).toBe(false);
@@ -110,6 +158,11 @@ describe("dragging the nodes of a tree", () => {
         scene.drag("drop", scene.rowOf("n0"));
         expect(dragStart).not.toHaveBeenCalled();
         expect(dragDrop).toHaveBeenCalledWith(scene.find("n0"), "over", expect.anything());
+
+        // Also where the last drag of the tree itself started.
+        scene.drag("dragstart", scene.rowOf("n0"));
+        scene.drag("dragend", scene.rowOf("n0"));
+        expect(hover(scene, "n0", 20).defaultPrevented).toBe(true);
     });
 
     it("shows where the drop goes with a line, which starts at the title of its neighbor", () => {
@@ -130,7 +183,8 @@ describe("dragging the nodes of a tree", () => {
 
     it("places the line in a page with a CSS zoom", () => {
         const scene = mountTree(leaves(3), {
-            zoom: 2, drag: { dragStart: () => true, dragEnter: () => true, dragDrop: () => {} }
+            zoom: 2,
+            drag: { dragStart: (node) => [ node ], dragEnter: () => true, dragDrop: () => {} }
         });
         hover(scene, "n1", 78);
         const marker = getMarker(scene);
@@ -213,12 +267,12 @@ describe("dragging the nodes of a tree", () => {
     });
 });
 
-/** Mounts a tree that accepts every drag, unless `handlers` change that. */
+/** Mounts a tree that drags single nodes and accepts every drag, unless `handlers` change that. */
 function mountDrag(
     nodes: NamedInit[], handlers: Partial<TreeDragOptions<string>> = {},
     options: SceneOptions["options"] = {}
 ) {
-    const dragStart = vi.fn(handlers.dragStart ?? (() => true));
+    const dragStart = vi.fn(handlers.dragStart ?? ((node) => [ node ]));
     const dragEnter = vi.fn(handlers.dragEnter ?? ((): boolean | DropPlace[] => true));
     const dragDrop = vi.fn(handlers.dragDrop ?? (() => {}));
     const scene = mountTree(nodes, { drag: { dragStart, dragEnter, dragDrop }, options });

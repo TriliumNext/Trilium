@@ -23,7 +23,7 @@ export function runTreeKey<T>(tree: Tree<T>, key: string) {
             }
             return true;
         case "ArrowLeft":
-            if (node.isExpanded() && node.isFolder()) {
+            if ((node.isExpanded() || node.isOpening()) && node.isFolder()) {
                 void node.setExpanded(false);
             } else {
                 goTo(getParentWithRow(tree, node));
@@ -55,7 +55,13 @@ export function runTreeKey<T>(tree: Tree<T>, key: string) {
 }
 
 function goTo<T>(node: TreeNode<T> | null | undefined) {
-    node?.setActive();
+    if (!node?.isActive()) {
+        node?.setActive();
+        return;
+    }
+    // The keyboard can come from another node, as after a click with Alt.
+    node.setFocus();
+    void node.scrollIntoView(true);
 }
 
 function getParentWithRow<T>(tree: Tree<T>, { parent }: TreeNode<T>) {

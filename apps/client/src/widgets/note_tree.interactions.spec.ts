@@ -17,6 +17,7 @@ import toastService from "../services/toast.js";
 import ws from "../services/ws.js";
 import type { EntityChange } from "../server_types.js";
 import { buildNote } from "../test/easy-froca.js";
+import { defer } from "../test/tree_scene.jsx";
 import type NoteTreeWidget from "./note_tree.js";
 import { loadNoteTree, type NoteTreeNode, type NoteTreeView } from "./note_tree_view.js";
 
@@ -49,7 +50,7 @@ interface TreeInternals {
     autoCollapseTimeoutId?: number;
     focusTree(): void;
     getKeyTarget(): JQuery;
-    startDrag(node: Node, dataTransfer: unknown): boolean;
+    startDrag(node: Node, dataTransfer: unknown): Node[];
     getDropPlaces(node: Node, dataTransfer: unknown): unknown;
     dropOn(node: Node, place: string, dataTransfer: unknown): Promise<void>;
 }
@@ -224,9 +225,10 @@ describe("clicking a note", () => {
     it("never selects the hidden subtree while the root is hoisted", async () => {
         const widget = await renderTree();
         nodeOf(widget, "_hidden").setSelected(true);
-        expect(selectedNoteIds(widget)).toEqual([]);
+        expect(nodeOf(widget, "_hidden").isSelected()).toBe(false);
 
         noteContext.hoistedNoteId = "_hidden";
+        await widget.filterHoistedBranch(true);
         nodeOf(widget, "_hidden").setSelected(true);
         expect(selectedNoteIds(widget)).toEqual([ "_hidden" ]);
         expect(widget.getSelectedOrActiveNoteIds(nodeOf(widget, "_hidden"))).toEqual([ "_hidden" ]);
@@ -437,9 +439,98 @@ describe("the buttons and menus of the tree", () => {
             node: nodeOf(widget, "a1"),
             notePath: "root/a/a1",
             noteId: "a1",
-            selectedOrActiveBranchIds: [ "root_c", "a_a1" ],
-            selectedOrActiveNoteIds: [ "c", "a1" ]
+            selectedOrActiveBranchIds: [ "a_a1", "root_c" ],
+            selectedOrActiveNoteIds: [ "a1", "c" ]
         });
+    });
+
+    it("runs no keyboard action on an active note that does not show", async () => {
+        vi.spyOn(keyboardActionsService, "getActionsForScope").mockResolvedValue([
+            { actionName: "deleteNotes", effectiveShortcuts: [ "Delete" ] },
+            { actionName: "cutNotesToClipboard", effectiveShortcuts: [ "F8" ] }
+        ] as unknown as Awaited<ReturnType<typeof keyboardActionsService.getActionsForScope>>);
+        const widget = await renderTree();
+        await widget.filterHoistedBranch(true);
+        const { tree } = internalsOf(widget);
+        tree.focusNode = nodeOf(widget, "a1");
+        const triggerCommand = vi.spyOn(widget, "triggerCommand").mockReturnValue(undefined);
+        /** The note and the branches that each key acts on. */
+        const press = () => [ "Delete", "F8" ].map((key) => {
+            triggerCommand.mockClear();
+            internalsOf(widget).getKeyTarget()[0].dispatchEvent(
+                new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
+            const data = triggerCommand.mock.calls[0]?.[1] as ContextMenuCommandData | undefined;
+            return data && [ data.node?.data.noteId, data.selectedOrActiveBranchIds ];
+        });
+        const inBoth = (target: unknown) => [ target, target ];
+
+        // A note goes along with its selected parent, so it is no target of its own.
+        nodeOf(widget, "a").setSelected(true);
+        expect(press()).toEqual(inBoth([ "a1", [ "root_a" ] ]));
+        widget.clearSelectedNodes();
+
+        // The closed folder of the active note takes its place.
+        await nodeOf(widget, "a").setExpanded(false, { noAnimation: true });
+        expect(widget.getActiveNode()?.data.noteId).toBe("a1");
+        expect(press()).toEqual(inBoth([ "a", [ "root_a" ] ]));
+        // A click with Alt moves the keyboard to another note.
+        tree.focusNode = nodeOf(widget, "c");
+        expect(press()).toEqual(inBoth([ "c", [ "root_c" ] ]));
+        tree.focusNode = nodeOf(widget, "a1");
+        await nodeOf(widget, "a").setExpanded(true, { noAnimation: true });
+        expect(press()).toEqual(inBoth([ "a1", [ "a_a1" ] ]));
+
+        // Beside a hoisted note, no folder shows. Only the new tree has a row for the keyboard.
+        noteContext.hoistedNoteId = "b";
+        await widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId: "b" });
+        for (const target of press()) {
+            expect([ undefined, [ "b", [ "root_b" ] ] ]).toContainEqual(target);
+        }
+    });
+
+    it("runs a keyboard action only on the selected notes that show", async () => {
+        vi.spyOn(keyboardActionsService, "getActionsForScope").mockResolvedValue([
+            { actionName: "deleteNotes", effectiveShortcuts: [ "Delete" ] }
+        ] as unknown as Awaited<ReturnType<typeof keyboardActionsService.getActionsForScope>>);
+        const moveAfterBranch = vi.spyOn(branchService, "moveAfterBranch").mockResolvedValue(true);
+        const widget = await renderTree({ notes: [
+            ...DEFAULT_NOTES, { id: "d", title: "D" }, { id: "e", title: "E" }
+        ] });
+        const { tree } = internalsOf(widget);
+        const triggerCommand = vi.spyOn(widget, "triggerCommand").mockReturnValue(undefined);
+        /** The targets of Delete, and what a command that moves a single note does. */
+        const press = async () => {
+            triggerCommand.mockClear();
+            moveAfterBranch.mockClear();
+            internalsOf(widget).getKeyTarget()[0].dispatchEvent(new KeyboardEvent("keydown",
+                { key: "Delete", code: "Delete", bubbles: true, cancelable: true }));
+            const data = triggerCommand.mock.calls[0]?.[1] as ContextMenuCommandData;
+            await widget.moveNoteDownCommand(data);
+            return [ data.selectedOrActiveBranchIds, ...moveAfterBranch.mock.calls ];
+        };
+        const close = (isClosed: boolean) =>
+            nodeOf(widget, "a").setExpanded(!isClosed, { noAnimation: true });
+
+        tree.focusNode = nodeOf(widget, "a1");
+        for (const noteId of [ "a1", "c" ]) nodeOf(widget, noteId).setSelected(true);
+        expect(await press()).toEqual([ [ "a_a1", "root_c" ], [ [ "a_a1" ], "a_a2" ] ]);
+        await close(true);
+        expect(await press()).toEqual([ [ "root_c" ], [ [ "root_c" ], "root_d" ] ]);
+        // Of several notes, a command for a single one takes the one with the keyboard.
+        nodeOf(widget, "d").setSelected(true);
+        tree.focusNode = nodeOf(widget, "d");
+        expect(await press()).toEqual([ [ "root_c", "root_d" ], [ [ "root_d" ], "root_e" ] ]);
+        nodeOf(widget, "d").setSelected(false);
+
+        // It is still selected when the folder opens again, until the selection ends.
+        tree.focusNode = nodeOf(widget, "a1");
+        await close(false);
+        expect(selectedNoteIds(widget)).toEqual([ "a1", "c" ]);
+        await close(true);
+        expect(selectedNoteIds(widget)).toEqual([ "c" ]);
+        widget.clearSelectedNodes();
+        await close(false);
+        expect(selectedNoteIds(widget)).toEqual([]);
     });
 
     it("toggles the settings with their button, and closes them with the note", async () => {
@@ -478,22 +569,37 @@ describe("dragging", () => {
             .startDrag(nodeOf(widget, noteId), { setData });
 
         for (const noteId of [ "root", "_optionsSample", "_lbVisibleLaunchers" ]) {
-            expect(drag(noteId), noteId).toBe(false);
+            expect(drag(noteId), noteId).toEqual([]);
         }
         expect(setData).not.toHaveBeenCalled();
 
-        expect(drag("c")).toBe(true);
+        expect(drag("c")).toEqual([ nodeOf(widget, "c") ]);
         const c = { noteId: "c", branchId: "root_c", title: "C" };
         expect(setData).toHaveBeenLastCalledWith("text", JSON.stringify([ c ]));
         await vi.waitFor(() => expect(setData)
             .toHaveBeenLastCalledWith("text/html", `<a href="#c"></a>`));
 
         nodeOf(widget, "c").setSelected(true);
-        expect(drag("a2")).toBe(true);
+        expect(drag("a2")).toEqual([ nodeOf(widget, "a2"), nodeOf(widget, "c") ]);
         expect(setData).toHaveBeenLastCalledWith("text", JSON.stringify(
-            [ c, { noteId: "a2", branchId: "a_a2", title: "A2" } ]));
+            [ { noteId: "a2", branchId: "a_a2", title: "A2" }, c ]));
         await vi.waitFor(() => expect(setData).toHaveBeenLastCalledWith("text/html",
-            `<ul><li><a href="#c"></a></li><li><a href="#a2"></a></li></ul>`));
+            `<ul><li><a href="#a2"></a></li><li><a href="#c"></a></li></ul>`));
+    });
+
+    it("carries a note together with its dragged parent, not beside it", async () => {
+        const widget = await renderTree();
+        vi.spyOn(linkService, "createLink").mockImplementation(async () => $("<a>"));
+        const drag = (noteId: string) => internalsOf(widget)
+            .startDrag(nodeOf(widget, noteId), { setData: () => {} })
+            .map(({ data }) => data.noteId);
+        for (const noteId of [ "a", "a1", "c" ]) nodeOf(widget, noteId).setSelected(true);
+        for (const start of [ "a", "a1", "a2", "c" ]) {
+            expect(drag(start), start).toEqual([ "a", "c" ]);
+        }
+        nodeOf(widget, "a").setSelected(false);
+        expect(drag("a")).toEqual([ "a", "c" ]);
+        expect(drag("c")).toEqual([ "a1", "c" ]);
     });
 
     it("accepts a drop before, after or into a note, as its kind allows", async () => {
@@ -618,6 +724,35 @@ describe("the children of a note", () => {
         expect(froca.loadSearchNote).not.toHaveBeenCalled();
     });
 
+    it("shows the last results of a search in all its places, as froca has them", async () => {
+        const widget = await renderTree({ notes: [
+            { id: "search", title: "Search", type: "search" }, { id: "older", title: "Older" },
+            { id: "newer", title: "Newer" }, { id: "folder", title: "Folder" }
+        ], notePath: "root/newer", expanded: [] });
+        addBranch("folder_search", "search", "folder");
+        await widget.reloadTreeFromCache();
+        await nodeOf(widget, "folder").load();
+        vi.spyOn(appContext, "triggerEvent").mockReturnValue(undefined);
+        const answers = [ "older", "newer" ].map((noteId) => ({
+            ...defer<object>(),
+            results: { searchResultNoteIds: [ noteId ], highlightedTokens: [], error: null }
+        }));
+        const requests = [ ...answers ];
+        vi.spyOn(server, "get").mockImplementation((() => requests.shift()?.promise) as never);
+
+        const clones = widget.getNodesByNoteId("search");
+        expect(clones).toHaveLength(2);
+        const loads = clones.map((node) => node.load(true));
+        await vi.waitFor(() => expect(server.get).toHaveBeenCalledTimes(2));
+        for (const { resolve, results } of answers.toReversed()) {
+            resolve(results);
+            await new Promise((resume) => setTimeout(resume));
+        }
+        await Promise.all(loads);
+        expect(froca.notes.search.getChildNoteIds()).toEqual([ "newer" ]);
+        expect(clones.map(childNoteIds)).toEqual([ [ "newer" ], [ "newer" ] ]);
+    });
+
     it("leaves out archived notes while the option hides them, until it is toggled", async () => {
         enabledOptions.add("hideArchivedNotes_main");
         const widget = await renderTree({ notes: [
@@ -643,6 +778,33 @@ describe("the children of a note", () => {
         expect(rootNoteIds(widget)).toEqual([ "a", "b", "c", "_hidden" ]);
     });
 
+    it("collapses a folder too whose notes are still loading", async () => {
+        const widget = await renderTree();
+        const put = vi.mocked(server.put).mockResolvedValue(
+            { branchIds: [ "none_root", "root_a", "root_b" ] });
+        for (const comesFirst of [ true, false ]) {
+            const notes = defer<void>();
+            vi.mocked(froca.loadSubTree).mockImplementation(async (noteId) => {
+                if (noteId === "b") await notes.promise;
+                return froca.notes[noteId];
+            });
+            put.mockClear();
+            await nodeOf(widget, "b").setExpanded(false, { noAnimation: true, noEvents: true });
+            await nodeOf(widget, "root").load(true);
+            void nodeOf(widget, "b").setExpanded();
+            expect(nodeOf(widget, "b").isLoaded()).toBe(false);
+
+            const collapsed = widget.collapseTree();
+            if (comesFirst) notes.resolve();
+            await collapsed;
+            notes.resolve();
+            await new Promise((resume) => setTimeout(resume, 10));
+            expect(nodeOf(widget, "b").isExpanded()).toBe(false);
+            expect(put.mock.calls.map(([ url ]) => url))
+                .toEqual([ "branches/none_root/expanded-subtree/0" ]);
+        }
+    });
+
     it("expands or collapses a whole subtree", async () => {
         const widget = await renderTree();
         const put = vi.mocked(server.put).mockResolvedValue({ branchIds: [ "root_b" ] });
@@ -655,6 +817,8 @@ describe("the children of a note", () => {
         expect(widget.getNodesByNoteId("b1")).toHaveLength(1);
 
         widget.collapseSubtreeCommand(commandOn(node));
+        // It closes once the server has saved that it is closed.
+        expect(node.isExpanded()).toBe(true);
         await vi.waitFor(() => expect(node.isExpanded()).toBe(false));
         expect(put).toHaveBeenLastCalledWith("branches/root_b/expanded-subtree/0");
         expect(froca.getBranch("root_b")?.isExpanded).toBe(false);
@@ -733,6 +897,25 @@ describe("commands on a note", () => {
         expect(setNote).not.toHaveBeenCalled();
     });
 
+    it("goes past the open note as it selects the notes above or below", async () => {
+        const widget = await renderTree({ notePath: "root/a/a2" });
+        const { tree } = internalsOf(widget);
+        // A click with Alt puts the keyboard on a note beside the open one.
+        tree.focusNode = nodeOf(widget, "a3");
+        widget.addNoteAboveToSelectionCommand();
+        expect(widget.getFocusedNode()?.data.noteId).toBe("a2");
+        widget.addNoteAboveToSelectionCommand();
+        expect(selectedNoteIds(widget)).toEqual([ "a1", "a2" ]);
+
+        widget.clearSelectedNodes();
+        nodeOf(widget, "a2").setActive(true, { noEvents: true });
+        tree.focusNode = nodeOf(widget, "a1");
+        widget.addNoteBelowToSelectionCommand();
+        expect(widget.getFocusedNode()?.data.noteId).toBe("a2");
+        widget.addNoteBelowToSelectionCommand();
+        expect(selectedNoteIds(widget)).toEqual([ "a2", "a3" ]);
+    });
+
     it("selects the note itself at either end of its siblings", async () => {
         const widget = await renderTree();
         widget.addNoteAboveToSelectionCommand();
@@ -777,7 +960,8 @@ describe("commands on a note", () => {
         for (const run of select) {
             internalsOf(widget).tree.focusNode = nodeOf(widget, "b");
             run();
-            expect(selectedNoteIds(widget)).toEqual([ "b" ]);
+            // Without the filter of the widget, as they show again once the note is unhoisted.
+            expect(internalsOf(widget).tree.getSelectedNodes()).toEqual([ nodeOf(widget, "b") ]);
             expect(widget.getActiveNode()?.data.noteId).toBe("b");
             widget.clearSelectedNodes();
         }
@@ -1002,12 +1186,12 @@ describe("following the note context", () => {
 
         await hoist("b");
         expect(widget.getSelectedOrActiveBranchIds(nodeOf(widget, "b1")))
-            .toEqual([ "b_c", "b_b1" ]);
+            .toEqual([ "b_b1", "b_c" ]);
         vi.spyOn(linkService, "createLink").mockResolvedValue($("<a>"));
         const setData = vi.fn();
         internalsOf(widget).startDrag(nodeOf(widget, "b1"), { setData });
         expect(JSON.parse(setData.mock.calls[0][1]).map(
-            ({ branchId }: { branchId: string }) => branchId)).toEqual([ "b_c", "b_b1" ]);
+            ({ branchId }: { branchId: string }) => branchId)).toEqual([ "b_b1", "b_c" ]);
 
         // All that is selected in the hoisted note shows with the other notes too.
         await hoist("root");
@@ -1023,7 +1207,152 @@ describe("following the note context", () => {
         nodeOf(widget, "_inHidden").setSelected(true);
         expect(selectedNoteIds(widget)).toEqual([ "_inHidden" ]);
         await hoist("root");
-        expect(selectedNoteIds(widget)).toEqual([]);
+        expect(internalsOf(widget).tree.getSelectedNodes()).toEqual([]);
+    });
+
+    it("ends on the last hoisted note, also when an earlier one is found after it", async () => {
+        const widget = await renderTree({ expanded: [ "a", "b" ] });
+        await widget.filterHoistedBranch(true);
+        const findNode = widget.getNodeFromPath.bind(widget);
+        let search = defer<void>();
+        vi.spyOn(widget, "getNodeFromPath").mockImplementation(async (notePath, ...rest) => {
+            if (notePath === "root/b") await search.promise;
+            return findNode(notePath, ...rest);
+        });
+        const hoist = (noteId: string) => {
+            noteContext.hoistedNoteId = noteId;
+            return widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId });
+        };
+        const shown = () => [ "a", "a2", "b", "b1", "c" ]
+            .filter((noteId) => !isHidden(nodeOf(widget, noteId)));
+
+        const earlier = hoist("b");
+        await hoist("a");
+        nodeOf(widget, "a2").setSelected(true);
+        search.resolve();
+        await earlier;
+        for (const filter of [ undefined, () => widget.filterHoistedBranch() ]) {
+            await filter?.();
+            expect(shown()).toEqual([ "a", "a2" ]);
+            expect(widget.getSelectedOrActiveBranchIds(nodeOf(widget, "a2"))).toEqual([ "a_a2" ]);
+        }
+
+        // The tab changed in the meantime, or its hoisted note, and the next refresh filters.
+        for (const change of [
+            () => { noteContext.hoistedNoteId = "a"; },
+            () => {
+                noteContext = { ...noteContext, hoistedNoteId: "root" };
+                (widget as { noteContext?: unknown }).noteContext = noteContext;
+            }
+        ]) {
+            search = defer<void>();
+            const late = hoist("b");
+            change();
+            search.resolve();
+            await late;
+            expect(shown()).toEqual([ "a", "a2" ]);
+        }
+        await widget.filterHoistedBranch();
+        expect(shown()).toEqual([ "a", "a2", "b", "b1", "c" ]);
+    });
+
+    it("finds a hoisted note that moves, or that is in a folder not opened yet", async () => {
+        const widget = await renderTree({ notePath: "root/c", expanded: [] });
+        const hoist = async (noteId: string) => {
+            noteContext.hoistedNoteId = noteId;
+            await widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId });
+        };
+        await hoist("b1");
+        expect([ "b1", "c" ].map((noteId) => isHidden(nodeOf(widget, noteId))))
+            .toEqual([ false, true ]);
+
+        // The search for the old path ends after the one for the new path.
+        const findNode = widget.getNodeFromPath.bind(widget);
+        const search = defer<void>();
+        vi.spyOn(widget, "getNodeFromPath").mockImplementation(async (notePath, ...rest) => {
+            if (notePath === "root/b") await search.promise;
+            return findNode(notePath, ...rest);
+        });
+        const earlier = hoist("b");
+        await vi.waitFor(() => expect(widget.getNodeFromPath).toHaveBeenCalledWith("root/b"));
+        const { b, c } = froca.notes;
+        c.addChild("b", "c_b", false);
+        b.parents = [ "c" ];
+        b.parentToBranch = { c: addBranch("c_b", "b", "c").branchId };
+        await nodeOf(widget, "c").load(true);
+        await hoist("b");
+        search.resolve();
+        await earlier;
+        const places = widget.getNodesByNoteId("b")
+            .map((node) => [ node.getParent()?.data.noteId, isHidden(node) ]);
+        expect(places).toContainEqual([ "c", false ]);
+    });
+
+    it("keeps a hoisted folder open that is closed among all notes", async () => {
+        const widget = await renderTree({ notePath: "root/b/b1", expanded: [ "b" ] });
+        await widget.filterHoistedBranch(true);
+        froca.branches.root_b.isExpanded = false;
+        await nodeOf(widget, "b").setExpanded(false, { noAnimation: true, noEvents: true });
+        const isShown = () => !isHidden(nodeOf(widget, "b1")) && nodeOf(widget, "b").isExpanded();
+        const hoist = (noteId: string) => {
+            noteContext.hoistedNoteId = noteId;
+            return widget.hoistedNoteChangedEvent({ ntxId: "tab", noteId });
+        };
+
+        // The path to a note below it is found after it was hoisted.
+        const findNode = widget.getNodeFromPath.bind(widget);
+        const search = defer<void>();
+        const getNodeFromPath = vi.spyOn(widget, "getNodeFromPath")
+            .mockImplementation(async (notePath, ...rest) => {
+                if (notePath === "root/b/b1") await search.promise;
+                return findNode(notePath, ...rest);
+            });
+        const earlier = hoist("b1");
+        await vi.waitFor(() => expect(getNodeFromPath).toHaveBeenCalled());
+        await hoist("b");
+        expect(isShown()).toBe(true);
+        search.resolve();
+        await earlier;
+        expect(isShown()).toBe(true);
+
+        // A refresh of the tab looks for the active note below it.
+        await widget.refresh();
+        expect(isShown()).toBe(true);
+    });
+
+    it("waits for the filter of the last call", async () => {
+        const widget = await renderTree();
+        await widget.filterHoistedBranch(true);
+        const findNode = widget.getNodeFromPath.bind(widget);
+        const search = defer<void>();
+        vi.spyOn(widget, "getNodeFromPath").mockImplementation(async (notePath, ...rest) => {
+            if (notePath === "root/b") await search.promise;
+            return findNode(notePath, ...rest);
+        });
+        const onFiltered = vi.fn();
+        const calls = [ "c", "b" ].map((noteId) => {
+            noteContext.hoistedNoteId = noteId;
+            return widget.filterHoistedBranch(true).then(onFiltered);
+        });
+        await new Promise((resume) => setTimeout(resume, 10));
+        expect(onFiltered).not.toHaveBeenCalled();
+        search.resolve();
+        await calls[0];
+        expect(widget.getNodeFromPath).not.toHaveBeenCalledWith("root/c");
+        expect(isHidden(nodeOf(widget, "c"))).toBe(true);
+        expect(isHidden(nodeOf(widget, "b"))).toBe(false);
+    });
+
+    it("filters a rebuilt tree once, also when a refresh comes in between", async () => {
+        const widget = await renderTree({ notePath: "root/b/b1", hoistedNoteId: "b" });
+        await widget.filterHoistedBranch(true);
+        const filter = vi.spyOn(internalsOf(widget).tree, "filterBranches");
+        const forced = widget.filterHoistedBranch(true);
+        void widget.filterHoistedBranch();
+        await forced;
+        expect(filter).toHaveBeenCalledOnce();
+        await widget.filterHoistedBranch();
+        expect(filter).toHaveBeenCalledOnce();
     });
 
     it("rebuilds the tree after a reload of froca, on the same active note", async () => {

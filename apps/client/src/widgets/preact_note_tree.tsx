@@ -56,7 +56,7 @@ export default class PreactNoteTreeWidget extends NoteTreeWidget<TreeNodeInit<No
                 drag={{
                     dragStart: (node, data) => {
                         data.setData(TREE_CLIPBOARD_TYPE, node.data.noteId);
-                        return this.startDrag(node, data);
+                        return this.startDrag(node, data) as NoteNode[];
                     },
                     dragEnter: (node, data) => this.getDropPlaces(node, data),
                     dragDrop: (node, place, data) => void this.dropOn(node, place, data)
