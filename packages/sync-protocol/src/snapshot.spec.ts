@@ -639,13 +639,27 @@ describe("a device that starts from a snapshot", () => {
         await vi.waitFor(() => expect(a.received.at(-1)?.type).toBe("snapshots"));
         await a.fill(1, "late");
         a.client.updateSnapshot();
-        a.write("n1", "Renamed");
+        const original = new Map(a.details);
+        const keys = Array.from({ length: 100 }, (_, index) => keyOf(createDetails(`n${index}`, "title")));
+        for (const key of keys) {
+            a.details.set(key, { ...a.describe(key), time: 5, minReaderVersion: "9.0.0" });
+        }
+        a.replica.write(new Map(keys.map((key) => [ key, "Renamed" ])));
         a.client.push();
         await vi.waitFor(() => expect(a.store.getCursor().seq).toBe(102));
         release();
         await a.client.whenIdle();
         await vi.waitFor(() => expect(getSnapshotSeq()).toEqual([ 100 ]));
         expect(a.getTypes().filter((type) => type === "publishSnapshot")).toHaveLength(1);
+        // Each value is there with its own details, not with those of the later one.
+        const [ snapshot ] = relay.getSnapshots();
+        const { blocks } = await a.snapshots.open(snapshot);
+        const rows = (await Promise.all(blocks.map((block) => a.snapshots.download(snapshot.record, block)))).flatMap((block) => block ?? []);
+        expect(rows.map(({ registerKey }) => registerKey).sort()).toEqual(keys.toSorted());
+        for (const { registerKey, write } of rows) {
+            expect(write.value).not.toBe("Renamed");
+            expect(write.details).toEqual(original.get(registerKey));
+        }
         (await new Device("b").start()).expectSame(a);
     });
 
