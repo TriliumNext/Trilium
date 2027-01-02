@@ -90,6 +90,24 @@ describe("highlightSearchResults", () => {
         expect(result.highlightedContentSnippet).toBe("her <b>kasım</b> ayı");
     });
 
+    it.each([
+        [ "Arabic vowel marks", "محمد", "مُحَمَّد" ],
+        [ "Hebrew vowel marks", "שלום", "שָׁלוֹם" ],
+        [ "a decomposed accent", "café", DECOMPOSED_CAFE ],
+        // `ー` counts as a diacritic, so the tokens arrive without it.
+        [ "the Japanese long vowel mark", "コヒ", "コーヒー" ]
+    ])("highlights a word with %s together with its marks", (_, token, word) => {
+        const result = makeResult("Note", `a ${word} b`);
+        searchService.highlightSearchResults([result], [ token ]);
+        expect(result.highlightedContentSnippet).toBe(`a <b>${word}</b> b`);
+    });
+
+    it("highlights a token that is only a diacritic, and one with regex characters", () => {
+        const result = makeResult("Note", "x ^ y (a+b)");
+        searchService.highlightSearchResults([result], [ "^", "(a+b)" ]);
+        expect(result.highlightedContentSnippet).toBe("x <b>^</b> y <b>(a+b)</b>");
+    });
+
     it("highlights matches of a regex token via HighlightedTokenInfo", () => {
         const result = makeResult("Note", "coool result");
         searchService.highlightSearchResults([result], [{ token: "co+l", type: "regex" }]);

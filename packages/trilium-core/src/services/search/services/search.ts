@@ -1,4 +1,4 @@
-import type { HighlightedTokenInfo, SearchResultDetails } from "@triliumnext/commons";
+import { DIACRITICS, type HighlightedTokenInfo, type SearchResultDetails } from "@triliumnext/commons";
 import { extractLlmChatText } from "@triliumnext/commons/src/lib/llm/extract_chat_text.js";
 import { t } from "i18next";
 
@@ -12,7 +12,7 @@ import { getLog } from "../../log.js";
 import scriptService from "../../script.js";
 import { isScriptingEnabled } from "../../scripting_guard.js";
 import {
-    escapeHtml, escapeRegExp, normalizePreservingLength, stripTags, unescapeHtml
+    escapeHtml, normalize, normalizePreservingLength, stripTags, unescapeHtml
 } from "../../utils/index.js";
 import type Expression from "../expressions/expression.js";
 import NoteSet from "../note_set.js";
@@ -656,11 +656,11 @@ function extractContentSnippet(noteId: string, searchTokens: HighlightedTokenInf
         let matchFound = false;
 
         for (const info of tokenInfos) {
-            const matchIndex = tokenInfoFirstIndex(info, normalizedContent);
+            const match = findToken(info, normalizedContent);
 
-            if (matchIndex !== -1) {
+            if (match) {
                 // Center the snippet around the match
-                snippetStart = Math.max(0, matchIndex - maxLength / 2);
+                snippetStart = Math.max(0, match.index - maxLength / 2);
                 matchFound = true;
                 break;
             }
@@ -680,7 +680,7 @@ function extractContentSnippet(noteId: string, searchTokens: HighlightedTokenInf
             // Find the first line that contains a search token
             let firstMatchLine = -1;
             for (let i = 0; i < normalizedLines.length; i++) {
-                if (tokenInfos.some((info) => tokenInfoFirstIndex(info, normalizedLines[i]) !== -1)) {
+                if (tokenInfos.some((info) => findToken(info, normalizedLines[i]))) {
                     firstMatchLine = i;
                     break;
                 }
@@ -773,7 +773,7 @@ function extractAttributeSnippet(noteId: string, searchTokens: HighlightedTokenI
             const normalizedName = normalizePreservingLength(attrName);
             const normalizedValue = normalizePreservingLength(attrValue);
             const hasMatch = tokenInfos.some((info) =>
-                tokenInfoFirstIndex(info, normalizedName) !== -1 || tokenInfoFirstIndex(info, normalizedValue) !== -1);
+                findToken(info, normalizedName) || findToken(info, normalizedValue));
 
             if (hasMatch) {
                 matchingAttributes.push({
@@ -1031,18 +1031,9 @@ function toTokenInfos(tokens: HighlightedTokenInfo[] | string[]): HighlightedTok
     return tokens.map((token) => (typeof token === "string" ? { token, type: "plain" } : token));
 }
 
-/** Index of the first match of a token within already-normalized text, or -1 if none. */
-function tokenInfoFirstIndex(info: HighlightedTokenInfo, normalizedText: string): number {
-    if (info.type === "regex") {
-        try {
-            const match = new RegExp(info.token, "gi").exec(normalizedText);
-            return match ? match.index : -1;
-        } catch {
-            return -1; // Skip invalid regex patterns.
-        }
-    }
-
-    return normalizedText.indexOf(normalizePreservingLength(info.token));
+/** The first match of a token within already-normalized text, or null if none. */
+function findToken(info: HighlightedTokenInfo, normalizedText: string): RegExpExecArray | null {
+    return buildHighlightRegex(info)?.exec(normalizedText) ?? null;
 }
 
 /**
@@ -1062,12 +1053,12 @@ function findMatchedTerms(snippet: string | undefined, tokenInfos: HighlightedTo
             continue;
         }
 
-        const index = tokenInfoFirstIndex(info, normalizedSnippet);
-        if (index === -1) {
+        const match = findToken(info, normalizedSnippet);
+        if (!match) {
             continue;
         }
 
-        const term = snippet.slice(index, index + info.token.length);
+        const term = snippet.slice(match.index, match.index + match[0].length);
         if (!terms.includes(term)) {
             terms.push(term);
         }
@@ -1113,8 +1104,12 @@ function buildHighlightRegex(info: HighlightedTokenInfo): RegExp | null {
     }
 
     // The field is normalized before matching, so the token must be too, or an accented query
-    // highlights nothing in a note the diacritic-insensitive search just matched.
-    return new RegExp(escapeRegExp(normalizePreservingLength(info.token)), "gi");
+    // highlights nothing in a note the diacritic-insensitive search just matched. The field keeps
+    // its length, and with it the diacritics that are characters of their own, such as the vowel
+    // marks of Arabic and Hebrew or the `ー` of Japanese, so those may follow any letter.
+    const letters = [ ...(normalize(info.token) || normalizePreservingLength(info.token)) ];
+    const pattern = letters.map((letter) => `\\u{${letter.codePointAt(0)?.toString(16)}}${DIACRITICS.source}*`);
+    return new RegExp(pattern.join(""), "giu");
 }
 
 /**
