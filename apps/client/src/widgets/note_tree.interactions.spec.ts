@@ -318,8 +318,18 @@ describe("the buttons and menus of the tree", () => {
 
         press("search", ".refresh-search-button");
         await vi.waitFor(() => expect(loadSearchNote).toHaveBeenCalledWith("search"));
-        expect(showMessage).toHaveBeenCalledWith("note_tree.saved-search-note-refreshed");
+        await vi.waitFor(() => expect(showMessage)
+            .toHaveBeenCalledWith("note_tree.saved-search-note-refreshed"));
         await vi.waitFor(() => expect(nodeOf(widget, "search").isExpanded()).toBe(true));
+
+        // The server service reports a request that fails.
+        showMessage.mockClear();
+        loadSearchNote.mockClear();
+        loadSearchNote.mockRejectedValueOnce(new Error("offline"));
+        press("search", ".refresh-search-button");
+        await vi.waitFor(() => expect(loadSearchNote).toHaveBeenCalledOnce());
+        await new Promise((resume) => setTimeout(resume));
+        expect(showMessage).not.toHaveBeenCalled();
 
         noteContext.hoistedNoteId = "workspace";
         nodeOf(widget, "workspace").renderTitle();

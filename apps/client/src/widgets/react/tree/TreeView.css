@@ -24,6 +24,8 @@
 .tn-tree {
     outline: none;
     padding-inline-start: 0;
+    /* `TreeViewport` keeps the rows in their place. */
+    overflow-anchor: none;
 
     ul {
         padding-inline-start: var(--tree-indent);

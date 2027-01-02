@@ -51,9 +51,8 @@ interface Glide {
     offset: number;
     /** In px per ms. */
     velocity: number;
-    /** When it moved last, and the scroll position that it set. */
+    /** When it moved last. */
     time: number;
-    position: number;
     frame: number;
     settle: () => void;
 }
@@ -82,7 +81,10 @@ export class TreeViewport<T> implements TreeRenderer<T> {
     private target: ScrollTarget<T> | null = null;
     /** Whether `scrollTop` is where the page has to scroll once the rows are drawn. */
     private isMoved = false;
+    /** Whether the tree did not show when it was last measured. */
+    private isHidden = false;
 
+    /** The scroll position that the tree set or saw last. */
     private scrollTop = 0;
     // Until it is measured, the view counts as tall as the window.
     private viewHeight = window.innerHeight;
@@ -181,8 +183,7 @@ export class TreeViewport<T> implements TreeRenderer<T> {
     endDrawing() {
         if (!this.isMoved || !this.scroller) return;
         this.isMoved = false;
-        this.scroller.scrollTop = this.scrollTop;
-        if (this.glide) this.glide.position = this.scroller.scrollTop;
+        this.scrollTo(this.scrollTop);
     }
 
     /**
@@ -191,8 +192,9 @@ export class TreeViewport<T> implements TreeRenderer<T> {
      */
     private keepPlace() {
         const { scroller, glide, rowHeight, knownRows, tree: { rows } } = this;
-        if (!scroller?.clientHeight) return;
-        const { scrollTop } = scroller;
+        if (!scroller) return;
+        this.noticeScroll(scroller);
+        const { scrollTop } = this;
         const first = Math.max(0, Math.floor((scrollTop - this.listTop) / rowHeight));
         const last = Math.ceil((scrollTop + this.viewHeight - this.listTop) / rowHeight);
         let shift = 0;
@@ -206,24 +208,41 @@ export class TreeViewport<T> implements TreeRenderer<T> {
         }
 
         const target = this.getCurrentTarget();
-        if (target && target.row !== null && rows[target.node.row] === target.node) {
-            const targetShift = target.node.row - target.row;
-            const isInView = (row: number, top: number) => {
-                const distance = this.listTop + row * rowHeight - top;
-                return distance > -1 && distance + rowHeight < this.viewHeight + 1;
-            };
-            const isLost = isInView(target.row, scrollTop)
-                && !isInView(target.node.row, scrollTop + shift * rowHeight);
-            if (glide || isLost) shift = targetShift;
-            target.row = target.node.row;
+        if (target && target.row !== null) {
+            const { row } = target.node;
+            const end = (glide?.end ?? scrollTop) + shift * rowHeight;
+            if (rows[row] !== target.node) {
+                // The node left the tree, or a folder closed over it.
+                this.target = null;
+                this.stopGlide();
+            } else {
+                if (!this.isInView(row, end)) shift = row - target.row;
+                target.row = row;
+            }
         }
         if (!shift) return;
-
-        this.scrollTop = Math.max(0, scrollTop + shift * rowHeight);
-        this.isMoved = true;
-        if (glide) glide.end += shift * rowHeight;
+        this.moveView(shift * rowHeight);
         // The view can need all rows of a list that is opening.
         this.cancelToggles();
+    }
+
+    /** Scrolls by `distance` px with the next drawing, also a glide on its way. */
+    private moveView(distance: number) {
+        if (!distance) return;
+        this.scrollTop = Math.max(0, this.scrollTop + distance);
+        this.isMoved = true;
+        if (this.glide) this.glide.end += distance;
+    }
+
+    /** Whether the scroll position `top` has the whole row in view. */
+    private isInView(row: number, top: number) {
+        return Math.abs(this.getTopFor(row, top) - top) <= 1;
+    }
+
+    /** The scroll position nearest to `top` that has the whole row in view. */
+    private getTopFor(row: number, top: number) {
+        const start = this.listTop + row * this.rowHeight;
+        return Math.max(start + this.rowHeight - this.viewHeight, Math.min(start, top));
     }
 
     /** The node that the tree scrolled to, unless something else scrolled since. */
@@ -268,29 +287,71 @@ export class TreeViewport<T> implements TreeRenderer<T> {
 
     private followScroll() {
         if (!this.scroller) return;
-        this.scrollTop = this.scroller.scrollTop;
+        this.noticeScroll(this.scroller);
+        if (!this.isSurrounded(this.getRowsInView())) this.drawNow();
+    }
+
+    /** Finds out whether something else scrolled, such as a key of the browser or the scrollbar. */
+    private noticeScroll(scroller: HTMLElement) {
+        // A hidden element has no position, and `measure()` gives it back.
+        if (this.isHidden || !scroller.clientHeight) return;
+        const { scrollTop } = scroller;
+        const distance = scrollTop - this.scrollTop;
+        this.scrollTop = scrollTop;
+        if (Math.abs(distance) <= 1) return;
+        // The browser moves the view up when the rows below it go away.
+        const isAtEnd = scrollTop + scroller.clientHeight > scroller.scrollHeight - 1;
+        if (distance < 0 && isAtEnd) return;
+        this.tree.scrollCount++;
+        this.stopGlide();
+    }
+
+    private scrollTo(top: number) {
+        if (!this.scroller) return;
+        this.scrollTop = top;
+        this.scroller.scrollTop = top;
+        // The browser reports the scroll only with the next frame.
         if (!this.isSurrounded(this.getRowsInView())) this.drawNow();
     }
 
     private measure() {
         const { scroller, list } = this;
-        if (!scroller?.clientHeight || !list) return;
+        if (!scroller || !list) return;
+        if (!scroller.clientHeight) {
+            this.isHidden = true;
+            return;
+        }
 
-        const rowHeight = this.measureRowHeight(list);
-        const viewHeight = scroller.clientHeight;
-        const isChanged = viewHeight !== this.viewHeight || rowHeight !== this.rowHeight;
-        this.rowHeight = rowHeight;
-        this.viewHeight = viewHeight;
-        this.scrollTop = scroller.scrollTop;
+        if (this.isHidden) {
+            // The rows can have moved meanwhile, and the browser limits the position to them.
+            this.isHidden = false;
+            this.scrollTo(this.scrollTop);
+        }
+        // The browser can report a scroll after this.
+        this.noticeScroll(scroller);
+        const target = this.getCurrentTarget();
+        const { rowHeight, viewHeight } = this;
+        this.readSizes(scroller, list);
+        if (this.rowHeight !== rowHeight || this.viewHeight !== viewHeight) {
+            // The first row in view stays there, and the one that the tree went to stays in view.
+            const end = this.glide?.end ?? this.scrollTop;
+            const offset = Math.max(0, end - this.listTop);
+            let top = end + offset * (this.rowHeight / rowHeight - 1);
+            if (target?.row) top = this.getTopFor(target.row, top);
+            this.moveView(top - end);
+            this.drawNow();
+        }
+        if (target?.row === null) void this.scrollToNode(target.node, false);
+    }
+
+    private readSizes(scroller: HTMLElement, list: HTMLElement) {
+        this.rowHeight = this.measureRowHeight(list);
+        this.viewHeight = scroller.clientHeight;
         const distance = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
         this.listTop = distance / getZoom(list) - scroller.clientTop + scroller.scrollTop;
         // As in Fancytree, which compared the content of the row with the content of the scroller.
         const row = list.querySelector<HTMLElement>(".fancytree-node");
         this.bottomInset = getBlockPadding(scroller) - (row ? getBlockPadding(row) : 0);
-        if (isChanged) this.drawNow();
-
-        const target = this.getCurrentTarget();
-        if (target?.row === null) void this.scrollToNode(target.node, false);
     }
 
     /** The most common distance between rows, as a theme can make a few rows taller. */
@@ -308,20 +369,19 @@ export class TreeViewport<T> implements TreeRenderer<T> {
     // The scroll to a row
 
     async scrollToNode(node: TreeNode<T>, isAnimated: boolean) {
-        const { scroller } = this;
-        this.target = { node, row: null, scrollCount: this.tree.scrollCount };
+        const { scroller, tree } = this;
+        this.target = { node, row: null, scrollCount: tree.scrollCount };
         if (!scroller?.clientHeight) return;
         // The tree scrolls only as far as the rows in the page make it tall.
-        if (this.knownRows !== this.tree.rows) this.drawNow();
-        if (this.tree.rows[node.row] !== node) {
-            this.target = null;
-            return;
-        }
-        this.target.row = node.row;
+        if (this.knownRows !== tree.rows) this.drawNow();
+        this.noticeScroll(scroller);
+        const { row } = node;
+        this.target = tree.rows[row] === node ? { node, row, scrollCount: tree.scrollCount } : null;
+        if (!this.target) return;
         const { velocity, time } = this.glide ?? { velocity: 0, time: performance.now() };
         // An animation to another row can move this one out of the view.
         this.stopGlide();
-        const target = this.getScrollTarget(node, scroller.scrollTop);
+        const target = this.getScrollTarget(node, this.scrollTop);
         if (target === undefined) return;
 
         const getLastTop = () => scroller.scrollHeight - scroller.clientHeight;
@@ -332,18 +392,16 @@ export class TreeViewport<T> implements TreeRenderer<T> {
         }
         const end = Math.max(0, Math.min(target, getLastTop()));
         if (!isAnimated || isMotionDisabled()) {
-            scroller.scrollTop = end;
-            this.followScroll();
+            this.scrollTo(end);
             return;
         }
-        const distance = scroller.scrollTop - end;
+        const distance = this.scrollTop - end;
         if (!distance) return;
         // Of a long way, only the last part is animated.
         const offset = Math.max(-this.viewHeight, Math.min(this.viewHeight, distance));
         await new Promise<void>((settle) => {
-            this.glide =
-                { end, offset, velocity, time, position: scroller.scrollTop, frame: 0, settle };
-            this.stepGlide(this.glide, scroller);
+            this.glide = { end, offset, velocity, time, frame: 0, settle };
+            this.stepGlide(this.glide);
         });
     }
 
@@ -358,22 +416,16 @@ export class TreeViewport<T> implements TreeRenderer<T> {
         return undefined;
     }
 
-    private stepGlide(glide: Glide, scroller: HTMLElement) {
+    private stepGlide(glide: Glide) {
         glide.frame = requestAnimationFrame((time) => {
-            // Something else scrolls, such as the scrollbar or a key.
-            if (Math.abs(scroller.scrollTop - glide.position) > 1) {
-                this.stopGlide();
-                return;
-            }
             const elapsed = Math.max(0, time - glide.time) * GLIDE_SPEED;
             Object.assign(glide, stepSpring(glide, elapsed), { time });
             const isDone = Math.abs(glide.offset) < 0.5 && Math.abs(glide.velocity) < 0.01;
-            scroller.scrollTop = isDone ? glide.end : glide.end + glide.offset;
-            glide.position = scroller.scrollTop;
+            this.scrollTo(isDone ? glide.end : glide.end + glide.offset);
             if (isDone) {
                 this.stopGlide();
             } else {
-                this.stepGlide(glide, scroller);
+                this.stepGlide(glide);
             }
         });
     }

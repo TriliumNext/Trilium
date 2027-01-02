@@ -93,7 +93,8 @@ export default class PreactNoteTreeWidget extends NoteTreeWidget<TreeNodeInit<No
             return null;
         }
 
-        const isExpanded = !!branch.isExpanded && note.type !== "search";
+        // A saved search runs only once the user opens it, and then stays open.
+        const isExpanded = note.type === "search" ? undefined : !!branch.isExpanded;
         return {
             id: branch.branchId,
             refKey: note.noteId,

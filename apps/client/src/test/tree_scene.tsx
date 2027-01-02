@@ -17,7 +17,7 @@ export type NamedInit = TreeNodeInit<string>;
 
 /** A node without children. The name of a node is its ID, its data and its `refKey`. */
 export const leaf = (name: string): NamedInit =>
-    ({ id: name, refKey: name, data: name, children: [] });
+    ({ id: name, refKey: name, data: name, isExpanded: false, children: [] });
 export const open = (name: string, ...children: NamedInit[]): NamedInit =>
     ({ ...leaf(name), isExpanded: true, children });
 export const closed = (name: string, ...children: NamedInit[]): NamedInit =>
@@ -56,6 +56,7 @@ export interface SceneOptions extends Omit<TreeViewProps<string>, "tree"> {
 }
 
 interface DragInit {
+    /** By default, where the last event of a drag was. */
     y?: number;
     data?: DataTransfer;
     /** The time of the event, in ms. */
@@ -89,10 +90,19 @@ export function mountTree(nodes: NamedInit[], sceneOptions: SceneOptions = {}) {
         .mockImplementation(function (this: HTMLElement) { return layout.getHeight(this); });
     Object.defineProperty(Element.prototype, "currentCSSZoom",
         { configurable: true, get: () => zoom });
+    vi.spyOn(document, "elementFromPoint").mockImplementation((_x, y) =>
+        [ ...scroller.querySelectorAll(".fancytree-node") ].find((row) => {
+            const { top, bottom } = layout.getRect(row);
+            return y >= top && y < bottom;
+        }) ?? null);
+    let pointerY = 0;
 
     /** What a browser does after the size of the tree or of a row changed. */
     const resize = (height = layout.viewHeight) => {
+        const isShowing = !layout.viewHeight && height > 0;
         layout.viewHeight = height;
+        // The position of a tree that shows again can be another one, which comes first.
+        if (isShowing) act(() => { scroller.dispatchEvent(new Event("scroll")); });
         act(() => { for (const callback of observers) callback(); });
     };
     const unmount = () => act(() => render(null, scroller));
@@ -142,7 +152,8 @@ export function mountTree(nodes: NamedInit[], sceneOptions: SceneOptions = {}) {
         },
         /** Sends the event of a drag to an element, `y` px below the upper edge of the view. */
         drag(type: string, element: Element, init: DragInit = {}) {
-            const { y = 0, data = new DataTransfer(), time = 0, next = null } = init;
+            const { y = pointerY, data = new DataTransfer(), time = 0, next = null } = init;
+            pointerY = y;
             // happy-dom has the method, which throws.
             data.setDragImage = () => {};
             const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
@@ -174,6 +185,8 @@ class TreeLayout {
     readonly animatedHeights = new Map<Element, number>();
     /** The rows that a theme makes taller, by their element. */
     readonly rowHeights = new Map<Element, number>();
+    /** The padding of the element that scrolls, above the list. */
+    paddingTop = 0;
 
     constructor(
         private readonly scroller: HTMLElement, public viewHeight: number,
@@ -182,11 +195,17 @@ class TreeLayout {
         Object.defineProperties(scroller, {
             clientHeight: { get: () => this.viewHeight },
             scrollHeight: { get: () => Math.max(this.viewHeight, this.contentHeight) },
+            // An element that does not show has no position, and comes back with its last one.
             scrollTop: {
-                get: () => this.limit(this.scrollTop),
-                set: (top: number) => this.scrollTo(top)
+                get: () => (this.viewHeight ? this.limit(this.scrollTop) : 0),
+                set: (top: number) => { if (this.viewHeight) this.scrollTo(top); }
             }
         });
+    }
+
+    /** Loses the position of a tree that does not show. */
+    loseScroll() {
+        this.scrollTop = 0;
     }
 
     /** Reports the scroll that the browser makes before the next frame for a shorter content. */
@@ -207,7 +226,7 @@ class TreeLayout {
     /** The height of all the lists together. */
     get contentHeight() {
         const list = this.scroller.querySelector(":scope > ul");
-        return list ? this.getHeight(list) : 0;
+        return list ? this.paddingTop + this.getHeight(list) : 0;
     }
 
     getHeight(element: Element) {
@@ -253,7 +272,7 @@ class TreeLayout {
             return height;
         };
         const list = this.scroller.querySelector(":scope > ul");
-        if (list) place(list, 0);
+        if (list) place(list, this.paddingTop);
         return boxes;
     }
 }

@@ -393,6 +393,142 @@ describe("the mouse and the keyboard", () => {
         expect(await answer([ leaf("a1") ])).toEqual([ true, 4 ]);
     });
 
+    it("reports a load that fails after a click or a key once, and tries again", async () => {
+        const report = vi.spyOn(console, "error").mockReturnValue();
+        let isOnline = false;
+        const scene = mountTree([ lazy("a"), leaf("b") ], { options: {
+            lazyLoad: async () => {
+                if (!isOnline) throw new Error("offline");
+                return [ leaf("a1") ];
+            }
+        } });
+        act(() => scene.find("a").setActive());
+        const clickOn = (part: string, type?: string) => () => click(scene.partOf("a", part), type);
+        const openings = [
+            clickOn(" > .fancytree-expander"), clickOn(" > .fancytree-title", "dblclick"),
+            () => scene.press("ArrowRight"), () => scene.press("+")
+        ];
+        for (const [ index, open ] of openings.entries()) {
+            await scene.run(open);
+            expect(report).toHaveBeenCalledTimes(index + 1);
+            expect([ scene.drawn(), scene.find("a").isLoading() ]).toEqual([ [ "a", "b" ], false ]);
+        }
+        isOnline = true;
+        await scene.run(openings[0]);
+        expect(scene.drawn()).toEqual([ "a", "a1", "b" ]);
+        expect(report).toHaveBeenCalledTimes(openings.length);
+
+        // Several presses of a key wait for one request.
+        for (const key of [ "ArrowRight", "+" ]) {
+            for (const error of [ new Error("offline"), "rejected by browser" ]) {
+                report.mockClear();
+                const load = defer<NamedInit[]>();
+                const lazyLoad = vi.fn(() => load.promise);
+                const held = mountTree([ lazy("h") ], { options: { lazyLoad } });
+                act(() => held.find("h").setActive());
+                for (let i = 0; i < 20; i++) held.press(key);
+                await held.run(() => load.reject(error));
+                expect([ lazyLoad.mock.calls.length, report.mock.calls.length ], key)
+                    .toEqual([ 1, 1 ]);
+                lazyLoad.mockResolvedValue([ leaf("h1") ]);
+                await held.run(() => held.press(key));
+                expect(held.drawn()).toEqual([ "h", "h1" ]);
+                // The same failure again is another one.
+                await held.run(() => held.tree.reload([ lazy("h") ]));
+                lazyLoad.mockRejectedValue(error);
+                await held.run(() => held.press(key));
+                expect(report).toHaveBeenCalledTimes(2);
+                held.unmount();
+            }
+        }
+    });
+
+    it("opens each node only once with a key that is held down, also if that fails", async () => {
+        const report = vi.spyOn(console, "error").mockReturnValue();
+        for (const key of [ "ArrowRight", "+" ]) {
+            report.mockClear();
+            const failing = new Set([ "a", "a1" ]);
+            const lazyLoad = vi.fn(async ({ data }: TreeNode<string>) => {
+                if (failing.has(data)) throw new Error("offline");
+                return [ lazy(`${data}1`) ];
+            });
+            const scene = mountTree([ lazy("a"), lazy("b") ], { options: { lazyLoad } });
+            /** Holds the key down, with an answer to each request before the next repeat. */
+            const hold = async (count: number) => {
+                lazyLoad.mockClear();
+                for (let i = 0; i < count; i++) {
+                    await scene.run(() => scene.press(key, { repeat: i > 0 }));
+                }
+                return lazyLoad.mock.calls.map(([ { data } ]) => data);
+            };
+            act(() => scene.find("a").setActive());
+            expect(await hold(8)).toEqual([ "a" ]);
+            expect(report).toHaveBeenCalledOnce();
+            expect(await hold(8)).toEqual([ "a" ]);
+
+            // With the Right key, it goes on into the children, and tries those.
+            failing.delete("a");
+            expect(await hold(8)).toEqual(key === "+" ? [ "a" ] : [ "a", "a1" ]);
+            // The next press comes from the parent.
+            await scene.run(() => scene.press("ArrowLeft"));
+            failing.clear();
+            expect(await hold(5)).toEqual(key === "+" ? [] : [ "a1", "a11" ]);
+
+            // Another node in between: the key starts from anew.
+            act(() => scene.find("b").setActive());
+            expect(await hold(1)).toEqual([ "b" ]);
+            scene.unmount();
+        }
+    });
+
+    it("leaves a folder closed that another key closes while the one that opened it is held",
+        async () => {
+            const report = vi.spyOn(console, "error").mockReturnValue();
+            for (const key of [ "ArrowRight", "+", "=" ]) {
+                let load = defer<NamedInit[]>();
+                const lazyLoad = vi.fn((_node: TreeNode<string>) => load.promise);
+                const { find, run, press, unmount } = mountTree(
+                    [ lazy("a"), lazy("b") ], { options: { lazyLoad } });
+                const repeat = () => run(() => press(key, { repeat: true }));
+                act(() => find("a").setActive());
+                for (const isFresh of [ false, true ]) {
+                    await run(() => press(key));
+                    await run(() => press("ArrowLeft"));
+                    expect(find("a").isOpening()).toBe(false);
+                    if (isFresh) await run(() => press(key));
+                    await repeat();
+                    expect(find("a").isOpening(), `${key} ${isFresh}`).toBe(isFresh);
+                }
+                await run(() => load.resolve([ lazy("a1") ]));
+                expect([ find("a").isExpanded(), lazyLoad.mock.calls.length ]).toEqual([ true, 1 ]);
+
+                // It also closes the parent of a folder that the same key opened.
+                load = defer();
+                act(() => find("a").setExpanded(false));
+                await run(() => press(key));
+                if (key === "ArrowRight") {
+                    for (let i = 0; i < 2; i++) await repeat();
+                    expect(find("a1").isOpening()).toBe(true);
+                    for (let i = 0; i < 2; i++) await run(() => press("ArrowLeft"));
+                }
+                await run(() => press("ArrowLeft"));
+                await repeat();
+                expect([ find("a").hasFocus(), find("a").isExpanded() ]).toEqual([ true, false ]);
+
+                // A key without an action changes nothing.
+                act(() => find("b").setActive());
+                lazyLoad.mockClear();
+                report.mockClear();
+                lazyLoad.mockRejectedValue(new Error("offline"));
+                await run(() => press(key));
+                await run(() => press("CapsLock"));
+                await repeat();
+                expect([ lazyLoad, report ].map(({ mock }) => mock.calls.length))
+                    .toEqual([ 1, 1 ]);
+                unmount();
+            }
+        });
+
     it("hands the clicks on a title and an icon to the host", () => {
         const onNodeClick = vi.fn();
         const scene = mountTree([ closed("a", leaf("a1")) ], { onNodeClick });
@@ -552,6 +688,13 @@ describe("the scroll to a row", () => {
         await show("n199");
         expect(edgesOf(scene, "n199")).toEqual([ 360, 0 ]);
 
+        // The rows are there before the browser reports the scroll.
+        const report = vi.spyOn(scene.scroller, "dispatchEvent").mockReturnValue(true);
+        await show("n100");
+        expect(scene.drawn()).toContain("n105");
+        report.mockRestore();
+        await show("n199");
+
         // A view that is too low for the distance has the row in its middle.
         scene.resize(100);
         await show("n20");
@@ -592,6 +735,15 @@ describe("the scroll to a row", () => {
         closing.resize(400);
         expect(closing.scroller.scrollTop).toBe(0);
 
+        // A pane that hides can lose its scroll position, which is no scroll of the user.
+        const hiding = mountTree(leaves(200));
+        hiding.scrollTo(2000);
+        hiding.resize(0);
+        await hiding.run(() => hiding.find("n100").setActive());
+        hiding.layout.loseScroll();
+        hiding.resize(400);
+        expect(edgesOf(hiding, "n100")).toEqual([ 260, 100 ]);
+
         // Something else scrolls first: a key, before or after the tree shows, or the wheel.
         for (const order of [ "hidden", "shown", "wheel" ]) {
             const scene = mountTree(leaves(200), { viewHeight: 0 });
@@ -604,6 +756,53 @@ describe("the scroll to a row", () => {
             }
             scene.resize(400);
             expect(scene.scroller.scrollTop, order).toBe(0);
+        }
+    });
+
+    it("keeps its row in view while the tree is hidden, and the rows in their place", async () => {
+        const cases = { "": false, "a lost position": false, "a glide": true };
+        for (const [ name, hasMotion ] of Object.entries(cases)) {
+            const frames = fakeFrames();
+            const load = defer<NamedInit[]>();
+            const scene = mountTree([ leaf("first"), lazy("a"), ...leaves(500, "z") ],
+                { hasMotion, options: { lazyLoad: () => load.promise } });
+            act(() => scene.find("a").setActive());
+            for (const key of [ "ArrowRight", "End" ]) scene.press(key);
+            frames.step();
+            scene.resize(0);
+            if (name === "a lost position") scene.layout.loseScroll();
+            await scene.run(() => load.resolve(leaves(200)));
+            while (frames.isPending) frames.step();
+            scene.resize(400);
+            while (frames.isPending) frames.step();
+            expect(scene.find("z499").hasFocus()).toBe(true);
+            expect(edgesOf(scene, "z499"), name).toEqual([ 360, 0 ]);
+
+            // Rows that the user scrolled to. The shorter tree does not reach as far down any more.
+            for (const row of [ 300.5, 680.5 ]) {
+                await scene.run(() => scene.find("a").setExpanded(true, QUIETLY));
+                scene.scrollTo(row * ROW_HEIGHT);
+                // The rows change before the browser reports that the tree is hidden, and after it.
+                scene.layout.viewHeight = 0;
+                if (row > 400) scene.resize(0);
+                await scene.run(() => scene.find("a").setExpanded(false, QUIETLY));
+                scene.resize(0);
+                scene.resize(400);
+                expect(scene.scroller.scrollTop, name).toBe((row - 200) * ROW_HEIGHT);
+            }
+            // The first row, which a key goes to while the tree is hidden.
+            scene.resize(0);
+            await scene.run(() => scene.press("Home"));
+            await scene.run(() => scene.find("a").setExpanded(true, QUIETLY));
+            scene.resize(400);
+            expect(scene.scroller.scrollTop, name).toBe(0);
+
+            // A scroll that the browser has not reported yet, once the tree shows again.
+            vi.spyOn(scene.scroller, "dispatchEvent").mockReturnValue(true);
+            scene.scrollTo(100 * ROW_HEIGHT);
+            scene.resize();
+            expect(scene.scroller.scrollTop, name).toBe(100 * ROW_HEIGHT);
+            scene.unmount();
         }
     });
 
@@ -627,6 +826,17 @@ describe("the scroll to a row", () => {
             expect(inView()).toEqual(rows);
             expect(scroller.scrollTop).toBe((isOpen ? 500.5 : 300.5) * ROW_HEIGHT);
         }
+        // The user scrolls in the same moment, which the browser has not reported yet.
+        const report = vi.spyOn(scroller, "dispatchEvent").mockReturnValue(true);
+        scene.scrollTo(497.5 * ROW_HEIGHT);
+        const lower = rows.slice(0, -3).map(([ name, top ]) => [ name, top + 3 * ROW_HEIGHT ]);
+        await expand("a", false);
+        expect(inView().slice(3)).toEqual(lower);
+        scene.scrollTo(300.5 * ROW_HEIGHT);
+        report.mockRestore();
+        await expand("a", true);
+        expect(inView()).toEqual(rows);
+
         // The last row in view goes away together with one above the view.
         await scene.run(() => {
             for (const name of [ "n7", "z308" ]) scene.find(name).remove();
@@ -649,6 +859,16 @@ describe("the scroll to a row", () => {
         await scene.run(() => scene.tree.rootNode.setChildren(
             [ leaf("new"), leaf("first"), ...leaves(100) ]));
         expect(inView().slice(0, 2)).toEqual([ [ "new", 0 ], [ "first", ROW_HEIGHT ] ]);
+
+        // A row with the keyboard that is moved further stays where it is, and the others move.
+        act(() => scene.find("n50").setActive());
+        const { top } = scene.rowOf("n50").getBoundingClientRect();
+        const order = new Map(scene.tree.rows.map(({ data }, index) => [ data, index ]));
+        order.set("n50", 20.5);
+        await scene.run(() => scene.tree.rootNode.sortChildren((x, y) =>
+            (order.get(x.data) ?? 0) - (order.get(y.data) ?? 0)));
+        expect(scene.rowOf("n50").getBoundingClientRect().top).toBe(top);
+        scene.scrollTo(0);
 
         // Unless they push the row with the keyboard out of the view.
         act(() => scene.find("new").setActive());
@@ -813,6 +1033,126 @@ describe("the scroll to a row", () => {
         }
     });
 
+    it("starts from where the view is once the tree got shorter", () => {
+        const frames = fakeFrames();
+        const scene = mountTree([ leaf("first"), open("a", ...leaves(500)) ], { hasMotion: true });
+        scene.scrollTo(Infinity);
+        act(() => {
+            void scene.find("a").setExpanded(false, QUIETLY);
+            scene.find("first").setActive();
+        });
+        expect([ scene.scroller.scrollTop, frames.isPending ]).toEqual([ 0, false ]);
+    });
+
+    it("leaves the scroll to the user while the parent of its row opens", async () => {
+        // The browser scrolls for Page Up and Page Down, without a key that the tree handles.
+        const scrolls: Record<string, [start: number, scroll: (scene: TreeScene) => void]> = {
+            up: [ 560, (scene) => scene.scrollTo(200) ],
+            "to the end": [ 560, (scene) => scene.scrollTo(Infinity) ],
+            // The tree measures itself before the browser reports the scroll.
+            "up, unreported": [ 560, (scene) => {
+                const report = vi.spyOn(scene.scroller, "dispatchEvent").mockReturnValue(true);
+                scene.scrollTo(200);
+                scene.resize();
+                report.mockRestore();
+            } ],
+            nobody: [ 560, () => {} ],
+            // It also moves the view up when the tree gets shorter.
+            browser: [ Infinity, (scene) => {
+                act(() => scene.find("end").remove());
+                scene.layout.correctScroll();
+            } ]
+        };
+        for (const [ name, [ start, scroll ] ] of Object.entries(scrolls)) {
+            const frames = fakeFrames();
+            const scene = mountTree([
+                ...leaves(20, "y"), closed("a", ...leaves(500)), open("end", ...leaves(5, "e"))
+            ], { hasMotion: true });
+            scene.scrollTo(start);
+            act(() => scene.find("n400").setActive());
+            expect(scene.animations).toHaveLength(1);
+            const before = scene.scroller.scrollTop;
+            scroll(scene);
+            const { scrollTop } = scene.scroller;
+            expect(scrollTop === before, name).toBe(name === "nobody");
+            for (const animation of scene.animations) await animation.finish();
+            await scene.settle();
+            while (frames.isPending) frames.step();
+            if (name === "nobody" || name === "browser") {
+                expect(edgesOf(scene, "n400"), name).toEqual([ 260, 100 ]);
+            } else {
+                expect(scene.scroller.scrollTop, name).toBe(scrollTop);
+            }
+            scene.unmount();
+        }
+    });
+
+    it("keeps its row in view when the tree gets lower, and the rows in their place", async () => {
+        const scene = mountTree([ leaf("first"), ...leaves(500) ], { viewHeight: 700 });
+        act(() => scene.find("first").setActive());
+        scene.press("End");
+        for (const height of [ 300, 250, 700 ]) {
+            scene.resize(height);
+            expect(edgesOf(scene, "n499"), `${height} px`).toEqual([ height - ROW_HEIGHT, 0 ]);
+        }
+        // A row that stays in view does not move.
+        act(() => scene.find("n450").setActive());
+        const { scrollTop } = scene.scroller;
+        scene.resize(400);
+        expect(scene.scroller.scrollTop).toBe(scrollTop);
+
+        // The user scrolled away from it.
+        scene.scrollTo(100 * ROW_HEIGHT);
+        scene.resize(200);
+        expect(scene.scroller.scrollTop).toBe(100 * ROW_HEIGHT);
+
+        // With lower rows, the first one in view stays there.
+        for (const row of scene.list.querySelectorAll(".fancytree-node")) {
+            scene.layout.rowHeights.set(row, 30);
+        }
+        scene.resize();
+        expect(scene.scroller.scrollTop).toBe(100 * 30);
+
+        // At the top, the padding above the rows stays in view.
+        const padded = mountTree(leaves(500));
+        padded.layout.paddingTop = 50;
+        padded.resize();
+        for (const row of padded.list.querySelectorAll(".fancytree-node")) {
+            padded.layout.rowHeights.set(row, 30);
+        }
+        padded.resize();
+        expect(padded.scroller.scrollTop).toBe(0);
+
+        // The height changes on the way to the row.
+        const frames = fakeFrames();
+        const gliding = mountTree(leaves(500), { viewHeight: 700, hasMotion: true });
+        act(() => gliding.find("n400").setActive());
+        frames.step();
+        frames.step();
+        gliding.resize(300);
+        while (frames.isPending) frames.step();
+        expect(edgesOf(gliding, "n400")).toEqual([ 300 - ROW_HEIGHT, 0 ]);
+
+        // It is gone when more rows come above it, at rest and on the way to it.
+        for (const hasMotion of [ false, true ]) {
+            const frames = fakeFrames();
+            const scene = mountTree([ closed("a", ...leaves(200)), ...leaves(500, "z") ],
+                { hasMotion });
+            act(() => scene.find("z300").setActive());
+            for (let i = 0; i < 3 && hasMotion; i++) frames.step();
+            act(() => scene.find("z300").remove());
+            const topOf = (name = "") => scene.rowOf(name).getBoundingClientRect().top;
+            const neighbor = scene.drawn()
+                .findLast((name) => topOf(name) > 100 && topOf(name) < 250);
+            const top = topOf(neighbor);
+            await scene.run(() => scene.find("a").setExpanded(true, QUIETLY));
+            scene.resize(350);
+            while (frames.isPending) frames.step();
+            expect(topOf(neighbor), `${neighbor}, motion ${hasMotion}`).toBe(top);
+            scene.unmount();
+        }
+    });
+
     it("scrolls on to its row while rows come above the view, and between the two", async () => {
         const frames = fakeFrames();
         const loads = { a: defer<NamedInit[]>(), b: defer<NamedInit[]>() };
@@ -832,6 +1172,17 @@ describe("the scroll to a row", () => {
         while (frames.isPending) frames.step();
         for (const animation of scene.animations) await animation.finish();
         expect(edgesOf(scene, "z5")).toEqual([ 260, 100 ]);
+
+        // The row is in view already and stays there, but would not at the end of the scroll.
+        scene.scrollTo(Infinity);
+        act(() => scene.find("y50").setActive());
+        const end = scene.find("y50").row * ROW_HEIGHT - 100;
+        while (scene.scroller.scrollTop > end + 60) frames.step();
+        expect(scene.scroller.scrollTop).toBeGreaterThan(end + 20);
+        scene.find("y49").setChildren(leaves(7, "c"));
+        await scene.run(() => scene.find("y49").setExpanded(true, QUIETLY));
+        while (frames.isPending) frames.step();
+        expect(edgesOf(scene, "y50")).toEqual([ 100, 260 ]);
     });
 
     it("keeps that row in view below a folder in view, unless the user does something",
@@ -914,7 +1265,15 @@ async function runRandomChanges(seed: number) {
             const branch = pick(tree.rows);
             tree.filterBranches((node) => node === branch);
         },
-        "show all": () => tree.clearFilter()
+        "show all": () => tree.clearFilter(),
+        "change while hidden": async () => {
+            const { viewHeight } = scene.layout;
+            scene.resize(0);
+            if (random() < 0.5) scene.layout.loseScroll();
+            const name = pick([ "toggle", "activate", "remove", "replace", "sort", "show all" ]);
+            await scene.run(changes[name]);
+            scene.resize(viewHeight);
+        }
     };
     for (let step = 0; step < 60; step++) {
         const name = pick(Object.keys(changes));

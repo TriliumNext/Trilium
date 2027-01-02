@@ -108,6 +108,8 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
     private filterCount = 0;
     private spotlightedNotePath?: string | null;
     private spotlightedNode: NoteTreeNode | null = null;
+    /** The last press of the refresh button of each saved search. */
+    private readonly searchRefreshes = new WeakMap<NoteTreeNode, JQuery.MouseDownEvent>();
     private reminderRefreshTimer?: Timeout;
     private isBuilt = false;
     /** Set while a focus asked for before the tree was built waits for it. */
@@ -1057,9 +1059,22 @@ export default abstract class NoteTreeWidget<NodeInit extends object = object>
     async refreshSearch(e: JQuery.MouseDownEvent) {
         const activeNode = this.getNodeAt(e);
         if (!activeNode) return;
+        this.searchRefreshes.set(activeNode, e);
 
-        activeNode.load(true);
-        activeNode.setExpanded(true, { noAnimation: true });
+        try {
+            // The tree has to know from the beginning that the search opens.
+            await Promise.all([
+                activeNode.load(true),
+                activeNode.setExpanded(true, { noAnimation: true })
+            ]);
+        } catch {
+            // The tree reports the error, and `server.ts` tells the user about a failed request.
+            return;
+        }
+        // Another press waits for the same results.
+        if (this.searchRefreshes.get(activeNode) !== e) return;
+        // The search can leave the tree, or close and load its results later.
+        if (!activeNode.isLoaded() || !activeNode.getParent()) return;
 
         toastService.showMessage(t("note_tree.saved-search-note-refreshed"));
     }

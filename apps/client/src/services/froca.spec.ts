@@ -374,6 +374,13 @@ describe("loadSearchNote", () => {
         expect(search.children).toContain(result.noteId);
         expect(search.children).not.toContain("stale");
         expect(appContext.triggerEvent).toHaveBeenCalledWith("notesReloaded", { noteIds: [ search.noteId ] });
+
+        // A result that is open in the tree stays open when the search runs again.
+        const branchOf = () => froca.branches[`virt-${search.noteId}-${result.noteId}`];
+        expect(branchOf().isExpanded).toBe(false);
+        branchOf().isExpanded = true;
+        await froca.loadSearchNote(search.noteId);
+        expect(branchOf().isExpanded).toBe(true);
     });
 
     it("stores the server's structured highlightedTokenInfos as-is when present", async () => {

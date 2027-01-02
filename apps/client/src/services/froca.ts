@@ -278,16 +278,20 @@ class FrocaImpl implements Froca {
 
         const branches: FBranchRow[] = [...note.getParentBranches(), ...note.getChildBranches()];
 
-        searchResultNoteIds.forEach((resultNoteId, index) =>
+        for (const [ index, resultNoteId ] of searchResultNoteIds.entries()) {
+            // branchId should be repeatable since sometimes we reload some notes without
+            // rerendering the tree
+            const branchId = `virt-${note.noteId}-${resultNoteId}`;
             branches.push({
-                // branchId should be repeatable since sometimes we reload some notes without rerendering the tree
-                branchId: `virt-${note.noteId}-${resultNoteId}`,
+                branchId,
                 noteId: resultNoteId,
                 parentNoteId: note.noteId,
                 notePosition: (index + 1) * 10,
+                // The server does not know whether a result is open in the tree.
+                isExpanded: this.branches[branchId]?.isExpanded,
                 fromSearchNote: true
-            })
-        );
+            });
+        }
 
         // update this note with standard (parent) branches + virtual (children) branches
         this.addResp({

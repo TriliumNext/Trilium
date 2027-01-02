@@ -37,7 +37,9 @@ interface Hover<T> {
     node: TreeNode<T>;
     places: readonly DropPlace[];
     place: DropPlace | null;
-    /** Since when the drop goes into the node. */
+    /** The child that a drop after the node goes before. */
+    firstChild?: TreeNode<T>;
+    /** Since when the drop goes into the node, until the node starts to open. */
     restingSince: number;
 }
 
@@ -76,8 +78,14 @@ export function useTreeDrag<T>(
         leave();
     }
 
+    /** Where a drop on the row goes, if it is allowed there and changes something. */
+    function findPlace(row: HTMLElement, { node, places }: Hover<T>, clientY: number) {
+        const place = getPlace(row, clientY, places);
+        return place && !staysInPlace(draggedRef.current, node, place) ? place : null;
+    }
+
     function onDragStart(event: TargetedDragEvent<HTMLElement>) {
-        const row = getRowAt(event);
+        const row = getRowOf(event.target);
         const node = viewport.getNodeAt(row);
         if (!node || !event.dataTransfer) return;
         event.dataTransfer.effectAllowed = "all";
@@ -94,9 +102,9 @@ export function useTreeDrag<T>(
 
     function onDragOver(event: TargetedDragEvent<HTMLElement>) {
         const list = event.currentTarget;
+        if (list.parentElement) scrollNearEdge(list.parentElement, event.clientY);
         const row = getRowAt(event);
         const node = viewport.getNodeAt(row);
-        if (list.parentElement) scrollNearEdge(list.parentElement, event.clientY);
         if (!row || !node || !event.dataTransfer) {
             leave();
             return;
@@ -111,15 +119,16 @@ export function useTreeDrag<T>(
             hoverRef.current = { node, places, place: null, restingSince: event.timeStamp };
         }
         const hover = hoverRef.current;
-        const place = getPlace(row, event.clientY, hover.places);
-        hover.place = place && staysInPlace(dragged, node, place) ? null : place;
+        hover.place = findPlace(row, hover, event.clientY);
+        hover.firstChild = getFirstChild(node);
         markTarget(tree, node, hover.place);
         setDropLine(hover.place && getDropLine(list, row, node, hover.place));
 
         if (hover.place !== "over" || node.isExpanded() || !node.isFolder()) {
             hover.restingSince = event.timeStamp;
         } else if (event.timeStamp - hover.restingSince > OPEN_DELAY) {
-            void node.setExpanded();
+            hover.restingSince = Infinity;
+            node.reportIfFails(node.setExpanded());
         }
         if (!hover.place) return;
         event.dataTransfer.dropEffect = "move";
@@ -134,11 +143,16 @@ export function useTreeDrag<T>(
 
     function onDrop(event: TargetedDragEvent<HTMLElement>) {
         const hover = hoverRef.current;
+        const row = getRowAt(event);
+        // Since the tree showed where the drop goes, the rows can have moved, and the node opened.
+        const isUnchanged = !!row && !!hover && viewport.getNodeAt(row) === hover.node
+            && hover.node.isVisible() && findPlace(row, hover, event.clientY) === hover.place
+            && (hover.place !== "after" || getFirstChild(hover.node) === hover.firstChild);
         finish();
         if (!hover?.place || !event.dataTransfer) return;
         event.preventDefault();
         event.stopPropagation();
-        dragDrop(hover.node, hover.place, event.dataTransfer);
+        if (isUnchanged) dragDrop(hover.node, hover.place, event.dataTransfer);
     }
 
     return {
@@ -158,13 +172,20 @@ export function TreeDropMarker({ place, top, start }: DropLine) {
     );
 }
 
-/** The row at the height of the pointer, which can be beside it, in the indent of a list. */
+function getRowOf(target: EventTarget | null) {
+    return target instanceof Element ? target.closest<HTMLElement>(".fancytree-node") : null;
+}
+
+/**
+ * The row at the height of the pointer. The target of the event can have another row, which moved
+ * since, or none, as in the indent of a list.
+ */
 function getRowAt({ clientY, currentTarget, target }: TargetedDragEvent<HTMLElement>) {
-    const row = target instanceof Element ? target.closest<HTMLElement>(".fancytree-node") : null;
-    if (row) return row;
+    const row = getRowOf(target);
+    const box = row?.getBoundingClientRect();
+    if (box && clientY >= box.top && clientY <= box.bottom) return row;
     const { left, width } = currentTarget.getBoundingClientRect();
-    return document.elementFromPoint?.(left + width / 2, clientY)
-        ?.closest<HTMLElement>(".fancytree-node") ?? null;
+    return getRowOf(document.elementFromPoint?.(left + width / 2, clientY));
 }
 
 /** A quarter of the row at each end is before or after it, or half without a place in between. */
@@ -183,13 +204,21 @@ function staysInPlace<T>(dragged: TreeNode<T>[], target: TreeNode<T>, place: Dro
     const last = dragged.at(-1);
     const isThere = {
         before: () => last?.getNextSibling() === target,
-        after: () => first?.getPrevSibling() === target && !target.isExpanded(),
+        after: () => {
+            const firstChild = getFirstChild(target);
+            return firstChild ? first === firstChild : first?.getPrevSibling() === target;
+        },
         over: () => last?.parent === target && !last.getNextSibling()
     }[place]();
     if (!isThere) return false;
     const siblings = first?.parent?.children?.filter(({ isHidden }) => !isHidden) ?? [];
     const start = siblings.indexOf(first);
     return dragged.every((node, index) => node === siblings[start + index]);
+}
+
+/** The child that a drop after the node goes before, which is its first one while it is open. */
+function getFirstChild<T>(node: TreeNode<T>) {
+    return node.isExpanded() ? node.children?.[0] : undefined;
 }
 
 function markTarget<T>(tree: Tree<T>, node: TreeNode<T> | null, place: DropPlace | null) {

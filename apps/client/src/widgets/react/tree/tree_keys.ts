@@ -2,8 +2,13 @@
 
 import type { Tree, TreeNode } from "./tree_model";
 
-/** Runs the action of a key that is pressed in the tree. Returns whether the key has one. */
-export function runTreeKey<T>(tree: Tree<T>, key: string) {
+/**
+ * Runs the action of a key that is pressed in the tree, or held down with `isRepeated`. Returns
+ * whether the key has one.
+ */
+export function runTreeKey<T>(tree: Tree<T>, key: string, isRepeated = false) {
+    // Another key can close a folder while the one that opened it is still held down.
+    if (!isRepeated && [ "ArrowRight", "+", "=" ].includes(key)) tree.openedByKey.clear();
     const { rows } = tree;
     const node = tree.currentNode ?? rows[0];
     if (!node) return false;
@@ -17,7 +22,7 @@ export function runTreeKey<T>(tree: Tree<T>, key: string) {
             return true;
         case "ArrowRight":
             if (!node.isExpanded()) {
-                if (node.isFolder()) void node.setExpanded();
+                open(tree, node);
             } else if (node.shownChildren) {
                 goTo(tree.getRelatedRow(node, 1));
             }
@@ -40,7 +45,7 @@ export function runTreeKey<T>(tree: Tree<T>, key: string) {
             return true;
         case "+":
         case "=":
-            if (node.isFolder()) void node.setExpanded();
+            open(tree, node);
             return true;
         case "-":
             void node.setExpanded(false);
@@ -52,6 +57,13 @@ export function runTreeKey<T>(tree: Tree<T>, key: string) {
         default:
             return false;
     }
+}
+
+/** Opens a folder, but only once while the key is held down, even if its children do not load. */
+function open<T>(tree: Tree<T>, node: TreeNode<T>) {
+    if (!node.isFolder() || tree.openedByKey.has(node.key)) return;
+    tree.openedByKey.add(node.key);
+    node.reportIfFails(node.setExpanded());
 }
 
 function goTo<T>(node: TreeNode<T> | null | undefined) {

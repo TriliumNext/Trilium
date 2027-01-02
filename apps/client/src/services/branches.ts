@@ -33,6 +33,10 @@ async function moveBeforeBranch(branchIdsToMove: string[], beforeBranchId: strin
         return false;
     }
 
+    // If the destination is one of them, it stays, and those that follow it go after it.
+    const index = branchIdsToMove.indexOf(beforeBranchId);
+    const following = index === -1 ? [] : branchIdsToMove.splice(index).slice(1);
+
     for (const branchIdToMove of branchIdsToMove) {
         const resp = await server.put<Response>(`branches/${branchIdToMove}/move-before/${beforeBranchId}`);
 
@@ -41,7 +45,7 @@ async function moveBeforeBranch(branchIdsToMove: string[], beforeBranchId: strin
             return false;
         }
     }
-    return true;
+    return !following.length || await moveAfterBranch(following, beforeBranchId);
 }
 
 /** Moves the branches after `afterBranchId`. Returns whether every move went through. */

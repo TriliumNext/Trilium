@@ -1,3 +1,4 @@
+import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -107,6 +108,10 @@ describe("dragging the nodes of a tree", () => {
             [ [ "a2", "a3" ], [ all, [ 2, 20 ], [], [], [ 20, 38 ], all ] ],
             // In another order, the same places change something.
             [ [ "a3", "a2" ], [ all, all, [], [], all, all ] ],
+            // Already the first ones of a, where a drop after an open node goes.
+            [ [ "a1", "a2" ], [ [ 2, 20 ], [], [], [ 20, 38 ], all, all ] ],
+            [ [ "a1" ], [ [ 2, 20 ], [], [ 20, 38 ], all, all, all ] ],
+            [ [ "a2", "a1" ], [ all, [], [], all, all, all ] ],
             // Already the last ones of a.
             [ [ "a3", "a4" ], [ [ 2, 38 ], all, [ 2, 20 ], [], [], all ] ],
             // A node does not go into its own branch.
@@ -143,6 +148,122 @@ describe("dragging the nodes of a tree", () => {
         expect(hover(scene, "a", 38).defaultPrevented).toBe(true);
         scene.drag("drop", scene.rowOf("a"));
         expect(dragDrop).toHaveBeenCalledWith(scene.find("a"), "after", expect.anything());
+
+        // Below a closed node, and an open one without children, is where it is already.
+        for (const sibling of [ closed("a", leaf("a1")), open("a") ]) {
+            const { scene } = mountDrag([ sibling, leaf("b") ]);
+            scene.drag("dragstart", scene.rowOf("b"));
+            expect(hover(scene, "a", 38).defaultPrevented).toBe(false);
+        }
+    });
+
+    it("drops only where the last event showed it, as the rows can move before the drop", () => {
+        const sort = (...order: string[]) => ({ tree }: TreeScene) => tree.rootNode
+            .sortChildren((x, y) => order.indexOf(x.data) - order.indexOf(y.data));
+        const cases: [string, number, (scene: TreeScene) => unknown, boolean][] = [
+            [ "nothing moved", 20, () => {}, true ],
+            [ "another row is there", 20, sort("c", "a", "p"), false ],
+            [ "the lowest row is there", 38, sort("p", "a", "c"), false ],
+            [ "the node is gone", 20, ({ find }) => find("p").remove(), false ],
+            [ "the node is gone, but still drawn", 20, ({ tree, find }) => {
+                tree.enableUpdate(false);
+                find("p").remove();
+            }, false ],
+            [ "the dragged node is there now", 38, sort("c", "p", "a"), false ],
+            [ "the row moved by a part of its height", 20,
+                ({ scroller }) => { scroller.scrollTop = 15; }, false ]
+        ];
+        for (const [ name, offset, change, isDropped ] of cases) {
+            const { scene, dragDrop } = mountDrag(
+                [ leaf("a"), leaf("p"), leaf("c"), ...leaves(20) ]);
+            const onPageDrop = vi.fn();
+            document.body.addEventListener("drop", onPageDrop, { once: true });
+            scene.drag("dragstart", scene.rowOf("a"));
+            const title = scene.titleOf("p");
+            expect(hover(scene, "p", offset).defaultPrevented).toBe(true);
+            act(() => { change(scene); });
+            // The browser sends the drop to the element that the drag was over.
+            const drop = scene.drag("drop", title.isConnected ? title : scene.rowOf("c"));
+            expect(dragDrop.mock.calls.length, name).toBe(isDropped ? 1 : 0);
+            // Otherwise, the page or the browser takes the drop.
+            expect([ drop.defaultPrevented, onPageDrop.mock.calls.length ]).toEqual([ true, 0 ]);
+            expect(getMarker(scene)).toBeNull();
+            document.body.removeEventListener("drop", onPageDrop);
+            scene.unmount();
+        }
+    });
+
+    it("drops nothing after a node that opened since the tree showed the place", async () => {
+        for (const hasEvent of [ false, true ]) {
+            for (const isLoaded of [ false, true ]) {
+                const load = defer<NamedInit[]>();
+                const { scene, dragDrop } = mountDrag(
+                    [ leaf("a"), isLoaded ? closed("p", leaf("p1")) : lazy("p"), leaf("c") ], {},
+                    { lazyLoad: () => load.promise });
+                scene.drag("dragstart", scene.rowOf("a"));
+                for (const time of [ 0, 700 ]) hover(scene, "p", 20, { time: isLoaded ? 0 : time });
+                expect(hover(scene, "p", 38, { time: 710 }).defaultPrevented).toBe(true);
+                const start = getMarker(scene)?.style.insetInlineStart;
+                await scene.run(() => (isLoaded
+                    ? scene.find("p").setExpanded() : load.resolve([ leaf("p1") ])));
+                expect(scene.find("p").isExpanded()).toBe(true);
+
+                // With another event, the tree shows the place inside the node.
+                if (hasEvent) {
+                    hover(scene, "p", 38, { time: 720 });
+                    expect(getMarker(scene)?.style.insetInlineStart).not.toBe(start);
+                }
+                expect(scene.drag("drop", scene.rowOf("p")).defaultPrevented).toBe(true);
+                expect(dragDrop.mock.calls.map(([ node, place ]) => [ node.data, place ]))
+                    .toEqual(hasEvent ? [ [ "p", "after" ] ] : []);
+                scene.unmount();
+            }
+        }
+
+        // The places before and in the node stay the same.
+        for (const [ offset, place ] of [ [ 2, "before" ], [ 20, "over" ] ] as const) {
+            const { scene, dragDrop } = mountDrag([ closed("p", leaf("p1")), leaf("c") ]);
+            scene.drag("dragstart", scene.rowOf("c"));
+            hover(scene, "p", offset);
+            await scene.run(() => scene.find("p").setExpanded());
+            scene.drag("drop", scene.rowOf("p"));
+            expect(dragDrop).toHaveBeenCalledExactlyOnceWith(
+                scene.find("p"), place, expect.anything());
+            scene.unmount();
+        }
+    });
+
+    it("opens a node that the drag rests on only once, also if that fails", async () => {
+        const report = vi.spyOn(console, "error").mockReturnValue();
+        const lazyLoad = vi.fn(async (): Promise<NamedInit[]> => { throw new Error("offline"); });
+        const { scene } = mountDrag([ leaf("a"), lazy("p"), lazy("q") ], {}, { lazyLoad });
+        scene.drag("dragstart", scene.rowOf("a"));
+        const rest = async (name: string, ...times: number[]) => {
+            for (const time of times) {
+                await scene.run(() => hover(scene, name, 20, { time }));
+            }
+            return [ lazyLoad.mock.calls.length, report.mock.calls.length ];
+        };
+        expect(await rest("p", 100, 710, 800, 890, 980, 2000)).toEqual([ 1, 1 ]);
+        // After the drag left the middle of the node, or the node.
+        hover(scene, "p", 2, { time: 2100 });
+        expect(await rest("p", 2200, 2690)).toEqual([ 1, 1 ]);
+        expect(await rest("p", 2801, 2900)).toEqual([ 2, 2 ]);
+        expect(await rest("q", 3000, 3601, 3700)).toEqual([ 3, 3 ]);
+        expect(await rest("p", 4000, 4601, 4700)).toEqual([ 4, 4 ]);
+    });
+
+    it("goes over the row that is under the pointer after the tree scrolled", () => {
+        const { scene } = mountDrag(leaves(50));
+        scene.drag("dragstart", scene.rowOf("n0"));
+        // The tree scrolls by 5 px near its edges, which brings the next row there.
+        scene.drag("dragover", scene.titleOf("n9"), { y: 398 });
+        expect(scene.scroller.scrollTop).toBe(5);
+        expect([ marksOf(scene, "n9"), marksOf(scene, "n10") ]).toEqual([ [], MARKS.before ]);
+        scene.scrollTo(400);
+        scene.drag("dragover", scene.titleOf("n10"), { y: 2 });
+        expect(scene.scroller.scrollTop).toBe(395);
+        expect([ marksOf(scene, "n9"), marksOf(scene, "n10") ]).toEqual([ MARKS.after, [] ]);
     });
 
     it("leaves a node in its place for a host that refuses the drag", () => {

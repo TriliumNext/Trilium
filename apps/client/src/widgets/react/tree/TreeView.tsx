@@ -264,11 +264,11 @@ function handleKey<T>(tree: Tree<T>, event: TargetedEvent<HTMLElement, KeyboardE
     const hasModifier = event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
     // A field inside the tree handles its own keys.
     if (hasModifier || event.target !== event.currentTarget) return;
-    if (runTreeKey(tree, event.key)) event.preventDefault();
+    if (runTreeKey(tree, event.key, event.repeat)) event.preventDefault();
 }
 
 function toggle<T>(node: TreeNode<T>) {
-    void node.setExpanded(!node.isExpanded() && !node.isOpening());
+    node.reportIfFails(node.setExpanded(!node.isExpanded() && !node.isOpening()));
 }
 
 function getRowPart(target: EventTarget | null) {
