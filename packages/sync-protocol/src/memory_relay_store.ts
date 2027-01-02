@@ -30,6 +30,10 @@ export class MemoryRelayStore implements RelayStore {
         return this.counters.get(deviceId) ?? 0;
     }
 
+    setCounter(deviceId: string, counter: number) {
+        this.counters.set(deviceId, counter);
+    }
+
     findAccepted(deviceId: string, clientChangeId: string) {
         return this.changes.find(({ change: { metadata } }) => metadata.deviceId === deviceId
             && metadata.clientChangeId === clientChangeId)?.seq;
@@ -73,6 +77,5 @@ export class MemoryRelayStore implements RelayStore {
 
     append(seq: SequenceNumber, change: Change) {
         this.changes.push({ seq, change });
-        this.counters.set(change.metadata.deviceId, change.metadata.counter);
     }
 }

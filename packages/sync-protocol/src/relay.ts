@@ -37,8 +37,9 @@ export interface RelayStore {
     durableTransaction<T>(action: () => T): T;
     /** The current log and its last sequence number, which is 0 if it is empty. */
     getLog(): { id: string, end: SequenceNumber };
-    /** The counter of the last accepted change of a device, or 0. */
+    /** The counter of the last change of a device that was accepted or had missing chunks, or 0. */
     getCounter(deviceId: string): number;
+    setCounter(deviceId: string, counter: number): void;
     /** The number of a change that was already accepted. */
     findAccepted(deviceId: string, clientChangeId: string): SequenceNumber | undefined;
     getRegister(key: RegisterKey): RegisterState | undefined;
@@ -192,11 +193,14 @@ function acceptChange(store: RelayStore, change: Change, now: number): PushResul
     // Every device can download the content of an accepted change, so its chunks must come first.
     const missing = new Set(segments.flatMap(({ chunks }) => chunks).filter((chunkId) => !canUseChunk(store.getChunk(chunkId), metadata.deviceId)));
     if (missing.size > 0) {
+        // The device now gives the content new chunks, so another copy with the old ones must not be accepted.
+        store.setCounter(metadata.deviceId, metadata.counter);
         return { type: "missingChunks", chunks: [ ...missing ] };
     }
 
     const seq = store.getLog().end + 1;
     store.append(seq, change);
+    store.setCounter(metadata.deviceId, metadata.counter);
     updateRegisters(store, change, seq, now);
     return { type: "accepted", seq, isNew: true };
 }

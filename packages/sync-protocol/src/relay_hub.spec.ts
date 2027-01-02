@@ -329,7 +329,7 @@ describe("RelayHub", () => {
         const sent = change("a", 1);
         await a.send(push(sent));
         expect(a.take()).toEqual([
-            { type: "answer", clientChangeId: "a1", answer: { type: "accepted", seq: 1 } },
+            { type: "answer", clientChangeId: "a1", counter: 1, answer: { type: "accepted", seq: 1 } },
             { type: "stream", part: { from: 0, to: 1, end: 1, entries: [ { seq: 1, clientChangeId: "a1" } ] } }
         ]);
         expect(b.take()).toEqual([ { type: "stream", part: { from: 0, to: 1, end: 1, entries: [ { seq: 1, change: sent } ] } } ]);

@@ -55,8 +55,9 @@ The bytes belong to the `counter` of the change. If the relay refuses a change b
 A push that was sent over the old connection can still arrive during these steps, and a proxy can repeat a request. This can't apply a change twice:
 
 *   **The relay recognizes a change that it accepted**, by its `deviceId` and `clientChangeId`. It answers with the sequence number of the first time, and does nothing else. It checks this before the base, as the change itself has moved the heads, and would otherwise look like a conflict.
-*   **A copy that the relay no longer recognizes is rejected.** Its `counter` isn't higher than that of the last accepted change of the device. The device already has its answer, and ignores a second one.
+*   **A copy that the relay no longer recognizes is rejected.** Its `counter` isn't higher than the last one that the relay accepted from the device. The device already has its answer, and ignores a second one.
 *   **A replaced change can't be accepted later.** The device replaces a sent change only if the relay rejected it, or if the stream shows that its base is old. Heads and last reads only grow, so a base that is old stays old. A change that was rejected only because it [overtook another one](#changes-that-overtake-each-other) isn't replaced.
+*   **A change with missing chunks can't be accepted later.** The device gives the content new chunks after this answer. If the relay then accepted an older copy, whose chunks have arrived in the meantime, the device would hold another value than all others. The relay therefore treats the `counter` of the change as used. Each answer also names the `counter` of its copy, and the device ignores an answer to an earlier one, unless it says that the change was accepted.
 
 A change that was rejected isn't remembered by the relay. If the rejection was lost, the relay checks the change again, with the same result.
 

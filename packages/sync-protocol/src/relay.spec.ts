@@ -196,6 +196,9 @@ describe("pushChange", () => {
         expect(push("A", "a1", edit)).toEqual({ type: "missingChunks", chunks: [ k2, k3 ] });
         expect(store.getLog().end).toBe(1);
         upload(k2, "A");
+        upload(k3, "A");
+        // The device gives the content new chunks after this answer, so the relay can't accept the old ones later.
+        expect(push("A", "a1", { ...edit, counter: counters.get("A") })).toEqual({ type: "refused", reason: "counter" });
         expect(push("A", "a2", { ...edit, chunks: { content: [ k1, k2 ] } })).toEqual(accepted(2));
         expect(push("B", "b1", { writes: { revision: 0 }, seen: 2, chunks: { revision: [ k1 ] } })).toEqual(accepted(3));
         // A conflict comes first, as its result can name other chunks.

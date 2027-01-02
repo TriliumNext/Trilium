@@ -300,7 +300,7 @@ it("undoes a step as a whole when one of its writes fails", () => {
     const [ outgoing ] = run(2, () => device.takeOutgoing());
     pushNext("two");
     run(3, () => device.receiveStream(open(readStream(relay, "a", 1))));
-    run(8, () => device.receiveAnswer(outgoing.metadata.clientChangeId, pushChange(relay, seal(outgoing))));
+    run(8, () => device.receiveAnswer(outgoing.metadata.clientChangeId, outgoing.metadata.counter, pushChange(relay, seal(outgoing))));
     expect(device.getValue(title)).toBe("merged");
 
     const contents = new Contents(new SqliteContentStore(failing, async () => new Uint8Array()), {

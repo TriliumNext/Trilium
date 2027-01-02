@@ -63,6 +63,10 @@ export class SqliteRelayStore implements RelayStore {
         return this.database.get<{ counter: number }>("SELECT counter FROM sync2_relay_counters WHERE deviceId = ?", deviceId)?.counter ?? 0;
     }
 
+    setCounter(deviceId: string, counter: number) {
+        this.database.run("INSERT OR REPLACE INTO sync2_relay_counters (deviceId, counter) VALUES (?, ?)", deviceId, counter);
+    }
+
     findAccepted(deviceId: string, clientChangeId: string) {
         return this.database.get<{ seq: number }>("SELECT seq FROM sync2_relay_changes WHERE deviceId = ? AND clientChangeId = ?", deviceId, clientChangeId)?.seq;
     }
@@ -115,9 +119,8 @@ export class SqliteRelayStore implements RelayStore {
     }
 
     append(seq: SequenceNumber, change: Change) {
-        const { deviceId, clientChangeId, counter } = change.metadata;
+        const { deviceId, clientChangeId } = change.metadata;
         this.database.run("INSERT INTO sync2_relay_changes (seq, deviceId, clientChangeId, change) VALUES (?, ?, ?, ?)", seq, deviceId, clientChangeId, encodeChange(change));
-        this.database.run("INSERT OR REPLACE INTO sync2_relay_counters (deviceId, counter) VALUES (?, ?)", deviceId, counter);
     }
 
     /** Reads one change at a time, as a caller often stops after a few large ones. */

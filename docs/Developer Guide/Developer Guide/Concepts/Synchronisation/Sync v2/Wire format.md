@@ -40,7 +40,7 @@ A message is an array with the number of its type and an object by number:
 | --- | --- | --- | --- |
 | 1 | `push` | Device | 1 `changes` |
 | 2 | `read` | Device | 1 `cursor`, as `[log, seq]`. Asks for the stream after the cursor. |
-| 3 | `answer` | Relay | 1 `clientChangeId`, 2 `answer` |
+| 3 | `answer` | Relay | 1 `clientChangeId`, 2 `answer`, 3 `counter` of the copy that it answers |
 | 4 | `stream` | Relay | 1 `part`, with 1 `from`, 2 `to`, 3 `entries`, 4 `end` |
 | 5 | `challenge` | Relay | 1 `challenge`, 32 bytes. The first message of each connection. |
 | 6 | `signIn` | Device | 1 `deviceId`, 2 `signature`, 3 `entries` with its own entry of the list of devices |

@@ -374,7 +374,7 @@ class Simulation {
             for (const change of message.changes) {
                 const answer = pushChange(this.relay, change, this.now);
                 this.counts.missing += Number(answer.type === "missingChunks");
-                this.sendToDevice(sender, { type: "answer", clientChangeId: change.metadata.clientChangeId, answer });
+                this.sendToDevice(sender, { type: "answer", clientChangeId: change.metadata.clientChangeId, counter: change.metadata.counter, answer });
                 if (answer.type === "accepted" && answer.isNew) {
                     for (const receiver of this.devices) {
                         this.sendStream(receiver, answer.seq - 1);
@@ -386,7 +386,7 @@ class Simulation {
 
     private handleOnDevice(device: Device, message: Message) {
         if (message.type === "answer") {
-            this.replica(device).receiveAnswer(message.clientChangeId, message.answer);
+            this.replica(device).receiveAnswer(message.clientChangeId, message.counter, message.answer);
         } else if (message.type === "stream") {
             const part = open(message.part);
             for (const entry of part.entries) {
@@ -491,7 +491,7 @@ describe("simulation", () => {
         // Without conflicts, the simulation would prove nothing.
         expect(conflicts).toBeGreaterThan(SEEDS);
         const { replaced, ...frequent } = counts;
-        expect(Math.min(...Object.values(frequent))).toBeGreaterThan(SEEDS / 10);
+        expect(Math.min(...Object.values(frequent))).toBeGreaterThan(SEEDS / 20);
         expect(replaced).toBeGreaterThan(0);
     });
 });

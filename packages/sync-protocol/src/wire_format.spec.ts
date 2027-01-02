@@ -49,9 +49,9 @@ const revoked = createEntry({ type: "revoked", deviceId: "D", author: "A", time:
 const messages: Message[] = [
     { type: "push", changes: [ edit, createChange(erasure) ] },
     { type: "read", cursor: { log: "L1", seq: 341 } },
-    { type: "answer", clientChangeId: "c1", answer: { type: "accepted", seq: 342 } },
-    { type: "answer", clientChangeId: "c1", answer: { type: "conflict", conflicts: [ { registerKey: title, head: 300, lastRead: 0 } ], checkedUpTo: 400 } },
-    { type: "answer", clientChangeId: "c1", answer: { type: "refused", reason: "counter" } },
+    { type: "answer", clientChangeId: "c1", counter: 57, answer: { type: "accepted", seq: 342 } },
+    { type: "answer", clientChangeId: "c1", counter: 57, answer: { type: "conflict", conflicts: [ { registerKey: title, head: 300, lastRead: 0 } ], checkedUpTo: 400 } },
+    { type: "answer", clientChangeId: "c1", counter: 57, answer: { type: "refused", reason: "counter" } },
     { type: "stream", part: { from: 341, to: 343, end: 360, entries: [ { seq: 342, clientChangeId: "c1" }, { seq: 343, change: edit } ] } },
     { type: "stream", part: { from: 341, to: 350, end: 350, entries: [] } },
     { type: "challenge", challenge: filled(32, 16) },
@@ -62,7 +62,7 @@ const messages: Message[] = [
     { type: "join", id: filled(32, 18), data: filled(3, 19) },
     { type: "pairing", id: filled(32, 18), data: filled(3, 19) },
     { type: "pairingEnded", id: filled(32, 18) },
-    { type: "answer", clientChangeId: "c1", answer: { type: "missingChunks", chunks: [ "k1", "k2" ] } },
+    { type: "answer", clientChangeId: "c1", counter: 57, answer: { type: "missingChunks", chunks: [ "k1", "k2" ] } },
     { type: "readSnapshots" },
     { type: "snapshots", snapshots: [] },
     { type: "snapshots", snapshots: [ { signedPart: filled(3, 20), signature: filled(64, 21) } ] },
@@ -83,9 +83,9 @@ describe("messages", () => {
     it("never change", () => {
         expect(messages.slice(1, 5).map((message) => toHex(encodeMessage(message)))).toEqual([
             "8202a10182624c31190155",
-            "8203a20162633102" + "8201a101190156",
-            "8203a20162633102" + `8202a20181a3015828${title}0219012c030002190190`,
-            "8203a20162633102" + "8203a10102"
+            "8203a30162633102" + "8201a101190156" + "031839",
+            "8203a30162633102" + `8202a20181a3015828${title}0219012c030002190190` + "031839",
+            "8203a30162633102" + "8203a10102" + "031839"
         ]);
         expect(toHex(encodeMessage(messages[6]))).toBe("8204a101a3011901550219015e0419015e");
         expect(toHex(encodeMessage(messages[7]))).toBe(`8205a1015820${"10".repeat(32)}`);
@@ -97,7 +97,7 @@ describe("messages", () => {
         const id = `015820${"12".repeat(32)}`;
         expect(messages.slice(11).map((message) => toHex(encodeMessage(message)))).toEqual([
             `8208a1${id}`, `8209a2${id}0243131313`, `820aa2${id}0243131313`, `820ba1${id}`,
-            "8203a20162633102" + "8204a10182626b31626b32",
+            "8203a30162633102" + "8204a10182626b31626b32" + "031839",
             "820ca0", "820da0", `820da10181${snapshot}`, `820ea101${snapshot}`
         ]);
         expect(toHex(hashSegment(testHasher, titleSegment))).toBe("d3ff4c832a88ff8a90a887c9dd0c7e8b57a467c23476083ee28ad583232fb42a");

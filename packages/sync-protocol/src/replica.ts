@@ -239,9 +239,9 @@ export class Replica {
     }
 
     /** Handles the answer to a push. An answer for a change that is no longer in the outbox is ignored. */
-    receiveAnswer(clientChangeId: string, answer: PushAnswer) {
+    receiveAnswer(clientChangeId: string, counter: number, answer: PushAnswer) {
         this.store.transaction(() => {
-            this.updateOutbox((change) => change.clientChangeId === clientChangeId ? this.applyAnswer(change, answer) : change);
+            this.updateOutbox((change) => change.clientChangeId === clientChangeId ? this.applyAnswer(change, counter, answer) : change);
             this.resolveConflicts();
         });
     }
@@ -345,12 +345,16 @@ export class Replica {
         this.store.transaction(() => this.store.setOutbox(this.store.getOutbox().map(update)));
     }
 
-    private applyAnswer(change: OutboxChange, answer: PushAnswer): OutboxChange {
+    private applyAnswer(change: OutboxChange, counter: number, answer: PushAnswer): OutboxChange {
         if (change.status === "accepted") {
             return change;
         }
         if (answer.type === "accepted") {
             return { ...change, status: "accepted" };
+        }
+        if (counter !== change.counter) {
+            // This is a late answer to an earlier copy, and the relay can have accepted the current one.
+            return change;
         }
         if (answer.type === "conflict") {
             return { ...change, status: "rejected", conflicts: answer.conflicts, checkedUpTo: answer.checkedUpTo };
@@ -432,11 +436,6 @@ export class Replica {
 
     private renewChange(change: OutboxChange, missingChunks: readonly string[]): OutboxChange {
         const renewed = this.options.renew(getValues(change), missingChunks);
-        // A late copy of an answer can name chunks that were already replaced.
-        if (renewed.size === 0) {
-            return change;
-        }
-
         const writes = new Map([ ...change.writes ].map(([ key, write ]) => [ key, { ...write, value: renewed.get(key) ?? write.value } ]));
         // The new values need new bytes, and so a new counter.
         return { ...change, writes, status: "waiting", counter: null, sealed: null };

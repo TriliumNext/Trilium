@@ -267,8 +267,8 @@ export class RelayHub {
 
         // A device forgets a change that was accepted, so the relay must never lose it after the answer.
         const answers = this.store.durableTransaction(() => changes.map((change) => ({ change, answer: pushChange(this.store, change) })));
-        for (const { change, answer } of answers) {
-            send(connection, { type: "answer", clientChangeId: change.metadata.clientChangeId, answer });
+        for (const { change: { metadata: { clientChangeId, counter } }, answer } of answers) {
+            send(connection, { type: "answer", clientChangeId, counter, answer });
         }
         for (const receiver of this.connections.values()) {
             this.sendStream(receiver);

@@ -46,13 +46,13 @@ class Device {
     /** Sends the waiting changes in the given order, and returns the answers without delivering them. */
     send(order = (outgoing: OutgoingChange[]) => outgoing) {
         return order(this.replica.takeOutgoing()).map((outgoing) => ({
-            id: outgoing.metadata.clientChangeId, answer: pushChange(relay, seal(outgoing))
+            id: outgoing.metadata.clientChangeId, counter: outgoing.metadata.counter, answer: pushChange(relay, seal(outgoing))
         }));
     }
 
-    receiveAnswers(answers: { id: string, answer: PushAnswer }[]) {
-        for (const { id, answer } of answers) {
-            this.replica.receiveAnswer(id, answer);
+    receiveAnswers(answers: { id: string, counter: number, answer: PushAnswer }[]) {
+        for (const { id, counter, answer } of answers) {
+            this.replica.receiveAnswer(id, counter, answer);
         }
     }
 
@@ -353,7 +353,7 @@ describe("Replica", () => {
         b.write({ content: "Bread" });
         const answers = b.send((outgoing) => outgoing.toReversed());
         b.replica.keepSealed(new Map([ [ "b1", new Uint8Array([ 1 ]) ] ]));
-        expect(answers[1]).toEqual({ id: "b1", answer: { type: "refused", reason: "counter" } });
+        expect(answers[1]).toEqual({ id: "b1", counter: 1, answer: { type: "refused", reason: "counter" } });
         b.receiveAnswers(answers);
         const [ outgoing ] = b.replica.takeOutgoing();
         expect(outgoing.metadata).toMatchObject({ clientChangeId: "b1", counter: 3 });
@@ -388,7 +388,7 @@ describe("Replica", () => {
         b.write({ title: "Food" });
         const answers = b.send();
         b.receiveAnswers(answers);
-        b.receiveAnswers([ { id: "b1", answer: { type: "refused", reason: "counter" } } ]);
+        b.receiveAnswers([ { id: "b1", counter: 1, answer: { type: "refused", reason: "counter" } } ]);
         expect(b.getOutbox()).toEqual([ [ "b1", "accepted" ] ]);
         b.receiveStream();
         b.receiveAnswers(answers);
@@ -415,7 +415,7 @@ describe("Replica", () => {
     it("stops if the relay refuses a change for good, or names one that the device doesn't have", () => {
         b.write({ title: "Food" });
         b.replica.takeOutgoing();
-        expect(() => b.replica.receiveAnswer("b1", { type: "refused", reason: "invalid" })).toThrow("b1: invalid");
+        expect(() => b.replica.receiveAnswer("b1", 1, { type: "refused", reason: "invalid" })).toThrow("b1: invalid");
         expect(() => b.replica.receiveStream({ from: 1, to: 2, end: 2, entries: [ { seq: 2, clientChangeId: "b9" } ] })).toThrow("b9");
         expect(b.store.getCursor().seq).toBe(1);
     });
@@ -440,16 +440,21 @@ describe("Replica", () => {
         a.replica.keepSealed(new Map([ [ "a2", new Uint8Array(1) ] ]));
         const answer: PushAnswer = { type: "missingChunks", chunks: [ "k1" ] };
         a.renewed.set(content, "new");
-        a.replica.receiveAnswer("a2", answer);
+        a.replica.receiveAnswer("a2", first.metadata.counter, answer);
         const [ second ] = a.replica.takeOutgoing();
         expect([ ...second.values ]).toEqual([ [ content, "new" ], [ title, "Groceries" ] ]);
         expect(second.sealed).toBeNull();
         expect(second.metadata.counter).toBeGreaterThan(first.metadata.counter);
 
-        // A late copy of the answer names chunks that the change no longer has.
-        a.renewed.clear();
-        a.replica.receiveAnswer("a2", answer);
+        // The relay can have accepted the second copy when another answer to the first one arrives.
+        a.renewed.set(content, "newer");
+        a.replica.receiveAnswer("a2", first.metadata.counter, answer);
         expect(a.getOutbox()).toEqual([ [ "a2", "sent" ] ]);
+        expect(a.replica.getValue(content)).toBe("new");
+
+        // The relay no longer compares the counter of a change that it has accepted.
+        a.replica.receiveAnswer("a2", first.metadata.counter, { type: "accepted", seq: 2 });
+        expect(a.getOutbox()).toEqual([ [ "a2", "accepted" ] ]);
     });
 
     it("lets a conflict wait for a content, and resolves others meanwhile", () => {

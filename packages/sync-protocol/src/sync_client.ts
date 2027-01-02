@@ -242,7 +242,7 @@ export class SyncClient {
         } else if (message.type === "stream") {
             await this.receiveStream(connection, message.part);
         } else if (message.type === "answer") {
-            this.replica.receiveAnswer(message.clientChangeId, message.answer);
+            this.replica.receiveAnswer(message.clientChangeId, message.counter, message.answer);
         } else if (message.type === "snapshots") {
             await this.receiveSnapshots(connection, message.snapshots);
         } else if (message.type === "pairing" || message.type === "pairingEnded") {

@@ -21,8 +21,8 @@ export type Message =
     | { type: "push", changes: Change[] }
     /** From the device: asks for everything after its cursor. */
     | { type: "read", cursor: LogPosition }
-    /** From the relay: the answer to one change of a push. */
-    | { type: "answer", clientChangeId: string, answer: PushAnswer }
+    /** From the relay: the answer to one change of a push, with the counter that this copy of it had. */
+    | { type: "answer", clientChangeId: string, counter: number, answer: PushAnswer }
     /** From the relay. */
     | { type: "stream", part: StreamPart }
     /** From the relay, as its first message. */
@@ -209,7 +209,7 @@ const invitationId = bytes(INVITATION_ID_BYTES);
 const message = variants<Message>({
     push: { id: 1, codec: struct({ changes: field(1, array(change)) }) },
     read: { id: 2, codec: struct({ cursor: field(1, logPosition) }) },
-    answer: { id: 3, codec: struct({ clientChangeId: field(1, text), answer: field(2, answer) }) },
+    answer: { id: 3, codec: struct({ clientChangeId: field(1, text), answer: field(2, answer), counter: field(3, integer) }) },
     stream: {
         id: 4,
         codec: struct({

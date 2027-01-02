@@ -31,7 +31,7 @@ const transport = ({ id, signingKeys }: typeof a) => createChunkTransport({
 function push(seq: number, ...chunkIds: string[]) {
     const content = createTestKey("content");
     return pushChange(store, seal({
-        metadata: { deviceId: "a", clientChangeId: `a${seq}`, counter: seq, log: "L1", base: new Map([ [ content, seq - 1 ] ]), seen: seq - 1, writes: [ content ] },
+        metadata: { deviceId: "a", clientChangeId: `a${seq}`, counter: store.getCounter("a") + 1, log: "L1", base: new Map([ [ content, seq - 1 ] ]), seen: seq - 1, writes: [ content ] },
         values: new Map([ [ content, "" ] ])
     }, () => chunkIds), now).type;
 }
