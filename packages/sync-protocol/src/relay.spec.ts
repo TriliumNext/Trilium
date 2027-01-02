@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import type { BaseEntry, Change } from "./change.js";
+import { MemoryRelayStore } from "./memory_relay_store.js";
+import type { RegisterKey } from "./register_key.js";
+import { pushChange } from "./relay.js";
+
+const LOG = "L1";
+const title = "title" as RegisterKey;
+const content = "content" as RegisterKey;
+const existence = "existence" as RegisterKey;
+const tree = "tree" as RegisterKey;
+
+let store: MemoryRelayStore;
+const counters = new Map<string, number>();
+
+interface ChangeOptions {
+    writes?: Record<string, BaseEntry>;
+    reads?: Record<string, BaseEntry>;
+    seen?: number;
+    counter?: number;
+    log?: string;
+}
+
+/** Builds a change of a device, with the next counter of this device unless the test gives one. */
+function change(deviceId: string, clientChangeId: string, { writes = {}, reads = {}, seen = 0, counter, log = LOG }: ChangeOptions): Change {
+    counter ??= (counters.get(deviceId) ?? 0) + 1;
+    counters.set(deviceId, counter);
+    return {
+        metadata: {
+            deviceId, clientChangeId, counter, log, seen,
+            base: new Map(Object.entries({ ...reads, ...writes }) as [ RegisterKey, BaseEntry ][]),
+            writes: Object.keys(writes) as RegisterKey[],
+            erases: [], scopes: [ "root" ], changeKeyHashes: [], checks: new Map(), recovers: new Map(), dataVersion: 1
+        },
+        segments: [], changeKeys: [], addedKeys: [], signature: new Uint8Array()
+    };
+}
+
+const push = (...args: Parameters<typeof change>) => pushChange(store, change(...args));
+const accepted = (seq: number) => ({ type: "accepted", seq, isNew: true });
+
+describe("pushChange", () => {
+    beforeEach(() => {
+        counters.clear();
+        store = new MemoryRelayStore(LOG);
+        // Seq 1: device A creates a note, and both devices receive it.
+        expect(push("A", "create", { writes: { existence: 0, title: 0, content: 0 } })).toEqual(accepted(1));
+    });
+
+    it("gives accepted changes consecutive numbers", () => {
+        expect(push("B", "b1", { writes: { title: 1 }, reads: { existence: 1 }, seen: 1 })).toEqual(accepted(2));
+        expect(push("A", "a1", { writes: { content: 1 }, reads: { existence: 1 }, seen: 1 })).toEqual(accepted(3));
+        expect(store.changes.map(({ seq, change }) => [ seq, change.metadata.clientChangeId ])).toEqual([ [ 1, "create" ], [ 2, "b1" ], [ 3, "a1" ] ]);
+    });
+
+    it("rejects a second write of the same register, and changes nothing", () => {
+        push("A", "a1", { writes: { title: 1 }, seen: 1 });
+        expect(push("B", "b1", { writes: { title: 1, content: 1 }, seen: 1 })).toEqual({
+            type: "conflict",
+            conflicts: [ { registerKey: title, head: 2, lastRead: 0 } ]
+        });
+        expect(store.getLog().end).toBe(2);
+        expect(store.getRegister(content)?.head?.seq).toBe(1);
+        // The same device merges, and pushes the result based on the new head.
+        expect(push("B", "b2", { writes: { title: 2, content: 1 }, seen: 2 })).toEqual(accepted(3));
+    });
+
+    it("rejects the creation of a register that exists, and a base that never existed", () => {
+        expect(push("B", "b1", { writes: { title: 0 }, seen: 1 })).toMatchObject({ type: "conflict", conflicts: [ { head: 1 } ] });
+        expect(push("B", "b2", { writes: { prefix: 1 }, seen: 1 })).toMatchObject({ type: "conflict", conflicts: [ { head: 0 } ] });
+    });
+
+    describe("a deletion and an edit", () => {
+        it("rejects the edit if the deletion came first", () => {
+            expect(push("A", "delete", { writes: { existence: 1 }, seen: 1 })).toEqual(accepted(2));
+            expect(push("B", "edit", { writes: { title: 1 }, reads: { existence: 1 }, seen: 1 })).toMatchObject({
+                type: "conflict", conflicts: [ { registerKey: existence, head: 2 } ]
+            });
+        });
+
+        it("rejects the deletion if the edit came first", () => {
+            expect(push("B", "edit", { writes: { title: 1 }, reads: { existence: 1 }, seen: 1 })).toEqual(accepted(2));
+            expect(push("A", "delete", { writes: { existence: 1 }, seen: 1 })).toEqual({
+                type: "conflict", conflicts: [ { registerKey: existence, head: 1, lastRead: 2 } ]
+            });
+            expect(push("A", "delete anyway", { writes: { existence: 1 }, seen: 2 })).toEqual(accepted(3));
+        });
+
+        it("accepts a deletion after edits of the device itself", () => {
+            push("A", "edit", { writes: { title: 1 }, reads: { existence: 1 }, seen: 1 });
+            expect(push("A", "delete", { writes: { existence: 1 }, seen: 1 })).toEqual(accepted(3));
+        });
+
+        it("still finds the edit of another device behind a later one of the device itself", () => {
+            push("B", "edit 1", { writes: { title: 1 }, reads: { existence: 1 }, seen: 1 });
+            push("A", "edit 2", { writes: { content: 1 }, reads: { existence: 1 }, seen: 1 });
+            push("A", "edit 3", { writes: { content: "edit 2" }, reads: { existence: 1 }, seen: 1 });
+            expect(push("A", "delete", { writes: { existence: 1 }, seen: 1 })).toMatchObject({
+                type: "conflict", conflicts: [ { registerKey: existence, lastRead: 2 } ]
+            });
+        });
+    });
+
+    it("counts the read of a register that doesn't exist yet", () => {
+        push("B", "raise", { writes: { title: 1 }, reads: { erased: 0 }, seen: 1 });
+        expect(push("A", "dismiss", { writes: { erased: 0 }, seen: 1 })).toMatchObject({ type: "conflict", conflicts: [ { head: 0, lastRead: 2 } ] });
+    });
+
+    it("lets moves take turns on the tree", () => {
+        expect(push("A", "move 1", { writes: { tree: 0, x: 0 }, seen: 1 })).toEqual(accepted(2));
+        expect(push("B", "move 2", { writes: { tree: 0, y: 0 }, seen: 1 })).toMatchObject({ type: "conflict", conflicts: [ { registerKey: tree, head: 2 } ] });
+    });
+
+    describe("changes that wait for an earlier one", () => {
+        it("accepts a base that names a change of the same device", () => {
+            push("B", "b1", { writes: { title: 1 }, seen: 1 });
+            expect(push("B", "b2", { writes: { title: "b1" }, seen: 1 })).toEqual(accepted(3));
+            expect(push("B", "b3", { writes: { title: "b1" }, seen: 1 })).toMatchObject({ type: "conflict", conflicts: [ { head: 3 } ] });
+        });
+
+        it("doesn't take the change of another device for it", () => {
+            push("A", "same ID", { writes: { title: 1 }, seen: 1 });
+            expect(push("B", "b1", { writes: { title: "same ID" }, seen: 1 })).toMatchObject({ type: "conflict", conflicts: [ { head: 2 } ] });
+        });
+
+        it("rejects those that name a rejected change, and accepts the others", () => {
+            push("A", "a1", { writes: { title: 1 }, seen: 1 });
+            expect(push("B", "b1", { writes: { title: 1 }, seen: 1 }).type).toBe("conflict");
+            expect(push("B", "b2", { writes: { title: "b1" }, seen: 1 }).type).toBe("conflict");
+            expect(push("B", "b3", { writes: { content: 1 }, seen: 1 })).toEqual(accepted(3));
+        });
+    });
+
+    it("repeats its answer for a change that it has already accepted", () => {
+        const edit = change("B", "b1", { writes: { title: 1 }, seen: 1 });
+        expect(pushChange(store, edit)).toEqual(accepted(2));
+        push("B", "b2", { writes: { title: "b1" }, seen: 1 });
+        expect(pushChange(store, edit)).toEqual({ type: "accepted", seq: 2, isNew: false });
+        expect(store.getLog().end).toBe(3);
+    });
+
+    it("refuses an old counter, also of a change that it rejected", () => {
+        push("A", "a1", { writes: { title: 1 }, seen: 1 });
+        const rejected = change("B", "b1", { writes: { title: 1 }, seen: 1 });
+        expect(pushChange(store, rejected).type).toBe("conflict");
+        push("B", "b2", { writes: { content: 1 }, seen: 1 });
+        expect(pushChange(store, rejected)).toEqual({ type: "refused", reason: "counter" });
+        // The last accepted change of B has the counter 2.
+        expect(push("B", "b3", { writes: { content: "b2" }, seen: 1, counter: 2 })).toEqual({ type: "refused", reason: "counter" });
+        expect(push("B", "b4", { writes: { content: "b2" }, seen: 1, counter: 3 })).toEqual(accepted(4));
+    });
+
+    it("refuses a change for another log", () => {
+        expect(push("B", "b1", { writes: { title: 1 }, seen: 1, log: "L0" })).toEqual({ type: "refused", reason: "log" });
+    });
+
+    it("refuses a change that contradicts itself or the log", () => {
+        const invalid = { type: "refused", reason: "invalid" };
+        // A `seen` from the future would hide every read from the second check.
+        expect(push("B", "b1", { writes: { title: 1 }, seen: 2 })).toEqual(invalid);
+        expect(push("B", "b2", { writes: { title: 1 }, seen: NaN })).toEqual(invalid);
+        expect(push("B", "b3", { writes: { title: 1 }, seen: 1, counter: Infinity })).toEqual(invalid);
+        expect(push("B", "b4", { reads: { title: 1 }, seen: 1, counter: 4 })).toEqual(invalid);
+
+        const withoutBase = change("B", "b5", { writes: { title: 1 }, seen: 1, counter: 5 });
+        withoutBase.metadata.writes.push(content);
+        expect(pushChange(store, withoutBase)).toEqual(invalid);
+
+        expect(store.getLog().end).toBe(1);
+    });
+});

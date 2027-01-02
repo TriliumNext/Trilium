@@ -8,6 +8,8 @@ The relay keeps two sequence numbers for each register key: its head, the last a
 1.  Every entry of `base` is the head of its register, as a sequence number or as the name of an earlier change of the same device. Otherwise, another device wrote a register that the change depends on.
 2.  For every register that the change writes, the last read by another device isn't later than `seen`. Otherwise, another device made a change that depends on the old value, and this device didn't know about it.
 
+The relay also refuses a change whose `seen` is later than the end of the log, as it would pass the second check without knowing the reads. This isn't a conflict, as no correct device sends such a change.
+
 The reads of the device itself don't count in the second check, as a device knows its own changes. To leave them out, the relay keeps two values for each register: the last read with its device, and the last read by any other device. Without this, editing a note and then deleting it offline would always be rejected.
 
 The relay then checks that the change has a key for every scope that holds what it writes. See _Keys for every scope_ in <a class="reference-link" href="Scopes%20and%20partial%20sync.md">Scopes and partial sync</a>.

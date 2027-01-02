@@ -4,7 +4,9 @@ The protocol of Sync v2, the planned successor of Trilium's synchronization: the
 their encryption, and the rules by which a relay accepts or rejects them.
 
 > [!IMPORTANT]
-> Only the names and keys of registers and the types of a change exist yet. The design is in the Developer Guide, under
+> In development, and not used by Trilium yet. It has the names and keys of registers, the types of a
+> change, and the rules by which a relay compares the base of a change. Rights, encryption, erasures
+> and restored relays are missing. The design is in the Developer Guide, under
 > [Sync v2](../../docs/Developer%20Guide/Developer%20Guide/Concepts/Synchronisation/Sync%20v2.md).
 
 ## Rules of this package
